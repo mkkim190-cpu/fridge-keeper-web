@@ -1239,3 +1239,16 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 @media (prefers-reduced-motion: reduce) { .scan-frame::after { animation: none; } }
 .scan-say { position: relative; margin: 18px 24px 0; color: #fff; font-weight: 600; text-align: center; }
 .scan-actions { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; gap: 10px; justify-content: center; }
+
+/* 가족과 함께 쓰기 */
+.family { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line, #e5e7eb); }
+.family h3 { display: flex; align-items: center; gap: 4px; }
+.family-code { display: flex; align-items: center; gap: 10px; background: var(--mint-50, #eefaf5); border-radius: 16px; padding: 10px 12px; margin: 8px 0; }
+.family-code span { font-size: 13px; color: var(--muted, #6b7280); }
+.family-code b { flex: 1; font-size: 22px; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+.family-members { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.family-members .chip { padding: 5px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line, #e5e7eb); font-size: 13px; }
+.family-members .chip.is-me { border-color: var(--accent, #3cb489); color: var(--accent, #3cb489); font-weight: 700; }
+.family-join { display: flex; gap: 8px; margin: 8px 0; }
+.family-join input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .15em; }
+.family-make { width: 100%; }

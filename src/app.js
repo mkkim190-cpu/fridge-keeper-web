@@ -336,7 +336,7 @@
   var WEB_BASE = 'https://mkkim190-cpu.github.io/fridge-keeper-web/';
   var CLOUD = { url: 'https://tmlkaoqfjgbjqswkxwdj.supabase.co', key: 'sb_publishable_hS42QXxBN1zzl1vJFGdUbw_iuyZlFpf' };
   var SYNC_USER_KEY = 'fridge-keeper/sync-user';
-  var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, pushTimer: null, providers: null };
+  var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, pushTimer: null, providers: null, household: null, members: [], joinCode: '' };
 
   /** 카카오·구글 중 준비가 끝난 로그인만 버튼으로 보여 줍니다. */
   function loadProviders() {
@@ -464,8 +464,111 @@
     return m.full_name || m.name || m.nickname || m.preferred_username || u.email || '회원';
   }
 
+  /** 가족 냉장고에 들어가 있으면 가족 것을, 아니면 내 것을 맞춥니다. */
+  function remoteTable() {
+    return cloud.household ? { table: 'households', key: 'id', val: cloud.household.id } : { table: 'fridge_state', key: 'user_id', val: cloud.user.id };
+  }
+  function syncKey() { return cloud.household ? 'h:' + cloud.household.id : cloud.user.id; }
+  /** 내가 들어가 있는 가족 냉장고와 식구들을 불러옵니다. */
+  function loadHousehold() {
+    return cloud.client.from('household_members').select('household_id').eq('user_id', cloud.user.id).maybeSingle().then(function (r) {
+      if (r.error) throw r.error;
+      if (!r.data) { cloud.household = null; cloud.members = []; return; }
+      var hid = r.data.household_id;
+      return Promise.all([
+        cloud.client.from('households').select('id,invite_code').eq('id', hid).maybeSingle(),
+        cloud.client.from('household_members').select('user_id,nickname,joined_at').eq('household_id', hid).order('joined_at')
+      ]).then(function (rs) {
+        if (rs[0].error) throw rs[0].error;
+        cloud.household = rs[0].data ? { id: rs[0].data.id, code: rs[0].data.invite_code } : null;
+        cloud.members = (rs[1].data || []).map(function (m) { return { me: m.user_id === cloud.user.id, nick: m.nickname || '식구' }; });
+      });
+    }).catch(function (e) {
+      // 표가 아직 없는 등 가족 기능을 못 쓰면 혼자 쓰던 대로 맞춥니다.
+      if (!/does not exist|schema cache/i.test((e && e.message) || '')) throw e;
+      cloud.household = null;
+    });
+  }
+  function householdError(e) {
+    var m = (e && e.message) || '';
+    if (/invalid code/.test(m)) return '초대 코드가 맞지 않아요. 다시 확인해 주세요.';
+    if (/already in a household/.test(m)) return '이미 가족 냉장고에 들어가 있어요.';
+    if (/login required/.test(m)) return '먼저 로그인해 주세요.';
+    return '잠시 뒤 다시 해 주세요. ' + m;
+  }
+  function createHousehold() {
+    if (!cloud.user || cloud.busy) return;
+    cloud.busy = true; cloud.error = ''; refreshAccount();
+    if (!state.savedAt) state.savedAt = Date.now();
+    cloud.client.rpc('create_household', { start_data: JSON.parse(JSON.stringify(state)), start_saved_at: state.savedAt, nick: userLabel() }).then(function (r) {
+      if (r.error) throw r.error;
+      var row = Array.isArray(r.data) ? r.data[0] : r.data;
+      cloud.household = { id: row.id, code: row.invite_code };
+      cloud.members = [{ me: true, nick: userLabel() }];
+      cloud.remoteAt = state.savedAt;
+      keySet(SYNC_USER_KEY, syncKey());
+      cloud.lastSync = Date.now();
+      showToast('가족 냉장고를 만들었어요. 초대 코드를 알려 주세요!');
+    }).catch(function (e) { cloud.error = householdError(e); }).then(function () { cloud.busy = false; refreshAccount(); });
+  }
+  function joinHousehold(code) {
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { cloud.error = '초대 코드는 6글자예요.'; refreshAccount(); return; }
+    if (!cloud.user || cloud.busy) return;
+    cloud.busy = true; cloud.error = ''; refreshAccount();
+    cloud.client.rpc('join_household', { code: code, nick: userLabel() }).then(function (r) {
+      if (r.error) throw r.error;
+      cloud.joinCode = '';
+      rememberJoin('');
+      return loadHousehold();
+    }).then(function () {
+      cloud.busy = false;
+      showToast('가족 냉장고에 들어왔어요. 내 냉장고와 합칠게요.');
+      return syncNow();
+    }).catch(function (e) { cloud.busy = false; cloud.error = householdError(e); refreshAccount(); });
+  }
+  function leaveHousehold() {
+    if (!cloud.user || cloud.busy || !cloud.household) return;
+    cloud.busy = true; cloud.error = ''; refreshAccount();
+    cloud.client.rpc('leave_household').then(function (r) {
+      if (r.error) throw r.error;
+      cloud.household = null; cloud.members = [];
+      cloud.busy = false;
+      showToast('가족 냉장고에서 나왔어요. 이 기기의 재료는 그대로 있어요.');
+      return syncNow();
+    }).catch(function (e) { cloud.busy = false; cloud.error = householdError(e); refreshAccount(); });
+  }
+  function inviteText() {
+    var code = cloud.household ? cloud.household.code : '';
+    return '냉장고지기에서 우리 집 냉장고를 같이 써요! 초대 코드: ' + code + '\n' + WEB_BASE + '#join=' + code;
+  }
+  function shareInvite() {
+    var text = inviteText();
+    if (navigator.share) { navigator.share({ text: text }).catch(function () { /* 닫음 */ }); return; }
+    copyText(text, '초대 글을 복사했어요.');
+  }
+  function copyText(text, msg) {
+    var p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject();
+    p.then(function () { showToast(msg); }, function () { window.prompt('복사해서 보내 주세요', text); });
+  }
+  // 로그인하러 다녀와도 초대 코드를 잊지 않게 잠깐 적어 둡니다.
+  var JOIN_KEY = 'fridge-keeper/join';
+  function rememberJoin(code) { try { if (code) window.sessionStorage.setItem(JOIN_KEY, code); else window.sessionStorage.removeItem(JOIN_KEY); } catch (e) { /* 무시 */ } }
+  try { cloud.joinCode = window.sessionStorage.getItem(JOIN_KEY) || ''; } catch (e) { /* 무시 */ }
+  /** 초대 링크(#join=코드)로 열면 설정에서 코드를 채워 둡니다. */
+  function takeJoinHash() {
+    var m = /^#join=([A-Za-z0-9]{6})$/.exec(String(window.location.hash));
+    if (!m) return false;
+    try { window.history.replaceState(null, '', '#fridge'); } catch (e) { /* 무시 */ }
+    cloud.joinCode = m[1].toUpperCase();
+    rememberJoin(cloud.joinCode);
+    openSettings();
+    showToast(cloud.user ? '초대 코드를 채워 뒀어요. 들어가기를 눌러 주세요.' : '로그인하면 가족 냉장고에 들어갈 수 있어요.');
+    return true;
+  }
   function remoteRow() {
-    return cloud.client.from('fridge_state').select('data,saved_at').eq('user_id', cloud.user.id).maybeSingle().then(function (r) {
+    var t = remoteTable();
+    return cloud.client.from(t.table).select('data,saved_at').eq(t.key, t.val).maybeSingle().then(function (r) {
       if (r.error) throw r.error;
       if (!r.data) return null;
       var st = C.normalizeState(r.data.data || {});
@@ -476,9 +579,11 @@
 
   function pushState() {
     var body = JSON.parse(JSON.stringify(state));
-    return cloud.client.from('fridge_state').upsert({
-      user_id: cloud.user.id, data: body, saved_at: state.savedAt || Date.now(), updated_at: new Date().toISOString()
-    }).then(function (r) {
+    var row = { data: body, saved_at: state.savedAt || Date.now(), updated_at: new Date().toISOString() };
+    var q;
+    if (cloud.household) q = cloud.client.from('households').update(row).eq('id', cloud.household.id);
+    else { row.user_id = cloud.user.id; q = cloud.client.from('fridge_state').upsert(row); }
+    return q.then(function (r) {
       if (r.error) throw r.error;
       cloud.remoteAt = state.savedAt;
     });
@@ -497,8 +602,11 @@
     cloud.busy = true;
     cloud.error = '';
     refreshAccount();
-    var uid = cloud.user.id;
-    return remoteRow().then(function (remote) {
+    var uid;
+    return loadHousehold().then(function () {
+      uid = syncKey();
+      return remoteRow();
+    }).then(function (remote) {
       var first = keyGet(SYNC_USER_KEY) !== uid;
       var d = C.syncDecision(state, remote, first);
       if (remote) cloud.remoteAt = remote.savedAt;
@@ -529,7 +637,8 @@
     window.clearTimeout(cloud.pushTimer);
     cloud.pushTimer = window.setTimeout(function () {
       if (cloud.busy) { schedulePush(); return; }
-      cloud.client.from('fridge_state').select('saved_at').eq('user_id', cloud.user.id).maybeSingle().then(function (r) {
+      var t = remoteTable();
+      cloud.client.from(t.table).select('saved_at').eq(t.key, t.val).maybeSingle().then(function (r) {
         var at = r && r.data ? Number(r.data.saved_at) || 0 : 0;
         if (at > cloud.remoteAt) return syncNowMerge();
         return pushState().then(function () { cloud.lastSync = Date.now(); });
@@ -564,7 +673,7 @@
       html += '<div class="account-me"><span class="account-badge ' + esc(prov) + '">' + (prov === 'kakao' ? 'K' : prov === 'google' ? 'G' : '✓') + '</span>' +
         '<div><h3>' + esc(userLabel()) + '</h3><p>' + esc(when) + ' · 휴대폰과 웹이 같은 냉장고를 봐요.</p></div></div>' +
         '<div class="row"><button class="btn btn-sm" data-action="sync-now"' + (cloud.busy ? ' disabled' : '') + '>지금 맞추기</button>' +
-        '<button class="btn btn-sm" data-action="sign-out">로그아웃</button></div>';
+        '<button class="btn btn-sm" data-action="sign-out">로그아웃</button></div>' + renderFamily();
     } else {
       var pv = cloud.providers || {};
       if (!pv.kakao && !pv.google) return '';
@@ -574,6 +683,25 @@
         (pv.google ? '<button class="btn login-google" data-action="sign-in" data-provider="google"><span class="login-logo g" aria-hidden="true">G</span>Google로 시작하기</button>' : '') + '</div>';
     }
     if (cloud.error) html += '<p class="err" role="alert">' + esc(cloud.error) + '</p>';
+    return html + '</div>';
+  }
+
+  function renderFamily() {
+    var off = cloud.busy ? ' disabled' : '';
+    var html = '<div class="family"><h3>👨‍👩‍👧 가족과 함께 쓰기' + infoTip('초대 코드로 들어온 식구끼리 같은 냉장고를 봐요. 누가 재료를 넣거나 꺼내면 다른 식구 휴대폰에도 바로 반영돼요. 나가도 이 기기의 재료는 남아 있어요.', '가족과 함께 쓰기') + '</h3>';
+    if (cloud.household) {
+      html += '<div class="family-code"><span>초대 코드</span><b>' + esc(cloud.household.code) + '</b>' +
+        '<button class="btn btn-sm btn-primary" data-action="family-invite">초대하기</button></div>' +
+        '<div class="family-members">' + cloud.members.map(function (m) {
+          return '<span class="chip' + (m.me ? ' is-me' : '') + '">' + esc(m.nick) + (m.me ? ' (나)' : '') + '</span>';
+        }).join('') + '</div>' +
+        '<div class="row">' + armedBtn('family-leave', '가족 냉장고 나가기', '정말 나갈까요?') + '</div>';
+    } else {
+      html += '<form id="family-join" class="family-join" autocomplete="off">' +
+        '<input id="family-code" maxlength="7" placeholder="초대 코드 6글자" aria-label="초대 코드" value="' + esc(cloud.joinCode) + '" autocapitalize="characters" spellcheck="false">' +
+        '<button class="btn btn-sm btn-primary"' + off + '>들어가기</button></form>' +
+        '<button class="btn btn-sm family-make" data-action="family-create"' + off + '>＋ 새 가족 냉장고 만들기</button>';
+    }
     return html + '</div>';
   }
 
@@ -2035,7 +2163,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.16 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.17 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -3040,6 +3168,13 @@
     'sign-in': function (el) { signIn(el.dataset.provider); },
     'sign-out': function () { signOut(); },
     'sync-now': function () { syncNow(); },
+    'family-create': function () { createHousehold(); },
+    'family-invite': function () { shareInvite(); },
+    'family-leave': function () {
+      if (ui.sheet.armed !== 'family-leave') { ui.sheet.armed = 'family-leave'; renderSheet(); return; }
+      ui.sheet.armed = null;
+      leaveHousehold();
+    },
     'import-read': function () { readImportText(); },
     'import-clipboard': function () { pasteFromClipboard(); },
     'import-stop': function () {
@@ -3199,6 +3334,7 @@
     e.preventDefault();
     if (e.target.id === 'item-form') saveItemSheet();
     if (e.target.id === 'chef-form') askChef();
+    if (e.target.id === 'family-join') { var fc = $('family-code'); joinHousehold(fc && fc.value); return; }
     if (e.target.id === 'avoid-form') { var ai0 = $('avoid-input'); addAvoid(ai0 && ai0.value); return; }
     if (e.target.id === 'shop-form') {
       var input = $('shop-input');
@@ -3227,7 +3363,7 @@
     }
   });
 
-  window.addEventListener('hashchange', function () { if (!takeWebShare() && !takeHashImport()) setView(viewFromHash()); });
+  window.addEventListener('hashchange', function () { if (!takeWebShare() && !takeJoinHash() && !takeHashImport()) setView(viewFromHash()); });
 
   // 자정이 지나면 D-day를 새로 계산합니다.
   function checkDay() {
@@ -3240,6 +3376,8 @@
   }
   window.setInterval(checkDay, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkDay(); backFromShop(); syncNow(); } });
+  // 가족 냉장고를 쓰는 동안에는 화면을 켜 둔 채로도 1분마다 식구들이 바꾼 걸 받아 와요.
+  window.setInterval(function () { if (cloud.household && !document.hidden) syncNow(); }, 60000);
 
   // 다른 탭에서 바꾼 내용 반영
   window.addEventListener('storage', function (e) {
@@ -3251,5 +3389,5 @@
   initClaude();
   initNative();
   initCloud();
-  if (!takeWebShare()) takeHashImport();
+  if (!takeWebShare() && !takeJoinHash()) takeHashImport();
 })();
