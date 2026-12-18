@@ -369,6 +369,30 @@
     return recipes.filter(function (r) { return !recipeAvoided(r, avoid, synonyms); });
   }
 
+  /**
+   * 냉장고 점검 순서: 기한 지난 것 → 기한 가까운 것 → 기한 없는 것 중 오래 넣어 둔 것.
+   * 실제 냉장고와 목록이 어긋나기 쉬운 것부터 물어봅니다.
+   */
+  function checkOrder(items, today) {
+    return items.slice().sort(function (a, b) {
+      var la = daysLeft(a, today), lb = daysLeft(b, today);
+      var ka = la === null ? 9999 : la, kb = lb === null ? 9999 : lb;
+      return ka - kb || (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0) || a.name.localeCompare(b.name, 'ko');
+    });
+  }
+
+  /** 마지막 점검(없으면 가장 오래 넣은 재료) 뒤로 7일이 지났고 재료가 5개 이상이면 점검할 때. */
+  function checkDue(items, lastCheck, today) {
+    if (!items || items.length < 5) return false;
+    var since = isISODate(lastCheck) ? lastCheck : null;
+    if (!since) {
+      var oldest = Math.min.apply(null, items.map(function (it) { return Number(it.addedAt) || Date.now(); }));
+      var d = new Date(oldest);
+      since = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    return daysBetween(since, today) >= 7;
+  }
+
   /** 끼니: 아침·점심·저녁. 저녁은 예전 식단과 맞도록 날짜만으로 구분합니다. */
   var MEALS = ['breakfast', 'lunch', 'dinner'];
   var MEAL_LABEL = { breakfast: '아침', lunch: '점심', dinner: '저녁' };
@@ -1302,6 +1326,7 @@
     var pd = raw.settings && Number(raw.settings.planDays);
     if (pd === 3 || pd === 5 || pd === 7) s.settings.planDays = pd;
     s.settings.meals = normalizeMeals(raw.settings && raw.settings.meals);
+    if (raw.settings && isISODate(raw.settings.lastCheck)) s.settings.lastCheck = raw.settings.lastCheck;
     var nt = raw.settings && raw.settings.notify;
     var hr = nt ? Math.round(Number(nt.hour)) : 9;
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
@@ -1555,6 +1580,8 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    checkOrder: checkOrder,
+    checkDue: checkDue,
     slotKey: slotKey,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,

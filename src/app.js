@@ -916,6 +916,73 @@
     }];
   }
 
+  /* ---------- 냉장고 점검 ---------- */
+
+  function startCheck() {
+    var items = C.checkOrder(fridgeItems(), today);
+    if (!items.length) { showToast('점검할 재료가 없어요.'); return; }
+    ui.sheet = { type: 'check', ids: items.map(function (x) { return x.id; }), i: 0, keep: 0, eat: 0, waste: 0, before: JSON.stringify(state), returnFocus: document.activeElement };
+    renderSheet();
+  }
+
+  function renderCheckSheet() {
+    var s = ui.sheet;
+    // 점검하는 사이 다른 기기에서 없어진 재료는 건너뜁니다.
+    while (s.i < s.ids.length && !findItem(s.ids[s.i])) s.i++;
+    if (s.i >= s.ids.length) {
+      var body = '<div class="check-done"><span class="check-big" aria-hidden="true">✨</span><h3>점검 끝!</h3>' +
+        '<p>있어요 <b>' + s.keep + '</b> · 다 먹었어요 <b>' + s.eat + '</b> · 버렸어요 <b>' + s.waste + '</b></p>' +
+        '<p class="hint">이제 목록이 진짜 냉장고와 똑같아요. 일주일쯤 뒤에 다시 알려 드릴게요.</p></div>';
+      return sheetFrame('냉장고 점검', body, '<span class="spacer"></span><button class="btn btn-primary" data-action="check-finish">닫기</button>');
+    }
+    var it = findItem(s.ids[s.i]);
+    var left = C.daysLeft(it, today);
+    var loc = (D.LOCATIONS.filter(function (l) { return l.key === it.location; })[0] || {}).label || '';
+    var pct = Math.round(s.i / s.ids.length * 100);
+    var body2 = '<div class="check-progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + s.ids.length + '" aria-valuenow="' + s.i + '"><span style="width:' + pct + '%"></span></div>' +
+      '<p class="check-count">' + (s.i + 1) + ' / ' + s.ids.length + infoTip('목록에 있는데 실제로는 없는 재료를 정리해요. 기한 지난 것과 오래된 것부터 물어봐요.', '냉장고 점검') + '</p>' +
+      '<div class="check-card' + (left !== null && left < 0 ? ' is-bad' : '') + '"><span class="check-big" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
+      '<h3>' + esc(it.name) + '</h3>' +
+      '<p class="hint">' + esc([loc, C.formatQty(it.qty, it.unit), left === null ? '기한 없음' : C.leftText(left)].filter(Boolean).join(' · ')) + '</p>' +
+      '<p class="check-q">아직 냉장고에 있나요?</p></div>' +
+      '<div class="check-btns">' +
+      '<button class="btn btn-primary" data-action="check-answer" data-value="keep">👍 있어요</button>' +
+      '<button class="btn" data-action="check-answer" data-value="eat">😋 다 먹었어요</button>' +
+      '<button class="btn btn-ghost btn-danger" data-action="check-answer" data-value="waste">🗑️ 버렸어요</button></div>';
+    return sheetFrame('냉장고 점검', body2, '<button class="btn btn-ghost" data-action="check-finish">그만하기</button><span class="spacer"></span>' +
+      (s.i > 0 ? '<button class="btn btn-ghost" data-action="check-back">이전</button>' : ''));
+  }
+
+  function answerCheck(value) {
+    var s = ui.sheet;
+    var it = findItem(s.ids[s.i]);
+    if (!it) { s.i++; renderSheet(); return; }
+    (s.answers = s.answers || [])[s.i] = value;
+    if (value === 'keep') s.keep++;
+    else {
+      if (value === 'eat') s.eat++; else s.waste++;
+      state.items = state.items.filter(function (x) { return x.id !== it.id; });
+      state.history.push(historyEntry(it, value === 'eat' ? 'consumed' : 'wasted'));
+      persist();
+      render();
+    }
+    s.i++;
+    renderSheet();
+  }
+
+  function finishCheck() {
+    var s = ui.sheet;
+    var asked = s.keep + s.eat + s.waste;
+    var before = s.before;
+    closeSheet(true);
+    if (!asked) return;
+    state.settings.lastCheck = today;
+    persist();
+    render();
+    var gone = s.eat + s.waste;
+    showToast(gone ? '점검하면서 ' + gone + '개를 정리했어요.' : '모두 그대로 있어요. 점검 끝!', gone ? [{ label: '되돌리기', run: function () { state = JSON.parse(before); persist(); render(); showToast('되돌렸어요.'); } }] : []);
+  }
+
   function finishItem(id, action) {
     var item = findItem(id);
     if (!item) return;
@@ -976,6 +1043,11 @@
       '</div>';
     html += todaysPick();
 
+    if (!state.sample && C.checkDue(items, state.settings.lastCheck, today)) {
+      html += '<button class="entry entry-check" data-action="check-start"><span class="entry-ico" aria-hidden="true">🧹</span>' +
+        '<span class="entry-txt"><strong>냉장고 점검할 때예요</strong><span>' + items.length + '개를 하나씩 ‘있어요·먹었어요·버렸어요’로 1분 정리</span></span>' + icon('right') + '</button>';
+    }
+
     html += '<button class="entry" data-action="open-import">' + icon('receipt') +
       '<span class="entry-txt"><strong>구매내역·영수증 가져오기</strong>' +
       '<span>쇼핑몰 주문목록, 마트 영수증 사진으로 한 번에</span></span>' + icon('right') + '</button>';
@@ -991,7 +1063,7 @@
       '<label class="sr-only" for="sort">정렬</label>' +
       '<select id="sort" class="select" data-bind="sort">' +
       opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
-      '</select></div>';
+      '</select>' + (items.length ? '<button class="btn btn-sm check-btn" data-action="check-start" title="냉장고 점검">🧹 점검</button>' : '') + '</div>';
 
     var inLocation = items.filter(function (it) { return ui.location === 'all' || it.location === ui.location; });
     var cats = D.CATEGORIES.filter(function (c) {
@@ -2260,7 +2332,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.19 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.20 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2826,7 +2898,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : renderSettingsSheet();
+    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : renderSettingsSheet();
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -3262,6 +3334,16 @@
       var saved = Object.assign({}, r, { id: 'my-' + C.uid(), custom: true });
       ui.chef.results = ui.chef.results.filter(function (x) { return x !== r; });
       commit(function () { state.myRecipes.push(saved); }, { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에 저장했어요.' });
+    },
+    'check-start': function () { startCheck(); },
+    'check-answer': function (el) { answerCheck(el.dataset.value); },
+    'check-finish': function () { finishCheck(); },
+    'check-back': function () {
+      // 바로 앞 재료가 '있어요'였을 때만 되돌려 다시 물어요(먹음·버림은 끝에 되돌리기로).
+      var s = ui.sheet;
+      var prev = s.answers && s.answers[s.i - 1];
+      if (prev !== 'keep') { showToast('먹었어요·버렸어요는 점검을 마친 뒤 되돌릴 수 있어요.'); return; }
+      s.keep--; s.i--; renderSheet();
     },
     'my-recipe-new': function () { openRecipeEdit(''); },
     'my-recipe-edit': function (el) { openRecipeEdit(el.dataset.key); },

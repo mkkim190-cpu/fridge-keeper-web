@@ -1271,3 +1271,19 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .day.same-day .day-date { visibility: hidden; }
 .plan-controls { flex-wrap: wrap; align-items: center; }
 .plan-controls .seg.meals { flex: 1 1 160px; }
+
+/* 냉장고 점검 */
+.entry-check .entry-ico { font-size: 26px; width: 40px; text-align: center; }
+.check-progress { height: 8px; border-radius: 999px; background: var(--surface-2, #f1f3f5); overflow: hidden; }
+.check-progress span { display: block; height: 100%; background: var(--accent, #3cb489); border-radius: 999px; transition: width .25s; }
+.check-count { margin: 8px 0 4px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; justify-content: center; font-variant-numeric: tabular-nums; }
+.check-card, .check-done { text-align: center; padding: 18px 8px 6px; }
+.check-card h3, .check-done h3 { margin: 6px 0 2px; font-size: 22px; }
+.check-card.is-bad h3 { color: var(--bad, #e5484d); }
+.check-big { font-size: 64px; line-height: 1; display: inline-block; animation: check-pop .35s ease-out; }
+@keyframes check-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.check-q { margin: 14px 0 4px; font-weight: 700; }
+.check-btns { display: grid; gap: 8px; margin-top: 8px; }
+.check-btns .btn { width: 100%; min-height: 48px; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .check-big { animation: none; } }
+.toolbar .check-btn { flex: none; white-space: nowrap; }
