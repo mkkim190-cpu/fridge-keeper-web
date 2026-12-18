@@ -918,10 +918,11 @@
 
   /* ---------- 새로 생긴 기능 ---------- */
 
-  var APP_VERSION = '0.23';
+  var APP_VERSION = '0.24';
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '📅', title: '유통기한 사진으로 읽기', text: '재료 넣기 → 유통기한 옆 📷 사진. 제조일 말고 기한 날짜를 골라요', action: 'add-item' },
     { emoji: '🔎', title: '초성 검색', text: 'ㄷㅍ → 대파, ㄱㅊㅉㄱ → 김치찌개', view: 'fridge' },
     { emoji: '🛒', title: '장보기 마트 코너별', text: '채소 → 정육 → 유제품 순서로 묶어 보고, 보낼 때도 그대로', view: 'shopping' },
     { emoji: '🍱', title: '남은 음식 넣기', text: '‘요리했어요’에서 남은 음식을 냉장 3일·냉동 30일로', view: 'recipes' },
@@ -2113,7 +2114,10 @@
 
     html += '<div class="row2">' +
       '<div class="field"><label for="f-bought">산 날</label><input class="input" type="date" id="f-bought" data-field="boughtAt" value="' + esc(d.boughtAt) + '"></div>' +
-      '<div class="field"><label for="f-expires">유통기한</label><input class="input' + (e.expiresAt ? ' is-invalid' : '') + '" type="date" id="f-expires" data-field="expiresAt" value="' + esc(d.expiresAt) + '"></div>' +
+      '<div class="field"><div class="label-row"><label for="f-expires">유통기한</label>' +
+      '<label class="btn btn-sm scan-btn exp-photo' + (s.expBusy ? ' is-busy' : '') + '" title="포장지 날짜를 찍어서 채우기">' + (s.expBusy ? '읽는 중…' : '📷 사진') +
+      '<input id="expiry-photo" type="file" accept="image/*" capture="environment" hidden' + (s.expBusy ? ' disabled' : '') + '></label></div>' +
+      '<input class="input' + (e.expiresAt ? ' is-invalid' : '') + '" type="date" id="f-expires" data-field="expiresAt" value="' + esc(d.expiresAt) + '"></div>' +
       '</div>';
 
     var quick = [[3, '+3일'], [7, '+1주'], [14, '+2주'], ['1m', '+1달'], ['3m', '+3달'], ['none', '기한 없음']];
@@ -2820,6 +2824,58 @@
       }).map(function (l) { return String(l.text).trim(); }).join('\n');
     }
     return d.text || '';
+  }
+
+  /** 사진 한 장의 글자를 읽어요. 앱은 휴대폰 글자 인식, 웹은 Tesseract(숫자 위주). */
+  function readPhotoText(file) {
+    var native = nativeOcr();
+    if (native) return fileToBase64(file).then(function (b64) { return native.readText({ data: b64 }); }).then(function (r) { return (r && r.text) || ''; });
+    var worker = null;
+    return loadTesseract().then(function (T) { return T.createWorker('eng'); }).then(function (w) {
+      worker = w;
+      // 포장지 날짜는 여기저기 흩어진 짧은 글이라 '드문드문 글(11)'로 읽어요.
+      return w.setParameters({ tessedit_pageseg_mode: '11' }).catch(function () {});
+    }).then(function () {
+      return prepareForOcr(file).catch(function () { return [file]; });
+    }).then(function (parts) {
+      var texts = [];
+      return parts.reduce(function (p, part) {
+        return p.then(function () { return worker.recognize(part).then(function (r) { texts.push((r.data && r.data.text) || ''); }); });
+      }, Promise.resolve()).then(function () { return texts.join('\n'); });
+    }).then(function (text) {
+      if (worker) worker.terminate();
+      return text;
+    }, function (err) {
+      if (worker) try { worker.terminate(); } catch (e) { /* 무시 */ }
+      throw err;
+    });
+  }
+
+  /** 포장지 사진에서 유통기한을 찾아 재료 창의 기한 칸을 채워요. */
+  function readExpiryPhoto(file) {
+    var s = ui.sheet;
+    if (!s || s.type !== 'item') return;
+    s.expBusy = true;
+    renderSheet();
+    readPhotoText(file).then(function (text) {
+      if (ui.sheet !== s) return;
+      s.expBusy = false;
+      var iso = C.findExpiryDate(text, today);
+      if (iso) {
+        s.draft.expiresAt = iso;
+        if (s.errors) delete s.errors.expiresAt;
+        renderSheet();
+        showToast('유통기한을 ' + C.formatDate(iso) + '로 채웠어요. 맞는지 한 번 봐 주세요.');
+      } else {
+        renderSheet();
+        showToast('날짜를 찾지 못했어요. 날짜 부분을 가까이, 밝게 찍어 주세요.');
+      }
+    }).catch(function () {
+      if (ui.sheet !== s) return;
+      s.expBusy = false;
+      renderSheet();
+      showToast('사진을 읽지 못했어요. 인터넷 연결을 확인해 주세요.');
+    });
   }
 
   function fileToBase64(file) {
@@ -3562,6 +3618,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.bind === 'sort') { ui.sort = t.value; render(); return; }
+    if (t.id === 'expiry-photo' && t.files && t.files[0]) { readExpiryPhoto(t.files[0]); return; }
     if (t.id === 'rf-photo' && t.files && t.files[0]) {
       readRecipeForm();
       shrinkPhoto(t.files[0]).then(function (d) {

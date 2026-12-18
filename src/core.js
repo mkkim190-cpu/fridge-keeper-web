@@ -408,6 +408,47 @@
     return daysBetween(since, today) >= 7;
   }
 
+  /**
+   * 포장지 사진 글에서 유통기한(소비기한) 날짜를 찾습니다.
+   * '2026.12.25', '26.12.25', '20261225', '12.25까지', '2026년 12월 25일' 등을 읽고,
+   * 제조일보다 '유통·소비기한·까지·EXP' 가까이 있는 날짜를, 없으면 가장 늦은 날짜를 고릅니다.
+   */
+  function findExpiryDate(text, today) {
+    // 숫자 옆 O는 0으로, 숫자 사이 쉼표·점·콜론은 점으로(옛 사파리도 읽게 뒤보기 정규식은 안 써요).
+    var t = String(text || '').replace(/[oO](?=\d)/g, '0').replace(/(\d)[oO]/g, '$10').replace(/(\d)\s*[,·:]\s*(?=\d)/g, '$1.');
+    var ty = Number(String(today).slice(0, 4));
+    var lo = addDays(today, -60), hi = addDays(today, 365 * 3);
+    var found = [];
+    function push(y, m, d, idx, len) {
+      if (y < 100) y += 2000;
+      m = Number(m); d = Number(d);
+      if (m < 1 || m > 12 || d < 1 || d > 31) return;
+      var iso = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      if (!isISODate(iso) || iso < lo || iso > hi) return;
+      var near = t.slice(Math.max(0, idx - 14), idx + len + 6);
+      var score = 0;
+      if (/유통|소비|기한|까지|exp|best|bb|use\s*by/i.test(near)) score += 3;
+      if (/제조|생산|포장일|mfg|prod/i.test(near)) score -= 3;
+      found.push({ iso: iso, score: score, idx: idx });
+    }
+    var m, re;
+    re = /(20\d{2}|\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?/g;
+    while ((m = re.exec(t))) push(Number(m[1]), m[2], m[3], m.index, m[0].length);
+    re = /(^|\D)(20\d{2})(\d{2})(\d{2})(?!\d)/g;
+    while ((m = re.exec(t))) push(Number(m[2]), m[3], m[4], m.index + m[1].length, m[0].length - m[1].length);
+    // 연도 없이 '12.25까지', '12월 25일까지'
+    re = /(^|[^\d.])(\d{1,2})\s*[.월/]\s*(\d{1,2})\s*일?\s*까지/g;
+    while ((m = re.exec(t))) {
+      var y = ty;
+      var cand = y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
+      if (isISODate(cand) && cand < addDays(today, -30)) y += 1;
+      push(y, m[2], m[3], m.index + m[1].length, m[0].length - m[1].length);
+    }
+    if (!found.length) return null;
+    found.sort(function (a, b) { return b.score - a.score || (a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : 0); });
+    return found[0].iso;
+  }
+
   /** 마트를 도는 순서(입구 채소 → 정육 → 냉장 → 냉동 → 기타)대로 장보기 목록을 묶습니다. */
   var AISLE_ORDER = ['채소', '과일', '육류', '해산물', '달걀·두부', '유제품', '반찬·김치', '곡물·빵·면', '소스·양념', '간편식', '냉동식품', '간식', '음료', '기타'];
   function groupShopping(list, presets) {
@@ -1630,6 +1671,7 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    findExpiryDate: findExpiryDate,
     textMatches: textMatches,
     chosung: chosung,
     groupShopping: groupShopping,
