@@ -641,6 +641,21 @@
     return line.length >= 4 && /[가-힣]{2,}/.test(line) && (/\d/.test(line) || /[\[\]()]/.test(line) || line.length >= 8);
   }
 
+  /**
+   * 옵션 줄('옵션 : 2입 / 1개')에서 주문 개수를 떼어 내고, 상품명에 이미 있는 말은 다시 붙이지 않습니다.
+   */
+  function addOption(cur, text) {
+    var parts = String(text).split(/\s*[/|]\s*/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var rest = [];
+    parts.forEach(function (p) {
+      var c = p.match(/^(?:수량\s*:?\s*)?(\d{1,3})\s*개$/);
+      if (c) { cur.count = +c[1]; return; }
+      if (normalize(cur.title).indexOf(normalize(p)) >= 0) return;
+      rest.push(p);
+    });
+    if (rest.length) cur.title += ' ' + rest.join(' ');
+  }
+
   /** 상품명 속 수량 정보: 주문 수량, 묶음(x2), 낱개(30구, 10입), 무게·용량, 가격 */
   function parseQuantity(title) {
     var t = String(title || '');
@@ -853,7 +868,7 @@
         return;
       }
       if ((m = line.match(COUNT_ONLY))) { if (cur) cur.count = +(m[1] || m[2]); return; }
-      if ((m = line.match(OPTION))) { if (cur) cur.title += ' ' + m[1]; return; }
+      if ((m = line.match(OPTION))) { if (cur) addOption(cur, m[1]); return; }
       if (!/[가-힣a-z]/i.test(line) || line.length < 2) return;
       if (matchProduct(line, opts.presets, opts.nonFood) || looksLikeProduct(line)) {
         cur = { title: line, count: 0, price: null, date: date };
