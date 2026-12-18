@@ -1811,7 +1811,12 @@
 
   /* ---------- 바코드 찍어서 넣기 ---------- */
 
-  function canScan() { return 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+  function nativeScanner() {
+    var p = plugin('ShareIn');
+    return nativeApp && p && typeof p.scanBarcode === 'function' ? p : null;
+  }
+
+  function canScan() { return !!nativeScanner() || ('BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)); }
 
   var scan = null;
 
@@ -1824,6 +1829,16 @@
   }
 
   function startScan() {
+    var ns = nativeScanner();
+    if (ns) {
+      // 앱: 구글 코드 스캐너 화면으로 찍어요(카메라 권한 필요 없음).
+      ns.scanBarcode().then(function (r) {
+        var code = r && r.code;
+        if (!code) return;
+        if (C.isBarcode(code)) takeBarcode(code); else showToast('상품 바코드가 아니에요.');
+      }, function () { showToast('바코드를 읽지 못했어요. 구글 Play 서비스를 업데이트해 보세요.'); });
+      return;
+    }
     if (!canScan() || scan) return;
     var detector;
     try { detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] }); } catch (e) {
