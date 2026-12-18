@@ -544,12 +544,10 @@
   }
   function shareInvite() {
     var text = inviteText();
-    if (navigator.share) { navigator.share({ text: text }).catch(function () { /* 닫음 */ }); return; }
-    copyText(text, '초대 글을 복사했어요.');
-  }
-  function copyText(text, msg) {
-    var p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject();
-    p.then(function () { showToast(msg); }, function () { window.prompt('복사해서 보내 주세요', text); });
+    shareOut({ text: text, title: '냉장고지기 가족 초대' }).then(function (r) {
+      if (r === 'copied') showToast('초대 글을 복사했어요. 식구에게 붙여 넣어 보내 주세요.');
+      else if (r === 'failed') window.prompt('복사해서 보내 주세요', text);
+    });
   }
   // 로그인하러 다녀와도 초대 코드를 잊지 않게 잠깐 적어 둡니다.
   var JOIN_KEY = 'fridge-keeper/join';
