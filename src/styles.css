@@ -1260,3 +1260,14 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .rf-photo img { width: 96px; height: 72px; object-fit: cover; border-radius: 14px; }
 .rf-photo-add { cursor: pointer; }
 #recipe-form textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
+
+/* 아침·점심·저녁 식단 */
+.plan-controls .seg.meals button { min-width: 48px; }
+.meal-tag { display: inline-block; align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-bottom: 4px; }
+.meal-breakfast { background: #fff4cc; color: #9a6b00; }
+.meal-lunch { background: #e3f6ff; color: #1f6f99; }
+.meal-dinner { background: #f1e9ff; color: #6b46b5; }
+.day.same-day { margin-top: -6px; }
+.day.same-day .day-date { visibility: hidden; }
+.plan-controls { flex-wrap: wrap; align-items: center; }
+.plan-controls .seg.meals { flex: 1 1 160px; }

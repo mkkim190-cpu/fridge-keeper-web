@@ -369,6 +369,17 @@
     return recipes.filter(function (r) { return !recipeAvoided(r, avoid, synonyms); });
   }
 
+  /** 끼니: 아침·점심·저녁. 저녁은 예전 식단과 맞도록 날짜만으로 구분합니다. */
+  var MEALS = ['breakfast', 'lunch', 'dinner'];
+  var MEAL_LABEL = { breakfast: '아침', lunch: '점심', dinner: '저녁' };
+  // 아침·점심은 빨리 만드는 요리를 고릅니다(없으면 아무 요리나).
+  var MEAL_MAX_MINUTES = { breakfast: 15, lunch: 25 };
+  function slotKey(date, meal) { return !meal || meal === 'dinner' ? date : date + '|' + meal; }
+  function normalizeMeals(list) {
+    var out = MEALS.filter(function (m) { return Array.isArray(list) && list.indexOf(m) >= 0; });
+    return out.length ? out : ['dinner'];
+  }
+
   function planMeals(opts) {
     var pool = clonePool(opts.items);
     var used = [];
@@ -378,23 +389,33 @@
     var byId = {};
     opts.recipes.forEach(function (r) { byId[r.id] = r; });
     var out = [];
+    var meals = normalizeMeals(opts.meals);
+    var from = opts.pickFrom || opts.recipes;
     for (var d = 0; d < opts.days; d++) {
       var date = addDays(opts.start, d);
-      var rid = null;
-      var match = null;
-      if (Object.prototype.hasOwnProperty.call(fixed, date)) {
-        rid = fixed[date] && byId[fixed[date]] ? fixed[date] : null;
-        if (rid) match = matchRecipes([byId[rid]], pool, date, opts.soonDays, opts.synonyms)[0] || null;
-      } else {
-        var best = rankForDay(opts.pickFrom || opts.recipes, pool, date, opts.soonDays, opts.synonyms, used.concat(skip[date] || []))[0];
-        if (best && best.score > 0) { rid = best.match.recipe.id; match = best.match; }
+      for (var mi = 0; mi < meals.length; mi++) {
+        var meal = meals[mi];
+        var key = slotKey(date, meal);
+        var rid = null;
+        var match = null;
+        if (Object.prototype.hasOwnProperty.call(fixed, key)) {
+          rid = fixed[key] && byId[fixed[key]] ? fixed[key] : null;
+          if (rid) match = matchRecipes([byId[rid]], pool, date, opts.soonDays, opts.synonyms)[0] || null;
+        } else {
+          var ex = used.concat(skip[key] || []);
+          var cap = MEAL_MAX_MINUTES[meal];
+          var best = null;
+          if (cap) best = rankForDay(from.filter(function (r) { return r.minutes <= cap; }), pool, date, opts.soonDays, opts.synonyms, ex)[0];
+          if (!best || best.score <= 0) best = rankForDay(from, pool, date, opts.soonDays, opts.synonyms, ex)[0];
+          if (best && best.score > 0) { rid = best.match.recipe.id; match = best.match; }
+        }
+        if (rid) used.push(rid);
+        if (match) {
+          match.have.forEach(function (h) { usedItems[h.item.id] = true; });
+          consumePool(pool, match.have);
+        }
+        out.push({ date: date, meal: meal, recipeId: rid });
       }
-      if (rid) used.push(rid);
-      if (match) {
-        match.have.forEach(function (h) { usedItems[h.item.id] = true; });
-        consumePool(pool, match.have);
-      }
-      out.push({ date: date, recipeId: rid });
     }
     return { days: out, unusedUrgent: unusedUrgentItems(opts.items, usedItems, opts.start, opts.days, opts.soonDays) };
   }
@@ -1228,9 +1249,17 @@
   /** 식단: { start, days: [{date, recipeId, done, locked, skip: []}] } */
   function normalizePlan(p) {
     if (!p || !Array.isArray(p.days) || !isISODate(p.start)) return null;
-    var days = p.days.filter(function (d) { return d && isISODate(d.date); }).slice(0, 14).map(function (d) {
+    var seen = {};
+    var days = p.days.filter(function (d) {
+      if (!d || !isISODate(d.date)) return false;
+      var k = slotKey(d.date, MEALS.indexOf(d.meal) >= 0 ? d.meal : 'dinner');
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    }).slice(0, 42).map(function (d) {
       return {
         date: d.date,
+        meal: MEALS.indexOf(d.meal) >= 0 ? d.meal : 'dinner',
         recipeId: typeof d.recipeId === 'string' && d.recipeId ? d.recipeId.slice(0, 60) : null,
         done: !!d.done,
         locked: !!d.locked,
@@ -1272,6 +1301,7 @@
     if (sd >= 1 && sd <= 14) s.settings.soonDays = Math.round(sd);
     var pd = raw.settings && Number(raw.settings.planDays);
     if (pd === 3 || pd === 5 || pd === 7) s.settings.planDays = pd;
+    s.settings.meals = normalizeMeals(raw.settings && raw.settings.meals);
     var nt = raw.settings && raw.settings.notify;
     var hr = nt ? Math.round(Number(nt.hour)) : 9;
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
@@ -1525,6 +1555,9 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    slotKey: slotKey,
+    normalizeMeals: normalizeMeals,
+    MEAL_LABEL: MEAL_LABEL,
     recipeFromForm: recipeFromForm,
     isRecipePhoto: isRecipePhoto,
     normalizeSets: normalizeSets,
