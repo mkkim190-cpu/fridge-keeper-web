@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>냉장고지기</title>
+  <meta name="description" content="냉장고 식재료와 유통기한을 관리하고, 남은 재료로 만들 요리를 찾는 앱">
+  <meta name="theme-color" content="#EDF2F5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D151B" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="냉장고지기">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <!-- local-only:start -->
+  <style>:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }</style>
+  <!-- local-only:end -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<!-- shell:start -->
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true">
+          <rect x="7" y="2" width="20" height="30" rx="5" fill="var(--accent)"/>
+          <path d="M7 13h20" stroke="var(--bg)" stroke-width="2"/>
+          <path d="M11.5 6.5v3M11.5 17v5" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <h1 class="brand-name">냉장고지기</h1>
+          <p class="brand-date" id="today-label"></p>
+        </div>
+      </div>
+      <button class="icon-btn" data-action="open-settings" aria-label="설정">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      </button>
+    </div>
+  </header>
+  <main class="view" id="view" tabindex="-1"></main>
+  <button class="fab" id="fab" data-action="add-item">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>재료 넣기
+  </button>
+  <nav class="tabbar" id="tabbar" aria-label="메뉴"></nav>
+  <div class="sheet-layer" id="sheet-layer" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p style="padding:16px">냉장고지기는 자바스크립트가 켜져 있어야 동작해요.</p></noscript>
+</div>
+<!-- shell:end -->
+<script src="src/core.js"></script>
+<script src="src/data.js"></script>
+<script src="src/app.js"></script>
+<!-- local-only:start -->
+<script>
+  // 오프라인 사용(홈 화면 앱). http(s)로 열었을 때만 동작합니다.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
+<!-- local-only:end -->
+</body>
+</html>

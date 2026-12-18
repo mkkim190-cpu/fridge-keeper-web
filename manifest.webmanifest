@@ -1,0 +1,16 @@
+{
+  "name": "냉장고지기",
+  "short_name": "냉장고지기",
+  "description": "냉장고 식재료와 유통기한을 관리하고, 남은 재료로 만들 요리를 찾아요.",
+  "lang": "ko",
+  "start_url": "./#fridge",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#EDF2F5",
+  "theme_color": "#0F6A86",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

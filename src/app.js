@@ -1,0 +1,2273 @@
+/*
+ * 냉장고지기 app — 화면 그리기와 사용자 동작 처리.
+ * 데이터는 이 기기 브라우저의 localStorage 에만 저장됩니다.
+ */
+(function () {
+  'use strict';
+
+  var C = window.FridgeCore;
+  var D = window.FridgeData;
+  var STORAGE_KEY = 'fridge-keeper/v1';
+  var VIEWS = ['fridge', 'plan', 'recipes', 'shopping', 'stats'];
+
+  /* ---------- 저장소 ---------- */
+
+  function storageGet() {
+    try { return window.localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
+  }
+  function storageSet(value) {
+    try { window.localStorage.setItem(STORAGE_KEY, value); return true; } catch (e) { return false; }
+  }
+
+  var today = C.toISODate();
+
+  /** 앱이 없을 때 열리는 공개 웹 주소와 안드로이드 앱 이름. */
+  var WEB_URL = 'https://mkkim190-cpu.github.io/fridge-keeper-web/';
+  var APP_PKG = 'app.fridgekeeper.android';
+
+  function loadState() {
+    var raw = storageGet();
+    if (raw) {
+      try { return C.normalizeState(JSON.parse(raw)); } catch (e) { /* 손상된 데이터는 예시로 대체 */ }
+    }
+    return C.normalizeState(D.sampleState(today, C));
+  }
+
+  var state = loadState();
+
+  var ui = {
+    view: viewFromHash(),
+    location: 'all',
+    category: 'all',
+    status: 'all',
+    query: '',
+    sort: 'expiry',
+    recipeFilter: 'all',
+    recipeQuery: '',
+    recipeFocus: null,
+    chef: { wish: '', busy: false, error: '', results: [], ctl: null },
+    month: today.slice(0, 7),
+    sheet: null
+  };
+
+  /* ---------- Claude (claude.ai 화면에서 열었을 때만 쓸 수 있음) ---------- */
+
+  // 캡처 읽기와 AI 셰프는 보는 사람의 Claude 사용량으로 동작합니다. 따로 결제되지 않고, 처음 한 번 허용을 묻습니다.
+  var ai = { sample: null, images: false, maxImages: 1, imageTypes: [] };
+
+  function initClaude() {
+    try {
+      if (!window.claude || typeof window.claude.use !== 'function') return;
+      window.claude.use('sample').then(function (s) {
+        if (!s) return;
+        ai.sample = s;
+        render();
+        if (ui.sheet) renderSheet();
+        if (typeof s.limits === 'function') {
+          s.limits().then(function (l) {
+            if (l && l.images) {
+              ai.images = true;
+              ai.maxImages = l.images.maxCount || 1;
+              ai.imageTypes = l.images.mediaTypes || [];
+            }
+            if (ui.sheet) renderSheet();
+          }, function () {});
+        }
+      }, function () {});
+    } catch (e) { /* Claude 밖에서는 조용히 넘어갑니다 */ }
+  }
+
+  function aiErrorText(e) {
+    var code = e && e.code;
+    if (code === 'not_granted') return 'Claude 사용을 허용하지 않아서 읽지 못했어요. 글을 복사해 붙여 넣어 주세요.';
+    if (code === 'rate_limited') return 'Claude 사용량이 잠시 꽉 찼어요. 조금 뒤에 다시 해 보세요.';
+    if (code === 'session_expired') return 'claude.ai 로그인이 풀렸어요. 다시 로그인한 뒤 해 보세요.';
+    if (code === 'image_rejected') return '이 이미지는 읽을 수 없어요. JPG나 PNG 캡처로 다시 올려 주세요.';
+    if (code === 'invalid_json' || code === 'empty_completion') return '결과를 알아보지 못했어요. 한 번 더 해 보세요.';
+    if (code === 'refused') return '이 내용은 처리하지 못했어요. 다른 캡처로 해 보세요.';
+    return '잠시 연결이 안 됐어요. 다시 해 보세요.';
+  }
+
+  function viewFromHash() {
+    var h = String(window.location.hash || '').replace('#', '');
+    return VIEWS.indexOf(h) >= 0 ? h : 'fridge';
+  }
+
+  var reminderTimer = null;
+
+  function persist() {
+    storageSet(JSON.stringify(state));
+    // 앱에서는 데이터가 바뀔 때마다 알림 내용을 새로 맞춥니다.
+    if (nativeApp) {
+      window.clearTimeout(reminderTimer);
+      reminderTimer = window.setTimeout(scheduleReminders, 1500);
+    }
+  }
+
+  /* ---------- 안드로이드 앱(Capacitor) ---------- */
+
+  var nativeApp = (function () {
+    try {
+      var cap = window.Capacitor;
+      return cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform() ? cap : null;
+    } catch (e) { return null; }
+  })();
+
+  function plugin(name) { return nativeApp && nativeApp.Plugins ? nativeApp.Plugins[name] || null : null; }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  /** 앞으로 7일 동안 매일 정한 시각에 보낼 알림을 다시 예약합니다. 서버 없이 휴대폰 안에서 동작합니다. */
+  function scheduleReminders() {
+    var LN = plugin('LocalNotifications');
+    if (!LN) return Promise.resolve();
+    var cfg = state.settings.notify || {};
+    return LN.getPending().then(function (res) {
+      var ids = ((res && res.notifications) || []).map(function (n) { return { id: n.id }; });
+      return ids.length ? LN.cancel({ notifications: ids }) : null;
+    }).catch(function () { /* 예약된 알림이 없으면 넘어갑니다 */ }).then(function () {
+      if (!cfg.enabled) return null;
+      var byId = {};
+      allRecipes().forEach(function (r) { byId[r.id] = r; });
+      var plan = activePlan();
+      var now = new Date();
+      var list = C.reminderPlan(state.items, plan ? plan.days : [], byId, today, 7).map(function (r, i) {
+        var p = r.date.split('-').map(Number);
+        var at = new Date(p[0], p[1] - 1, p[2], cfg.hour, 0, 0);
+        return { id: 1000 + i, title: r.title, body: r.body, schedule: { at: at, allowWhileIdle: true }, smallIcon: 'ic_stat_fridge' };
+      }).filter(function (n) { return n.schedule.at > now; });
+      return list.length ? LN.schedule({ notifications: list }) : null;
+    }).catch(function () { /* 알림 권한이 없으면 조용히 넘어갑니다 */ });
+  }
+
+  function setReminders(enabled) {
+    var LN = plugin('LocalNotifications');
+    if (!LN) return;
+    var apply = function (granted) {
+      commit(function () { state.settings.notify.enabled = !!granted && enabled; });
+      if (ui.sheet) renderSheet();
+      if (enabled && !granted) showToast('알림 권한이 꺼져 있어요. 휴대폰 설정 → 앱 → 냉장고지기에서 알림을 허용해 주세요.');
+      else if (enabled) showToast('매일 ' + state.settings.notify.hour + '시에 유통기한 알림을 보내요.');
+    };
+    if (!enabled) { apply(false); return; }
+    LN.requestPermissions().then(function (r) { apply(r && r.display === 'granted'); }, function () { apply(false); });
+  }
+
+  function initNative() {
+    if (!nativeApp) return;
+    document.documentElement.classList.add('is-native');
+    var App = plugin('App');
+    if (App && App.addListener) {
+      // 휴대폰 뒤로가기: 열린 창 닫기 → 냉장고 탭으로 → 앱 종료
+      App.addListener('backButton', function () {
+        if (ui.sheet) { closeSheet(false); return; }
+        if (ui.view !== 'fridge') { setView('fridge'); return; }
+        App.exitApp();
+      });
+      App.addListener('appStateChange', function (st) {
+        if (st && st.isActive) { checkDay(); scheduleReminders(); }
+      });
+    }
+    var LN = plugin('LocalNotifications');
+    if (LN && LN.addListener) {
+      LN.addListener('localNotificationActionPerformed', function () { setView('fridge'); });
+    }
+    var Share = plugin('ShareIn');
+    if (Share && Share.addListener) Share.addListener('shared', takeShared);
+    takeShared();
+    scheduleReminders();
+  }
+
+  /** 쇼핑 앱에서 "공유 → 냉장고지기"로 보낸 글·캡처를 받아 구매내역 가져오기로 엽니다. */
+  function takeShared() {
+    var Share = plugin('ShareIn');
+    if (!Share || !Share.take) return;
+    Share.take().then(function (data) {
+      if (!data) return;
+      var text = typeof data.text === 'string' ? data.text.slice(0, 20000) : '';
+      var files = (Array.isArray(data.images) ? data.images : []).map(function (img, i) {
+        return base64File(img && img.data, (img && img.mime) || 'image/jpeg', 'shared-' + (i + 1) + '.jpg');
+      }).filter(Boolean);
+      if (!text && !files.length && data.open !== 'import') return;
+      openSharedImport(text, files);
+    }).catch(function () { /* 받은 내용이 없으면 넘어갑니다 */ });
+  }
+
+  function base64File(b64, mime, name) {
+    if (typeof b64 !== 'string' || !b64) return null;
+    try {
+      var bin = window.atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: mime });
+      try { return new File([blob], name, { type: mime }); } catch (e) { blob.name = name; return blob; }
+    } catch (e) { return null; }
+  }
+
+  /**
+   * 글이나 파일을 다른 앱으로 보냅니다. 앱에서는 안드로이드 공유 창, 웹에서는 브라우저 공유,
+   * 둘 다 안 되면 복사합니다. 결과: 'sent' | 'copied' | 'failed'
+   */
+  function shareOut(opts) {
+    var Share = plugin('ShareIn');
+    if (Share && Share.send) {
+      return Share.send({ text: opts.text, title: opts.title || '냉장고지기', filename: opts.filename || null })
+        .then(function () { return 'sent'; }, function () { return copyText(opts.text); });
+    }
+    if (navigator.share && !opts.filename) {
+      return navigator.share({ title: opts.title, text: opts.text }).then(function () { return 'sent'; }, function (e) {
+        return e && e.name === 'AbortError' ? 'cancelled' : copyText(opts.text);
+      });
+    }
+    return copyText(opts.text);
+  }
+
+  function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(function () { return 'copied'; }, function () { return 'failed'; });
+      }
+    } catch (e) { /* 아래로 */ }
+    return Promise.resolve('failed');
+  }
+
+  function openSharedImport(text, files) {
+    if (ui.sheet && ui.sheet.ctl && ui.sheet.ctl.abort) { try { ui.sheet.ctl.abort(); } catch (e) { /* 무시 */ } }
+    ui.sheet = null;
+    if (ui.view !== 'fridge') setView('fridge');
+    openImport();
+    var s = ui.sheet;
+    if (!text && !files.length) return;
+    s.text = text;
+    s.shared = true;
+    if (files.length) readImportImages(files);
+    else readImportText();
+  }
+
+  /** 주소가 #import 또는 #import=<주문목록 글>이면 가져오기 화면을 엽니다(주문목록 책갈피, 앱이 없을 때의 웹). */
+  function takeHashImport() {
+    var r = C.parseImportHash(window.location.hash);
+    if (!r) return false;
+    try { window.history.replaceState(null, '', '#fridge'); } catch (e) { /* 무시 */ }
+    openSharedImport(r.text.trim(), []);
+    return true;
+  }
+
+  function isAndroidWeb() {
+    return !nativeApp && /Android/i.test(navigator.userAgent || '');
+  }
+
+  /* ---------- 유틸 ---------- */
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  function findItem(id) {
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return state.items[i];
+    return null;
+  }
+
+  function emojiFor(item) { return item.emoji || D.categoryEmoji(item.category); }
+
+  function soonDays() { return state.settings.soonDays; }
+
+  function itemStatus(item) { return C.freshness(C.daysLeft(item, today), soonDays()); }
+
+  var ICON_PATHS = {
+    share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>',
+    fridge: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M5 10h14M8.5 5.5v2M8.5 13v3"/>',
+    cart: '<path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
+    pot: '<path d="M4 10h16v5.5a4.5 4.5 0 0 1-4.5 4.5h-7A4.5 4.5 0 0 1 4 15.5z"/><path d="M2 10h20M9 6.8c0-1.2 1.2-1.6 1.2-2.8M14 6.8c0-1.2 1.2-1.6 1.2-2.8"/>',
+    chart: '<path d="M4 4v16h16"/><path d="M8.5 16v-4M12.5 16V8M16.5 16v-6"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    left: '<path d="M14.5 6l-6 6 6 6"/>',
+    right: '<path d="M9.5 6l6 6-6 6"/>',
+    receipt: '<path d="M6 3h12v18l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6"/>',
+    snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 4L12 6l2.5-2M9.5 20l2.5-2 2.5 2"/>'
+  };
+
+  function won(n) { return Math.round(n).toLocaleString('ko-KR') + '원'; }
+
+  /** 기본 레시피와 내가 저장한 레시피 */
+  function allRecipes() { return D.RECIPES.concat(state.myRecipes); }
+
+  function findRecipe(key) {
+    var list = allRecipes().concat(ui.chef.results);
+    for (var i = 0; i < list.length; i++) if (list[i].id === key) return list[i];
+    return null;
+  }
+
+  function emptyState() { return C.normalizeState({ settings: state.settings }); }
+
+  function icon(name) {
+    return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + '</svg>';
+  }
+
+  /* ---------- 상태 변경 + 되돌리기 ---------- */
+
+  /**
+   * 상태를 바꾸고 저장한 뒤 다시 그립니다. 토스트를 주면 '되돌리기'를 함께 띄웁니다.
+   */
+  function commit(mutator, toast) {
+    var before = JSON.stringify(state);
+    mutator();
+    persist();
+    render();
+    if (toast) {
+      var actions = [{ label: '되돌리기', run: function () { state = JSON.parse(before); persist(); render(); showToast('되돌렸어요.'); } }];
+      showToast(toast.msg, actions.concat(toast.extra || []));
+    }
+  }
+
+  function historyEntry(item, action) {
+    var price = item.unitPrice ? Math.round(item.unitPrice * Number(item.qty || 0)) : null;
+    return { id: C.uid(), name: item.name, emoji: emojiFor(item), category: item.category, action: action, at: today, ts: Date.now(), price: price || null };
+  }
+
+  function canFreeze(item) {
+    if (!item || item.location === 'freezer') return false;
+    var p = C.findPreset(item.name, D.PRESETS);
+    return !(p && D.NO_FREEZE.indexOf(p.name) >= 0);
+  }
+
+  function freezeItem(id) {
+    var item = findItem(id);
+    if (!item) return;
+    var preset = C.findPreset(item.name, D.PRESETS);
+    var exp = C.addDays(today, preset ? C.presetShelfDays(preset, 'freezer') : 30);
+    if (item.expiresAt && item.expiresAt > exp) exp = item.expiresAt;
+    closeSheet(true);
+    commit(function () {
+      state.items = state.items.map(function (x) { return x.id === id ? Object.assign({}, x, { location: 'freezer', expiresAt: exp }) : x; });
+    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요. 유통기한을 ' + C.formatDate(exp) + '로 늦췄어요.' });
+  }
+
+  function inShoppingList(name) {
+    var key = C.canonical(name, D.SYNONYMS);
+    return state.shopping.some(function (s) { return !s.done && C.canonical(s.name, D.SYNONYMS) === key; });
+  }
+
+  function addToShoppingAction(name) {
+    if (inShoppingList(name)) return [];
+    return [{
+      label: '장보기에 추가',
+      run: function () {
+        if (inShoppingList(name)) return;
+        state.shopping.unshift({ id: C.uid(), name: name, done: false, addedAt: Date.now() });
+        persist();
+        render();
+        showToast(name + C.josa(name, '을', '를') + ' 장보기 목록에 넣었어요.');
+      }
+    }];
+  }
+
+  function finishItem(id, action) {
+    var item = findItem(id);
+    if (!item) return;
+    closeSheet(true);
+    commit(function () {
+      state.items = state.items.filter(function (x) { return x.id !== id; });
+      state.history.push(historyEntry(item, action));
+    }, {
+      msg: item.name + C.josa(item.name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : ' 다 먹었어요.'),
+      extra: addToShoppingAction(item.name)
+    });
+  }
+
+  function useOne(id) {
+    var item = findItem(id);
+    if (!item) return;
+    if (C.isBulkUnit(item.unit) || Number(item.qty) <= 1) { finishItem(id, 'consumed'); return; }
+    var res = C.applyUse(item, 1);
+    commit(function () {
+      state.items = state.items.map(function (x) { return x.id === id ? res.item : x; });
+    }, { msg: item.name + ' 1' + item.unit + ' 먹었어요. ' + C.formatQty(res.item.qty, item.unit) + ' 남았어요.' });
+    if (ui.sheet && ui.sheet.type === 'item' && ui.sheet.id === id) {
+      ui.sheet.draft.qty = res.item.qty;
+      renderSheet();
+    }
+  }
+
+  /* ---------- 화면: 냉장고 ---------- */
+
+  var STATUS_GROUPS = [
+    { key: 'expired', title: '유통기한 지남' },
+    { key: 'today', title: '오늘까지' },
+    { key: 'soon', title: '곧 끝나요' },
+    { key: 'ok', title: '여유 있어요' },
+    { key: 'none', title: '기한 없음' }
+  ];
+
+  function renderFridge() {
+    var sum = C.summarize(state.items, today, soonDays());
+    var html = '';
+
+    if (state.sample) {
+      html += '<div class="banner"><p>지금 보이는 재료와 기록은 <strong>예시</strong>예요. 둘러본 뒤 비우고 내 냉장고를 채워 보세요.</p>' +
+        '<button class="btn btn-sm" data-action="clear-sample">예시 비우고 시작</button></div>';
+    }
+
+    var attention = sum.today + sum.soon;
+    html += '<div class="summary" role="group" aria-label="상태로 거르기">' +
+      tile('expired', sum.expired, '유통기한 지남', 'is-bad') +
+      tile('attention', attention, soonDays() + '일 안에 먹기', 'is-warn') +
+      tile('all', sum.total, '전체 재료', '') +
+      '</div>';
+
+    html += todaysPick();
+
+    html += '<button class="entry" data-action="open-import">' + icon('receipt') +
+      '<span class="entry-txt"><strong>쇼핑몰 구매내역 가져오기</strong>' +
+      '<span>쿠팡, G마켓, 옥션, 11번가, 토스쇼핑 주문목록을 붙여 넣거나 캡처를 올리세요</span></span>' + icon('right') + '</button>';
+
+    html += '<div class="seg" role="group" aria-label="보관 위치">' +
+      segBtn('all', '전체', sum.total) +
+      D.LOCATIONS.map(function (l) { return segBtn(l.key, l.label, sum.byLocation[l.key]); }).join('') +
+      '</div>';
+
+    html += '<div class="toolbar">' +
+      '<label class="search">' + icon('search') + '<span class="sr-only">재료 검색</span>' +
+      '<input id="q" type="search" placeholder="재료나 메모 검색" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
+      '<label class="sr-only" for="sort">정렬</label>' +
+      '<select id="sort" class="select" data-bind="sort">' +
+      opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
+      '</select></div>';
+
+    var inLocation = state.items.filter(function (it) { return ui.location === 'all' || it.location === ui.location; });
+    var cats = D.CATEGORIES.filter(function (c) {
+      return c.name === ui.category || inLocation.some(function (it) { return it.category === c.name; });
+    });
+    if (cats.length > 1 || ui.category !== 'all') {
+      html += '<div class="chips" role="group" aria-label="종류">' +
+        '<button class="chip" data-action="category" data-value="all" aria-pressed="' + (ui.category === 'all') + '">전체</button>' +
+        cats.map(function (c) {
+          return '<button class="chip" data-action="category" data-value="' + esc(c.name) + '" aria-pressed="' + (ui.category === c.name) + '">' + c.emoji + ' ' + esc(c.name) + '</button>';
+        }).join('') + '</div>';
+    }
+
+    html += '<div id="fridge-results" class="group">' + renderFridgeResults() + '</div>';
+    return html;
+  }
+
+  /** 기한이 가까운 재료를 가장 많이 쓰는 요리 하나 */
+  function todaysPick() {
+    var plan = activePlan();
+    var todayPlan = plan ? plan.days.filter(function (d) { return d.date === today && d.recipeId && !d.done; })[0] : null;
+    var planned = todayPlan ? findRecipe(todayPlan.recipeId) : null;
+    if (planned) {
+      return '<section class="pick" aria-label="오늘 식단"><div class="pick-txt"><span class="pick-label">오늘 식단</span>' +
+        '<strong>' + esc(planned.name) + '</strong><span class="hint">' + planned.minutes + '분 · 재료: ' + esc(planned.ingredients.join(', ')) + '</span></div>' +
+        '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + planDayIndex(today) + '">요리했어요</button>' +
+        '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
+    }
+    var m = C.matchRecipes(allRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return x.urgentCount > 0; })[0];
+    if (!m) return '';
+    var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) {
+      return h.item.name + '(' + C.dday(C.daysLeft(h.item, today)) + ')';
+    });
+    return '<section class="pick" aria-label="오늘의 추천 요리"><div class="pick-txt"><span class="pick-label">오늘 해 먹기 좋은 요리</span>' +
+      '<strong>' + esc(m.recipe.name) + '</strong>' +
+      '<span class="hint">' + esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1].replace(/\(.*\)$/, ''), '을', '를') + ' 먼저 써요 · 재료 ' + m.have.length + '/' + m.recipe.ingredients.length + '</span></div>' +
+      '<button class="btn btn-sm" data-action="show-recipe" data-key="' + esc(m.recipe.id) + '">레시피 보기</button></section>';
+  }
+
+  function tile(key, n, label, cls) {
+    var pressed = ui.status === key || (key === 'all' && ui.status === 'all');
+    return '<button class="tile ' + cls + (n ? ' has-count' : '') + '" data-action="status" data-value="' + key + '" aria-pressed="' + pressed + '">' +
+      '<span class="tile-num">' + n + '</span><span class="tile-label">' + esc(label) + '</span></button>';
+  }
+
+  function segBtn(key, label, count) {
+    return '<button data-action="location" data-value="' + key + '" aria-pressed="' + (ui.location === key) + '">' +
+      esc(label) + ' <span class="count">' + count + '</span></button>';
+  }
+
+  function opt(value, label, current) {
+    return '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }
+
+  function renderFridgeResults() {
+    var filtered = C.filterItems(state.items, { location: ui.location, category: ui.category, query: ui.query, status: ui.status }, today, soonDays());
+    var list = C.sortItems(filtered, ui.sort, today);
+
+    if (!state.items.length) {
+      return '<div class="empty"><strong>냉장고가 비어 있어요</strong><p>장 본 재료를 넣어 두면 유통기한이 가까운 순서로 알려 드려요.</p>' +
+        '<button class="btn btn-primary" data-action="add-item">' + icon('plus') + '첫 재료 넣기</button></div>';
+    }
+    if (!list.length) {
+      return '<div class="empty"><strong>조건에 맞는 재료가 없어요</strong><p>검색어나 거르기 조건을 바꿔 보세요.</p>' +
+        '<button class="btn" data-action="reset-filters">조건 모두 풀기</button></div>';
+    }
+
+    if (ui.sort !== 'expiry') return '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
+
+    return STATUS_GROUPS.map(function (g) {
+      var rows = list.filter(function (it) { return itemStatus(it) === g.key; });
+      if (!rows.length) return '';
+      var title = g.key === 'soon' ? g.title + ' (' + soonDays() + '일 이내)' : g.title;
+      return '<section class="group group-' + g.key + '"><h2 class="group-title">' + esc(title) + ' <span class="n">' + rows.length + '</span></h2>' +
+        '<ul class="items">' + rows.map(itemRow).join('') + '</ul></section>';
+    }).join('');
+  }
+
+  function itemRow(it) {
+    var left = C.daysLeft(it, today);
+    var st = C.freshness(left, soonDays());
+    var meta = [];
+    if (ui.location === 'all') meta.push(D.locationLabel(it.location));
+    meta.push(C.formatQty(it.qty, it.unit));
+    if (it.expiresAt) meta.push(C.formatShortDate(it.expiresAt) + '까지');
+    if (it.memo) meta.push(it.memo);
+    var finishes = C.isBulkUnit(it.unit) || Number(it.qty) <= 1;
+    var useLabel = finishes ? '다 먹음' : '−1' + it.unit;
+    var useAria = finishes ? it.name + ' 다 먹음' : it.name + ' 1' + it.unit + ' 먹음';
+    return '<li class="item st-' + st + ' loc-' + it.location + '">' +
+      '<button class="item-main" data-action="open-item" data-id="' + esc(it.id) + '">' +
+      '<span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
+      '<span class="item-body"><span class="item-name">' + esc(it.name) + '</span><span class="item-meta">' + esc(meta.join(' · ')) + '</span></span>' +
+      '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
+      '</button>' +
+      '<button class="item-use" data-action="use-one" data-id="' + esc(it.id) + '" aria-label="' + esc(useAria) + '">' + esc(useLabel) + '</button>' +
+      '</li>';
+  }
+
+  /* ---------- 화면: 장보기 ---------- */
+
+  function renderShopping() {
+    var html = '<h1 class="view-title">장보기</h1>';
+    html += '<form class="add-row" id="shop-form" autocomplete="off">' +
+      '<label class="sr-only" for="shop-input">살 것</label>' +
+      '<input class="input" id="shop-input" maxlength="40" placeholder="살 것 적기 (예: 대파)">' +
+      '<button class="btn btn-primary" type="submit">추가</button></form>';
+
+    var sugg = C.shoppingSuggestions(state.history, state.items, state.shopping, today, 14, D.SYNONYMS);
+    if (sugg.length) {
+      html += '<div><p class="suggest-title">최근 다 먹은 재료</p><div class="chips wrap">' +
+        sugg.map(function (s) {
+          return '<button class="chip" data-action="shop-add-name" data-name="' + esc(s.name) + '">' + icon('plus') + esc((s.emoji ? s.emoji + ' ' : '') + s.name) + '</button>';
+        }).join('') + '</div></div>';
+    }
+
+    var todo = state.shopping.filter(function (s) { return !s.done; });
+    var done = state.shopping.filter(function (s) { return s.done; });
+
+    if (!state.shopping.length) {
+      html += '<div class="empty"><strong>살 것이 없어요</strong><p>다 먹은 재료나 레시피에서 모자란 재료를 여기에 모아 둘 수 있어요.</p></div>';
+      return html;
+    }
+
+    if (todo.length) {
+      html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
+        '<button class="btn btn-ghost btn-sm" data-action="shop-share">' + icon('share') + '목록 보내기</button></div>' +
+        '<ul class="shop-list">' + todo.map(shopRow).join('') + '</ul>';
+    }
+    if (done.length) {
+      html += '<h2 class="section-title">산 것 ' + done.length + ' · 냉장고에 넣으면 목록에서 빠져요</h2><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
+        '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
+    }
+    return html;
+  }
+
+  function shopRow(s) {
+    var preset = C.findPreset(s.name, D.PRESETS);
+    var em = preset ? preset.emoji + ' ' : '';
+    return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
+      '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
+      '<span class="shop-name">' + esc(em + s.name) + '</span>' +
+      (s.done ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
+      '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
+      '</li>';
+  }
+
+  /* ---------- 화면: 식단 ---------- */
+
+  /** 오늘 이후 날이 남아 있는 식단만 씁니다. */
+  function activePlan() {
+    var p = state.plan;
+    if (!p || !p.days.length) return null;
+    return p.days[p.days.length - 1].date >= today ? p : null;
+  }
+
+  function planDayIndex(date) {
+    var p = state.plan;
+    if (!p) return -1;
+    for (var i = 0; i < p.days.length; i++) if (p.days[i].date === date) return i;
+    return -1;
+  }
+
+  /** 다 먹은 날은 이미 냉장고에서 재료를 뺐으니, 다시 계산할 때는 재료를 쓰지 않는 날로 둡니다. */
+  function planFixedFor(exceptIndex) {
+    var fixed = {};
+    state.plan.days.forEach(function (d, i) {
+      if (i === exceptIndex || d.date < today) return;
+      fixed[d.date] = d.done ? null : d.recipeId;
+    });
+    return fixed;
+  }
+
+  function doneRecipeIds() {
+    return state.plan ? state.plan.days.filter(function (d) { return d.done && d.recipeId; }).map(function (d) { return d.recipeId; }) : [];
+  }
+
+  /** 식단 짜기. keep: 고정했거나 다 먹은 날은 그대로 둡니다. */
+  function generatePlan(keep) {
+    var n = state.settings.planDays || 7;
+    var prev = {};
+    var fixed = {};
+    var skip = {};
+    var done = keep ? doneRecipeIds() : [];
+    if (keep && state.plan) {
+      state.plan.days.forEach(function (d) {
+        if (d.date < today) return;
+        prev[d.date] = d;
+        if (d.done) fixed[d.date] = null;
+        else if (d.locked) fixed[d.date] = d.recipeId;
+      });
+    }
+    for (var i = 0; i < n; i++) skip[C.addDays(today, i)] = done;
+    var res = C.planMeals({ recipes: allRecipes(), items: state.items, start: today, days: n, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fixed, skip: skip });
+    state.plan = {
+      start: today,
+      days: res.days.map(function (d) {
+        var p = prev[d.date];
+        if (p && p.done) return { date: d.date, recipeId: p.recipeId, done: true, locked: p.locked, skip: [] };
+        return { date: d.date, recipeId: d.recipeId, done: false, locked: !!(p && p.locked), skip: [] };
+      })
+    };
+  }
+
+  /** 한 날짜만 다시 고릅니다. 나머지 날은 그대로 두고 그 날까지 쓴 재료를 빼고 계산합니다. */
+  function refillDay(index, avoid) {
+    var p = state.plan;
+    var day = p.days[index];
+    var skip = {};
+    skip[day.date] = (day.skip || []).concat(avoid || []).concat(doneRecipeIds());
+    var res = C.planMeals({
+      recipes: allRecipes(), items: state.items, start: today,
+      days: C.daysBetween(today, p.days[p.days.length - 1].date) + 1,
+      soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip
+    });
+    var hit = res.days.filter(function (d) { return d.date === day.date; })[0];
+    return hit ? hit.recipeId : null;
+  }
+
+  function planDowLabel(date) {
+    var p = date.split('-').map(Number);
+    return { dow: C.weekday(date), num: p[1] + '.' + p[2] };
+  }
+
+  function renderPlan() {
+    var n = state.settings.planDays || 7;
+    var plan = activePlan();
+    var html = '<h1 class="view-title">식단</h1>' +
+      '<p class="view-lede">냉장고 재료로 저녁 메뉴를 짜요. 기한이 가까운 재료부터 쓰고, 같은 요리는 겹치지 않아요.</p>';
+
+    html += '<div class="plan-controls"><div class="seg" role="group" aria-label="식단 기간">' +
+      [3, 5, 7].map(function (k) {
+        return '<button data-action="plan-days" data-value="' + k + '" aria-pressed="' + (n === k) + '">' + k + '일</button>';
+      }).join('') + '</div>' +
+      '<button class="btn btn-primary" data-action="plan-make">' + (plan ? '다시 짜기' : '식단 짜기') + '</button></div>';
+
+    if (!plan) {
+      html += '<div class="empty"><strong>아직 식단이 없어요</strong><p>' +
+        (state.items.length ? '식단 짜기를 누르면 지금 냉장고 재료로 ' + n + '일치 저녁 메뉴를 만들어요.' : '냉장고에 재료를 넣으면 그 재료로 식단을 짜 드려요.') +
+        '</p></div>';
+      return html;
+    }
+
+    var sim = C.simulatePlan(allRecipes(), state.items, plan.days.map(function (d) {
+      return d.date < today ? { date: d.date, recipeId: null } : d;
+    }), soonDays(), D.SYNONYMS);
+    var shop = C.planShopping(sim.days, D.SYNONYMS);
+    var toBuy = shop.filter(function (x) { return !inShoppingList(x.name); });
+    var remaining = plan.days.filter(function (d) { return d.date >= today; }).length;
+    var unused = C.unusedUrgentItems(state.items, sim.usedItems, today, remaining, soonDays());
+
+    if (shop.length) {
+      html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개</h3>' +
+        '<ul class="ings">' + shop.map(function (x) {
+          var inList = inShoppingList(x.name);
+          return '<li class="ing ' + (inList ? 'have' : 'miss') + '" title="' + esc(x.dishes.join(', ')) + '">' + esc(x.name) + (inList ? ' · 목록에 있음' : '') + '</li>';
+        }).join('') + '</ul>' +
+        (toBuy.length ? '<div><button class="btn btn-sm" data-action="plan-shop">' + toBuy.length + '개 장보기 목록에 넣기</button></div>' : '<p class="hint">모두 장보기 목록에 있어요.</p>') +
+        '</section>';
+    }
+    if (unused.length) {
+      html += '<p class="tip">식단에 못 넣은 임박 재료: <strong>' + esc(unused.map(function (it) {
+        return it.name + '(' + C.dday(C.daysLeft(it, today)) + ')';
+      }).join(', ')) + '</strong>. 먼저 먹거나 냉동실로 옮겨 보세요.</p>';
+    }
+
+    html += '<ol class="days">' + plan.days.map(function (d, i) { return planDayCard(d, i, sim.days[i]); }).join('') + '</ol>';
+    return html;
+  }
+
+  function planDayCard(d, i, s) {
+    var lab = planDowLabel(d.date);
+    var past = d.date < today;
+    var isToday = d.date === today;
+    var r = d.recipeId ? findRecipe(d.recipeId) : null;
+    var cls = 'day' + (isToday ? ' is-today' : '') + (past ? ' is-past' : '') + (d.done ? ' is-done' : '');
+    var html = '<li class="' + cls + '">' +
+      '<div class="day-date"><span class="dow">' + lab.dow + '</span><span class="dnum">' + lab.num + '</span>' + (isToday ? '<span class="today-tag">오늘</span>' : '') + '</div>' +
+      '<div class="day-body">';
+    if (!r) {
+      html += '<div class="day-title"><span class="free">비어 있어요</span></div>';
+      if (!past) {
+        html += '<p class="hint">외식하거나 남은 음식을 먹는 날로 둬도 돼요.</p>' +
+          '<div class="day-actions"><button class="btn btn-sm" data-action="plan-fill" data-index="' + i + '">채우기</button>' +
+          '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button></div>';
+      }
+      return html + '</div></li>';
+    }
+    html += '<div class="day-title"><strong>' + esc(r.name) + '</strong><span class="meta">' + r.minutes + '분</span>' +
+      (d.locked && !d.done ? '<span class="pill mine">고정</span>' : '') +
+      (d.done ? '<span class="pill ok">해 먹음</span>' : '') + '</div>';
+    if (!d.done && !past && s) {
+      var haveMap = {};
+      s.have.forEach(function (h) { haveMap[h.ingredient] = h; });
+      html += '<ul class="ings">' + r.ingredients.map(function (ing) {
+        var h = haveMap[ing];
+        if (!h) return '<li class="ing miss">' + esc(ing) + '</li>';
+        var left = C.daysLeft(h.item, today);
+        return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
+      }).join('') + '</ul>';
+      if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></details>';
+      html += '<div class="day-actions">' +
+        (isToday || i === 0 ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">요리했어요</button>' : '') +
+        '<button class="btn btn-sm" data-action="plan-swap" data-index="' + i + '">바꾸기</button>' +
+        '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button>' +
+        '<button class="btn btn-sm btn-ghost" data-action="plan-lock" data-index="' + i + '" aria-pressed="' + d.locked + '">' + (d.locked ? '고정 풀기' : '고정') + '</button>' +
+        '<button class="btn btn-sm btn-ghost" data-action="plan-clear" data-index="' + i + '">비우기</button>' +
+        '</div>';
+    } else if (d.done && !past) {
+      html += '<div class="day-actions"><button class="btn btn-sm btn-ghost" data-action="plan-undone" data-index="' + i + '">해 먹음 취소</button></div>';
+    }
+    return html + '</div></li>';
+  }
+
+  /* ---------- 시트: 식단에 넣을 요리 고르기 ---------- */
+
+  function openPlanPick(index) {
+    ui.sheet = { type: 'plan-pick', index: index, query: '', returnFocus: document.activeElement };
+    renderSheet();
+    focusLater('pick-q');
+  }
+
+  function planPickList() {
+    var s = ui.sheet;
+    var day = state.plan.days[s.index];
+    var others = state.plan.days.filter(function (d, i) { return i !== s.index && d.recipeId; }).map(function (d) { return d.recipeId; });
+    var ranked = C.rankForDay(allRecipes(), state.items, day.date, soonDays(), D.SYNONYMS, others).map(function (x) { return x.match; });
+    var rankedIds = ranked.map(function (m) { return m.recipe.id; });
+    var rest = allRecipes().filter(function (r) { return rankedIds.indexOf(r.id) < 0 && others.indexOf(r.id) < 0; })
+      .map(function (r) { return { recipe: r, have: [], missing: r.ingredients, urgentCount: 0 }; });
+    var q = C.normalize(s.query);
+    return ranked.concat(rest).filter(function (m) {
+      return !q || C.normalize(m.recipe.name).indexOf(q) >= 0 || m.recipe.ingredients.some(function (x) { return C.normalize(x).indexOf(q) >= 0; });
+    }).slice(0, 40);
+  }
+
+  function renderPlanPickList() {
+    var list = planPickList();
+    if (!list.length) return '<p class="hint">맞는 요리가 없어요.</p>';
+    return '<ul class="pick-list">' + list.map(function (m) {
+      var r = m.recipe;
+      return '<li><button class="pick-row" data-action="plan-pick-set" data-key="' + esc(r.id) + '">' +
+        '<span class="pick-name">' + esc(r.name) + '</span>' +
+        '<span class="hint">' + r.minutes + '분' + (m.urgentCount ? ' · 임박 재료 ' + m.urgentCount + '개' : '') + '</span>' +
+        '<span class="match' + (m.missing.length ? '' : ' full') + '">' + m.have.length + '/' + r.ingredients.length + '</span>' +
+        '</button></li>';
+    }).join('') + '</ul>';
+  }
+
+  function renderPlanPickSheet() {
+    var s = ui.sheet;
+    var day = state.plan.days[s.index];
+    var lab = planDowLabel(day.date);
+    var body = '<label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
+      '<input id="pick-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" data-bind="pick-query" value="' + esc(s.query) + '"></label>' +
+      '<p class="hint">있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요.</p>' +
+      '<div id="pick-results">' + renderPlanPickList() + '</div>';
+    return sheetFrame(lab.num + ' (' + lab.dow + ') 요리 고르기', body, '<span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
+  }
+
+  /* ---------- 화면: 레시피 ---------- */
+
+  var RECIPE_FILTERS = [
+    { key: 'all', label: '전체' },
+    { key: 'urgent', label: '임박 재료 쓰는 요리' },
+    { key: 'ready', label: '재료가 다 있는 요리' },
+    { key: 'quick', label: '15분 이내' },
+    { key: 'mine', label: '내 레시피' }
+  ];
+
+  function recipeMatches() {
+    return C.matchRecipes(allRecipes(), state.items, today, soonDays(), D.SYNONYMS);
+  }
+
+  function passesRecipeFilter(m, key) {
+    if (key === 'urgent') return m.urgentCount > 0;
+    if (key === 'ready') return !m.missing.length;
+    if (key === 'quick') return m.recipe.minutes <= 15;
+    if (key === 'mine') return !!m.recipe.custom;
+    return true;
+  }
+
+  function renderRecipes() {
+    var html = '<h1 class="view-title">냉장고 파먹기</h1>' +
+      '<p class="view-lede">지금 있는 재료로 만들 수 있는 요리예요. 기한이 가까운 재료를 쓰는 요리가 위에 와요.</p>';
+
+    html += renderChef();
+
+    var matches = recipeMatches();
+    html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
+      '<input id="recipe-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label></div>';
+    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.map(function (f) {
+      var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
+      return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
+        esc(f.label) + ' <span class="sub">' + n + '</span></button>';
+    }).join('') + '</div>';
+
+    html += '<div id="recipe-results">' + renderRecipeResults() + '</div>';
+    return html;
+  }
+
+  function renderRecipeResults() {
+    var q = C.normalize(ui.recipeQuery);
+    var list = recipeMatches().filter(function (m) {
+      if (!passesRecipeFilter(m, ui.recipeFilter)) return false;
+      if (!q) return true;
+      return C.normalize(m.recipe.name).indexOf(q) >= 0 || m.recipe.ingredients.some(function (i) { return C.normalize(i).indexOf(q) >= 0; });
+    });
+    if (ui.recipeFocus) {
+      var fi = -1;
+      list.forEach(function (m, i) { if (m.recipe.id === ui.recipeFocus) fi = i; });
+      if (fi > 0) list.unshift(list.splice(fi, 1)[0]);
+    }
+    if (!list.length) {
+      var why = !state.items.length ? '냉장고에 재료를 넣으면 만들 수 있는 요리를 찾아 드려요.'
+        : ui.recipeFilter === 'mine' ? 'AI 셰프 추천에서 마음에 드는 요리를 저장하면 여기에 모여요.'
+          : '검색어나 거르기 조건을 바꿔 보세요.';
+      return '<div class="empty"><strong>맞는 요리가 없어요</strong><p>' + why + '</p></div>';
+    }
+    return '<div class="recipes">' + list.map(function (m) { return recipeCard(m, { open: m.recipe.id === ui.recipeFocus }); }).join('') + '</div>';
+  }
+
+  /** opts: { open: 만드는 법 펼침, ai: AI 추천 결과 카드 } */
+  function recipeCard(m, opts) {
+    opts = opts || {};
+    var r = m.recipe;
+    var total = r.ingredients.length;
+    var haveMap = {};
+    m.have.forEach(function (h) { haveMap[h.ingredient] = h; });
+    var chips = r.ingredients.map(function (ing) {
+      var h = haveMap[ing];
+      if (!h) return '<li class="ing miss" title="없음">' + esc(ing) + '</li>';
+      var left = C.daysLeft(h.item, today);
+      return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '" title="' + esc(h.item.name + ' · ' + C.leftText(left)) + '">' +
+        esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
+    }).join('');
+    var missingToBuy = m.missing.filter(function (x) { return !inShoppingList(x); });
+    var key = esc(r.id);
+    var actions = '';
+    if (opts.ai) {
+      actions += '<button class="btn btn-sm btn-primary" data-action="chef-save" data-key="' + key + '">내 레시피에 저장</button>';
+    }
+    if (m.have.length) actions += '<button class="btn btn-sm" data-action="cook-open" data-key="' + key + '">요리했어요</button>';
+    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '">없는 재료 ' + missingToBuy.length + '개 장보기에</button>';
+    actions += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener">만개의레시피에서 보기</a>';
+    if (r.custom && !opts.ai) actions += '<button class="btn btn-sm btn-ghost btn-danger" data-action="my-recipe-delete" data-key="' + key + '">삭제</button>';
+    return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + '" id="recipe-' + key + '">' +
+      '<div class="recipe-head"><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
+      '<span class="meta">' + r.minutes + '분</span>' +
+      '<span class="match' + (m.missing.length ? '' : ' full') + '" title="있는 재료 / 필요한 재료">' + m.have.length + '/' + total + '</span></div>' +
+      (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
+      '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
+      (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
+      (r.steps.length ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary><ol>' + r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></details>' : '') +
+      '<div class="recipe-actions">' + actions + '</div>' +
+      '</article>';
+  }
+
+  /* ---------- AI 셰프 ---------- */
+
+  function renderChef() {
+    if (!ai.sample) return '';
+    var c = ui.chef;
+    var html = '<section class="panel chef" aria-labelledby="chef-title">' +
+      '<div class="chef-head">' + icon('spark') + '<h2 id="chef-title">AI 셰프에게 추천받기</h2></div>' +
+      '<p class="hint">냉장고 재료를 보고 Claude가 새 요리 3가지를 제안해요. 기한이 가까운 재료를 먼저 써요.</p>' +
+      '<form class="add-row" id="chef-form" autocomplete="off"><label class="sr-only" for="chef-wish">원하는 것</label>' +
+      '<input class="input" id="chef-wish" data-bind="chef-wish" maxlength="80" placeholder="원하는 것 (예: 매운 거, 15분 안에, 아이 반찬)" value="' + esc(c.wish) + '">' +
+      (c.busy ? '<button class="btn" type="button" data-action="chef-stop">그만</button>' : '<button class="btn btn-primary" type="submit">추천받기</button>') +
+      '</form>';
+    if (c.busy) html += '<p class="hint" role="status">Claude가 레시피를 생각하고 있어요. 30초쯤 걸릴 수 있어요.</p>';
+    if (c.error) html += '<p class="err" role="alert">' + esc(c.error) + '</p>';
+    if (c.results.length) {
+      var ms = C.matchRecipes(c.results, state.items, today, soonDays(), D.SYNONYMS);
+      // 냉장고 재료와 하나도 안 겹치는 추천도 보여 줍니다.
+      var shown = c.results.map(function (r) {
+        return ms.filter(function (m) { return m.recipe === r; })[0] || { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 };
+      });
+      html += '<div class="recipes">' + shown.map(function (m) { return recipeCard(m, { ai: true, open: true }); }).join('') + '</div>';
+    }
+    return html + '</section>';
+  }
+
+  function askChef() {
+    var c = ui.chef;
+    if (!ai.sample || c.busy) return;
+    var usable = C.sortItems(state.items, 'expiry', today).filter(function (it) {
+      var l = C.daysLeft(it, today);
+      return l === null || l >= 0;
+    }).slice(0, 60);
+    if (!usable.length) { c.error = '냉장고에 재료가 없어요. 재료를 먼저 넣어 주세요.'; render(); return; }
+    var lines = usable.map(function (it) {
+      return '- ' + it.name + ' ' + C.formatQty(it.qty, it.unit) + ' (' + C.leftText(C.daysLeft(it, today)) + ')';
+    });
+    var prompt = [
+      '너는 한국 가정식에 밝은 요리사야. 아래는 우리 집 냉장고 재료와 남은 유통기한이야.',
+      lines.join('\n'),
+      '',
+      '요청: ' + (c.wish.trim() || '특별한 요청 없음'),
+      '',
+      '이 재료를 최대한 활용하는 요리 3가지를 추천해. 기한이 가까운 재료를 먼저 쓰고, 냉장고에 없는 재료는 요리마다 2개 이하로 해. 양념(간장, 소금, 설탕, 기름 등)은 있다고 봐.',
+      'JSON 배열로만 답해. 각 항목: {"name": 요리 이름, "minutes": 조리 시간(분, 숫자), "ingredients": [재료 이름 — 냉장고에 있는 건 위 목록의 이름 그대로, 양념 제외], "seasonings": [양념 이름], "steps": [짧은 단계 3~5개], "note": 이 요리를 고른 이유 한 문장}',
+      '예: [{"name":"두부조림","minutes":20,"ingredients":["두부","대파"],"seasonings":["간장","고춧가루"],"steps":["두부를 부친다.","양념장을 붓고 졸인다."],"note":"오늘까지인 두부를 쓸 수 있어요."}]'
+    ].join('\n');
+    var ctl = new AbortController();
+    c.busy = true; c.error = ''; c.ctl = ctl;
+    render();
+    ai.sample.json(prompt, { signal: ctl.signal, cache: false }).then(function (data) {
+      var arr = Array.isArray(data) ? data : (data && Array.isArray(data.recipes) ? data.recipes : []);
+      c.results = arr.map(function (r) {
+        var n = C.normalizeRecipe(r);
+        if (n) n.id = 'ai-' + C.uid();
+        return n;
+      }).filter(Boolean).slice(0, 5);
+      if (!c.results.length) c.error = '추천을 알아보지 못했어요. 한 번 더 눌러 주세요.';
+    }, function (e) {
+      if (!e || e.code !== 'cancelled') c.error = aiErrorText(e);
+    }).then(function () {
+      c.busy = false; c.ctl = null;
+      if (ui.view === 'recipes') render();
+    });
+  }
+
+  /* ---------- 시트: 요리했어요 ---------- */
+
+  function openCookSheet(key, planDate) {
+    var r = findRecipe(key);
+    if (!r) return;
+    var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
+    var seenIds = {};
+    var uses = (m ? m.have : []).filter(function (h) {
+      if (seenIds[h.item.id]) return false;
+      seenIds[h.item.id] = true;
+      return true;
+    }).map(function (h) {
+      var it = h.item;
+      var mode = C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all';
+      return { itemId: it.id, mode: mode };
+    });
+    ui.sheet = { type: 'cook', key: key, name: r.name, uses: uses, planDate: planDate || null, returnFocus: document.activeElement };
+    renderSheet();
+  }
+
+  function renderCookSheet() {
+    var s = ui.sheet;
+    var rows = s.uses.map(function (u, i) {
+      var it = findItem(u.itemId);
+      if (!it) return '';
+      var bulk = C.isBulkUnit(it.unit);
+      var opts = [['none', '안 씀']];
+      if (!bulk && Number(it.qty) > 1) opts.push(['one', '1' + it.unit + ' 씀']);
+      if (bulk || Number(it.qty) > 1) opts.push(['half', '절반 씀']);
+      opts.push(['all', '다 씀']);
+      return '<li class="cook-row"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
+        '<label for="cook-' + i + '" class="cook-name">' + esc(it.name) + ' <span class="hint">' + esc(C.formatQty(it.qty, it.unit)) + '</span></label>' +
+        '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
+        opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
+    }).join('');
+    var body = '<p class="hint">쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.</p>' +
+      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>');
+    return sheetFrame(s.name + ' 해 먹었어요', body,
+      '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="cook-save">기록하기</button>');
+  }
+
+  function saveCook() {
+    var s = ui.sheet;
+    // 무엇을 얼마나 쓰는지 먼저 정한 뒤 한 번에 반영합니다(토스트 문구에도 씁니다).
+    var plan = s.uses.map(function (u) {
+      var it = findItem(u.itemId);
+      if (!it || u.mode === 'none') return null;
+      var amount = u.mode === 'one' ? 1 : u.mode === 'half' ? Number(it.qty) / 2 : Number(it.qty);
+      return { item: it, res: C.applyUse(it, amount) };
+    }).filter(Boolean);
+    var finished = plan.filter(function (p) { return p.res.finished; }).length;
+    closeSheet(true);
+    commit(function () {
+      plan.forEach(function (p) {
+        if (p.res.finished) {
+          state.items = state.items.filter(function (x) { return x.id !== p.item.id; });
+          state.history.push(historyEntry(p.item, 'consumed'));
+        } else {
+          state.items = state.items.map(function (x) { return x.id === p.item.id ? p.res.item : x; });
+        }
+      });
+      state.cooked.push({ id: C.uid(), name: s.name, at: today });
+      // 식단에 있던 요리라면 그날을 '해 먹음'으로 표시합니다.
+      if (state.plan) {
+        var pi = s.planDate ? planDayIndex(s.planDate) : -1;
+        if (pi < 0) {
+          state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && d.date >= today && d.recipeId === s.key) pi = i; });
+        }
+        if (pi >= 0) state.plan.days[pi].done = true;
+      }
+    }, {
+      msg: s.name + C.josa(s.name, '을', '를') + ' 기록했어요.' +
+        (plan.length ? ' 재료 ' + plan.length + '개를 정리했어요' + (finished ? '(다 쓴 것 ' + finished + '개).' : '.') : '')
+    });
+  }
+
+  /* ---------- 화면: 기록 ---------- */
+
+  function renderStats() {
+    var thisMonth = today.slice(0, 7);
+    var st = C.monthlyStats(state.history, ui.month);
+    var html = '<div class="month-nav">' +
+      '<button class="icon-btn" data-action="month" data-step="-1" aria-label="이전 달">' + icon('left') + '</button>' +
+      '<h1 class="view-title" aria-live="polite">' + esc(C.formatMonth(ui.month)) + '</h1>' +
+      '<button class="icon-btn" data-action="month" data-step="1" aria-label="다음 달"' + (ui.month >= thisMonth ? ' disabled' : '') + '>' + icon('right') + '</button>' +
+      '</div>';
+
+    var pct = Math.round(st.wasteRate * 100);
+    html += '<div class="stats-tiles">' +
+      '<div class="stat ok"><span class="num">' + st.consumed + '</span><span class="lbl">다 먹은 재료</span></div>' +
+      '<div class="stat bad"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
+      '<div class="stat"><span class="num">' + (st.total ? pct + '%' : '–') + '</span><span class="lbl">버린 비율</span></div>' +
+      '</div>';
+
+    var spent = state.purchases.filter(function (p) { return p.at.slice(0, 7) === ui.month && p.price; })
+      .reduce(function (a, p) { return a + p.price; }, 0);
+    var wastedValue = st.rows.filter(function (h) { return h.action === 'wasted' && h.price; })
+      .reduce(function (a, h) { return a + h.price; }, 0);
+    var cookedRows = state.cooked.filter(function (c) { return c.at.slice(0, 7) === ui.month; });
+    if (spent || wastedValue || cookedRows.length) {
+      html += '<div class="stats-tiles">' +
+        '<div class="stat"><span class="num sm">' + (spent ? won(spent) : '–') + '</span><span class="lbl">장본 금액</span></div>' +
+        '<div class="stat bad"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
+        '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' +
+        '</div>' +
+        '<p class="hint">금액은 가져온 구매내역과 재료를 넣을 때 적은 가격으로 계산해요.</p>';
+    }
+    if (cookedRows.length) {
+      var cookCount = {};
+      cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
+      html += '<div class="panel"><h3>이 달에 해 먹은 요리</h3><div class="chips wrap">' +
+        Object.keys(cookCount).sort(function (a, b) { return cookCount[b] - cookCount[a]; }).map(function (n) {
+          return '<span class="chip static">' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</span>';
+        }).join('') + '</div></div>';
+    }
+
+    if (!st.total) {
+      html += '<div class="empty"><strong>이 달에는 기록이 없어요</strong><p>재료를 다 먹거나 버리면 여기에 쌓여요. 무엇을 자주 버리는지 보고 장보기 양을 줄여 보세요.</p></div>';
+      return html;
+    }
+
+    var okPct = 100 - pct;
+    html += '<div class="panel"><h3>다 먹은 것과 버린 것</h3>' +
+      '<div class="ratio" role="img" aria-label="다 먹음 ' + st.consumed + '건, 버림 ' + st.wasted + '건">' +
+      (okPct ? '<span class="seg-ok" style="width:' + okPct + '%"></span>' : '') +
+      (pct ? '<span class="seg-bad" style="width:' + pct + '%"></span>' : '') + '</div>' +
+      '<div class="legend"><span><i style="background:var(--ok)"></i>다 먹음 ' + st.consumed + '</span><span><i style="background:var(--bad)"></i>버림 ' + st.wasted + '</span></div>' +
+      '</div>';
+
+    if (st.wasted && pct >= 30) {
+      var worst = st.topWasted[0];
+      html += '<p class="tip">이 달에는 ' + pct + '%를 버렸어요. 가장 많이 버린 재료는 <strong>' + esc(worst.name) + '</strong>' +
+        C.josa(worst.name, '이에요', '예요') + (worst.count > 1 ? '(' + worst.count + '번)' : '') + '. 다음 장보기 때 양을 줄이거나 냉동 보관을 고려해 보세요.</p>';
+    }
+
+    if (st.topWasted.length) {
+      var max = st.topWasted[0].count;
+      html += '<div class="panel"><h3>자주 버린 재료</h3><ul class="bars">' +
+        st.topWasted.map(function (w) {
+          return '<li class="bar-row"><span class="name">' + esc((w.emoji ? w.emoji + ' ' : '') + w.name) + '</span>' +
+            '<span class="bar-track"><span class="bar-fill" style="width:' + Math.round((w.count / max) * 100) + '%; display:block"></span></span>' +
+            '<span class="n">' + w.count + '번</span></li>';
+        }).join('') + '</ul></div>';
+    }
+
+    html += '<div class="panel"><h3>기록 ' + st.rows.length + '건</h3><ul class="log">' +
+      st.rows.map(function (h) {
+        var p = h.at.split('-');
+        return '<li><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
+          '<span class="name">' + esc((h.emoji ? h.emoji + ' ' : '') + h.name) + '</span>' +
+          '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></li>';
+      }).join('') + '</ul></div>';
+    return html;
+  }
+
+  /* ---------- 시트: 재료 넣기/고치기 ---------- */
+
+  function blankDraft() {
+    return {
+      name: '', emoji: '', category: '기타',
+      location: ui.location !== 'all' ? ui.location : 'fridge',
+      qty: 1, unit: '개', boughtAt: today, expiresAt: '', memo: '', price: ''
+    };
+  }
+
+  /**
+   * 추천 재료의 보관 정보로 입력값을 채웁니다.
+   * 입력한 이름이 더 구체적이면(예: '냉동 삼겹살') 그 이름을 그대로 둡니다.
+   */
+  function applyPreset(draft, preset) {
+    var typed = C.normalize(draft.name);
+    var keys = [preset.name].concat(preset.aliases).map(C.normalize);
+    var partial = !typed || keys.some(function (k) { return k.indexOf(typed) === 0 && k !== typed; });
+    if (partial) draft.name = preset.name;
+    draft.emoji = preset.emoji;
+    draft.category = preset.category;
+    draft.location = /냉동/.test(draft.name) ? 'freezer' : preset.location;
+    draft.unit = preset.unit;
+    if (C.isBulkUnit(preset.unit) && Number(draft.qty) <= 1) draft.qty = preset.unit === 'g' ? 300 : preset.unit === 'ml' ? 500 : 1;
+    return fillExpiryFromPreset(draft, preset);
+  }
+
+  /** 냉동은 최소 30일, 그 밖에는 추천 보관일로 유통기한을 채웁니다. */
+  function presetDays(preset, location) {
+    if (location === 'freezer' && preset.location !== 'freezer') return Math.max(preset.days, 30);
+    return preset.days;
+  }
+
+  function fillExpiryFromPreset(draft, preset) {
+    var days = presetDays(preset, draft.location);
+    draft.expiresAt = C.addDays(draft.boughtAt || today, days);
+    if (ui.sheet) { ui.sheet.preset = preset; ui.sheet.autoExpiry = true; }
+    return preset.name + C.josa(preset.name, '은', '는') + ' 보통 ' + D.locationLabel(draft.location) + ' ' + days + '일 정도 보관해요. 그 기준으로 유통기한을 채웠어요. 포장지에 적힌 날짜가 있으면 그걸로 고쳐 주세요.';
+  }
+
+  function openItemSheet(id, opts) {
+    opts = opts || {};
+    var draft;
+    if (id) {
+      var item = findItem(id);
+      if (!item) return;
+      draft = JSON.parse(JSON.stringify(item));
+      draft.price = item.unitPrice ? String(Math.round(item.unitPrice * Number(item.qty))) : '';
+      draft.pricePrefill = draft.price;
+    } else {
+      draft = blankDraft();
+    }
+    ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
+    if (!id && opts.name) {
+      draft.name = opts.name;
+      var preset = C.findPreset(opts.name, D.PRESETS);
+      if (preset) ui.sheet.note = applyPreset(draft, preset);
+    }
+    renderSheet();
+    if (!id) focusLater('f-name');
+  }
+
+  function focusLater(elId) {
+    window.setTimeout(function () {
+      var el = $(elId);
+      if (el) { el.focus(); if (el.setSelectionRange && el.value) try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* date 입력 등 */ } }
+    }, 30);
+  }
+
+  function renderItemSheet() {
+    var s = ui.sheet;
+    var d = s.draft;
+    var editing = !!s.id;
+    var original = editing ? findItem(s.id) : null;
+    var html = '';
+
+    if (original) {
+      var left = C.daysLeft(original, today);
+      var st = C.freshness(left, soonDays());
+      var finishes = C.isBulkUnit(original.unit) || Number(original.qty) <= 1;
+      html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
+        '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(original)) + '</span>' +
+        '<div class="txt"><div class="left">' + esc(C.leftText(left)) + '</div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatDate(original.boughtAt) + ' 산 것' : '')) + '</div></div>' +
+        '<span class="tape" aria-hidden="true">' + esc(C.dday(left)) + '</span></div>' +
+        '<div class="status-actions">' +
+        (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
+        '<button class="btn" data-action="finish" data-kind="consumed" data-id="' + esc(original.id) + '">다 먹음</button>' +
+        '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
+        (canFreeze(original) ? '<button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' : '') +
+        '</div>' +
+        (canFreeze(original) && (st === 'today' || st === 'soon') ? '<p class="hint">다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.</p>' : '') +
+        '</div>';
+    }
+
+    if (!editing && !s.shoppingId) {
+      html += '<button class="entry entry-sm" data-action="open-import">' + icon('receipt') +
+        '<span class="entry-txt"><strong>여러 개를 한 번에 넣으려면</strong><span>쇼핑몰 구매내역 가져오기</span></span>' + icon('right') + '</button>';
+    }
+
+    var e = s.errors;
+    html += '<form id="item-form" novalidate class="sheet-form" style="display:flex;flex-direction:column;gap:16px">';
+
+    html += '<div class="field"><label for="f-name">이름</label>' +
+      '<input class="input' + (e.name ? ' is-invalid' : '') + '" id="f-name" data-field="name" maxlength="40" autocomplete="off" placeholder="예: 우유, 대파, 삼겹살" value="' + esc(d.name) + '"' + (e.name ? ' aria-invalid="true" aria-describedby="err-name"' : '') + '>' +
+      (e.name ? '<p class="err" id="err-name">' + esc(e.name) + '</p>' : '') +
+      (editing ? '' : '<div id="name-suggest">' + suggestHtml(d.name) + '</div>') +
+      '</div>';
+
+    if (s.note) html += '<p class="note" role="status">' + esc(s.note) + '</p>';
+
+    html += '<div class="field"><span class="label" id="loc-label">보관 위치</span><div class="seg" role="group" aria-labelledby="loc-label">' +
+      D.LOCATIONS.map(function (l) {
+        return '<button type="button" data-action="draft-loc" data-value="' + l.key + '" aria-pressed="' + (d.location === l.key) + '">' + esc(l.label) + '</button>';
+      }).join('') + '</div></div>';
+
+    html += '<div class="row2">' +
+      '<div class="field"><label for="f-category">종류</label><select class="input select" id="f-category" data-field="category">' +
+      D.CATEGORIES.map(function (c) { return opt(c.name, c.emoji + ' ' + c.name, d.category); }).join('') + '</select></div>' +
+      '<div class="field"><label for="f-qty">수량</label><div class="qty">' +
+      '<button type="button" class="step" data-action="qty-step" data-dir="-1" aria-label="수량 줄이기">−</button>' +
+      '<input class="input' + (e.qty ? ' is-invalid' : '') + '" id="f-qty" type="number" inputmode="decimal" min="0" step="any" data-field="qty" value="' + esc(d.qty) + '">' +
+      '<label class="sr-only" for="f-unit">단위</label><select class="input" id="f-unit" data-field="unit">' +
+      unitOptions(d.unit) + '</select>' +
+      '<button type="button" class="step" data-action="qty-step" data-dir="1" aria-label="수량 늘리기">+</button>' +
+      '</div>' + (e.qty ? '<p class="err">' + esc(e.qty) + '</p>' : '') + '</div>' +
+      '</div>';
+
+    html += '<div class="row2">' +
+      '<div class="field"><label for="f-bought">산 날</label><input class="input" type="date" id="f-bought" data-field="boughtAt" value="' + esc(d.boughtAt) + '"></div>' +
+      '<div class="field"><label for="f-expires">유통기한</label><input class="input' + (e.expiresAt ? ' is-invalid' : '') + '" type="date" id="f-expires" data-field="expiresAt" value="' + esc(d.expiresAt) + '"></div>' +
+      '</div>';
+
+    var quick = [[3, '+3일'], [7, '+1주'], [14, '+2주'], ['1m', '+1달'], ['3m', '+3달'], ['none', '기한 없음']];
+    html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
+      quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
+      '</div><p class="hint" id="exp-hint">' + esc(expiryHint(d.expiresAt)) + '</p></div>';
+
+    html += '<div class="field"><label for="f-price">산 가격 <span class="hint">(선택 · 지금 수량 전체)</span></label>' +
+      '<input class="input" id="f-price" type="number" inputmode="numeric" min="0" step="10" data-field="price" placeholder="예: 5980" value="' + esc(d.price) + '"></div>';
+
+    html += '<div class="field"><label for="f-memo">메모</label><textarea class="input" id="f-memo" rows="2" maxlength="200" data-field="memo" placeholder="예: 반 남음, 찌개용">' + esc(d.memo) + '</textarea></div>';
+    html += '</form>';
+
+    var foot = (editing ? '<button class="btn btn-ghost btn-danger" data-action="delete-item" data-id="' + esc(s.id) + '">기록 없이 삭제</button>' : '') +
+      '<span class="spacer"></span>' +
+      '<button class="btn" data-action="close-sheet">취소</button>' +
+      '<button class="btn btn-primary" type="submit" form="item-form">' + (editing ? '저장' : '넣기') + '</button>';
+
+    return sheetFrame(editing ? '재료 고치기' : '재료 넣기', html, foot);
+  }
+
+  function unitOptions(current) {
+    var units = D.UNITS.slice();
+    if (current && units.indexOf(current) < 0) units.unshift(current);
+    return units.map(function (u) { return opt(u, u, current); }).join('');
+  }
+
+  function expiryHint(exp) {
+    if (!exp) return '유통기한을 비워 두면 기한 없는 재료로 맨 아래에 보여요.';
+    if (!C.isISODate(exp)) return '';
+    var left = C.daysBetween(today, exp);
+    return C.dday(left) + ' · ' + C.formatDate(exp) + ' · ' + C.leftText(left);
+  }
+
+  function suggestHtml(name) {
+    var list;
+    var title;
+    if (!String(name || '').trim()) {
+      list = D.POPULAR.map(function (n) { return C.findPreset(n, D.PRESETS); }).filter(Boolean);
+      title = '자주 넣는 재료';
+    } else {
+      list = C.searchPresets(name, D.PRESETS, 6);
+      title = '눌러서 보관 정보 채우기';
+    }
+    if (!list.length) return '';
+    return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap">' +
+      list.map(function (p) {
+        return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '">' +
+          esc(p.emoji + ' ' + p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
+      }).join('') + '</div>';
+  }
+
+  function saveItemSheet() {
+    var s = ui.sheet;
+    var d = s.draft;
+    d.name = String(d.name || '').trim();
+    d.qty = Number(d.qty);
+    s.errors = C.validateItem(d);
+    if (Object.keys(s.errors).length) {
+      renderSheet();
+      focusLater(s.errors.name ? 'f-name' : s.errors.qty ? 'f-qty' : 'f-expires');
+      return;
+    }
+    if (!d.emoji) {
+      var preset = C.findPreset(d.name, D.PRESETS);
+      d.emoji = preset && preset.category === d.category ? preset.emoji : '';
+    }
+    var editing = !!s.id;
+    var shoppingId = s.shoppingId;
+    var price = Number(d.price);
+    var unitPrice = d.unitPrice || null;
+    if (!editing || String(d.price || '') !== String(d.pricePrefill || '')) unitPrice = price > 0 ? price / d.qty : null;
+    var record = C.normalizeItem(Object.assign({}, d, { id: s.id || C.uid(), addedAt: editing ? d.addedAt : Date.now(), unitPrice: unitPrice }));
+    closeSheet(true);
+    commit(function () {
+      if (editing) state.items = state.items.map(function (x) { return x.id === record.id ? record : x; });
+      else state.items.push(record);
+      if (!editing && price > 0) state.purchases.push({ id: C.uid(), name: record.name, price: Math.round(price), at: record.boughtAt || today, source: '' });
+      if (shoppingId) state.shopping = state.shopping.filter(function (x) { return x.id !== shoppingId; });
+    }, { msg: editing ? record.name + C.josa(record.name, '을', '를') + ' 고쳤어요.' : record.name + C.josa(record.name, '을', '를') + ' ' + D.locationLabel(record.location) + ' 칸에 넣었어요.' });
+  }
+
+  /* ---------- 시트: 설정 ---------- */
+
+  function openSettings() {
+    ui.sheet = { type: 'settings', armed: null, exportText: '', importError: '', returnFocus: document.activeElement };
+    renderSheet();
+  }
+
+  function renderSettingsSheet() {
+    var s = ui.sheet;
+    var html = '';
+    var nt = state.settings.notify;
+    if (nativeApp && plugin('LocalNotifications')) {
+      html += '<div class="setting"><div><h3>유통기한 알림</h3><p>매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.</p></div>' +
+        '<button class="switch" role="switch" aria-checked="' + nt.enabled + '" data-action="notify-toggle" aria-label="유통기한 알림"><span></span></button></div>';
+      if (nt.enabled) {
+        html += '<div class="setting"><div><h3>알림 시각</h3></div><div class="stepper">' +
+          '<button class="step" data-action="notify-hour" data-dir="-1" aria-label="한 시간 앞당기기"' + (nt.hour <= 5 ? ' disabled' : '') + '>−</button>' +
+          '<output aria-live="polite">' + pad2(nt.hour) + ':00</output>' +
+          '<button class="step" data-action="notify-hour" data-dir="1" aria-label="한 시간 늦추기"' + (nt.hour >= 22 ? ' disabled' : '') + '>+</button></div></div>';
+      }
+    }
+    html += '<div class="setting"><div><h3>임박 기준</h3><p>유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.</p></div>' +
+      '<div class="stepper"><button class="step" data-action="soon-step" data-dir="-1" aria-label="하루 줄이기"' + (soonDays() <= 1 ? ' disabled' : '') + '>−</button>' +
+      '<output aria-live="polite">' + soonDays() + '일</output>' +
+      '<button class="step" data-action="soon-step" data-dir="1" aria-label="하루 늘리기"' + (soonDays() >= 7 ? ' disabled' : '') + '>+</button></div></div>';
+
+    html += '<div class="stack"><h3>주문목록에서 바로 열기</h3>' +
+      '<p>쇼핑몰 <strong>웹사이트</strong> 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
+      (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 <strong>앱</strong>에서는 공유 → 냉장고지기를 쓰세요.</p>' +
+      '<div class="row"><button class="btn btn-sm" data-action="copy-bookmarklet">책갈피 주소 복사</button>' +
+      (isAndroidWeb() ? '<a class="btn btn-sm" href="' + esc(C.appIntentUrl(APP_PKG, WEB_URL + '#fridge')) + '">휴대폰 앱으로 열기</a>' : '') + '</div>' +
+      '<details class="howto"><summary>책갈피 만드는 방법 (크롬)</summary><dl>' +
+      '<dt>1. 만들기</dt><dd>크롬에서 아무 페이지나 ☆(북마크)를 누르고 <strong>수정</strong>을 눌러요.</dd>' +
+      '<dt>2. 바꾸기</dt><dd>이름은 <strong>냉장고</strong>, 주소(URL)는 복사한 책갈피 주소를 붙여 넣고 저장해요.</dd>' +
+      '<dt>3. 쓰기</dt><dd>쿠팡·G마켓 등 웹 주문목록을 연 채로 주소창에 <strong>냉장고</strong>를 입력하고, 아래에 뜨는 책갈피(별 모양)를 눌러요. 글을 길게 눌러 일부만 선택한 뒤 누르면 그 부분만 가져와요.</dd>' +
+      '</dl></details></div>';
+
+    html += '<div class="stack"><h3>백업</h3><p>데이터는 이 기기에만 저장돼요. 다른 기기로 옮기거나 앱·브라우저 데이터를 지우기 전에 백업해 두세요.' + (nativeApp ? ' "파일로 보내기"로 드라이브나 메일, 카톡 나와의 채팅에 보관하면 PC 웹에서도 불러올 수 있어요.' : '') + '</p>' +
+      '<div class="row"><button class="btn btn-sm" data-action="export">백업 내용 만들기</button>' +
+      (s.exportText ? '<button class="btn btn-sm" data-action="copy-export">복사</button>' +
+        (nativeApp ? '<button class="btn btn-sm" data-action="send-export">파일로 보내기</button>' : (canDownload() ? '<button class="btn btn-sm" data-action="download-export">파일로 저장</button>' : '')) : '') +
+      '</div>' +
+      (s.exportText ? '<label class="sr-only" for="export-text">백업 내용</label><textarea class="input code" id="export-text" readonly rows="5">' + esc(s.exportText) + '</textarea>' : '') +
+      '</div>';
+
+    html += '<div class="stack"><h3>백업 불러오기</h3><p>지금 데이터가 백업 내용으로 바뀌어요. 바로 뒤에 되돌릴 수 있어요.</p>' +
+      '<label class="sr-only" for="import-text">백업 내용 붙여넣기</label><textarea class="input code" id="import-text" rows="4" placeholder="백업 내용을 붙여 넣으세요"></textarea>' +
+      (s.importError ? '<p class="err" role="alert">' + esc(s.importError) + '</p>' : '') +
+      '<div class="row"><button class="btn btn-sm" data-action="import-text">붙여 넣은 내용 불러오기</button>' +
+      '<label class="btn btn-sm" for="import-file">파일 고르기</label><input class="sr-only" type="file" id="import-file" accept=".json,application/json,text/plain,application/octet-stream"></div>' +
+      '</div>';
+
+    html += '<div class="stack"><h3>처음부터</h3><div class="row">' +
+      armedBtn('load-sample', '예시 데이터 불러오기', '한 번 더 누르면 지금 데이터가 예시로 바뀌어요') +
+      armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
+      '</div></div>';
+
+    html += '<p class="hint">냉장고지기 0.6 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+
+    return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
+  }
+
+  function armedBtn(action, label, armedLabel) {
+    var armed = ui.sheet.armed === action;
+    return '<button class="btn btn-sm btn-danger' + (armed ? ' is-armed' : '') + '" data-action="' + action + '">' + esc(armed ? armedLabel : label) + '</button>';
+  }
+
+  function canDownload() {
+    try { return window.self === window.top; } catch (e) { return false; }
+  }
+
+  function backupText() {
+    return JSON.stringify({
+      app: 'fridge-keeper', exportedAt: today, version: 1,
+      items: state.items, shopping: state.shopping, history: state.history, purchases: state.purchases,
+      cooked: state.cooked, myRecipes: state.myRecipes, imports: state.imports, settings: state.settings
+    }, null, 2);
+  }
+
+  function replaceState(next, msg) {
+    closeSheet(true);
+    commit(function () { state = next; ui.category = 'all'; ui.status = 'all'; ui.query = ''; }, { msg: msg });
+  }
+
+  /* ---------- 시트: 쇼핑몰 구매내역 가져오기 ---------- */
+
+  var HOWTO = [
+    ['쿠팡', '마이쿠팡 → 주문목록에서 화면을 길게 눌러 전체 선택 → 복사. PC는 Ctrl+A, Ctrl+C.'],
+    ['G마켓·옥션', '나의 쇼핑정보 → 주문내역에서 전체 선택 → 복사.'],
+    ['11번가', '나의 11번가 → 주문·배송 조회에서 전체 선택 → 복사.'],
+    ['토스쇼핑', '토스 앱 → 쇼핑 → 주문내역. 복사가 안 되면 화면을 캡처해 올리세요.'],
+    ['그 밖에', '주문 완료 문자나 메일 내용을 붙여 넣어도 돼요.']
+  ];
+
+  function openImport() {
+    ui.sheet = { type: 'import', step: 'input', source: '', text: '', busy: false, status: '', error: '', result: null, clearSample: state.sample, ctl: null, returnFocus: document.activeElement };
+    renderSheet();
+    focusLater('import-paste');
+  }
+
+  function imageModeText() {
+    if (ai.sample && ai.images) return 'Claude가 캡처를 읽어요. 처음 한 번 허용할지 물어봐요.';
+    return '이 기기에서 글자 인식으로 읽어요. 처음엔 인식 데이터를 받느라 조금 걸려요.';
+  }
+
+  function renderImportSheet() {
+    var s = ui.sheet;
+    if (s.step === 'review') return renderImportReview();
+    var html = '<p class="hint">쇼핑몰 주문목록을 복사해 붙여 넣거나 화면을 캡처해 올리세요. 식재료만 골라 유통기한까지 채워 드려요. 넣기 전에 한 번 확인할 수 있어요.</p>';
+    if (nativeApp) html += '<p class="hint"><strong>더 쉬운 방법:</strong> 쇼핑 앱 주문내역에서 글을 길게 눌러 복사하거나, 캡처를 갤러리에서 <strong>공유 → 냉장고지기</strong>로 보내면 바로 이 화면이 열려요.</p>';
+    html += '<div class="field"><span class="label" id="src-label">쇼핑몰</span><div class="chips wrap" role="group" aria-labelledby="src-label">' +
+      '<button type="button" class="chip" data-action="import-source" data-value="" aria-pressed="' + (s.source === '') + '">자동으로 알아보기</button>' +
+      D.SOURCES.map(function (src) {
+        return '<button type="button" class="chip" data-action="import-source" data-value="' + esc(src) + '" aria-pressed="' + (s.source === src) + '">' + esc(src) + '</button>';
+      }).join('') + '</div></div>';
+    html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
+      HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
+    html += '<div class="field"><label for="import-paste">주문목록 붙여넣기</label>' +
+      '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개&#10;5,980원 2개">' + esc(s.text) + '</textarea></div>';
+    html += '<div class="field"><div class="row-wrap">' +
+      '<label class="btn" for="import-images">' + icon('receipt') + '캡처 이미지 올리기</label>' +
+      '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
+      '</div><p class="hint">' + esc(imageModeText()) + '</p></div>';
+    html += '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p>';
+    if (s.error) html += '<p class="err" role="alert">' + esc(s.error) + '</p>';
+    var foot = '<span class="spacer"></span>' +
+      (s.busy ? '<button class="btn" data-action="import-stop">그만</button>' : '<button class="btn" data-action="close-sheet">취소</button>') +
+      '<button class="btn btn-primary" data-action="import-read"' + (s.busy ? ' disabled' : '') + '>읽기</button>';
+    return sheetFrame('구매내역 가져오기', html, foot);
+  }
+
+  function renderImportReview() {
+    var s = ui.sheet;
+    var r = s.result;
+    var chosen = r.items.filter(function (c) { return c.selected; }).length;
+    var dup = r.items.filter(function (c) { return c.duplicate; }).length;
+    var stale = r.items.filter(function (c) { return c.stale && !c.duplicate; }).length;
+    var src = s.source || r.source;
+    var html = '<p class="import-summary"><strong>식재료 ' + r.items.length + '개</strong>를 찾았어요' + (src ? ' · ' + esc(src) : '') +
+      '. 넣을 것만 고르고, 틀린 건 고쳐 주세요.</p>';
+    if (dup) html += '<p class="hint">이미 가져온 주문 ' + dup + '개는 선택을 꺼 뒀어요.</p>';
+    if (stale) html += '<p class="hint">주문한 지 오래돼 기한이 지났을 것 같은 ' + stale + '개도 꺼 뒀어요.</p>';
+    if (r.items.length) {
+      html += '<ul class="cands">' + r.items.map(function (c, i) {
+        var left = C.isISODate(c.expiresAt) ? C.daysBetween(today, c.expiresAt) : null;
+        var st = C.freshness(left, soonDays());
+        var meta = [c.memo];
+        if (c.price) meta.push(won(c.price));
+        if (c.boughtAt) meta.push(C.formatShortDate(c.boughtAt) + ' 구매');
+        return '<li class="cand st-' + st + (c.selected ? '' : ' is-off') + '">' +
+          '<button class="check" role="checkbox" aria-checked="' + c.selected + '" data-action="cand-toggle" data-index="' + i + '" aria-label="' + esc(c.name) + ' 넣기">' + (c.selected ? icon('check') : '') + '</button>' +
+          '<div class="cand-body">' +
+          '<div class="cand-top"><span class="cand-emoji" aria-hidden="true">' + esc(c.emoji || D.categoryEmoji(c.category)) + '</span>' +
+          '<label class="sr-only" for="cand-name-' + i + '">이름</label><input class="input input-sm" id="cand-name-' + i + '" data-cand="name" data-index="' + i + '" maxlength="40" value="' + esc(c.name) + '">' +
+          '<span class="tape" id="cand-tape-' + i + '">' + esc(C.dday(left)) + '</span></div>' +
+          '<div class="cand-fields">' +
+          '<label class="sr-only" for="cand-qty-' + i + '">수량</label><input class="input input-sm qty-in" type="number" inputmode="decimal" min="0" step="any" id="cand-qty-' + i + '" data-cand="qty" data-index="' + i + '" value="' + esc(c.qty) + '">' +
+          '<label class="sr-only" for="cand-unit-' + i + '">단위</label><select class="input input-sm" id="cand-unit-' + i + '" data-cand="unit" data-index="' + i + '">' + unitOptions(c.unit) + '</select>' +
+          '<label class="sr-only" for="cand-loc-' + i + '">보관 위치</label><select class="input input-sm" id="cand-loc-' + i + '" data-cand="location" data-index="' + i + '">' +
+          D.LOCATIONS.map(function (l) { return opt(l.key, l.label, c.location); }).join('') + '</select>' +
+          '<label class="sr-only" for="cand-exp-' + i + '">유통기한</label><input class="input input-sm" type="date" id="cand-exp-' + i + '" data-cand="expiresAt" data-index="' + i + '" value="' + esc(c.expiresAt) + '">' +
+          '</div>' +
+          '<p class="cand-src">' + esc(meta.join(' · ')) + (c.duplicate ? ' · <strong>이미 가져옴</strong>' : '') + '</p>' +
+          '</div></li>';
+      }).join('') + '</ul>';
+    } else {
+      html += '<div class="empty"><strong>식재료를 찾지 못했어요</strong><p>아래 목록에서 직접 넣거나, 주문목록을 다시 복사해 보세요.</p></div>';
+    }
+    if (r.unmatched.length) {
+      html += '<details class="howto"' + (r.items.length ? '' : ' open') + '><summary>식재료로 못 알아본 상품 ' + r.unmatched.length + '개</summary><ul class="unmatched">' +
+        r.unmatched.map(function (t, i) {
+          return '<li><span>' + esc(t) + '</span><button class="btn btn-sm" data-action="cand-add" data-index="' + i + '">넣기</button></li>';
+        }).join('') + '</ul></details>';
+    }
+    if (r.skipped) html += '<p class="hint">생활용품 등 식재료가 아닌 ' + r.skipped + '개는 뺐어요.</p>';
+    if (state.sample) {
+      html += '<label class="inline-check"><input type="checkbox" id="import-clear-sample"' + (s.clearSample ? ' checked' : '') + '> 예시 재료는 비우고 넣기</label>';
+    }
+    var foot = '<button class="btn btn-ghost" data-action="import-back">다시 읽기</button><span class="spacer"></span>' +
+      '<button class="btn btn-primary" data-action="import-commit"' + (chosen ? '' : ' disabled') + '>' + chosen + '개 넣기</button>';
+    return sheetFrame('가져올 식재료 확인', html, foot);
+  }
+
+  function importSeen() {
+    var seen = {};
+    state.imports.forEach(function (k) { seen[k] = true; });
+    return seen;
+  }
+
+  function showImportResult(rows, detectedSource) {
+    var s = ui.sheet;
+    if (!s || s.type !== 'import') return;
+    var source = s.source || detectedSource || '';
+    var res = C.buildImportCandidates(rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: source, seen: importSeen() });
+    res.source = source;
+    if (!res.items.length && !res.unmatched.length) {
+      s.step = 'input';
+      s.error = res.skipped ? '식재료가 아닌 상품만 있었어요.' : '상품을 찾지 못했어요. 주문목록 화면 전체를 복사했는지 확인해 주세요.';
+      renderSheet();
+      return;
+    }
+    s.result = res;
+    s.step = 'review';
+    s.error = '';
+    renderSheet();
+    var body = $('sheet-body');
+    if (body) body.scrollTop = 0;
+  }
+
+  function readImportText() {
+    var s = ui.sheet;
+    var text = s.text.trim();
+    if (!text) { s.error = '주문목록을 붙여 넣거나 캡처를 올려 주세요.'; renderSheet(); return; }
+    var parsed = C.parsePurchaseText(text, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
+    showImportResult(parsed.rows, parsed.source);
+  }
+
+  function setImportStatus(text) {
+    if (!ui.sheet || ui.sheet.type !== 'import') return;
+    ui.sheet.status = text;
+    var el = $('import-status');
+    if (el) el.textContent = text;
+  }
+
+  function readImportImages(files) {
+    var s = ui.sheet;
+    var list = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type); });
+    if (!list.length) { s.error = '이미지 파일을 골라 주세요.'; renderSheet(); return; }
+    s.busy = true;
+    s.error = '';
+    if (ai.sample && ai.images) readImagesWithClaude(list.slice(0, ai.maxImages));
+    else readImagesWithOcr(list.slice(0, 5));
+  }
+
+  function readImagesWithClaude(files) {
+    var s = ui.sheet;
+    var ctl = new AbortController();
+    s.ctl = ctl;
+    s.status = 'Claude가 캡처 ' + files.length + '장을 읽고 있어요. 30초쯤 걸릴 수 있어요.';
+    renderSheet();
+    var prompt = [
+      '이미지는 한국 온라인 쇼핑몰(쿠팡, G마켓, 옥션, 11번가, 토스쇼핑 등)의 주문 내역 화면 캡처예요.',
+      '화면에 보이는 주문 상품을 모두 찾아 JSON 배열로만 답해 주세요. 광고나 추천 상품은 빼 주세요.',
+      '각 항목: {"title": 상품명 그대로, "count": 주문 수량(숫자, 모르면 1), "price": 결제 금액(원, 숫자, 모르면 null), "date": 주문일 또는 도착일 "YYYY-MM-DD"(모르면 null, 연도가 안 보이면 오늘 ' + today + ' 기준 가장 가까운 과거), "food": 먹는 것이면 true 아니면 false, "ingredient": 냉장고에 넣을 일반 재료 이름(예: 우유, 대파, 돼지고기) 또는 null, "source": 쇼핑몰 이름 또는 null}',
+      '예: [{"title":"서울우유 나100% 1L","count":2,"price":5980,"date":"2026-12-15","food":true,"ingredient":"우유","source":"쿠팡"}]'
+    ].join('\n');
+    ai.sample.json(prompt, { images: files, signal: ctl.signal }).then(function (data) {
+      if (ui.sheet !== s) return;
+      var arr = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+      var rows = arr.filter(function (r) { return r && typeof r === 'object'; }).map(function (r) {
+        return {
+          title: String(r.title || '').slice(0, 200),
+          count: Number(r.count) || 0,
+          price: Number(r.price) > 0 ? Number(r.price) : null,
+          date: typeof r.date === 'string' ? r.date : '',
+          food: r.food !== false,
+          ingredient: typeof r.ingredient === 'string' ? r.ingredient.slice(0, 20) : '',
+          source: typeof r.source === 'string' ? r.source.slice(0, 20) : ''
+        };
+      });
+      s.busy = false; s.status = ''; s.ctl = null;
+      var detected = rows.map(function (r) { return r.source; }).filter(Boolean)[0] || '';
+      showImportResult(rows, C.detectSource(detected) || detected);
+    }, function (e) {
+      if (ui.sheet !== s) return;
+      s.busy = false; s.status = ''; s.ctl = null;
+      if (!e || e.code !== 'cancelled') s.error = aiErrorText(e);
+      renderSheet();
+    });
+  }
+
+  var tesseractLoading = null;
+
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (tesseractLoading) return tesseractLoading;
+    tesseractLoading = new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      sc.onload = function () { if (window.Tesseract) resolve(window.Tesseract); else reject(new Error('no Tesseract')); };
+      sc.onerror = function () { tesseractLoading = null; reject(new Error('load failed')); };
+      document.head.appendChild(sc);
+    });
+    return tesseractLoading;
+  }
+
+  /** claude.ai 밖(직접 실행한 앱)에서는 무료 글자 인식(Tesseract)으로 캡처를 읽습니다. */
+  function readImagesWithOcr(files) {
+    var s = ui.sheet;
+    var cancelled = false;
+    s.ctl = { abort: function () { cancelled = true; } };
+    s.status = '글자 인식을 준비하고 있어요.';
+    renderSheet();
+    var worker = null;
+    loadTesseract().then(function (T) {
+      return T.createWorker('kor+eng', 1, {
+        logger: function (m) {
+          if (m && m.status === 'recognizing text') setImportStatus('글자를 읽고 있어요 ' + Math.round((m.progress || 0) * 100) + '%');
+          else if (m && /load|initializ/.test(m.status || '')) setImportStatus('글자 인식 데이터를 받고 있어요.');
+        }
+      });
+    }).then(function (w) {
+      worker = w;
+      var texts = [];
+      return files.reduce(function (p, f) {
+        return p.then(function () {
+          if (cancelled) return null;
+          return w.recognize(f).then(function (res) { texts.push(res.data.text || ''); });
+        });
+      }, Promise.resolve()).then(function () { return texts.join('\n'); });
+    }).then(function (text) {
+      if (worker) worker.terminate();
+      if (ui.sheet !== s || cancelled) { if (ui.sheet === s) { s.busy = false; s.status = ''; renderSheet(); } return; }
+      s.busy = false; s.status = ''; s.ctl = null;
+      // 한 글자씩 띄어 읽힌 한글을 붙입니다('서 울 우 유' → '서울우유').
+      var cleaned = String(text).replace(/([가-힣]) (?=[가-힣](?:\s|$))/g, '$1');
+      s.text = (s.text ? s.text + '\n' : '') + cleaned.trim();
+      readImportText();
+    }).catch(function () {
+      if (worker) try { worker.terminate(); } catch (e) { /* 무시 */ }
+      if (ui.sheet !== s) return;
+      s.busy = false; s.status = ''; s.ctl = null;
+      s.error = '이 화면에서는 캡처 글자 인식을 쓸 수 없어요. 주문목록 글을 복사해 붙여 넣어 주세요.';
+      renderSheet();
+    });
+  }
+
+  function commitImport() {
+    var s = ui.sheet;
+    var clearSample = state.sample && s.clearSample;
+    var chosen = s.result.items.filter(function (c) { return c.selected && String(c.name || '').trim() && Number(c.qty) > 0; });
+    if (!chosen.length) return;
+    var removedShopping = 0;
+    closeSheet(true);
+    commit(function () {
+      if (clearSample) state = emptyState();
+      chosen.forEach(function (c) {
+        var item = C.normalizeItem({
+          name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit,
+          boughtAt: c.boughtAt, expiresAt: c.expiresAt, memo: c.memo + (c.source ? ' · ' + c.source : ''),
+          unitPrice: c.price ? c.price / Number(c.qty) : null, source: c.source, addedAt: Date.now()
+        });
+        state.items.push(item);
+        if (c.price) state.purchases.push({ id: C.uid(), name: item.name, price: c.price, at: c.boughtAt, source: c.source });
+        state.imports.push(c.key);
+      });
+      if (state.imports.length > 2000) state.imports = state.imports.slice(-2000);
+      var before = state.shopping.length;
+      state.shopping = state.shopping.filter(function (sh) {
+        return sh.done || !chosen.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); });
+      });
+      removedShopping = before - state.shopping.length;
+      state.sample = clearSample ? false : state.sample;
+    }, { msg: '식재료 ' + chosen.length + '개를 냉장고에 넣었어요.' + (removedShopping ? ' 산 것 ' + removedShopping + '개는 장보기 목록에서 지웠어요.' : '') });
+  }
+
+  /* ---------- 시트 공통 ---------- */
+
+  function sheetFrame(title, body, foot) {
+    return '<div class="sheet-backdrop" data-action="close-sheet"></div>' +
+      '<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">' +
+      '<header class="sheet-head"><h2 id="sheet-title">' + esc(title) + '</h2>' +
+      '<button class="icon-btn" data-action="close-sheet" aria-label="닫기">' + icon('close') + '</button></header>' +
+      '<div class="sheet-body" id="sheet-body">' + body + '</div>' +
+      '<footer class="sheet-foot">' + foot + '</footer></section>';
+  }
+
+  function renderSheet() {
+    var layer = $('sheet-layer');
+    if (!ui.sheet) {
+      layer.hidden = true;
+      layer.innerHTML = '';
+      document.body.classList.remove('sheet-open');
+      return;
+    }
+    var body = $('sheet-body');
+    var scroll = body ? body.scrollTop : 0;
+    var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
+    var opening = layer.hidden;
+    var t = ui.sheet.type;
+    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : renderSettingsSheet();
+    if (!opening) layer.querySelector('.sheet').style.animation = 'none';
+    layer.hidden = false;
+    document.body.classList.add('sheet-open');
+    var nb = $('sheet-body');
+    if (nb) nb.scrollTop = scroll;
+    if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true });
+    else if (!layer.contains(document.activeElement)) {
+      var heading = layer.querySelector('.sheet-head .icon-btn');
+      if (heading) heading.focus({ preventScroll: true });
+    }
+  }
+
+  function closeSheet(silent) {
+    if (!ui.sheet) return;
+    var back = ui.sheet.returnFocus;
+    ui.sheet = null;
+    renderSheet();
+    if (!silent && back && document.body.contains(back)) back.focus({ preventScroll: true });
+  }
+
+  /* ---------- 토스트 ---------- */
+
+  var toastTimer = null;
+  var toastActions = [];
+
+  function showToast(msg, actions) {
+    var el = $('toast');
+    toastActions = actions || [];
+    el.innerHTML = '<span class="msg">' + esc(msg) + '</span>' +
+      toastActions.map(function (a, i) { return '<button data-action="toast" data-index="' + i + '">' + esc(a.label) + '</button>'; }).join('');
+    el.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(hideToast, toastActions.length ? 6500 : 3000);
+  }
+
+  function hideToast() {
+    var el = $('toast');
+    el.hidden = true;
+    el.innerHTML = '';
+    toastActions = [];
+  }
+
+  /* ---------- 전체 그리기 ---------- */
+
+  var RENDERERS = { fridge: renderFridge, plan: renderPlan, shopping: renderShopping, recipes: renderRecipes, stats: renderStats };
+
+  var TABS = [
+    { view: 'fridge', label: '냉장고', icon: 'fridge' },
+    { view: 'plan', label: '식단', icon: 'calendar' },
+    { view: 'recipes', label: '파먹기', icon: 'pot' },
+    { view: 'shopping', label: '장보기', icon: 'cart' },
+    { view: 'stats', label: '기록', icon: 'chart' }
+  ];
+
+  function renderTabs() {
+    var sum = C.summarize(state.items, today, soonDays());
+    var badges = {
+      fridge: sum.expired + sum.today + sum.soon,
+      shopping: state.shopping.filter(function (s) { return !s.done; }).length
+    };
+    $('tabbar').innerHTML = '<div class="tabbar-inner">' + TABS.map(function (t) {
+      var b = badges[t.view];
+      return '<button class="tab" data-action="nav" data-view="' + t.view + '"' + (ui.view === t.view ? ' aria-current="page"' : '') + '>' +
+        icon(t.icon) + '<span>' + t.label + '</span>' +
+        (b ? '<span class="badge" aria-label="' + (t.view === 'fridge' ? '먼저 먹을 재료 ' : '살 것 ') + b + '개">' + b + '</span>' : '') +
+        '</button>';
+    }).join('') + '</div>';
+  }
+
+  function render() {
+    var view = $('view');
+    var active = document.activeElement;
+    var focusId = active && view.contains(active) ? active.id : null;
+    var sel = null;
+    if (focusId) { try { sel = [active.selectionStart, active.selectionEnd]; } catch (e) { sel = null; } }
+
+    $('today-label').textContent = C.formatDate(today) + ' · 오늘';
+    view.innerHTML = RENDERERS[ui.view]();
+    $('fab').hidden = ui.view !== 'fridge';
+    renderTabs();
+
+    if (focusId) {
+      var el = $(focusId);
+      if (el) {
+        el.focus({ preventScroll: true });
+        if (sel && sel[0] !== null && sel[0] !== undefined) { try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* 무시 */ } }
+      }
+    }
+  }
+
+  function setView(v) {
+    if (VIEWS.indexOf(v) < 0) v = 'fridge';
+    if (ui.view === v) { window.scrollTo(0, 0); return; }
+    ui.view = v;
+    if (window.location.hash.replace('#', '') !== v) {
+      try { window.history.replaceState(null, '', '#' + v); } catch (e) { window.location.hash = v; }
+    }
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- 이벤트 ---------- */
+
+  var ACTIONS = {
+    nav: function (el) { setView(el.dataset.view); },
+    'add-item': function () { openItemSheet(null); },
+    'open-item': function (el) { openItemSheet(el.dataset.id); },
+    'use-one': function (el) { useOne(el.dataset.id); },
+    finish: function (el) { finishItem(el.dataset.id, el.dataset.kind); },
+    'delete-item': function (el) {
+      var item = findItem(el.dataset.id);
+      if (!item) return;
+      closeSheet(true);
+      commit(function () { state.items = state.items.filter(function (x) { return x.id !== item.id; }); },
+        { msg: item.name + C.josa(item.name, '을', '를') + ' 삭제했어요. 기록에는 남기지 않았어요.' });
+    },
+    status: function (el) { ui.status = ui.status === el.dataset.value ? 'all' : el.dataset.value; render(); },
+    location: function (el) { ui.location = el.dataset.value; ui.category = 'all'; render(); },
+    category: function (el) { ui.category = el.dataset.value; render(); },
+    'reset-filters': function () { ui.location = 'all'; ui.category = 'all'; ui.status = 'all'; ui.query = ''; render(); },
+    'clear-sample': function () {
+      commit(function () { state = emptyState(); },
+        { msg: '예시를 비웠어요. 첫 재료를 넣어 보세요.' });
+    },
+    'close-sheet': function () { closeSheet(false); },
+    'pick-preset': function (el) {
+      var p = C.findPreset(el.dataset.name, D.PRESETS);
+      if (!p || !ui.sheet) return;
+      ui.sheet.note = applyPreset(ui.sheet.draft, p);
+      ui.sheet.errors = {};
+      renderSheet();
+      focusLater('f-qty');
+    },
+    'draft-loc': function (el) {
+      var s = ui.sheet;
+      s.draft.location = el.dataset.value;
+      if (s.preset && s.autoExpiry) s.note = fillExpiryFromPreset(s.draft, s.preset);
+      renderSheet();
+    },
+    'qty-step': function (el) {
+      var d = ui.sheet.draft;
+      var unit = d.unit;
+      var step = unit === 'g' || unit === 'ml' ? 50 : unit === 'kg' || unit === 'L' ? 0.5 : 1;
+      var next = Math.round(((Number(d.qty) || 0) + step * Number(el.dataset.dir)) * 100) / 100;
+      d.qty = Math.max(next, step);
+      var input = $('f-qty');
+      if (input) input.value = d.qty;
+    },
+    'exp-quick': function (el) {
+      var v = el.dataset.value;
+      var d = ui.sheet.draft;
+      if (v === 'none') d.expiresAt = '';
+      else if (v === '1m') d.expiresAt = C.addMonths(today, 1);
+      else if (v === '3m') d.expiresAt = C.addMonths(today, 3);
+      else d.expiresAt = C.addDays(today, Number(v));
+      ui.sheet.autoExpiry = false;
+      var input = $('f-expires');
+      if (input) input.value = d.expiresAt;
+      $('exp-hint').textContent = expiryHint(d.expiresAt);
+    },
+    'open-settings': function () { openSettings(); },
+    'soon-step': function (el) {
+      var next = Math.min(7, Math.max(1, soonDays() + Number(el.dataset.dir)));
+      state.settings.soonDays = next;
+      persist();
+      render();
+      renderSheet();
+    },
+    export: function () { ui.sheet.exportText = backupText(); renderSheet(); },
+    'copy-export': function () {
+      var text = ui.sheet.exportText;
+      var fallback = function () {
+        var ta = $('export-text');
+        if (ta) { ta.focus(); ta.select(); }
+        showToast('복사가 막혀 있어요. 선택된 내용을 직접 복사해 주세요.');
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { showToast('백업 내용을 복사했어요.'); }, fallback);
+        } else fallback();
+      } catch (e) { fallback(); }
+    },
+    'copy-bookmarklet': function () {
+      copyText(C.orderBookmarklet(WEB_URL, APP_PKG)).then(function (r) {
+        showToast(r === 'copied' ? '책갈피 주소를 복사했어요. 크롬 북마크 주소에 붙여 넣으세요.' : '복사가 막혀 있어요.');
+      });
+    },
+    'send-export': function () {
+      shareOut({ text: ui.sheet.exportText, title: '냉장고지기 백업', filename: 'fridge-keeper-' + today + '.json' }).then(function (r) {
+        if (r === 'copied') showToast('파일로 못 보내서 백업 내용을 복사했어요.');
+        else if (r === 'failed') showToast('보내기가 막혀 있어요. 복사 버튼을 써 주세요.');
+      });
+    },
+    'download-export': function () {
+      var blob = new Blob([ui.sheet.exportText], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'fridge-keeper-' + today + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    },
+    'import-text': function () {
+      var text = ($('import-text') || {}).value || '';
+      if (!text.trim()) { ui.sheet.importError = '붙여 넣은 내용이 없어요.'; renderSheet(); return; }
+      try {
+        var next = C.parseBackup(text);
+        replaceState(next, '백업을 불러왔어요. 재료 ' + next.items.length + '개.');
+      } catch (err) {
+        ui.sheet.importError = err.message;
+        renderSheet();
+      }
+    },
+    'load-sample': function () {
+      if (ui.sheet.armed !== 'load-sample') { ui.sheet.armed = 'load-sample'; renderSheet(); return; }
+      replaceState(C.normalizeState(D.sampleState(today, C)), '예시 데이터를 불러왔어요.');
+    },
+    'reset-all': function () {
+      if (ui.sheet.armed !== 'reset-all') { ui.sheet.armed = 'reset-all'; renderSheet(); return; }
+      replaceState(C.normalizeState({}), '모든 데이터를 지웠어요.');
+    },
+    'shop-add-name': function (el) { addShopping(el.dataset.name); },
+    'shop-toggle': function (el) {
+      var id = el.dataset.id;
+      commit(function () { state.shopping = state.shopping.map(function (s) { return s.id === id ? Object.assign({}, s, { done: !s.done }) : s; }); });
+    },
+    'shop-delete': function (el) {
+      var id = el.dataset.id;
+      var item = state.shopping.filter(function (s) { return s.id === id; })[0];
+      if (!item) return;
+      commit(function () { state.shopping = state.shopping.filter(function (s) { return s.id !== id; }); },
+        { msg: item.name + C.josa(item.name, '을', '를') + ' 목록에서 지웠어요.' });
+    },
+    'shop-stock': function (el) {
+      var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0];
+      if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
+    },
+    'shop-share': function () {
+      var text = C.shoppingText(state.shopping, today, D.PRESETS);
+      if (!text) return;
+      shareOut({ text: text, title: '장보기 목록' }).then(function (r) {
+        if (r === 'copied') showToast('장보기 목록을 복사했어요. 메신저에 붙여 넣으세요.');
+        else if (r === 'failed') showToast('보내기가 막혀 있어요.');
+      });
+    },
+    'shop-clear-done': function () {
+      var n = state.shopping.filter(function (s) { return s.done; }).length;
+      commit(function () { state.shopping = state.shopping.filter(function (s) { return !s.done; }); }, { msg: '산 것 ' + n + '개를 지웠어요.' });
+    },
+    'recipe-filter': function (el) { ui.recipeFilter = el.dataset.value; ui.recipeFocus = null; render(); },
+    'recipe-shop': function (el) {
+      var r = findRecipe(el.dataset.key);
+      if (!r) return;
+      var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
+      var names = (m ? m.missing : r.ingredients).filter(function (x) { return !inShoppingList(x); });
+      if (!names.length) return;
+      commit(function () {
+        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i }); });
+      }, { msg: r.name + ' 재료 ' + names.join(', ') + C.josa(names[names.length - 1], '을', '를') + ' 장보기 목록에 넣었어요.' });
+    },
+    'show-recipe': function (el) {
+      ui.recipeFocus = el.dataset.key;
+      ui.recipeFilter = 'all';
+      ui.recipeQuery = '';
+      setView('recipes');
+    },
+    'cook-open': function (el) { openCookSheet(el.dataset.key); },
+    'notify-toggle': function () { setReminders(!state.settings.notify.enabled); },
+    'notify-hour': function (el) {
+      var h = Math.min(22, Math.max(5, state.settings.notify.hour + Number(el.dataset.dir)));
+      state.settings.notify.hour = h;
+      persist();
+      renderSheet();
+    },
+    'plan-days': function (el) {
+      var n = Number(el.dataset.value);
+      var had = !!activePlan();
+      commit(function () {
+        state.settings.planDays = n;
+        if (had) generatePlan(true);
+      });
+    },
+    'plan-make': function () {
+      var had = !!activePlan();
+      commit(function () { generatePlan(true); }, { msg: had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.' });
+    },
+    'plan-swap': function (el) {
+      var i = Number(el.dataset.index);
+      var d = state.plan.days[i];
+      var cur = d.recipeId;
+      var next = refillDay(i, cur ? [cur] : []);
+      if (!next) {
+        showToast('더 바꿀 만한 요리가 없어요. 직접 골라 보세요.');
+        return;
+      }
+      var r = findRecipe(next);
+      commit(function () {
+        if (cur && d.skip.indexOf(cur) < 0) d.skip.push(cur);
+        d.recipeId = next;
+      }, { msg: C.formatShortDate(d.date) + ' 메뉴를 ' + (r ? r.name : '다른 요리') + C.josa(r ? r.name : '리', '으로', '로') + ' 바꿨어요.' });
+    },
+    'plan-fill': function (el) {
+      var i = Number(el.dataset.index);
+      var next = refillDay(i, []);
+      if (!next) { showToast('지금 재료로 채울 요리가 없어요. 직접 골라 보세요.'); return; }
+      commit(function () { state.plan.days[i].recipeId = next; state.plan.days[i].locked = false; });
+    },
+    'plan-pick': function (el) { openPlanPick(Number(el.dataset.index)); },
+    'plan-pick-set': function (el) {
+      var i = ui.sheet.index;
+      var key = el.dataset.key;
+      closeSheet(true);
+      commit(function () {
+        var d = state.plan.days[i];
+        d.recipeId = key;
+        d.locked = true;
+        d.skip = [];
+      }, { msg: '골라 둔 요리는 다시 짜도 그대로 둬요.' });
+    },
+    'plan-lock': function (el) {
+      var d = state.plan.days[Number(el.dataset.index)];
+      commit(function () { d.locked = !d.locked; });
+    },
+    'plan-clear': function (el) {
+      var d = state.plan.days[Number(el.dataset.index)];
+      commit(function () { d.recipeId = null; d.locked = true; }, { msg: C.formatShortDate(d.date) + ' 메뉴를 비웠어요.' });
+    },
+    'plan-undone': function (el) {
+      var d = state.plan.days[Number(el.dataset.index)];
+      commit(function () { d.done = false; });
+    },
+    'plan-cook': function (el) {
+      var d = state.plan && state.plan.days[Number(el.dataset.index)];
+      if (d && d.recipeId) openCookSheet(d.recipeId, d.date);
+    },
+    'plan-shop': function () {
+      var plan = activePlan();
+      if (!plan) return;
+      var sim = C.simulatePlan(allRecipes(), state.items, plan.days.map(function (d) {
+        return d.date < today ? { date: d.date, recipeId: null } : d;
+      }), soonDays(), D.SYNONYMS);
+      var names = C.planShopping(sim.days, D.SYNONYMS).map(function (x) { return x.name; }).filter(function (x) { return !inShoppingList(x); });
+      if (!names.length) return;
+      commit(function () {
+        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i }); });
+      }, { msg: '식단 재료 ' + names.length + '개를 장보기 목록에 넣었어요.' });
+    },
+    'cook-save': function () { saveCook(); },
+    'chef-stop': function () { if (ui.chef.ctl) ui.chef.ctl.abort(); },
+    'chef-save': function (el) {
+      var r = findRecipe(el.dataset.key);
+      if (!r) return;
+      var saved = Object.assign({}, r, { id: 'my-' + C.uid(), custom: true });
+      ui.chef.results = ui.chef.results.filter(function (x) { return x !== r; });
+      commit(function () { state.myRecipes.push(saved); }, { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에 저장했어요.' });
+    },
+    'my-recipe-delete': function (el) {
+      var r = findRecipe(el.dataset.key);
+      if (!r || !r.custom) return;
+      commit(function () { state.myRecipes = state.myRecipes.filter(function (x) { return x.id !== r.id; }); },
+        { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에서 지웠어요.' });
+    },
+    freeze: function (el) { freezeItem(el.dataset.id); },
+    'open-import': function () { openImport(); },
+    'import-source': function (el) { ui.sheet.source = el.dataset.value; renderSheet(); },
+    'import-read': function () { readImportText(); },
+    'import-stop': function () {
+      var s = ui.sheet;
+      if (s && s.ctl) s.ctl.abort();
+      if (s) { s.busy = false; s.status = ''; renderSheet(); }
+    },
+    'import-back': function () { ui.sheet.step = 'input'; ui.sheet.error = ''; renderSheet(); focusLater('import-paste'); },
+    'import-commit': function () { commitImport(); },
+    'cand-toggle': function (el) {
+      var c = ui.sheet.result.items[Number(el.dataset.index)];
+      if (!c) return;
+      c.selected = !c.selected;
+      renderSheet();
+    },
+    'cand-add': function (el) {
+      var r = ui.sheet.result;
+      var i = Number(el.dataset.index);
+      var title = r.unmatched[i];
+      if (!title) return;
+      var name = C.cleanTitle(title).replace(/\s*\d.*$/, '').slice(0, 20) || C.cleanTitle(title).slice(0, 20);
+      r.items.push({
+        key: C.normalize(C.cleanTitle(title)) + '|' + today, title: title, name: name, emoji: '', category: '기타', location: 'fridge',
+        qty: 1, unit: '개', boughtAt: today, expiresAt: C.addDays(today, 7), price: null, source: ui.sheet.source || r.source || '',
+        memo: C.cleanTitle(title), duplicate: false, stale: false, selected: true
+      });
+      r.unmatched.splice(i, 1);
+      renderSheet();
+      focusLater('cand-name-' + (r.items.length - 1));
+    },
+    month: function (el) {
+      var next = C.shiftMonth(ui.month, Number(el.dataset.step));
+      if (next > today.slice(0, 7)) return;
+      ui.month = next;
+      render();
+    },
+    toast: function (el) {
+      var a = toastActions[Number(el.dataset.index)];
+      hideToast();
+      if (a) a.run();
+    }
+  };
+
+  function addShopping(name) {
+    name = String(name || '').trim().slice(0, 40);
+    if (!name) return;
+    if (inShoppingList(name)) { showToast(name + C.josa(name, '은', '는') + ' 이미 목록에 있어요.'); return; }
+    commit(function () { state.shopping.unshift({ id: C.uid(), name: name, done: false, addedAt: Date.now() }); });
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    var fn = ACTIONS[el.dataset.action];
+    if (!fn) return;
+    e.preventDefault();
+    fn(el, e);
+  });
+
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.dataset.bind === 'query') {
+      ui.query = t.value;
+      var box = $('fridge-results');
+      if (box) box.innerHTML = renderFridgeResults();
+      return;
+    }
+    if (t.dataset.bind === 'recipe-query') {
+      ui.recipeQuery = t.value;
+      ui.recipeFocus = null;
+      var rb = $('recipe-results');
+      if (rb) rb.innerHTML = renderRecipeResults();
+      return;
+    }
+    if (t.dataset.bind === 'chef-wish') { ui.chef.wish = t.value; return; }
+    if (t.dataset.bind === 'pick-query' && ui.sheet && ui.sheet.type === 'plan-pick') {
+      ui.sheet.query = t.value;
+      var pr = $('pick-results');
+      if (pr) pr.innerHTML = renderPlanPickList();
+      return;
+    }
+    if (t.hasAttribute('data-import-text') && ui.sheet && ui.sheet.type === 'import') { ui.sheet.text = t.value; return; }
+    if (t.dataset.cand && ui.sheet && ui.sheet.result) {
+      var c = ui.sheet.result.items[Number(t.dataset.index)];
+      if (!c) return;
+      var f2 = t.dataset.cand;
+      c[f2] = f2 === 'qty' ? Number(t.value) : t.value;
+      if (f2 === 'expiresAt') {
+        var tape = $('cand-tape-' + t.dataset.index);
+        if (tape) tape.textContent = C.isISODate(t.value) ? C.dday(C.daysBetween(today, t.value)) : C.dday(null);
+      }
+      if (f2 === 'name') {
+        var p = C.findPreset(t.value, D.PRESETS);
+        if (p) { c.emoji = p.emoji; c.category = p.category; } else { c.emoji = ''; }
+      }
+      return;
+    }
+    if (t.dataset.field && ui.sheet && ui.sheet.type === 'item') {
+      var d = ui.sheet.draft;
+      var f = t.dataset.field;
+      d[f] = t.value;
+      if (f === 'name') {
+        d.emoji = '';
+        if (ui.sheet.errors.name) { ui.sheet.errors.name = ''; t.classList.remove('is-invalid'); }
+        var sug = $('name-suggest');
+        if (sug) sug.innerHTML = suggestHtml(t.value);
+      }
+      if (f === 'category') d.emoji = '';
+      if (f === 'expiresAt') { ui.sheet.autoExpiry = false; $('exp-hint').textContent = expiryHint(t.value); }
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.dataset.bind === 'sort') { ui.sort = t.value; render(); return; }
+    if (t.dataset.cook !== undefined && ui.sheet && ui.sheet.type === 'cook') {
+      var u = ui.sheet.uses[Number(t.dataset.cook)];
+      if (u) u.mode = t.value;
+      return;
+    }
+    if (t.id === 'import-clear-sample' && ui.sheet) { ui.sheet.clearSample = t.checked; return; }
+    if (t.id === 'import-images' && t.files && t.files.length && ui.sheet) { readImportImages(t.files); return; }
+    if (t.id === 'import-file' && t.files && t.files[0]) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var next = C.parseBackup(String(reader.result));
+          replaceState(next, '백업 파일을 불러왔어요. 재료 ' + next.items.length + '개.');
+        } catch (err) {
+          ui.sheet.importError = err.message;
+          renderSheet();
+        }
+      };
+      reader.onerror = function () { ui.sheet.importError = '파일을 읽지 못했어요. 다른 파일을 골라 주세요.'; renderSheet(); };
+      reader.readAsText(t.files[0]);
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (e.target.id === 'item-form') saveItemSheet();
+    if (e.target.id === 'chef-form') askChef();
+    if (e.target.id === 'shop-form') {
+      var input = $('shop-input');
+      var name = input.value;
+      addShopping(name);
+      var again = $('shop-input');
+      if (again) { again.value = ''; again.focus(); }
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && ui.sheet) { e.preventDefault(); closeSheet(false); return; }
+    if (e.key === 'Tab' && ui.sheet) {
+      // 시트 안에서만 포커스가 돌도록
+      var nodes = $('sheet-layer').querySelectorAll('button:not([disabled]), input, select, textarea, label[for], [tabindex]:not([tabindex="-1"])');
+      var list = Array.prototype.filter.call(nodes, function (n) { return n.offsetParent !== null && !n.classList.contains('sr-only'); });
+      if (!list.length) return;
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  window.addEventListener('hashchange', function () { if (!takeHashImport()) setView(viewFromHash()); });
+
+  // 자정이 지나면 D-day를 새로 계산합니다.
+  function checkDay() {
+    var t = C.toISODate();
+    if (t !== today) {
+      today = t;
+      render();
+      if (ui.sheet) renderSheet();
+    }
+  }
+  window.setInterval(checkDay, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkDay(); });
+
+  // 다른 탭에서 바꾼 내용 반영
+  window.addEventListener('storage', function (e) {
+    if (e.key !== STORAGE_KEY || !e.newValue) return;
+    try { state = C.normalizeState(JSON.parse(e.newValue)); render(); } catch (err) { /* 무시 */ }
+  });
+
+  render();
+  initClaude();
+  initNative();
+  takeHashImport();
+})();
