@@ -114,6 +114,19 @@
 
   function normalize(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
 
+  // 초성 검색: 'ㄷㅍ' → 대파, 'ㄱㅊㅉㄱ' → 김치찌개
+  var CHOSUNG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  function chosung(s) {
+    return String(s || '').replace(/[가-힣]/g, function (ch) { return CHOSUNG[Math.floor((ch.charCodeAt(0) - 0xac00) / 588)]; });
+  }
+  /** 검색어(q, normalize한 것)가 글에 들어 있는지. 초성만 쓴 검색어면 초성끼리 비교합니다. */
+  function textMatches(text, q) {
+    if (!q) return true;
+    var t = normalize(text);
+    if (t.indexOf(q) >= 0) return true;
+    return /[ㄱ-ㅎ]/.test(q) && /^[ㄱ-ㅎa-z0-9]+$/.test(q) && chosung(t).indexOf(q) >= 0;
+  }
+
   /** 동의어 사전으로 대표 이름을 찾습니다. '냉동삼겹살' → '돼지고기' */
   function canonical(name, synonyms) {
     var n = normalize(name);
@@ -206,7 +219,7 @@
     return items.filter(function (it) {
       if (opts.location && opts.location !== 'all' && it.location !== opts.location) return false;
       if (opts.category && opts.category !== 'all' && it.category !== opts.category) return false;
-      if (q && normalize(it.name).indexOf(q) < 0 && normalize(it.memo).indexOf(q) < 0) return false;
+      if (q && !textMatches(it.name, q) && !textMatches(it.memo, q)) return false;
       if (opts.status && opts.status !== 'all') {
         var f = freshness(daysLeft(it, today), soonDays);
         if (opts.status === 'expired' && f !== 'expired') return false;
@@ -1617,6 +1630,8 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    textMatches: textMatches,
+    chosung: chosung,
     groupShopping: groupShopping,
     checkOrder: checkOrder,
     checkDue: checkDue,

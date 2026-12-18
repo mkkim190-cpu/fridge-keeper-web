@@ -1059,7 +1059,7 @@
 
     html += '<div class="toolbar">' +
       '<label class="search">' + icon('search') + '<span class="sr-only">재료 검색</span>' +
-      '<input id="q" type="search" placeholder="재료나 메모 검색" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
+      '<input id="q" type="search" placeholder="재료 검색 (초성도 돼요: ㄷㅍ)" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
       '<label class="sr-only" for="sort">정렬</label>' +
       '<select id="sort" class="select" data-bind="sort">' +
       opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
@@ -1496,7 +1496,7 @@
       .map(function (r) { return { recipe: r, have: [], missing: r.ingredients, urgentCount: 0 }; });
     var q = C.normalize(s.query);
     return ranked.concat(rest).filter(function (m) {
-      return !q || C.normalize(m.recipe.name).indexOf(q) >= 0 || m.recipe.ingredients.some(function (x) { return C.normalize(x).indexOf(q) >= 0; });
+      return !q || C.textMatches(m.recipe.name, q) || m.recipe.ingredients.some(function (x) { return C.textMatches(x, q); });
     }).slice(0, 40);
   }
 
@@ -1554,7 +1554,7 @@
 
     var matches = recipeMatches();
     html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
-      '<input id="recipe-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
+      '<input id="recipe-q" type="search" placeholder="요리·재료 검색 (ㄱㅊㅉㄱ도 돼요)" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
     html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
@@ -1571,7 +1571,7 @@
     var list = recipeMatches().filter(function (m) {
       if (!passesRecipeFilter(m, ui.recipeFilter)) return false;
       if (!q) return true;
-      return C.normalize(m.recipe.name).indexOf(q) >= 0 || m.recipe.ingredients.some(function (i) { return C.normalize(i).indexOf(q) >= 0; });
+      return C.textMatches(m.recipe.name, q) || m.recipe.ingredients.some(function (i) { return C.textMatches(i, q); });
     });
     if (ui.recipeFocus) {
       var fi = -1;
