@@ -905,14 +905,46 @@
    * 주문목록 화면에서 복사한 글을 상품 줄 단위로 나눕니다.
    * 날짜 줄은 아래 상품들의 날짜가 되고, 가격·수량·옵션 줄은 바로 위 상품에 붙습니다.
    */
+  /**
+   * 손으로 친 목록 한 줄을 재료별로 나눕니다.
+   * '대파 2, 두부, 우유 1L' → 쉼표로, '대파 두부 우유' → 낱말마다 재료 이름일 때만 띄어쓰기로.
+   * 가격(15,900원)이 든 줄이나 상품명('국산콩 두부 300g')은 그대로 둡니다.
+   */
+  function splitTypedList(line, presets, nonFood) {
+    if (/원|₩/.test(line) || /\d,\d{3}/.test(line)) return [line];
+    var parts;
+    if (/[,，、]/.test(line)) {
+      parts = line.split(/\s*[,，、]\s*/).filter(Boolean);
+      // 쿠팡 상품명('대파, 1kg, 1개')처럼 조각이 재료가 아니면 나누지 않아요.
+      var ok = parts.length >= 2 && parts.every(function (p) { return p.length <= 20 && matchProduct(p, presets, nonFood); });
+      if (!ok) return [line];
+      var out = [];
+      parts.forEach(function (p) {
+        // '대파 2'처럼 끝의 맨숫자는 개수로 봐요.
+        var m = p.match(/^(.*\D)\s+(\d{1,2})$/);
+        if (m) out.push(m[1], m[2] + '개'); else out.push(p);
+      });
+      return out;
+    }
+    var words = line.split(' ');
+    if (words.length < 2 || words.length > 12) return [line];
+    var allNames = words.every(function (w) {
+      var pr = matchProduct(w, presets, nonFood);
+      return pr && (normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }));
+    });
+    return allNames ? words : [line];
+  }
+
   function parsePurchaseText(text, opts) {
     var today = opts.today;
-    var lines = String(text || '').split(/\r?\n|\t/).map(function (l) {
+    var lines = [];
+    String(text || '').split(/\r?\n|\t/).forEach(function (l) {
       // 앱 "공유"로 받은 글에는 상품 링크와 "G마켓 - " 같은 머리말이 붙어 옵니다.
-      return l.replace(/(https?:\/\/|www\.)\S+/gi, ' ')
+      l = l.replace(/(https?:\/\/|www\.)\S+/gi, ' ')
         .replace(/^\s*(쿠팡|G마켓|지마켓|옥션|11번가|토스쇼핑|토스)\s*[-:|]\s+/i, '')
         .replace(/\s+/g, ' ').trim();
-    }).filter(Boolean);
+      if (l) lines.push.apply(lines, splitTypedList(l, opts.presets, opts.nonFood));
+    });
     var rows = [];
     var date = null;
     var cur = null;

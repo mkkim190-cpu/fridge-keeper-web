@@ -2514,7 +2514,7 @@
     html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
       HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
     html += '<div class="field"><label for="import-paste">또는 직접 붙여넣기</label>' +
-      '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개&#10;5,980원 2개">' + esc(s.text) + '</textarea></div>';
+      '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개서울우유 나100% 1L, 2개&#10;5,980원 2개">#10;5,980원 2개서울우유 나100% 1L, 2개&#10;5,980원 2개">#10;서울우유 나100% 1L, 2개&#10;5,980원 2개">#10;직접 쳐도 돼요: 대파 2, 두부, 계란 10구">' + esc(s.text) + '</textarea></div>';
     if (s.error) html += '<p class="err" role="alert">' + esc(s.error) + '</p>';
     var foot = '<span class="spacer"></span>' +
       (s.busy ? '<button class="btn" data-action="import-stop">그만</button>' : '<button class="btn" data-action="close-sheet">취소</button>') +
