@@ -1022,6 +1022,17 @@
     return String(webUrl).replace(/\/?$/, '/') + 'open/' + (text ? '#text=' + encodeURIComponent(text) : '');
   }
 
+  /**
+   * 쇼핑몰 주문목록으로 가는 주소. 안드로이드 웹에서 앱 전용 쇼핑몰(토스·배민)은 앱을 띄우고, 앱이 없으면 웹으로 갑니다.
+   */
+  function shopOpenUrl(link, androidWeb) {
+    if (!link) return '';
+    if (androidWeb && link.appOnly && link.pkg) {
+      return 'intent:#Intent;package=' + link.pkg + ';S.browser_fallback_url=' + encodeURIComponent(link.url) + ';end';
+    }
+    return link.url;
+  }
+
   var DISH_EMOJI = [
     [/떡볶이|어묵/, '🍢'], [/만두|만둣/, '🥟'], [/피자/, '🍕'], [/스무디|요거트/, '🥤'], [/오므라이스/, '🍳'], [/나물|쌈/, '🥬'], [/생채/, '🥗'], [/김밥|주먹밥|유부초밥/, '🍙'], [/카레/, '🍛'], [/죽/, '🥣'],
     [/파스타|스파게티/, '🍝'], [/라면|국수|우동|면|냉면|쫄면/, '🍜'], [/찌개|국|탕|전골|수프|스튜/, '🍲'],
@@ -1092,6 +1103,7 @@
     orderBookmarklet: orderBookmarklet,
     appIntentUrl: appIntentUrl,
     appLinkUrl: appLinkUrl,
+    shopOpenUrl: shopOpenUrl,
     uid: uid,
     validateItem: validateItem,
     normalizeItem: normalizeItem,

@@ -165,7 +165,7 @@
         App.exitApp();
       });
       App.addListener('appStateChange', function (st) {
-        if (st && st.isActive) { checkDay(); scheduleReminders(); }
+        if (st && st.isActive) { checkDay(); scheduleReminders(); window.setTimeout(backFromShop, 400); }
       });
     }
     var LN = plugin('LocalNotifications');
@@ -1434,7 +1434,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.11 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.12 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -1483,6 +1483,47 @@
     return '이 기기에서 글자 인식으로 읽어요. 처음엔 인식 데이터를 받느라 조금 걸려요.';
   }
 
+  /** 고른 쇼핑몰의 주문목록을 엽니다. 앱에서는 쇼핑 앱이 있으면 앱으로, 없으면 브라우저로 열립니다. */
+  function openShop() {
+    var s = ui.sheet;
+    if (!s || s.type !== 'import') return;
+    var link = D.SHOP_LINKS[s.source];
+    if (!link) return;
+    s.wentShop = true;
+    s.clipBefore = null;
+    var Share = plugin('ShareIn');
+    if (!nativeApp || !Share || !Share.openUrl) return; // 웹은 링크가 새 탭으로 엽니다.
+    var go = function () {
+      Share.openUrl({ url: link.url, pkg: link.appOnly ? link.pkg : '' }).catch(function () { showToast('쇼핑몰을 열지 못했어요.'); });
+    };
+    // 돌아왔을 때 새로 복사한 글인지 알 수 있게 지금 클립보드를 기억해 둡니다.
+    if (Share.clipboard) Share.clipboard().then(function (r) { s.clipBefore = (r && r.text) || ''; go(); }, go);
+    else go();
+  }
+
+  /** 쇼핑몰에 다녀왔을 때: 앱에서는 새로 복사한 주문목록을 바로 읽고, 아니면 다음에 할 일을 알려 줍니다. */
+  function backFromShop() {
+    var s = ui.sheet;
+    if (!s || s.type !== 'import' || !s.wentShop || s.busy || s.step !== 'input') return;
+    s.wentShop = false;
+    var Share = plugin('ShareIn');
+    if (nativeApp && Share && Share.clipboard) {
+      Share.clipboard().then(function (r) {
+        var t = (r && r.text) || '';
+        if (t.trim().length > 20 && t !== s.clipBefore) {
+          showToast('복사한 주문목록을 읽을게요.');
+          pasteFromClipboard();
+        } else {
+          s.status = '복사한 글이 없네요. 캡처했다면 "캡처 이미지 올리기"를 눌러 주세요.';
+          renderSheet();
+        }
+      }, function () { /* 무시 */ });
+      return;
+    }
+    s.status = '복사했다면 "복사한 주문목록 바로 가져오기", 캡처했다면 "캡처 이미지 올리기"를 눌러 주세요.';
+    renderSheet();
+  }
+
   function renderImportSheet() {
     var s = ui.sheet;
     if (s.step === 'review') return renderImportReview();
@@ -1499,6 +1540,14 @@
       D.SOURCES.map(function (src) {
         return '<button type="button" class="chip" data-action="import-source" data-value="' + esc(src) + '" aria-pressed="' + (s.source === src) + '">' + esc(src) + '</button>';
       }).join('') + '</div></div>';
+    var link = D.SHOP_LINKS[s.source];
+    if (link) {
+      html += '<div class="shop-go"><p><strong>' + esc(s.source) + '</strong> ' + esc(link.tip) + ' 돌아와서 위 버튼을 누르면 바로 읽어요.</p>' +
+        (nativeApp
+          ? '<button class="btn btn-primary" data-action="open-shop">' + esc(s.source) + ' 주문목록 열기 ↗</button>'
+          : '<a class="btn btn-primary" data-action="open-shop" target="_blank" rel="noopener" href="' + esc(C.shopOpenUrl(link, isAndroidWeb())) + '">' + esc(s.source) + ' 주문목록 열기 ↗</a>') +
+        '</div>';
+    }
     html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
       HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
     html += '<div class="field"><label for="import-paste">또는 직접 붙여넣기</label>' +
@@ -2256,6 +2305,7 @@
     freeze: function (el) { freezeItem(el.dataset.id); },
     'open-import': function () { openImport(); },
     'import-source': function (el) { ui.sheet.source = el.dataset.value; renderSheet(); },
+    'open-shop': function () { openShop(); },
     'import-read': function () { readImportText(); },
     'import-clipboard': function () { pasteFromClipboard(); },
     'import-stop': function () {
@@ -2433,7 +2483,7 @@
     }
   }
   window.setInterval(checkDay, 60000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkDay(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkDay(); backFromShop(); } });
 
   // 다른 탭에서 바꾼 내용 반영
   window.addEventListener('storage', function (e) {

@@ -277,6 +277,23 @@
   var NO_FREEZE = ['상추', '오이', '계란', '요거트', '감자', '토마토', '양상추', '샐러드', '마요네즈', '수박', '참외', '멜론', '두부', '샌드위치', '도시락'];
 
   /** 가져오기 화면에서 고르는 쇼핑몰 */
+  /**
+   * 쇼핑몰 주문목록으로 바로 가는 주소와 안드로이드 앱 이름.
+   * url이 있으면 그 주소를 열고(쇼핑 앱이 깔려 있으면 휴대폰이 앱으로 넘겨 줌), 앱 전용이면 pkg로 앱을 띄웁니다.
+   */
+  var SHOP_LINKS = {
+    '쿠팡': { url: 'https://mc.coupang.com/ssr/mobile/order/list', pkg: 'com.coupang.mobile', tip: '주문목록이 열리면 화면을 길게 눌러 전체 선택 → 복사하거나, 캡처해 두세요.' },
+    'G마켓': { url: 'https://my.gmarket.co.kr/', pkg: 'com.ebay.kr.gmarket', tip: '나의 쇼핑정보 → 주문내역에서 전체 선택 → 복사하거나 캡처하세요.' },
+    '옥션': { url: 'https://mmya.auction.co.kr/', pkg: 'com.ebay.kr.auction', tip: '나의 옥션 → 구매내역에서 전체 선택 → 복사하거나 캡처하세요.' },
+    '11번가': { url: 'https://buy.11st.co.kr/my11st/order/OrderList.tmall', pkg: 'com.elevenst', tip: '주문·배송 조회에서 전체 선택 → 복사하거나 캡처하세요.' },
+    '토스쇼핑': { url: 'https://toss.im/', pkg: 'viva.republica.toss', appOnly: true, tip: '토스 앱 → 혜택/쇼핑 → 주문내역 화면을 캡처하세요.' },
+    '컬리': { url: 'https://www.kurly.com/mypage/order', pkg: 'com.dbs.kurly.m2', tip: '마이컬리 → 주문 내역에서 전체 선택 → 복사하거나 캡처하세요.' },
+    '네이버쇼핑': { url: 'https://order.pay.naver.com/home', pkg: 'com.nhn.android.search', tip: '결제내역에서 전체 선택 → 복사하거나 캡처하세요.' },
+    'SSG': { url: 'https://pay.ssg.com/myssg/orderInfo.ssg', pkg: 'kr.co.ssg', tip: '주문/배송 조회에서 전체 선택 → 복사하거나 캡처하세요.' },
+    '배민': { url: 'https://www.baemin.com/', pkg: 'com.sampleapp', appOnly: true, tip: '배민 앱 → 주문내역(장보기·쇼핑) 화면을 캡처하세요.' },
+    '오아시스': { url: 'https://www.oasis.co.kr/mypage/order', tip: '마이페이지 → 주문내역에서 전체 선택 → 복사하거나 캡처하세요.' }
+  };
+
   var SOURCES = ['쿠팡', 'G마켓', '옥션', '11번가', '토스쇼핑', '컬리', '네이버쇼핑', 'SSG', '배민', '오아시스', '기타'];
 
   function R(name, minutes, ingredients, seasonings, steps) {
@@ -667,6 +684,7 @@
     NON_FOOD: NON_FOOD,
     NO_FREEZE: NO_FREEZE,
     SOURCES: SOURCES,
+    SHOP_LINKS: SHOP_LINKS,
     categoryEmoji: categoryEmoji,
     locationLabel: locationLabel,
     TIPS: TIPS,
