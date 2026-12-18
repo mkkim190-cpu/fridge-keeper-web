@@ -419,17 +419,19 @@
     }
 
     var attention = sum.today + sum.soon;
-    html += '<div class="summary" role="group" aria-label="상태로 거르기">' +
-      tile('expired', sum.expired, '유통기한 지남', 'is-bad') +
-      tile('attention', attention, soonDays() + '일 안에 먹기', 'is-warn') +
-      tile('all', sum.total, '전체 재료', '') +
-      '</div>';
-
-    html += todaysPick();
+    // 냉장고 문: 얼굴이 말을 걸고, 상태 숫자는 자석, 오늘 추천은 자석으로 붙인 쪽지
+    html += '<section class="door" aria-label="냉장고 문">' +
+      '<div class="door-top"><span class="door-face" aria-hidden="true">' + FACE_SVG + '</span>' +
+      '<p class="door-say">' + doorSay(sum) + '</p></div>' +
+      '<div class="magnets" role="group" aria-label="상태로 거르기">' +
+      tile('expired', sum.expired, '지났어요', 'm-bad') +
+      tile('attention', attention, soonDays() + '일 안에', 'm-warn') +
+      tile('all', sum.total, '전체', 'm-all') +
+      '</div>' + todaysPick() + '</section>';
 
     html += '<button class="entry" data-action="open-import">' + icon('receipt') +
       '<span class="entry-txt"><strong>쇼핑몰 구매내역 가져오기</strong>' +
-      '<span>쿠팡, G마켓, 옥션, 11번가, 토스쇼핑 주문목록을 붙여 넣거나 캡처를 올리세요</span></span>' + icon('right') + '</button>';
+      '<span>쿠팡, G마켓, 11번가, 토스쇼핑 주문목록을 붙여 넣거나 캡처를 올려요</span></span>' + icon('right') + '</button>';
 
     html += '<div class="seg" role="group" aria-label="보관 위치">' +
       segBtn('all', '전체', sum.total) +
@@ -460,14 +462,29 @@
     return html;
   }
 
+  var FACE_SVG = '<svg viewBox="0 0 64 40"><g class="eyes"><ellipse cx="20" cy="16" rx="4.2" ry="5.2"/><ellipse cx="44" cy="16" rx="4.2" ry="5.2"/></g>' +
+    '<circle cx="21.5" cy="14" r="1.4" fill="#fff"/><circle cx="45.5" cy="14" r="1.4" fill="#fff"/>' +
+    '<ellipse class="blush" cx="11" cy="25" rx="5.5" ry="3.2"/><ellipse class="blush" cx="53" cy="25" rx="5.5" ry="3.2"/>' +
+    '<path class="mouth" d="M27 25q5 5 10 0"/></svg>';
+
+  /** 냉장고가 하는 말: 가장 급한 재료를 짚어 줍니다. */
+  function doorSay(sum) {
+    if (!state.items.length) return '텅 비었어요. 장 본 재료를 넣어 주세요!';
+    if (sum.expired) return '기한 지난 재료가 <b>' + sum.expired + '개</b> 있어요. 한번 살펴봐 주세요.';
+    var dated = state.items.filter(function (it) { return C.daysLeft(it, today) !== null && C.daysLeft(it, today) >= 0; })
+      .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
+    if (sum.today + sum.soon && dated[0]) return '<b>' + esc(dated[0].name) + '</b>부터 먹어요! ' + esc(C.leftText(C.daysLeft(dated[0], today))) + '.';
+    return '모두 싱싱해요. 오늘도 맛있게 먹어요!';
+  }
+
   /** 기한이 가까운 재료를 가장 많이 쓰는 요리 하나 */
   function todaysPick() {
     var plan = activePlan();
     var todayPlan = plan ? plan.days.filter(function (d) { return d.date === today && d.recipeId && !d.done; })[0] : null;
     var planned = todayPlan ? findRecipe(todayPlan.recipeId) : null;
     if (planned) {
-      return '<section class="pick" aria-label="오늘 식단"><div class="pick-txt"><span class="pick-label">오늘 식단</span>' +
-        '<strong>' + esc(planned.name) + '</strong><span class="hint">' + planned.minutes + '분 · 재료: ' + esc(planned.ingredients.join(', ')) + '</span></div>' +
+      return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(planned.name) + '</span><div class="pick-txt"><span class="pick-label">오늘 식단</span>' +
+        '<strong>' + esc(planned.name) + '</strong><span class="hint">' + planned.minutes + '분, 재료 ' + esc(planned.ingredients.join(', ')) + '</span></div>' +
         '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + planDayIndex(today) + '">요리했어요</button>' +
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
@@ -476,16 +493,16 @@
     var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) {
       return h.item.name + '(' + C.dday(C.daysLeft(h.item, today)) + ')';
     });
-    return '<section class="pick" aria-label="오늘의 추천 요리"><div class="pick-txt"><span class="pick-label">오늘 해 먹기 좋은 요리</span>' +
+    return '<section class="pick" aria-label="오늘의 추천 요리"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(m.recipe.name) + '</span><div class="pick-txt"><span class="pick-label">오늘 해 먹기 좋은 요리</span>' +
       '<strong>' + esc(m.recipe.name) + '</strong>' +
-      '<span class="hint">' + esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1].replace(/\(.*\)$/, ''), '을', '를') + ' 먼저 써요 · 재료 ' + m.have.length + '/' + m.recipe.ingredients.length + '</span></div>' +
+      '<span class="hint">' + esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1].replace(/\(.*\)$/, ''), '을', '를') + ' 먼저 써요. 재료 ' + m.have.length + '/' + m.recipe.ingredients.length + '</span></div>' +
       '<button class="btn btn-sm" data-action="show-recipe" data-key="' + esc(m.recipe.id) + '">레시피 보기</button></section>';
   }
 
   function tile(key, n, label, cls) {
     var pressed = ui.status === key || (key === 'all' && ui.status === 'all');
-    return '<button class="tile ' + cls + (n ? ' has-count' : '') + '" data-action="status" data-value="' + key + '" aria-pressed="' + pressed + '">' +
-      '<span class="tile-num">' + n + '</span><span class="tile-label">' + esc(label) + '</span></button>';
+    return '<button class="magnet ' + cls + (n ? ' has-count' : '') + '" data-action="status" data-value="' + key + '" aria-pressed="' + pressed + '">' +
+      '<span class="magnet-num">' + n + '</span><span class="magnet-label">' + esc(label) + '</span></button>';
   }
 
   function segBtn(key, label, count) {
@@ -535,7 +552,7 @@
     return '<li class="item st-' + st + ' loc-' + it.location + '">' +
       '<button class="item-main" data-action="open-item" data-id="' + esc(it.id) + '">' +
       '<span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
-      '<span class="item-body"><span class="item-name">' + esc(it.name) + '</span><span class="item-meta">' + esc(meta.join(' · ')) + '</span></span>' +
+      '<span class="item-body"><span class="item-name">' + esc(it.name) + '</span><span class="item-meta">' + esc(meta.join(', ')) + '</span></span>' +
       '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
       '</button>' +
       '<button class="item-use" data-action="use-one" data-id="' + esc(it.id) + '" aria-label="' + esc(useAria) + '">' + esc(useLabel) + '</button>' +
@@ -1391,7 +1408,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.7 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.8 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
