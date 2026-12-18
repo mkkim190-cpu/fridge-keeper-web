@@ -267,8 +267,10 @@
    * 냉장고 재료로 만들 수 있는 요리를 찾습니다.
    * 유통기한이 지난 재료는 제외하고, 기한이 가까운 재료를 쓰는 요리를 위로 올립니다.
    */
+  var LEFTOVER = '남은 음식';
   function matchRecipes(recipes, items, today, soonDays, synonyms) {
-    var usable = items.filter(function (it) { var l = daysLeft(it, today); return l === null || l >= 0; });
+    // 남은 음식(해 먹고 남긴 찌개 등)은 다른 요리의 재료로 치지 않습니다.
+    var usable = items.filter(function (it) { var l = daysLeft(it, today); return it.source !== LEFTOVER && (l === null || l >= 0); });
     var out = [];
     recipes.forEach(function (r, index) {
       var have = [];
@@ -1635,6 +1637,7 @@
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
     dishEmoji: dishEmoji,
+    LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,
     appIntentUrl: appIntentUrl,

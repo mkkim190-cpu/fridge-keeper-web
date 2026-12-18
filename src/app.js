@@ -1774,7 +1774,7 @@
       var mode = C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all';
       return { itemId: it.id, mode: mode };
     });
-    ui.sheet = { type: 'cook', key: key, name: r.name, uses: uses, planDate: planDate || null, returnFocus: document.activeElement };
+    ui.sheet = { type: 'cook', key: key, name: r.name, uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
     renderSheet();
   }
 
@@ -1794,7 +1794,11 @@
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
     }).join('');
     var body = '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
-      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>');
+      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>') +
+      '<div class="leftover"><p class="hint row-tip">🍱 남은 음식' + infoTip('남은 음식을 냉장고 목록에 넣어 두면 기한이 다가올 때 알려 줘요. 냉장은 3일, 냉동은 30일로 잡아요.', '남은 음식') + '</p>' +
+      '<div class="seg" role="group" aria-label="남은 음식">' + [['none', '없어요'], ['fridge', '냉장 3일'], ['freezer', '냉동 30일']].map(function (o) {
+        return '<button type="button" data-action="cook-leftover" data-value="' + o[0] + '" aria-pressed="' + (s.leftover === o[0]) + '">' + o[1] + '</button>';
+      }).join('') + '</div></div>';
     return sheetFrame(s.name + ' 해 먹었어요', body,
       '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="cook-save">기록하기</button>');
   }
@@ -1820,6 +1824,13 @@
         }
       });
       state.cooked.push({ id: C.uid(), name: s.name, at: today });
+      if (s.leftover === 'fridge' || s.leftover === 'freezer') {
+        state.items.push(C.normalizeItem({
+          name: s.name + ' 남은 것', emoji: C.dishEmoji(s.name), category: '반찬·김치', location: s.leftover, qty: 1, unit: '통',
+          boughtAt: today, expiresAt: C.addDays(today, s.leftover === 'freezer' ? 30 : 3), memo: '해 먹고 남은 음식',
+          source: C.LEFTOVER, fridgeId: targetFridge(), addedAt: Date.now()
+        }));
+      }
       // 식단에 있던 요리라면 그날을 '해 먹음'으로 표시합니다.
       if (state.plan) {
         var pi = s.planDate ? planDayIndex(s.planDate) : -1;
@@ -1829,7 +1840,7 @@
         if (pi >= 0) state.plan.days[pi].done = true;
       }
     }, {
-      msg: s.name + C.josa(s.name, '을', '를') + ' 기록했어요.' +
+      msg: s.name + C.josa(s.name, '을', '를') + ' 기록했어요.' + (s.leftover !== 'none' ? ' 남은 음식은 ' + (s.leftover === 'freezer' ? '냉동실' : '냉장고') + '에 넣었어요.' : '') +
         (plan.length ? ' 재료 ' + plan.length + '개를 정리했어요' + (finished ? '(다 쓴 것 ' + finished + '개).' : '.') : '')
     });
   }
@@ -2332,7 +2343,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.20 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.21 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -3327,6 +3338,7 @@
       }, { msg: '식단 재료 ' + names.length + '개를 장보기 목록에 넣었어요.' });
     },
     'cook-save': function () { saveCook(); },
+    'cook-leftover': function (el) { ui.sheet.leftover = el.dataset.value; renderSheet(); },
     'chef-stop': function () { if (ui.chef.ctl) ui.chef.ctl.abort(); },
     'chef-save': function (el) {
       var r = findRecipe(el.dataset.key);

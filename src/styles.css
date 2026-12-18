@@ -1295,3 +1295,4 @@ h3 .info, h2 + .info { vertical-align: 3px; }
   :root:not([data-theme="light"]) .meal-breakfast { color: var(--butter); background: #3A3020; }
   :root:not([data-theme="light"]) .meal-dinner { background: #2E2640; color: #C5B0FF; }
 }
+.leftover { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
