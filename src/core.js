@@ -1493,14 +1493,21 @@
   }
 
   /** 장보기 목록을 메신저로 보내기 좋은 글로 만듭니다. presets가 있으면 이모지를 붙입니다. */
-  function shoppingText(list, date, presets) {
+  function shoppingText(list, date, presets, group) {
     var todo = (list || []).filter(function (s) { return s && !s.done && s.name; });
     if (!todo.length) return '';
     var lines = ['🛒 장보기 목록 · ' + formatShortDate(date)];
-    todo.forEach(function (s) {
+    var line = function (s) {
       var p = presets ? findPreset(s.name, presets) : null;
-      lines.push('- ' + (p && p.emoji ? p.emoji + ' ' : '') + s.name);
-    });
+      return '- ' + (p && p.emoji ? p.emoji + ' ' : '') + s.name;
+    };
+    // 3개 이상이면 마트 코너 순서로 묶어 보냅니다(받는 사람도 돌기 쉽게).
+    if (group && presets && todo.length >= 3) {
+      groupShopping(todo, presets).forEach(function (g) {
+        lines.push('', '[' + g.category + ']');
+        g.items.forEach(function (s) { lines.push(line(s)); });
+      });
+    } else todo.forEach(function (s) { lines.push(line(s)); });
     lines.push('', '냉장고지기에서 보냄');
     return lines.join('\n');
   }

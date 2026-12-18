@@ -3229,7 +3229,7 @@
       if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
     },
     'shop-share': function () {
-      var text = C.shoppingText(state.shopping, today, D.PRESETS);
+      var text = C.shoppingText(state.shopping, today, D.PRESETS, state.settings.shopGroup !== false);
       if (!text) return;
       shareOut({ text: text, title: '장보기 목록' }).then(function (r) {
         if (r === 'copied') showToast('장보기 목록을 복사했어요. 메신저에 붙여 넣으세요.');
