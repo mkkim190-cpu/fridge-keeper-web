@@ -568,6 +568,7 @@
   }
 
   var NOISE = /^(배송\s*완료|배송\s*중|배송\s*준비\s*중|결제\s*완료|구매\s*확정(\s*완료)?|주문\s*완료|주문\s*접수|상품\s*준비\s*중|출고\s*완료|장바구니(\s*담기)?|재구매|다시\s*구매|리뷰\s*(작성|쓰기)(하기)?|배송\s*조회|교환|반품|취소|교환\s*[,·/]?\s*반품(\s*신청)?|주문\s*상세(\s*보기)?|주문\s*상세보기|판매자.*|문의(하기)?|.*문의하기|더\s*보기|전체|주문\s*내역|주문\s*목록|로켓\s*(배송|프레시|와우)|무료\s*배송|스마일\s*배송|새벽\s*도착|도착\s*보장|오늘\s*도착|내일\s*도착|선물하기|공유하기|쿠폰.*|적립.*|할인.*|.*주문\s*번호.*|배송비.*|총\s*결제.*|결제\s*금액.*|상품\s*금액.*|최종\s*결제.*|받는\s*(분|사람).*|배송지.*|연락처.*|주소.*|결제\s*수단.*|카드.*결제.*|구매\s*내역|상품\s*명|상품\s*정보|주문\s*상품|배송\s*정보|홈|검색|마이.*|my.*)$/i;
+  var PRICE_PAIR = /^(?:[가-힣]{0,4}\s*:?\s*)?[\d,]{3,10}\s*원\s*(?:→|->|>|\/|\s)\s*(?:[가-힣]{0,4}\s*:?\s*)?([\d,]{3,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var PRICE_ONLY = /^(?:판매가|결제|가격|금액)?\s*:?\s*([\d,]{1,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var COUNT_PRICE = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개\s*[/|·,]?\s*([\d,]{1,10})\s*원$/;
   var COUNT_ONLY = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개$|^수량\s*:?\s*(\d{1,3})/;
@@ -622,6 +623,45 @@
       .slice(0, 80);
   }
 
+  /* ---------- 이미지 글자 인식 준비(순수 계산) ---------- */
+
+  /**
+   * 길게 이어 찍은 캡처를 나눌 높이들. 목표 높이 근처에서 글자가 가장 적은(빈) 줄을 골라
+   * 글자가 반으로 잘리지 않게 합니다. ink[y] = y줄의 어두운 점 수.
+   */
+  function findCuts(ink, target, slack) {
+    var h = ink.length;
+    var cuts = [0];
+    var w = Math.max(1, Math.round(slack || target * 0.15));
+    while (h - cuts[cuts.length - 1] > target * 1.25) {
+      var aim = cuts[cuts.length - 1] + target;
+      var best = aim;
+      var bestInk = Infinity;
+      for (var y = Math.max(cuts[cuts.length - 1] + 1, aim - w); y <= Math.min(h - 1, aim + w); y++) {
+        var v = ink[y] * 1000 + Math.abs(y - aim); // 가장 비어 있고, 같으면 목표에 가까운 줄
+        if (v < bestInk) { bestInk = v; best = y; }
+      }
+      cuts.push(best);
+    }
+    cuts.push(h);
+    return cuts;
+  }
+
+  /**
+   * 사진인지 캡처인지 짐작합니다. 캡처는 바탕이 한 가지 색이라 가장 흔한 밝기 몇 칸에 점이 몰려 있고,
+   * 종이 영수증 사진은 그늘·주름 때문에 밝기가 넓게 퍼집니다. hist = 밝기 256칸 막대.
+   */
+  function looksLikePhoto(hist) {
+    var n = 0;
+    var top = 0;
+    for (var i = 0; i < hist.length; i++) {
+      n += hist[i];
+      var s = hist[i] + (hist[i - 1] || 0) + (hist[i + 1] || 0);
+      if (s > top) top = s;
+    }
+    return n > 0 && top / n < 0.25;
+  }
+
   /* ---------- 캡처 글자 인식(OCR) 정리 ---------- */
 
   // 한 줄 안에서 OCR이 자주 틀리는 글자를 바로잡습니다.
@@ -654,7 +694,8 @@
       .replace(/(\d)\s*(?:7H|7ㅐ|7\|1|기H|게)(?![가-힣])/g, '$1개')
       .replace(/(\d)\s*[X×]\s*(?=\d)/g, '$1 x')
       .replace(/(^|\s)[X×]\s*(?=\d)/g, '$1x');
-    // 값: '5.980원' → '5,980원', '5,980윈' → '5,980원'
+    // 값: '5 ,980' → '5,980', '5.980원' → '5,980원', '5,980윈' → '5,980원'
+    s = s.replace(/(\d{1,3})\s*,\s+(\d{3})(?!\d|\s*(?:kg|g|ml|l)(?![a-z]))/gi, '$1,$2').replace(/(\d{1,3})\s+,(\d{3})(?!\d|\s*(?:kg|g|ml|l)(?![a-z]))/gi, '$1,$2');
     s = s.replace(/(\d{1,3})\.(\d{3})(?=\s*(?:원|윈|뭔|웬|월)(?![가-힣]))/g, '$1,$2')
       .replace(/(\d{1,3}(?:,\d{3})+|\d{4,})\s*(?:윈|뭔|웬|월)(?![가-힣])/g, '$1원');
     return s.replace(/\s+/g, ' ').trim();
@@ -681,7 +722,8 @@
       if (!line || isOcrGarbage(line)) return;
       var prev = lines.length ? lines[lines.length - 1] : null;
       var open = prev ? (prev.split('(').length - prev.split(')').length) + (prev.split('[').length - prev.split(']').length) : 0;
-      if (prev && /[가-힣]/.test(prev) && !/원$/.test(prev) && (open > 0 || WRAP_START.test(line))) {
+      var dangling = prev && /[,+&/·]$/.test(prev) && /^[가-힣a-z0-9]/i.test(line) && !/원$/.test(line);
+      if (prev && /[가-힣]/.test(prev) && !/원$/.test(prev) && (open > 0 || dangling || WRAP_START.test(line))) {
         lines[lines.length - 1] = prev + ' ' + line;
       } else {
         lines.push(line);
@@ -733,6 +775,11 @@
       var d = parseDateIn(line, today);
       if (d) { date = d; return; }
       if (NOISE.test(line)) return;
+      if ((m = line.match(PRICE_PAIR))) {
+        // 지운 정가 옆의 실제 결제가(뒤쪽 값)를 씁니다.
+        if (cur) { cur.price = toNumber(m[1]); if (m[2]) cur.count = +m[2]; }
+        return;
+      }
       if ((m = line.match(PRICE_ONLY))) {
         if (cur) {
           if (cur.price === null) cur.price = toNumber(m[1]);
@@ -753,6 +800,200 @@
       }
     });
     return { rows: rows, source: detectSource(text) };
+  }
+
+  /* ---------- 영수증 읽기(마트·편의점 종이 영수증, 온라인 영수증) ---------- */
+
+  // 마트·편의점 이름. 더 긴 이름을 먼저 봅니다(이마트24 → 이마트).
+  var STORE_NAMES = [
+    ['이마트24', /이마트\s*24|emart\s*24/i],
+    ['트레이더스', /트레이더스|traders/i],
+    ['노브랜드', /노\s*브랜드|no\s*brand/i],
+    ['이마트', /이마트|e-?mart/i],
+    ['홈플러스', /홈플러스|homeplus/i],
+    ['롯데마트', /롯데\s*마트|lotte\s*mart/i],
+    ['롯데슈퍼', /롯데\s*슈퍼/],
+    ['하나로마트', /하나로\s*마트|농협|하나로/],
+    ['코스트코', /코스트코|costco/i],
+    ['GS더프레시', /gs\s*더\s*프레시|gs\s*the\s*fresh|gs\s*수퍼/i],
+    ['GS25', /gs\s*25/i],
+    ['CU', /(^|[^a-z])cu([^a-z]|$)|씨유|bgf/i],
+    ['세븐일레븐', /세븐\s*일레븐|7-?eleven/i],
+    ['이마트에브리데이', /에브리데이/],
+    ['킴스클럽', /킴스\s*클럽/],
+    ['메가마트', /메가\s*마트/],
+    ['다이소', /다이소|daiso/i]
+  ];
+
+  function detectStore(text) {
+    var head = String(text || '').split(/\r?\n/).slice(0, 12).join('\n');
+    var all = String(text || '');
+    var i;
+    for (i = 0; i < STORE_NAMES.length; i++) if (STORE_NAMES[i][1].test(head)) return STORE_NAMES[i][0];
+    for (i = 0; i < STORE_NAMES.length; i++) if (STORE_NAMES[i][1].test(all)) return STORE_NAMES[i][0];
+    return '';
+  }
+
+  var RECEIPT_WORDS = /합\s*계|부\s*가\s*세|과\s*세\s*(물품)?|면\s*세\s*(물품)?|영\s*수\s*증|받을\s*금액|거스름|카드\s*승인|승인\s*번호|사업자|POS|계산원|판매\s*금액|결제\s*금액|단\s*가|품\s*목/gi;
+
+  /** 영수증인지 짐작합니다: 영수증에만 나오는 낱말이 둘 이상이면 영수증으로 봅니다. */
+  function isReceiptText(text) {
+    var hits = {};
+    (String(text || '').match(RECEIPT_WORDS) || []).forEach(function (w) { hits[w.replace(/\s/g, '').slice(0, 3)] = true; });
+    return Object.keys(hits).length >= 2;
+  }
+
+  // 상품 줄이 끝나는 곳(합계·세금·결제 안내).
+  var RECEIPT_FOOT = /^(?:\*+\s*)?(합\s*계|소\s*계|총\s*(구매|결제|판매)?\s*(액|금액|합계|수량|품목)|과\s*세|면\s*세|부\s*가\s*세|받을\s*금액|받은\s*금액|결제\s*(금액|대상|합계)|판매\s*(금액|합계)|카드\s*(승인|결제|번호|종류)|거스름|현\s*금(\s*영수증)?|포인트|에누리\s*합계|할인\s*합계|품목\s*수|주문\s*금액\s*합계|상품\s*합계|최종\s*결제)/;
+  // 상품이 아닌 머리말·안내 줄.
+  var RECEIPT_SKIP = /사업자|대표|tel|전화|주소|영\s*수\s*증|재\s*발\s*행|pos|계산원|캐셔|교환|환불|반품|감사합니다|고객|매장|점\s*$|^\[|^상\s*품\s*명|단\s*가|수\s*량|금\s*액|코\s*드|바\s*코\s*드|^no\.?$|회원|멤버십|적립|쿠폰\s*번호|주문\s*번호|배송\s*(지|비)|받는\s*(분|사람)|연락처|요청\s*사항|www|http|\.com|\.kr/i;
+  var DISCOUNT = /할인|행사|에누리|쿠폰|즉시|L\.?POINT|신세계\s*포인트|멤버십\s*할인|프로모션|1\+1|2\+1/i;
+  var AMOUNT_TOKEN = /^-?\d{1,3}(?:,\d{3})+-?$|^-?\d{3,7}-?$/;
+  var QTY_TOKEN = /^\d{1,3}(?:\.\d{1,3})?$/;
+
+  function amountOf(tok) {
+    var neg = /-/.test(tok);
+    var n = toNumber(tok.replace(/-/g, ''));
+    return neg ? -n : n;
+  }
+
+  /** 줄 끝에 이어 붙은 숫자 칸(단가·수량·금액)을 떼어 냅니다. */
+  function splitReceiptColumns(line) {
+    var toks = line.replace(/원(?=\s|$)/g, '').split(' ');
+    var nums = [];
+    while (toks.length) {
+      var t = toks[toks.length - 1];
+      if (AMOUNT_TOKEN.test(t) || (QTY_TOKEN.test(t) && nums.length < 3)) { nums.unshift(t); toks.pop(); }
+      else break;
+    }
+    return { name: toks.join(' ').trim(), nums: nums };
+  }
+
+  /** 떼어 낸 숫자 칸을 수량·금액으로 읽습니다. 단가×수량=금액이 맞는 쪽을 먼저 믿어요. */
+  function readReceiptNumbers(nums) {
+    var r = { count: 0, price: null, weight: null };
+    if (!nums.length) return r;
+    var vals = nums.map(amountOf);
+    var isQty = function (s) { return QTY_TOKEN.test(s) && Number(s) > 0 && Number(s) < 1000 && !/,/.test(s); };
+    var last = vals[vals.length - 1];
+    if (nums.length >= 3) {
+      var a = vals[vals.length - 3];
+      var q = nums[nums.length - 2];
+      var a2 = vals[vals.length - 2];
+      var q2 = nums[nums.length - 3];
+      if (isQty(q) && Math.abs(a * Number(q) - last) <= Math.max(10, last * 0.02)) { r.price = last; setQty(r, q); }
+      else if (isQty(q2) && Math.abs(a2 * Number(q2) - last) <= Math.max(10, last * 0.02)) { r.price = last; setQty(r, q2); }
+      else if (isQty(q)) { r.price = last; setQty(r, q); }
+      else r.price = last;
+    } else if (nums.length === 2) {
+      if (isQty(nums[0])) { r.price = last; setQty(r, nums[0]); }
+      else if (isQty(nums[1]) && vals[0] >= 100) { r.price = Math.round(vals[0] * Number(nums[1])); setQty(r, nums[1]); }
+      else if (vals[0] > 0 && last > 0 && last % vals[0] === 0 && last / vals[0] < 100) { r.price = last; r.count = last / vals[0]; }
+      else r.price = last;
+    } else if (Math.abs(last) >= 100) {
+      r.price = last;
+    } else if (isQty(nums[0])) {
+      setQty(r, nums[0]);
+    }
+    return r;
+  }
+
+  function setQty(r, s) {
+    if (/\./.test(s)) r.weight = Number(s); // 0.532 같은 무게(kg) 상품
+    else r.count = Number(s);
+  }
+
+  function cleanReceiptName(name) {
+    return String(name || '')
+      .replace(/^\d{1,3}\s*[.)]?\s+/, '')          // 줄 번호 001
+      .replace(/^0\d{1,2}(?=[*#]?[가-힣A-Za-z])/, '')  // 글자에 붙어 읽힌 줄 번호 001서울우유
+      .replace(/^[*#@+]+\s*/, '')                  // 면세·행사 표시
+      .replace(/^[A-Z]\s+(?=[가-힣])/, '')         // 'P 대파' 같은 한 글자 표시
+      .replace(/(^|\s)\d{8,14}(?=\s|$)/g, ' ')     // 바코드
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function receiptDate(lines, today) {
+    var found = null;
+    lines.some(function (line) {
+      var m = line.match(FULL_DATE);
+      var y; var mo; var d;
+      if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+      else {
+        m = line.match(/(?:^|[^\d])(\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)/);
+        if (!m || !/\d{1,2}\s*:\s*\d{2}|일시|날짜|거래|판매|결제|주문/.test(line)) return false;
+        y = 2000 + +m[1]; mo = +m[2]; d = +m[3];
+      }
+      var s = y + '-' + pad(mo) + '-' + pad(d);
+      if (!isISODate(s) || s > today || daysBetween(s, today) > 400) return false;
+      found = s;
+      return true;
+    });
+    return found;
+  }
+
+  /**
+   * 영수증 글을 상품 줄로 나눕니다.
+   * - 한 줄형: '001 서울우유 1L  2,980  2  5,960'
+   * - 두 줄형: '서울우유 1L' 다음 줄에 '8801115114154  2,980  2  5,960'
+   * - 할인 줄('행사할인 -500')은 바로 위 상품 값에서 빼고, 합계 아래 줄은 읽지 않습니다.
+   */
+  function parseReceiptText(text, opts) {
+    var today = opts.today;
+    var lines = String(text || '').split(/\r?\n/).map(function (l) {
+      return l.replace(/\t/g, ' ')
+        .replace(/(\d)\s*,\s*(\d{3})(?!\d)/g, '$1,$2')
+        .replace(/\s+/g, ' ').trim();
+    }).filter(Boolean);
+    var date = receiptDate(lines, today);
+    var rows = [];
+    var cur = null;       // 값이 아직 안 붙은 상품(두 줄형)
+    var last = null;      // 마지막 상품(할인 붙일 곳)
+    var started = false;
+    var ended = false;
+    lines.forEach(function (raw) {
+      if (ended) return;
+      var line = raw.slice(0, 160);
+      if (RECEIPT_FOOT.test(line.replace(/^\d{1,3}\s+/, ''))) { if (started) ended = true; cur = null; return; }
+      var cols = splitReceiptColumns(line);
+      var name = cleanReceiptName(cols.name);
+      if (DISCOUNT.test(name) && cols.nums.length) {
+        var off = amountOf(cols.nums[cols.nums.length - 1]);
+        if (last && last.price !== null) last.price = Math.max(0, last.price - Math.abs(off));
+        return;
+      }
+      if (!/[가-힣a-z]{2,}/i.test(name.replace(/\d+(?:\.\d+)?\s*(?:kg|g|ml|l)\b/gi, ''))) {
+        // 숫자만 있는 줄: 바로 위 상품 이름의 값입니다.
+        if (cur && cols.nums.length) {
+          var vals0 = readReceiptNumbers(cols.nums);
+          if (vals0.price !== null) cur.price = vals0.price;
+          if (vals0.count) cur.count = vals0.count;
+          if (vals0.weight) cur.title += ' ' + vals0.weight + 'kg';
+          cur = null;
+        }
+        return;
+      }
+      var isStoreLine = STORE_NAMES.some(function (st) { return st[1].test(name); }) && !cols.nums.length;
+      if (RECEIPT_SKIP.test(name) || NOISE.test(name) || isStoreLine || /\d{1,2}\s*:\s*\d{2}/.test(line) || FULL_DATE.test(line) || parseDateIn(line, today)) { cur = null; return; }
+      if (name.length < 2) return;
+      var v = readReceiptNumbers(cols.nums);
+      var row = { title: name + (v.weight ? ' ' + v.weight + 'kg' : ''), count: v.count, price: v.price !== null && v.price > 0 ? v.price : null, date: date };
+      rows.push(row);
+      started = true;
+      last = row;
+      cur = cols.nums.length ? null : row;
+    });
+    return { rows: rows, source: detectStore(text) || detectSource(text), date: date, receipt: true };
+  }
+
+  /** 영수증이면 영수증으로, 아니면 주문목록으로 읽습니다. 영수증 읽기가 비면 주문목록 읽기로 한 번 더 봅니다. */
+  function parseAnyText(text, opts) {
+    if (isReceiptText(text)) {
+      var r = parseReceiptText(text, opts);
+      if (r.rows.length) return r;
+    }
+    return parsePurchaseText(text, opts);
   }
 
   function isNonFood(title, nonFood) {
@@ -1169,6 +1410,12 @@
     parseQuantity: parseQuantity,
     cleanTitle: cleanTitle,
     parsePurchaseText: parsePurchaseText,
+    parseReceiptText: parseReceiptText,
+    parseAnyText: parseAnyText,
+    findCuts: findCuts,
+    looksLikePhoto: looksLikePhoto,
+    isReceiptText: isReceiptText,
+    detectStore: detectStore,
     cleanOcrText: cleanOcrText,
     fuzzyPresetMatch: fuzzyPresetMatch,
     buildImportCandidates: buildImportCandidates,

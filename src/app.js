@@ -544,7 +544,7 @@
     } else {
       var pv = cloud.providers || {};
       if (!pv.kakao && !pv.google) return '';
-      html += '<h3>로그인하고 어디서든 같은 냉장고</h3><p>로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.</p>' +
+      html += '<h3>로그인하고 어디서든 같은 냉장고' + tip('로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.') + '</h3>' +
         '<div class="login-btns">' +
         (pv.kakao ? '<button class="btn login-kakao" data-action="sign-in" data-provider="kakao"><span class="login-logo" aria-hidden="true">💬</span>카카오로 시작하기</button>' : '') +
         (pv.google ? '<button class="btn login-google" data-action="sign-in" data-provider="google"><span class="login-logo g" aria-hidden="true">G</span>Google로 시작하기</button>' : '') + '</div>';
@@ -562,6 +562,52 @@
   }
 
   function $(id) { return document.getElementById(id); }
+
+  /** 설명·안내는 화면에 늘어놓지 않고 ⓘ 단추를 눌렀을 때만 말풍선으로 보여 줍니다. */
+  function tip(text, label) {
+    var t = String(text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    return '<button type="button" class="info" data-action="tip" data-tip="' + esc(t) + '" aria-label="' + esc((label || '도움말') + ': ' + t) + '" aria-expanded="false">i</button>';
+  }
+
+  var tipOpen = null;
+
+  function hideTip() {
+    var pop = $('tip-pop');
+    if (pop) pop.hidden = true;
+    if (tipOpen) tipOpen.setAttribute('aria-expanded', 'false');
+    tipOpen = null;
+  }
+
+  function showTip(btn) {
+    if (tipOpen === btn) { hideTip(); return; }
+    hideTip();
+    var pop = $('tip-pop');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'tip-pop';
+      pop.className = 'tip-pop';
+      pop.setAttribute('role', 'tooltip');
+      document.body.appendChild(pop);
+    }
+    pop.textContent = btn.getAttribute('data-tip');
+    pop.hidden = false;
+    var r = btn.getBoundingClientRect();
+    var vw = document.documentElement.clientWidth;
+    var vh = document.documentElement.clientHeight;
+    var pw = Math.min(280, vw - 24);
+    pop.style.width = pw + 'px';
+    var left = Math.max(12, Math.min(vw - pw - 12, r.left + r.width / 2 - pw / 2));
+    pop.style.left = left + 'px';
+    pop.style.setProperty('--arrow', Math.max(14, Math.min(pw - 14, r.left + r.width / 2 - left)) + 'px');
+    var below = r.bottom + 8;
+    var h = pop.offsetHeight;
+    var up = below + h > vh - 8 && r.top - h - 8 > 8;
+    pop.classList.toggle('up', up);
+    pop.style.top = (up ? r.top - h - 8 : below) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    tipOpen = btn;
+  }
 
   function findItem(id) {
     for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return state.items[i];
@@ -729,8 +775,8 @@
     html += todaysPick();
 
     html += '<button class="entry" data-action="open-import">' + icon('receipt') +
-      '<span class="entry-txt"><strong>쇼핑몰 구매내역 가져오기</strong>' +
-      '<span>쿠팡, G마켓, 11번가, 토스쇼핑 주문목록을 붙여 넣거나 캡처를 올려요</span></span>' + icon('right') + '</button>';
+      '<span class="entry-txt"><strong>구매내역·영수증 가져오기</strong>' +
+      '<span>쇼핑몰 주문목록, 마트 영수증 사진으로 한 번에</span></span>' + icon('right') + '</button>';
 
     html += '<div class="seg" role="group" aria-label="보관 위치">' +
       segBtn('all', '전체', sum.total) +
@@ -1062,10 +1108,9 @@
       '<div class="day-date"><span class="dow">' + lab.dow + '</span><span class="dnum">' + lab.num + '</span>' + (isToday ? '<span class="today-tag">오늘</span>' : '') + '</div>' +
       '<div class="day-body">';
     if (!r) {
-      html += '<div class="day-title"><span class="free">비어 있어요</span></div>';
+      html += '<div class="day-title"><span class="free">비어 있어요</span>' + tip('외식하거나 남은 음식을 먹는 날로 둬도 돼요.') + '</div>';
       if (!past) {
-        html += '<p class="hint">외식하거나 남은 음식을 먹는 날로 둬도 돼요.</p>' +
-          '<div class="day-actions"><button class="btn btn-sm" data-action="plan-fill" data-index="' + i + '">채우기</button>' +
+        html += '<div class="day-actions"><button class="btn btn-sm" data-action="plan-fill" data-index="' + i + '">채우기</button>' +
           '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button></div>';
       }
       return html + '</div></li>';
@@ -1137,7 +1182,7 @@
     var lab = planDowLabel(day.date);
     var body = '<label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
       '<input id="pick-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" data-bind="pick-query" value="' + esc(s.query) + '"></label>' +
-      '<p class="hint">있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요.</p>' +
+      '<p class="hint row-tip">추천 순서' + tip('있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요.') + '</p>' +
       '<div id="pick-results">' + renderPlanPickList() + '</div>';
     return sheetFrame(lab.num + ' (' + lab.dow + ') 요리 고르기', body, '<span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
   }
@@ -1246,8 +1291,7 @@
     if (!ai.sample) return '';
     var c = ui.chef;
     var html = '<section class="panel chef" aria-labelledby="chef-title">' +
-      '<div class="chef-head">' + icon('spark') + '<h2 id="chef-title">AI 셰프에게 추천받기</h2></div>' +
-      '<p class="hint">냉장고 재료를 보고 Claude가 새 요리 3가지를 제안해요. 기한이 가까운 재료를 먼저 써요.</p>' +
+      '<div class="chef-head">' + icon('spark') + '<h2 id="chef-title">AI 셰프에게 추천받기</h2>' + tip('냉장고 재료를 보고 Claude가 새 요리 3가지를 제안해요. 기한이 가까운 재료를 먼저 써요.') + '</div>' +
       '<form class="add-row" id="chef-form" autocomplete="off"><label class="sr-only" for="chef-wish">원하는 것</label>' +
       '<input class="input" id="chef-wish" data-bind="chef-wish" maxlength="80" placeholder="원하는 것 (예: 매운 거, 15분 안에, 아이 반찬)" value="' + esc(c.wish) + '">' +
       (c.busy ? '<button class="btn" type="button" data-action="chef-stop">그만</button>' : '<button class="btn btn-primary" type="submit">추천받기</button>') +
@@ -1340,7 +1384,7 @@
         '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
     }).join('');
-    var body = '<p class="hint">쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.</p>' +
+    var body = '<p class="hint row-tip">쓴 재료 빼기' + tip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
       (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>');
     return sheetFrame(s.name + ' 해 먹었어요', body,
       '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="cook-save">기록하기</button>');
@@ -1406,11 +1450,10 @@
     var cookedRows = state.cooked.filter(function (c) { return c.at.slice(0, 7) === ui.month; });
     if (spent || wastedValue || cookedRows.length) {
       html += '<div class="stats-tiles">' +
-        '<div class="stat"><span class="num sm">' + (spent ? won(spent) : '–') + '</span><span class="lbl">장본 금액</span></div>' +
+        '<div class="stat"><span class="num sm">' + (spent ? won(spent) : '–') + '</span><span class="lbl">장본 금액' + tip('금액은 가져온 구매내역과 재료를 넣을 때 적은 가격으로 계산해요.') + '</span></div>' +
         '<div class="stat bad"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
         '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' +
-        '</div>' +
-        '<p class="hint">금액은 가져온 구매내역과 재료를 넣을 때 적은 가격으로 계산해요.</p>';
+        '</div>';
     }
     if (cookedRows.length) {
       var cookCount = {};
@@ -1550,9 +1593,9 @@
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
         '<button class="btn" data-action="finish" data-kind="consumed" data-id="' + esc(original.id) + '">다 먹음</button>' +
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
-        (canFreeze(original) ? '<button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' : '') +
+        (canFreeze(original) ? '<button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
+          (st === 'today' || st === 'soon' ? tip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') : '') +
         '</div>' +
-        (canFreeze(original) && (st === 'today' || st === 'soon') ? '<p class="hint">다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.</p>' : '') +
         '</div>';
       var tip = D.storageTip(original.name, C);
       if (tip) html += '<div class="keep-tip"><span class="keep-tip-ic" aria-hidden="true">💡</span><div><strong>보관 꿀팁</strong><p>' + esc(tip) + '</p></div></div>';
@@ -1560,7 +1603,7 @@
 
     if (!editing && !s.shoppingId) {
       html += '<button class="entry entry-sm" data-action="open-import">' + icon('receipt') +
-        '<span class="entry-txt"><strong>여러 개를 한 번에 넣으려면</strong><span>쇼핑몰 구매내역 가져오기</span></span>' + icon('right') + '</button>';
+        '<span class="entry-txt"><strong>여러 개를 한 번에 넣으려면</strong><span>구매내역·영수증 가져오기</span></span>' + icon('right') + '</button>';
     }
 
     var e = s.errors;
@@ -1693,10 +1736,10 @@
   function renderSettingsSheet() {
     var s = ui.sheet;
     var html = renderAccount();
-    html += '<div class="stack profile"><h3>내 별명</h3><p>비워 두면 자동으로 지어 드려요. 로그인하면 다른 기기에서도 같은 별명이에요.</p>' +
+    html += '<div class="stack profile"><h3>내 별명' + tip('비워 두면 자동으로 지어 드려요. 로그인하면 다른 기기에서도 같은 별명이에요.') + '</h3>' +
       '<div class="row"><input class="input" id="my-nickname" maxlength="20" value="' + esc(state.settings.nickname) + '" placeholder="자동으로 지어 드려요" aria-label="내 별명">' +
       '<button class="btn btn-sm" data-action="reroll-nickname" aria-label="별명 새로 짓기">🎲 새로 짓기</button></div></div>';
-    html += '<div class="stack fridges"><h3>내 냉장고</h3><p>김치냉장고, 회사 냉장고처럼 여러 대를 따로 관리할 수 있어요. 별명을 비워 두면 자동으로 붙여요.</p>' +
+    html += '<div class="stack fridges"><h3>내 냉장고' + tip('김치냉장고, 회사 냉장고처럼 여러 대를 따로 관리할 수 있어요. 별명을 비워 두면 자동으로 붙여요.') + '</h3>' +
       state.fridges.map(function (f) {
         var n = state.items.filter(function (it) { return it.fridgeId === f.id; }).length;
         return '<div class="fridge-row"><span class="fridge-ic" aria-hidden="true">🧊</span>' +
@@ -1709,7 +1752,7 @@
       (state.fridges.length < 10 ? '<button class="btn btn-sm" data-action="add-fridge">＋ 냉장고 추가</button>' : '') + '</div>';
     var nt = state.settings.notify;
     if (nativeApp && plugin('LocalNotifications')) {
-      html += '<div class="setting"><div><h3>유통기한 알림</h3><p>매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.</p></div>' +
+      html += '<div class="setting"><div><h3>유통기한 알림' + tip('매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.') + '</h3></div>' +
         '<button class="switch" role="switch" aria-checked="' + nt.enabled + '" data-action="notify-toggle" aria-label="유통기한 알림"><span></span></button></div>';
       if (nt.enabled) {
         html += '<div class="setting"><div><h3>알림 시각</h3></div><div class="stepper">' +
@@ -1718,14 +1761,13 @@
           '<button class="step" data-action="notify-hour" data-dir="1" aria-label="한 시간 늦추기"' + (nt.hour >= 22 ? ' disabled' : '') + '>+</button></div></div>';
       }
     }
-    html += '<div class="setting"><div><h3>임박 기준</h3><p>유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.</p></div>' +
+    html += '<div class="setting"><div><h3>임박 기준' + tip('유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.') + '</h3></div>' +
       '<div class="stepper"><button class="step" data-action="soon-step" data-dir="-1" aria-label="하루 줄이기"' + (soonDays() <= 1 ? ' disabled' : '') + '>−</button>' +
       '<output aria-live="polite">' + soonDays() + '일</output>' +
       '<button class="step" data-action="soon-step" data-dir="1" aria-label="하루 늘리기"' + (soonDays() >= 7 ? ' disabled' : '') + '>+</button></div></div>';
 
-    html += '<div class="stack"><h3>주문목록에서 바로 열기</h3>' +
-      '<p>쇼핑몰 <strong>웹사이트</strong> 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
-      (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 <strong>앱</strong>에서는 공유 → 냉장고지기를 쓰세요.</p>' +
+    html += '<div class="stack"><h3>주문목록에서 바로 열기' + tip('쇼핑몰 웹사이트 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
+      (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 앱에서는 공유 → 냉장고지기를 쓰세요.') + '</h3>' +
       '<div class="row"><button class="btn btn-sm" data-action="copy-bookmarklet">책갈피 주소 복사</button>' +
       '<button class="btn btn-sm" data-action="copy-app-link">바로 열기 링크 복사</button>' +
       (isAndroidWeb() ? '<a class="btn btn-sm" href="' + esc(C.appIntentUrl(APP_PKG, WEB_URL + '#fridge')) + '">휴대폰 앱으로 열기</a>' : '') + '</div>' +
@@ -1735,7 +1777,7 @@
       '<dt>3. 쓰기</dt><dd>쿠팡·G마켓 등 웹 주문목록을 연 채로 주소창에 <strong>냉장고</strong>를 입력하고, 아래에 뜨는 책갈피(별 모양)를 눌러요. 글을 길게 눌러 일부만 선택한 뒤 누르면 그 부분만 가져와요.</dd>' +
       '</dl></details></div>';
 
-    html += '<div class="stack"><h3>백업</h3><p>데이터는 이 기기에만 저장돼요. 다른 기기로 옮기거나 앱·브라우저 데이터를 지우기 전에 백업해 두세요.' + (nativeApp ? ' "파일로 보내기"로 드라이브나 메일, 카톡 나와의 채팅에 보관하면 PC 웹에서도 불러올 수 있어요.' : '') + '</p>' +
+    html += '<div class="stack"><h3>백업' + tip('데이터는 이 기기에만 저장돼요. 다른 기기로 옮기거나 앱·브라우저 데이터를 지우기 전에 백업해 두세요.' + (nativeApp ? ' "파일로 보내기"로 드라이브나 메일, 카톡 나와의 채팅에 보관하면 PC 웹에서도 불러올 수 있어요.' : '') + '') + '</h3>' +
       '<div class="row"><button class="btn btn-sm" data-action="export">백업 내용 만들기</button>' +
       (s.exportText ? '<button class="btn btn-sm" data-action="copy-export">복사</button>' +
         (nativeApp ? '<button class="btn btn-sm" data-action="send-export">파일로 보내기</button>' : (canDownload() ? '<button class="btn btn-sm" data-action="download-export">파일로 저장</button>' : '')) : '') +
@@ -1743,7 +1785,7 @@
       (s.exportText ? '<label class="sr-only" for="export-text">백업 내용</label><textarea class="input code" id="export-text" readonly rows="5">' + esc(s.exportText) + '</textarea>' : '') +
       '</div>';
 
-    html += '<div class="stack"><h3>백업 불러오기</h3><p>지금 데이터가 백업 내용으로 바뀌어요. 바로 뒤에 되돌릴 수 있어요.</p>' +
+    html += '<div class="stack"><h3>백업 불러오기' + tip('지금 데이터가 백업 내용으로 바뀌어요. 바로 뒤에 되돌릴 수 있어요.') + '</h3>' +
       '<label class="sr-only" for="import-text">백업 내용 붙여넣기</label><textarea class="input code" id="import-text" rows="4" placeholder="백업 내용을 붙여 넣으세요"></textarea>' +
       (s.importError ? '<p class="err" role="alert">' + esc(s.importError) + '</p>' : '') +
       '<div class="row"><button class="btn btn-sm" data-action="import-text">붙여 넣은 내용 불러오기</button>' +
@@ -1755,7 +1797,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.14 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요. <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.15 ' + tip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -1848,13 +1890,14 @@
   function renderImportSheet() {
     var s = ui.sheet;
     if (s.step === 'review') return renderImportReview();
-    var html = '<p class="hint">쇼핑몰 주문목록을 복사해 붙여 넣거나 화면을 캡처해 올리세요. 식재료만 골라 유통기한까지 채워 드려요. 넣기 전에 한 번 확인할 수 있어요.</p>';
-    if (nativeApp) html += '<p class="hint"><strong>더 쉬운 방법:</strong> 쇼핑 앱 주문내역 글을 복사한 뒤 아래 버튼을 누르거나, 캡처를 갤러리에서 <strong>공유 → 냉장고지기</strong>로 보내면 바로 읽어요.</p>';
+    var html = '<p class="hint row-tip">주문목록·영수증에서 식재료만 골라요' + tip('쇼핑몰 주문목록을 복사해 붙여 넣거나, 주문 화면 캡처·마트 영수증 사진을 올리세요. 식재료만 골라 유통기한까지 채워 드리고, 넣기 전에 한 번 확인할 수 있어요.' +
+      (nativeApp ? ' 쇼핑 앱 주문내역 글을 복사한 뒤 첫 버튼을 누르거나, 캡처를 갤러리에서 공유 → 냉장고지기로 보내도 바로 읽어요.' : '')) + '</p>';
     html += '<div class="import-main">' +
       '<button class="btn btn-primary paste-btn" data-action="import-clipboard"' + (s.busy ? ' disabled' : '') + '>' + icon('receipt') + '복사한 주문목록 바로 가져오기</button>' +
-      '<label class="btn paste-btn" for="import-images">📸 캡처 이미지 올리기</label>' +
+      '<div class="pair"><label class="btn paste-btn" for="import-images">📸 주문 캡처 올리기</label>' +
+      '<label class="btn paste-btn" for="import-receipt">🧾 영수증 찍기</label>' + tip(imageModeText() + ' 영수증은 밝은 곳에서 평평하게 펴고, 상품 줄과 금액이 모두 나오게 찍어 주세요. 길면 나눠 찍어 여러 장 올려도 돼요.', '이미지 읽기 안내') + '</div>' +
       '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
-      '<p class="hint">' + esc(imageModeText()) + '</p>' +
+      '<input class="sr-only" type="file" id="import-receipt" accept="image/*" capture="environment"' + (s.busy ? ' disabled' : '') + '>' +
       '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p></div>';
     html += '<div class="field"><span class="label" id="src-label">쇼핑몰</span><div class="chips wrap" role="group" aria-labelledby="src-label">' +
       '<button type="button" class="chip" data-action="import-source" data-value="" aria-pressed="' + (s.source === '') + '">자동으로 알아보기</button>' +
@@ -1863,11 +1906,11 @@
       }).join('') + '</div></div>';
     var link = D.SHOP_LINKS[s.source];
     if (link) {
-      html += '<div class="shop-go"><p><strong>' + esc(s.source) + '</strong> ' + esc(link.tip) + ' 돌아와서 위 버튼을 누르면 바로 읽어요.</p>' +
+      html += '<div class="shop-go">' +
         (nativeApp
           ? '<button class="btn btn-primary" data-action="open-shop">' + esc(s.source) + ' 주문목록 열기 ↗</button>'
           : '<a class="btn btn-primary" data-action="open-shop" target="_blank" rel="noopener" href="' + esc(C.shopOpenUrl(link, isAndroidWeb())) + '">' + esc(s.source) + ' 주문목록 열기 ↗</a>') +
-        '</div>';
+        tip(s.source + ' ' + link.tip + ' 돌아와서 첫 버튼을 누르면 바로 읽어요.', s.source + ' 안내') + '</div>';
     }
     html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
       HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
@@ -1877,7 +1920,7 @@
     var foot = '<span class="spacer"></span>' +
       (s.busy ? '<button class="btn" data-action="import-stop">그만</button>' : '<button class="btn" data-action="close-sheet">취소</button>') +
       '<button class="btn btn-primary" data-action="import-read"' + (s.busy ? ' disabled' : '') + '>붙여 넣은 글 읽기</button>';
-    return sheetFrame('구매내역 가져오기', html, foot);
+    return sheetFrame('구매내역·영수증 가져오기', html, foot);
   }
 
   function renderImportReview() {
@@ -1889,8 +1932,10 @@
     var src = s.source || r.source;
     var html = '<p class="import-summary"><strong>식재료 ' + r.items.length + '개</strong>를 찾았어요' + (src ? ' · ' + esc(src) : '') +
       '. 넣을 것만 고르고, 틀린 건 고쳐 주세요.</p>';
-    if (dup) html += '<p class="hint">이미 가져온 주문 ' + dup + '개는 선택을 꺼 뒀어요.</p>';
-    if (stale) html += '<p class="hint">주문한 지 오래돼 기한이 지났을 것 같은 ' + stale + '개도 꺼 뒀어요.</p>';
+    var offNotes = [];
+    if (dup) offNotes.push('이미 가져온 주문 ' + dup + '개는 선택을 꺼 뒀어요.');
+    if (stale) offNotes.push('주문한 지 오래돼 기한이 지났을 것 같은 ' + stale + '개도 꺼 뒀어요.');
+    if (offNotes.length) html += '<p class="hint row-tip">' + (dup + stale) + '개는 꺼 뒀어요' + tip(offNotes.join(' ')) + '</p>';
     if (r.items.length) {
       html += '<ul class="cands">' + r.items.map(function (c, i) {
         var left = C.isISODate(c.expiresAt) ? C.daysBetween(today, c.expiresAt) : null;
@@ -1923,7 +1968,7 @@
           return '<li><span>' + esc(t) + '</span><button class="btn btn-sm" data-action="cand-add" data-index="' + i + '">넣기</button></li>';
         }).join('') + '</ul></details>';
     }
-    if (r.skipped) html += '<p class="hint">생활용품 등 식재료가 아닌 ' + r.skipped + '개는 뺐어요.</p>';
+    if (r.skipped) html += '<p class="hint row-tip">' + r.skipped + '개는 뺐어요' + tip('생활용품 등 식재료가 아닌 상품은 냉장고에 넣지 않아요.') + '</p>';
     if (state.sample) {
       html += '<label class="inline-check"><input type="checkbox" id="import-clear-sample"' + (s.clearSample ? ' checked' : '') + '> 예시 재료는 비우고 넣기</label>';
     }
@@ -1946,7 +1991,7 @@
     res.source = source;
     if (!res.items.length && !res.unmatched.length) {
       s.step = 'input';
-      s.error = res.skipped ? '식재료가 아닌 상품만 있었어요.' : '상품을 찾지 못했어요. 주문목록 화면 전체를 복사했는지 확인해 주세요.';
+      s.error = res.skipped ? '식재료가 아닌 상품만 있었어요.' : (s.fromReceipt ? '영수증에서 상품을 찾지 못했어요. 밝은 곳에서 영수증을 평평하게 펴고, 상품 줄이 잘 보이게 다시 찍어 주세요.' : '상품을 찾지 못했어요. 주문목록 화면 전체를 복사했는지 확인해 주세요.');
       renderSheet();
       return;
     }
@@ -1962,7 +2007,8 @@
     var s = ui.sheet;
     var text = s.text.trim();
     if (!text) { s.error = '주문목록을 붙여 넣거나 캡처를 올려 주세요.'; renderSheet(); return; }
-    var parsed = C.parsePurchaseText(text, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
+    var parsed = C.parseAnyText(text, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
+    s.fromReceipt = !!parsed.receipt;
     showImportResult(parsed.rows, parsed.source);
   }
 
@@ -2013,9 +2059,9 @@
     s.status = 'Claude가 캡처 ' + files.length + '장을 읽고 있어요. 30초쯤 걸릴 수 있어요.';
     renderSheet();
     var prompt = [
-      '이미지는 한국 온라인 쇼핑몰(쿠팡, G마켓, 옥션, 11번가, 토스쇼핑 등)의 주문 내역 화면 캡처예요.',
-      '화면에 보이는 주문 상품을 모두 찾아 JSON 배열로만 답해 주세요. 광고나 추천 상품은 빼 주세요.',
-      '각 항목: {"title": 상품명 그대로, "count": 주문 수량(숫자, 모르면 1), "price": 결제 금액(원, 숫자, 모르면 null), "date": 주문일 또는 도착일 "YYYY-MM-DD"(모르면 null, 연도가 안 보이면 오늘 ' + today + ' 기준 가장 가까운 과거), "food": 먹는 것이면 true 아니면 false, "ingredient": 냉장고에 넣을 일반 재료 이름(예: 우유, 대파, 돼지고기) 또는 null, "source": 쇼핑몰 이름 또는 null}',
+      '이미지는 한국 온라인 쇼핑몰(쿠팡, G마켓, 옥션, 11번가, 토스쇼핑 등)의 주문 내역 화면 캡처이거나, 마트·편의점 종이 영수증 사진, 또는 온라인 영수증이에요.',
+      '화면에 보이는 주문·구매 상품을 모두 찾아 JSON 배열로만 답해 주세요. 광고나 추천 상품, 할인·합계·세금 줄은 빼 주세요. 영수증의 줄임말 상품명(예: 서울우유1L, 깐마늘(봉))도 그대로 적고, 할인은 그 상품 금액에서 빼 주세요.',
+      '각 항목: {"title": 상품명 그대로, "count": 주문 수량(숫자, 모르면 1), "price": 결제 금액(원, 숫자, 모르면 null), "date": 주문일 또는 도착일 "YYYY-MM-DD"(모르면 null, 연도가 안 보이면 오늘 ' + today + ' 기준 가장 가까운 과거), "food": 먹는 것이면 true 아니면 false, "ingredient": 냉장고에 넣을 일반 재료 이름(예: 우유, 대파, 돼지고기) 또는 null, "source": 쇼핑몰이나 마트 이름 또는 null}',
       '예: [{"title":"서울우유 나100% 1L","count":2,"price":5980,"date":"2026-12-15","food":true,"ingredient":"우유","source":"쿠팡"}]'
     ].join('\n');
     ai.sample.json(prompt, { images: files, signal: ctl.signal }).then(function (data) {
@@ -2059,8 +2105,12 @@
   }
 
   /**
-   * 캡처를 글자 인식하기 좋게 다듬습니다: 작은 글씨는 키우고, 흑백으로 바꾸고,
-   * 다크 모드 캡처는 뒤집고, 흐린 회색 글씨가 진해지도록 명암을 늘립니다.
+   * 캡처·사진을 글자 인식하기 좋게 다듬습니다.
+   * - 작은 글씨는 키우고 흑백으로 바꿉니다. 다크 모드 캡처는 뒤집어요.
+   * - 캡처: 명암을 늘려 흐린 회색 글씨를 진하게 합니다.
+   * - 영수증 사진: 그늘·구김이 있어도 글자만 남도록 주변 밝기 기준(적응형)으로 흑백을 나눕니다.
+   * - 길게 이어 찍은 캡처는 빈 줄에서 여러 조각으로 나눠 글씨가 작아지지 않게 합니다.
+   * 반환: 캔버스 조각 배열
    */
   function prepareForOcr(file) {
     return new Promise(function (resolve, reject) {
@@ -2070,47 +2120,98 @@
         URL.revokeObjectURL(url);
         var w = img.naturalWidth;
         var h = img.naturalHeight;
-        var scale = w < 900 ? 2 : (w < 1300 ? 1.5 : 1);
-        var maxArea = 16000000; // 휴대폰 브라우저 캔버스 한도 아래로
+        var scale = w < 900 ? 2 : (w < 1300 ? 1.5 : (w > 2400 ? 2400 / w : 1));
+        var maxArea = 40000000; // 조각으로 나누므로 전체는 크게, 조각마다 캔버스 한도 아래로
         if (w * h * scale * scale > maxArea) scale = Math.sqrt(maxArea / (w * h));
         var cw = Math.max(1, Math.round(w * scale));
         var ch = Math.max(1, Math.round(h * scale));
-        var cv = document.createElement('canvas');
-        cv.width = cw; cv.height = ch;
-        var g = cv.getContext('2d', { willReadFrequently: true });
+        var target = Math.max(2000, cw * 2);
+        var src = document.createElement('canvas');
+        src.width = cw; src.height = Math.min(ch, 32000);
+        var g = src.getContext('2d', { willReadFrequently: true });
         g.imageSmoothingQuality = 'high';
-        g.drawImage(img, 0, 0, cw, ch);
-        try {
-          var data = g.getImageData(0, 0, cw, ch);
-          var px = data.data;
-          var hist = new Uint32Array(256);
-          var sum = 0;
-          var n = cw * ch;
-          for (var i = 0; i < px.length; i += 4) {
-            var y = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000 | 0;
-            px[i] = y; hist[y] += 1; sum += y;
-          }
-          var invert = sum / n < 110;
-          var lo = 0; var hi = 255; var acc = 0;
-          for (lo = 0; lo < 255 && (acc += hist[lo]) < n * 0.01; lo++) { /* 아래 1% */ }
-          acc = 0;
-          for (hi = 255; hi > 0 && (acc += hist[hi]) < n * 0.01; hi--) { /* 위 1% */ }
-          var span = Math.max(1, hi - lo);
-          for (var k = 0; k < px.length; k += 4) {
-            var v = (px[k] - lo) * 255 / span;
-            v = v < 0 ? 0 : (v > 255 ? 255 : v);
-            if (invert) v = 255 - v;
-            // 흐린 회색 글씨를 진하게: 밝은 바탕은 그대로, 중간 회색은 더 어둡게
-            v = v > 200 ? 255 : v * 0.85;
-            px[k] = px[k + 1] = px[k + 2] = v;
-          }
-          g.putImageData(data, 0, 0);
-        } catch (e) { /* 읽기 막힌 이미지는 원본 그대로 */ }
-        resolve(cv);
+        g.drawImage(img, 0, 0, cw, src.height);
+        ch = src.height;
+        var data;
+        try { data = g.getImageData(0, 0, cw, ch); } catch (e) { resolve([src]); return; }
+        var px = data.data;
+        var n = cw * ch;
+        var gray = new Uint8ClampedArray(n);
+        var hist = new Uint32Array(256);
+        var sum = 0;
+        for (var i = 0, j = 0; j < n; i += 4, j++) {
+          var y = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000 | 0;
+          gray[j] = y; hist[y] += 1; sum += y;
+        }
+        var photo = C.looksLikePhoto(Array.prototype.slice.call(hist));
+        var out = photo ? adaptiveBinarize(gray, cw, ch) : stretchContrast(gray, hist, n, sum / n < 110);
+        // 줄마다 어두운 점 수 → 빈 줄에서 자르기
+        var ink = new Array(ch);
+        for (var r = 0; r < ch; r++) {
+          var c = 0;
+          for (var x = 0, o = r * cw; x < cw; x += 2) if (out[o + x] < 128) c++;
+          ink[r] = c;
+        }
+        var cuts = C.findCuts(ink, target);
+        var parts = [];
+        for (var k = 0; k + 1 < cuts.length; k++) {
+          var y0 = cuts[k]; var y1 = cuts[k + 1];
+          var cv = document.createElement('canvas');
+          cv.width = cw; cv.height = y1 - y0;
+          var pg = cv.getContext('2d');
+          var part = pg.createImageData(cw, y1 - y0);
+          var pp = part.data;
+          for (var q = 0, t = y0 * cw; q < pp.length; q += 4, t++) { pp[q] = pp[q + 1] = pp[q + 2] = out[t]; pp[q + 3] = 255; }
+          pg.putImageData(part, 0, 0);
+          parts.push(cv);
+        }
+        parts.photo = photo;
+        resolve(parts);
       };
       img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('image')); };
       img.src = url;
     });
+  }
+
+  /** 캡처용: 아래·위 1%를 잘라 명암을 늘리고, 흐린 회색 글씨를 진하게 합니다. */
+  function stretchContrast(gray, hist, n, invert) {
+    var lo = 0; var hi = 255; var acc = 0;
+    for (lo = 0; lo < 255 && (acc += hist[lo]) < n * 0.01; lo++) { /* 아래 1% */ }
+    acc = 0;
+    for (hi = 255; hi > 0 && (acc += hist[hi]) < n * 0.01; hi--) { /* 위 1% */ }
+    var span = Math.max(1, hi - lo);
+    var out = new Uint8ClampedArray(n);
+    for (var i = 0; i < n; i++) {
+      var v = (gray[i] - lo) * 255 / span;
+      v = v < 0 ? 0 : (v > 255 ? 255 : v);
+      if (invert) v = 255 - v;
+      out[i] = v > 200 ? 255 : v * 0.85;
+    }
+    return out;
+  }
+
+  /** 사진용: 주변(글자 몇 개 크기) 평균보다 15% 이상 어두운 점만 글자로 남깁니다(Bradley 방식). */
+  function adaptiveBinarize(gray, w, h) {
+    var integral = new Float64Array((w + 1) * (h + 1));
+    for (var y = 1; y <= h; y++) {
+      var row = 0;
+      for (var x = 1; x <= w; x++) {
+        row += gray[(y - 1) * w + (x - 1)];
+        integral[y * (w + 1) + x] = integral[(y - 1) * (w + 1) + x] + row;
+      }
+    }
+    var half = Math.max(8, Math.round(w / 32));
+    var out = new Uint8ClampedArray(w * h);
+    for (var yy = 0; yy < h; yy++) {
+      var y0 = Math.max(0, yy - half); var y1 = Math.min(h, yy + half + 1);
+      for (var xx = 0; xx < w; xx++) {
+        var x0 = Math.max(0, xx - half); var x1 = Math.min(w, xx + half + 1);
+        var area = (y1 - y0) * (x1 - x0);
+        var total = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
+        out[yy * w + xx] = gray[yy * w + xx] * area < total * 0.85 ? 0 : 255;
+      }
+    }
+    return out;
   }
 
   /** 인식 결과에서 믿을 만한 줄만 모읍니다. 그림을 글자로 잘못 읽은 줄은 확신도가 낮습니다. */
@@ -2177,9 +2278,18 @@
         return files.reduce(function (p, f) {
           return p.then(function () {
             if (cancelled) return null;
-            return prepareForOcr(f).catch(function () { return f; }).then(function (img) {
-              return worker.recognize(img);
-            }).then(function (res) { texts.push(ocrLines(res)); });
+            return prepareForOcr(f).catch(function () { return [f]; }).then(function (parts) {
+              // 영수증 사진은 한 덩어리 글(6), 캡처는 크기가 다른 줄 묶음(4)으로 읽는 게 더 잘 맞아요.
+              return worker.setParameters({ tessedit_pageseg_mode: parts.photo ? '6' : '4' }).catch(function () {}).then(function () {
+                return parts.reduce(function (pp, part, pi) {
+                  return pp.then(function () {
+                    if (cancelled) return null;
+                    if (parts.length > 1) setImportStatus('긴 캡처를 ' + (pi + 1) + '/' + parts.length + ' 조각째 읽고 있어요.');
+                    return worker.recognize(part).then(function (res) { texts.push(ocrLines(res)); });
+                  });
+                }, Promise.resolve());
+              });
+            });
           });
         }, Promise.resolve()).then(function () { return texts.join('\n'); });
       });
@@ -2358,6 +2468,7 @@
   /* ---------- 이벤트 ---------- */
 
   var ACTIONS = {
+    tip: function (el) { showTip(el); },
     nav: function (el) { setView(el.dataset.view); },
     'add-item': function () { openItemSheet(null); },
     'open-item': function (el) { openItemSheet(el.dataset.id); },
@@ -2717,6 +2828,7 @@
   }
 
   document.addEventListener('click', function (e) {
+    if (tipOpen && !e.target.closest('.info')) hideTip();
     var el = e.target.closest('[data-action]');
     if (!el || el.disabled) return;
     var fn = ACTIONS[el.dataset.action];
@@ -2802,7 +2914,7 @@
       return;
     }
     if (t.id === 'import-clear-sample' && ui.sheet) { ui.sheet.clearSample = t.checked; return; }
-    if (t.id === 'import-images' && t.files && t.files.length && ui.sheet) { readImportImages(t.files); return; }
+    if ((t.id === 'import-images' || t.id === 'import-receipt') && t.files && t.files.length && ui.sheet) { readImportImages(t.files); return; }
     if (t.id === 'import-file' && t.files && t.files[0]) {
       var reader = new FileReader();
       reader.onload = function () {
@@ -2832,7 +2944,10 @@
     }
   });
 
+  window.addEventListener('scroll', function () { if (tipOpen) hideTip(); }, true);
+  window.addEventListener('resize', function () { if (tipOpen) hideTip(); });
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && tipOpen) { e.preventDefault(); hideTip(); return; }
     if (e.key === 'Escape' && ui.sheet) { e.preventDefault(); closeSheet(false); return; }
     if (e.key === 'Tab' && ui.sheet) {
       // 시트 안에서만 포커스가 돌도록
