@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>냉장고지기</title>
   <meta name="description" content="냉장고 식재료와 유통기한을 관리하고, 남은 재료로 만들 요리를 찾는 앱">
-  <meta name="theme-color" content="#EDF2F5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0D151B" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#D8F3E8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1B2230" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="냉장고지기">
   <link rel="manifest" href="manifest.webmanifest">
@@ -17,7 +17,7 @@
   <!-- local-only:end -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
   <link rel="stylesheet" href="src/styles.css">
 </head>
 <body>
@@ -26,10 +26,16 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true">
-          <rect x="7" y="2" width="20" height="30" rx="5" fill="var(--accent)"/>
-          <path d="M7 13h20" stroke="var(--bg)" stroke-width="2"/>
-          <path d="M11.5 6.5v3M11.5 17v5" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round"/>
+        <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+          <ellipse cx="24" cy="45" rx="13" ry="2.2" fill="var(--shade)"/>
+          <rect x="9" y="3" width="30" height="40" rx="10" fill="var(--fridge)"/>
+          <rect x="9" y="3" width="30" height="40" rx="10" fill="none" stroke="var(--ink)" stroke-width="2.4"/>
+          <path d="M9 17h30" stroke="var(--ink)" stroke-width="2.4"/>
+          <path d="M14 8v4.5M14 22v7" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="20" cy="27" r="2" fill="var(--ink)"/><circle cx="30" cy="27" r="2" fill="var(--ink)"/>
+          <path d="M22.5 31.5q2.5 2.4 5 0" stroke="var(--ink)" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <ellipse cx="17" cy="31.5" rx="2.6" ry="1.6" fill="var(--accent)" opacity=".55"/><ellipse cx="33" cy="31.5" rx="2.6" ry="1.6" fill="var(--accent)" opacity=".55"/>
+          <path d="M33 6.5l1.2 2.3 2.4.3-1.8 1.6.5 2.4-2.3-1.2-2.2 1.2.4-2.4-1.7-1.6 2.4-.3z" fill="var(--butter)" stroke="var(--ink)" stroke-width="1"/>
         </svg>
         <div>
           <h1 class="brand-name">냉장고지기</h1>

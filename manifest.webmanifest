@@ -6,8 +6,8 @@
   "start_url": "./#fridge",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#EDF2F5",
-  "theme_color": "#0F6A86",
+  "background_color": "#D8F3E8",
+  "theme_color": "#D8F3E8",
   "icons": [
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
