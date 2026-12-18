@@ -568,7 +568,7 @@
     } else {
       var pv = cloud.providers || {};
       if (!pv.kakao && !pv.google) return '';
-      html += '<h3>로그인하고 어디서든 같은 냉장고' + tip('로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.') + '</h3>' +
+      html += '<h3>로그인하고 어디서든 같은 냉장고' + infoTip('로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.') + '</h3>' +
         '<div class="login-btns">' +
         (pv.kakao ? '<button class="btn login-kakao" data-action="sign-in" data-provider="kakao"><span class="login-logo" aria-hidden="true">💬</span>카카오로 시작하기</button>' : '') +
         (pv.google ? '<button class="btn login-google" data-action="sign-in" data-provider="google"><span class="login-logo g" aria-hidden="true">G</span>Google로 시작하기</button>' : '') + '</div>';
@@ -588,7 +588,7 @@
   function $(id) { return document.getElementById(id); }
 
   /** 설명·안내는 화면에 늘어놓지 않고 ⓘ 단추를 눌렀을 때만 말풍선으로 보여 줍니다. */
-  function tip(text, label) {
+  function infoTip(text, label) {
     var t = String(text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     if (!t) return '';
     return '<button type="button" class="info" data-action="tip" data-tip="' + esc(t) + '" aria-label="' + esc((label || '도움말') + ': ' + t) + '" aria-expanded="false">i</button>';
@@ -674,7 +674,7 @@
   function renderAvoidSetting() {
     var av = state.settings.avoid;
     var sug = AVOID_SUGGEST.filter(function (a) { return av.indexOf(a) < 0; }).slice(0, 8);
-    return '<div class="stack avoid"><h3>못 먹는 재료' + tip('알레르기가 있거나 싫어하는 재료를 넣으면, 그 재료가 들어간 요리는 레시피 추천·식단 짜기·AI 셰프에서 빠져요. 냉장고 재료는 그대로 둬요.') + '</h3>' +
+    return '<div class="stack avoid"><h3>못 먹는 재료' + infoTip('알레르기가 있거나 싫어하는 재료를 넣으면, 그 재료가 들어간 요리는 레시피 추천·식단 짜기·AI 셰프에서 빠져요. 냉장고 재료는 그대로 둬요.') + '</h3>' +
       (av.length ? '<div class="chips wrap" aria-label="못 먹는 재료">' + av.map(function (a) {
         return '<button type="button" class="chip avoid-chip" data-action="avoid-remove" data-value="' + esc(a) + '" aria-label="' + esc(a) + ' 빼기">🚫 ' + esc(a) + ' <span aria-hidden="true">✕</span></button>';
       }).join('') + '</div>' : '') +
@@ -1057,7 +1057,7 @@
       return '<button class="chip set-chip" ' + attrs + ' aria-label="' + esc(st.name + ' 세트 담기: ' + st.items.join(', ')) + '">' +
         '<span aria-hidden="true">' + esc(st.emoji) + '</span>' + esc(st.name) + ' <span class="sub">' + (left || '✓') + '</span></button>';
     };
-    var html = '<div class="sets"><p class="suggest-title row-tip">장보기 세트' + tip('자주 같이 사는 재료를 묶어 두면 한 번에 장보기 목록에 담을 수 있어요. 지금 목록을 세트로 저장하거나 추천 세트를 눌러 보세요. 숫자는 아직 목록에 없는 재료 수예요.') + '</p><div class="chips wrap">';
+    var html = '<div class="sets"><p class="suggest-title row-tip">장보기 세트' + infoTip('자주 같이 사는 재료를 묶어 두면 한 번에 장보기 목록에 담을 수 있어요. 지금 목록을 세트로 저장하거나 추천 세트를 눌러 보세요. 숫자는 아직 목록에 없는 재료 수예요.') + '</p><div class="chips wrap">';
     html += mine.map(function (st) {
       return '<span class="set-wrap">' + chip(st, 'data-action="set-use" data-id="' + esc(st.id) + '"') +
         '<button class="set-del" data-action="set-delete" data-id="' + esc(st.id) + '" aria-label="' + esc(st.name) + ' 세트 지우기">✕</button></span>';
@@ -1219,7 +1219,7 @@
       '<div class="day-date"><span class="dow">' + lab.dow + '</span><span class="dnum">' + lab.num + '</span>' + (isToday ? '<span class="today-tag">오늘</span>' : '') + '</div>' +
       '<div class="day-body">';
     if (!r) {
-      html += '<div class="day-title"><span class="free">비어 있어요</span>' + tip('외식하거나 남은 음식을 먹는 날로 둬도 돼요.') + '</div>';
+      html += '<div class="day-title"><span class="free">비어 있어요</span>' + infoTip('외식하거나 남은 음식을 먹는 날로 둬도 돼요.') + '</div>';
       if (!past) {
         html += '<div class="day-actions"><button class="btn btn-sm" data-action="plan-fill" data-index="' + i + '">채우기</button>' +
           '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button></div>';
@@ -1293,7 +1293,7 @@
     var lab = planDowLabel(day.date);
     var body = '<label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
       '<input id="pick-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" data-bind="pick-query" value="' + esc(s.query) + '"></label>' +
-      '<p class="hint row-tip">추천 순서' + tip('있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요.') + '</p>' +
+      '<p class="hint row-tip">추천 순서' + infoTip('있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요.') + '</p>' +
       '<div id="pick-results">' + renderPlanPickList() + '</div>';
     return sheetFrame(lab.num + ' (' + lab.dow + ') 요리 고르기', body, '<span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
   }
@@ -1402,7 +1402,7 @@
     if (!ai.sample) return '';
     var c = ui.chef;
     var html = '<section class="panel chef" aria-labelledby="chef-title">' +
-      '<div class="chef-head">' + icon('spark') + '<h2 id="chef-title">AI 셰프에게 추천받기</h2>' + tip('냉장고 재료를 보고 Claude가 새 요리 3가지를 제안해요. 기한이 가까운 재료를 먼저 써요.') + '</div>' +
+      '<div class="chef-head">' + icon('spark') + '<h2 id="chef-title">AI 셰프에게 추천받기</h2>' + infoTip('냉장고 재료를 보고 Claude가 새 요리 3가지를 제안해요. 기한이 가까운 재료를 먼저 써요.') + '</div>' +
       '<form class="add-row" id="chef-form" autocomplete="off"><label class="sr-only" for="chef-wish">원하는 것</label>' +
       '<input class="input" id="chef-wish" data-bind="chef-wish" maxlength="80" placeholder="원하는 것 (예: 매운 거, 15분 안에, 아이 반찬)" value="' + esc(c.wish) + '">' +
       (c.busy ? '<button class="btn" type="button" data-action="chef-stop">그만</button>' : '<button class="btn btn-primary" type="submit">추천받기</button>') +
@@ -1496,7 +1496,7 @@
         '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
     }).join('');
-    var body = '<p class="hint row-tip">쓴 재료 빼기' + tip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
+    var body = '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
       (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>');
     return sheetFrame(s.name + ' 해 먹었어요', body,
       '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="cook-save">기록하기</button>');
@@ -1562,7 +1562,7 @@
     var cookedRows = state.cooked.filter(function (c) { return c.at.slice(0, 7) === ui.month; });
     if (spent || wastedValue || cookedRows.length) {
       html += '<div class="stats-tiles">' +
-        '<div class="stat"><span class="num sm">' + (spent ? won(spent) : '–') + '</span><span class="lbl">장본 금액' + tip('금액은 가져온 구매내역과 재료를 넣을 때 적은 가격으로 계산해요.') + '</span></div>' +
+        '<div class="stat"><span class="num sm">' + (spent ? won(spent) : '–') + '</span><span class="lbl">장본 금액' + infoTip('금액은 가져온 구매내역과 재료를 넣을 때 적은 가격으로 계산해요.') + '</span></div>' +
         '<div class="stat bad"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
         '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' +
         '</div>';
@@ -1706,7 +1706,7 @@
         '<button class="btn" data-action="finish" data-kind="consumed" data-id="' + esc(original.id) + '">다 먹음</button>' +
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
         (canFreeze(original) ? '<button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
-          (st === 'today' || st === 'soon' ? tip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') : '') +
+          (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') : '') +
         '</div>' +
         '</div>';
       var tip = D.storageTip(original.name, C);
@@ -1721,7 +1721,9 @@
     var e = s.errors;
     html += '<form id="item-form" novalidate class="sheet-form" style="display:flex;flex-direction:column;gap:16px">';
 
-    html += '<div class="field"><label for="f-name">이름</label>' +
+    html += '<div class="field"><div class="label-row"><label for="f-name">이름</label>' +
+      (!editing && canScan() ? '<button type="button" class="btn btn-sm scan-btn" data-action="scan-barcode">' + '<span aria-hidden="true">▥</span> 바코드</button>' +
+        infoTip('상품 바코드를 비추면 상품 이름을 찾아 재료와 유통기한을 채워요. 처음 보는 상품은 이름을 고쳐 넣으면 다음부터 기억해요.', '바코드 안내') : '') + '</div>' +
       '<input class="input' + (e.name ? ' is-invalid' : '') + '" id="f-name" data-field="name" maxlength="40" autocomplete="off" placeholder="예: 우유, 대파, 삼겹살" value="' + esc(d.name) + '"' + (e.name ? ' aria-invalid="true" aria-describedby="err-name"' : '') + '>' +
       (e.name ? '<p class="err" id="err-name">' + esc(e.name) + '</p>' : '') +
       (editing ? '' : '<div id="name-suggest">' + suggestHtml(d.name) + '</div>') +
@@ -1807,6 +1809,110 @@
       }).join('') + '</div>';
   }
 
+  /* ---------- 바코드 찍어서 넣기 ---------- */
+
+  function canScan() { return 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+
+  var scan = null;
+
+  function stopScan() {
+    if (!scan) return;
+    scan.stopped = true;
+    if (scan.stream) scan.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (scan.layer) scan.layer.remove();
+    scan = null;
+  }
+
+  function startScan() {
+    if (!canScan() || scan) return;
+    var detector;
+    try { detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] }); } catch (e) {
+      try { detector = new window.BarcodeDetector(); } catch (e2) { showToast('이 브라우저는 바코드를 읽지 못해요.'); return; }
+    }
+    var layer = document.createElement('div');
+    layer.className = 'scan-layer';
+    layer.setAttribute('role', 'dialog');
+    layer.setAttribute('aria-label', '바코드 찍기');
+    layer.innerHTML = '<video playsinline muted></video><div class="scan-frame" aria-hidden="true"></div>' +
+      '<p class="scan-say" role="status">바코드를 네모 안에 비춰 주세요</p>' +
+      '<div class="scan-actions"><label class="btn" for="scan-photo">사진에서 읽기</label><input class="sr-only" type="file" id="scan-photo" accept="image/*" capture="environment">' +
+      '<button class="btn btn-primary" data-action="scan-cancel">그만</button></div>';
+    document.body.appendChild(layer);
+    scan = { detector: detector, layer: layer, stopped: false };
+    var cur = scan;
+    var video = layer.querySelector('video');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }).then(function (stream) {
+      if (cur.stopped) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      cur.stream = stream;
+      video.srcObject = stream;
+      return video.play().then(function () {
+        var tick = function () {
+          if (cur.stopped) return;
+          detector.detect(video).then(function (codes) {
+            var hit = (codes || []).map(function (c) { return c.rawValue; }).filter(C.isBarcode)[0];
+            if (hit) { stopScan(); takeBarcode(hit); return; }
+            setTimeout(tick, 200);
+          }, function () { setTimeout(tick, 400); });
+        };
+        tick();
+      });
+    }).catch(function () {
+      var say = layer.querySelector('.scan-say');
+      if (say) say.textContent = '카메라를 쓸 수 없어요. "사진에서 읽기"로 바코드 사진을 골라 주세요.';
+    });
+  }
+
+  function scanPhoto(file) {
+    if (!scan) return;
+    var cur = scan;
+    var say = cur.layer.querySelector('.scan-say');
+    createImageBitmap(file).then(function (bmp) { return cur.detector.detect(bmp); }).then(function (codes) {
+      var hit = (codes || []).map(function (c) { return c.rawValue; }).filter(C.isBarcode)[0];
+      if (hit) { stopScan(); takeBarcode(hit); }
+      else if (say) say.textContent = '사진에서 바코드를 찾지 못했어요. 바코드가 크게 나오게 다시 찍어 주세요.';
+    }, function () { if (say) say.textContent = '사진을 읽지 못했어요.'; });
+  }
+
+  /** 읽은 바코드로 입력칸을 채웁니다: 내가 전에 넣은 이름 → Open Food Facts(무료 공개 상품 정보) 순서로 찾아요. */
+  function takeBarcode(code) {
+    var s = ui.sheet;
+    if (!s || s.type !== 'item') return;
+    s.draft.barcode = code;
+    var known = (state.barcodes || {})[code];
+    var fill = function (name, title, fromMemory) {
+      var d = s.draft;
+      var preset = C.matchProduct(name, D.PRESETS, D.NON_FOOD) || C.matchProduct(title, D.PRESETS, D.NON_FOOD);
+      d.name = fromMemory ? name : (preset ? preset.name : title.slice(0, 40));
+      if (preset) applyPreset(d, preset);
+      if (title && !d.memo) d.memo = title;
+      var q = C.parseQuantity(title || '');
+      if (q.size && C.isBulkUnit(d.unit)) {
+        var conv = q.size.unit === d.unit ? q.size.value : (q.size.unit === 'L' && d.unit === 'ml' ? q.size.value * 1000 : q.size.unit === 'kg' && d.unit === 'g' ? q.size.value * 1000 : null);
+        if (conv) d.qty = conv;
+      }
+      renderSheet();
+      showToast((fromMemory ? '기억해 둔 상품이에요: ' : '찾았어요: ') + (title || name));
+    };
+    if (known) { fill(known.name, known.title || '', true); return; }
+    showToast('상품 정보를 찾고 있어요…');
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 7000);
+    fetch('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=product_name,product_name_ko,brands,quantity', ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        clearTimeout(timer);
+        if (ui.sheet !== s) return;
+        var title = data && data.status === 1 ? C.offTitle(data.product) : '';
+        if (title) fill(title, title, false);
+        else { showToast('처음 보는 바코드예요. 이름을 적어 넣으면 다음부터 기억해요.'); focusLater('f-name'); }
+      }, function () {
+        clearTimeout(timer);
+        if (ui.sheet !== s) return;
+        showToast('상품 정보를 못 가져왔어요. 이름을 적어 넣으면 다음부터 기억해요.');
+        focusLater('f-name');
+      });
+  }
+
   function saveItemSheet() {
     var s = ui.sheet;
     var d = s.draft;
@@ -1834,6 +1940,10 @@
       else state.items.push(record);
       if (!editing && price > 0) state.purchases.push({ id: C.uid(), name: record.name, price: Math.round(price), at: record.boughtAt || today, source: '' });
       if (shoppingId) state.shopping = state.shopping.filter(function (x) { return x.id !== shoppingId; });
+      if (d.barcode && C.isBarcode(d.barcode)) {
+        state.barcodes = state.barcodes || {};
+        state.barcodes[d.barcode] = { name: record.name, title: String(d.memo || record.name).slice(0, 80), at: Date.now() };
+      }
     }, { msg: editing ? record.name + C.josa(record.name, '을', '를') + ' 고쳤어요.' : record.name + C.josa(record.name, '을', '를') + ' ' + D.locationLabel(record.location) + ' 칸에 넣었어요.' });
   }
 
@@ -1848,10 +1958,10 @@
   function renderSettingsSheet() {
     var s = ui.sheet;
     var html = renderAccount();
-    html += '<div class="stack profile"><h3>내 별명' + tip('비워 두면 자동으로 지어 드려요. 로그인하면 다른 기기에서도 같은 별명이에요.') + '</h3>' +
+    html += '<div class="stack profile"><h3>내 별명' + infoTip('비워 두면 자동으로 지어 드려요. 로그인하면 다른 기기에서도 같은 별명이에요.') + '</h3>' +
       '<div class="row"><input class="input" id="my-nickname" maxlength="20" value="' + esc(state.settings.nickname) + '" placeholder="자동으로 지어 드려요" aria-label="내 별명">' +
       '<button class="btn btn-sm" data-action="reroll-nickname" aria-label="별명 새로 짓기">🎲 새로 짓기</button></div></div>';
-    html += '<div class="stack fridges"><h3>내 냉장고' + tip('김치냉장고, 회사 냉장고처럼 여러 대를 따로 관리할 수 있어요. 별명을 비워 두면 자동으로 붙여요.') + '</h3>' +
+    html += '<div class="stack fridges"><h3>내 냉장고' + infoTip('김치냉장고, 회사 냉장고처럼 여러 대를 따로 관리할 수 있어요. 별명을 비워 두면 자동으로 붙여요.') + '</h3>' +
       state.fridges.map(function (f) {
         var n = state.items.filter(function (it) { return it.fridgeId === f.id; }).length;
         return '<div class="fridge-row"><span class="fridge-ic" aria-hidden="true">🧊</span>' +
@@ -1865,7 +1975,7 @@
     html += renderAvoidSetting();
     var nt = state.settings.notify;
     if (nativeApp && plugin('LocalNotifications')) {
-      html += '<div class="setting"><div><h3>유통기한 알림' + tip('매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.') + '</h3></div>' +
+      html += '<div class="setting"><div><h3>유통기한 알림' + infoTip('매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.') + '</h3></div>' +
         '<button class="switch" role="switch" aria-checked="' + nt.enabled + '" data-action="notify-toggle" aria-label="유통기한 알림"><span></span></button></div>';
       if (nt.enabled) {
         html += '<div class="setting"><div><h3>알림 시각</h3></div><div class="stepper">' +
@@ -1874,12 +1984,12 @@
           '<button class="step" data-action="notify-hour" data-dir="1" aria-label="한 시간 늦추기"' + (nt.hour >= 22 ? ' disabled' : '') + '>+</button></div></div>';
       }
     }
-    html += '<div class="setting"><div><h3>임박 기준' + tip('유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.') + '</h3></div>' +
+    html += '<div class="setting"><div><h3>임박 기준' + infoTip('유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.') + '</h3></div>' +
       '<div class="stepper"><button class="step" data-action="soon-step" data-dir="-1" aria-label="하루 줄이기"' + (soonDays() <= 1 ? ' disabled' : '') + '>−</button>' +
       '<output aria-live="polite">' + soonDays() + '일</output>' +
       '<button class="step" data-action="soon-step" data-dir="1" aria-label="하루 늘리기"' + (soonDays() >= 7 ? ' disabled' : '') + '>+</button></div></div>';
 
-    html += '<div class="stack"><h3>주문목록에서 바로 열기' + tip('쇼핑몰 웹사이트 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
+    html += '<div class="stack"><h3>주문목록에서 바로 열기' + infoTip('쇼핑몰 웹사이트 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
       (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 앱에서는 공유 → 냉장고지기를 쓰세요.') + '</h3>' +
       '<div class="row"><button class="btn btn-sm" data-action="copy-bookmarklet">책갈피 주소 복사</button>' +
       '<button class="btn btn-sm" data-action="copy-app-link">바로 열기 링크 복사</button>' +
@@ -1890,7 +2000,7 @@
       '<dt>3. 쓰기</dt><dd>쿠팡·G마켓 등 웹 주문목록을 연 채로 주소창에 <strong>냉장고</strong>를 입력하고, 아래에 뜨는 책갈피(별 모양)를 눌러요. 글을 길게 눌러 일부만 선택한 뒤 누르면 그 부분만 가져와요.</dd>' +
       '</dl></details></div>';
 
-    html += '<div class="stack"><h3>백업' + tip('데이터는 이 기기에만 저장돼요. 다른 기기로 옮기거나 앱·브라우저 데이터를 지우기 전에 백업해 두세요.' + (nativeApp ? ' "파일로 보내기"로 드라이브나 메일, 카톡 나와의 채팅에 보관하면 PC 웹에서도 불러올 수 있어요.' : '') + '') + '</h3>' +
+    html += '<div class="stack"><h3>백업' + infoTip('데이터는 이 기기에만 저장돼요. 다른 기기로 옮기거나 앱·브라우저 데이터를 지우기 전에 백업해 두세요.' + (nativeApp ? ' "파일로 보내기"로 드라이브나 메일, 카톡 나와의 채팅에 보관하면 PC 웹에서도 불러올 수 있어요.' : '') + '') + '</h3>' +
       '<div class="row"><button class="btn btn-sm" data-action="export">백업 내용 만들기</button>' +
       (s.exportText ? '<button class="btn btn-sm" data-action="copy-export">복사</button>' +
         (nativeApp ? '<button class="btn btn-sm" data-action="send-export">파일로 보내기</button>' : (canDownload() ? '<button class="btn btn-sm" data-action="download-export">파일로 저장</button>' : '')) : '') +
@@ -1898,7 +2008,7 @@
       (s.exportText ? '<label class="sr-only" for="export-text">백업 내용</label><textarea class="input code" id="export-text" readonly rows="5">' + esc(s.exportText) + '</textarea>' : '') +
       '</div>';
 
-    html += '<div class="stack"><h3>백업 불러오기' + tip('지금 데이터가 백업 내용으로 바뀌어요. 바로 뒤에 되돌릴 수 있어요.') + '</h3>' +
+    html += '<div class="stack"><h3>백업 불러오기' + infoTip('지금 데이터가 백업 내용으로 바뀌어요. 바로 뒤에 되돌릴 수 있어요.') + '</h3>' +
       '<label class="sr-only" for="import-text">백업 내용 붙여넣기</label><textarea class="input code" id="import-text" rows="4" placeholder="백업 내용을 붙여 넣으세요"></textarea>' +
       (s.importError ? '<p class="err" role="alert">' + esc(s.importError) + '</p>' : '') +
       '<div class="row"><button class="btn btn-sm" data-action="import-text">붙여 넣은 내용 불러오기</button>' +
@@ -1910,7 +2020,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.15 ' + tip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.16 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2003,12 +2113,12 @@
   function renderImportSheet() {
     var s = ui.sheet;
     if (s.step === 'review') return renderImportReview();
-    var html = '<p class="hint row-tip">주문목록·영수증에서 식재료만 골라요' + tip('쇼핑몰 주문목록을 복사해 붙여 넣거나, 주문 화면 캡처·마트 영수증 사진을 올리세요. 식재료만 골라 유통기한까지 채워 드리고, 넣기 전에 한 번 확인할 수 있어요.' +
+    var html = '<p class="hint row-tip">주문목록·영수증에서 식재료만 골라요' + infoTip('쇼핑몰 주문목록을 복사해 붙여 넣거나, 주문 화면 캡처·마트 영수증 사진을 올리세요. 식재료만 골라 유통기한까지 채워 드리고, 넣기 전에 한 번 확인할 수 있어요.' +
       (nativeApp ? ' 쇼핑 앱 주문내역 글을 복사한 뒤 첫 버튼을 누르거나, 캡처를 갤러리에서 공유 → 냉장고지기로 보내도 바로 읽어요.' : '')) + '</p>';
     html += '<div class="import-main">' +
       '<button class="btn btn-primary paste-btn" data-action="import-clipboard"' + (s.busy ? ' disabled' : '') + '>' + icon('receipt') + '복사한 주문목록 바로 가져오기</button>' +
       '<div class="pair"><label class="btn paste-btn" for="import-images">📸 주문 캡처 올리기</label>' +
-      '<label class="btn paste-btn" for="import-receipt">🧾 영수증 찍기</label>' + tip(imageModeText() + ' 영수증은 밝은 곳에서 평평하게 펴고, 상품 줄과 금액이 모두 나오게 찍어 주세요. 길면 나눠 찍어 여러 장 올려도 돼요.', '이미지 읽기 안내') + '</div>' +
+      '<label class="btn paste-btn" for="import-receipt">🧾 영수증 찍기</label>' + infoTip(imageModeText() + ' 영수증은 밝은 곳에서 평평하게 펴고, 상품 줄과 금액이 모두 나오게 찍어 주세요. 길면 나눠 찍어 여러 장 올려도 돼요.', '이미지 읽기 안내') + '</div>' +
       '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
       '<input class="sr-only" type="file" id="import-receipt" accept="image/*" capture="environment"' + (s.busy ? ' disabled' : '') + '>' +
       '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p></div>';
@@ -2023,7 +2133,7 @@
         (nativeApp
           ? '<button class="btn btn-primary" data-action="open-shop">' + esc(s.source) + ' 주문목록 열기 ↗</button>'
           : '<a class="btn btn-primary" data-action="open-shop" target="_blank" rel="noopener" href="' + esc(C.shopOpenUrl(link, isAndroidWeb())) + '">' + esc(s.source) + ' 주문목록 열기 ↗</a>') +
-        tip(s.source + ' ' + link.tip + ' 돌아와서 첫 버튼을 누르면 바로 읽어요.', s.source + ' 안내') + '</div>';
+        infoTip(s.source + ' ' + link.tip + ' 돌아와서 첫 버튼을 누르면 바로 읽어요.', s.source + ' 안내') + '</div>';
     }
     html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
       HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
@@ -2048,7 +2158,7 @@
     var offNotes = [];
     if (dup) offNotes.push('이미 가져온 주문 ' + dup + '개는 선택을 꺼 뒀어요.');
     if (stale) offNotes.push('주문한 지 오래돼 기한이 지났을 것 같은 ' + stale + '개도 꺼 뒀어요.');
-    if (offNotes.length) html += '<p class="hint row-tip">' + (dup + stale) + '개는 꺼 뒀어요' + tip(offNotes.join(' ')) + '</p>';
+    if (offNotes.length) html += '<p class="hint row-tip">' + (dup + stale) + '개는 꺼 뒀어요' + infoTip(offNotes.join(' ')) + '</p>';
     if (r.items.length) {
       html += '<ul class="cands">' + r.items.map(function (c, i) {
         var left = C.isISODate(c.expiresAt) ? C.daysBetween(today, c.expiresAt) : null;
@@ -2081,7 +2191,7 @@
           return '<li><span>' + esc(t) + '</span><button class="btn btn-sm" data-action="cand-add" data-index="' + i + '">넣기</button></li>';
         }).join('') + '</ul></details>';
     }
-    if (r.skipped) html += '<p class="hint row-tip">' + r.skipped + '개는 뺐어요' + tip('생활용품 등 식재료가 아닌 상품은 냉장고에 넣지 않아요.') + '</p>';
+    if (r.skipped) html += '<p class="hint row-tip">' + r.skipped + '개는 뺐어요' + infoTip('생활용품 등 식재료가 아닌 상품은 냉장고에 넣지 않아요.') + '</p>';
     if (state.sample) {
       html += '<label class="inline-check"><input type="checkbox" id="import-clear-sample"' + (s.clearSample ? ' checked' : '') + '> 예시 재료는 비우고 넣기</label>';
     }
@@ -2490,6 +2600,7 @@
   }
 
   function closeSheet(silent) {
+    stopScan();
     if (!ui.sheet) return;
     var back = ui.sheet.returnFocus;
     ui.sheet = null;
@@ -2749,6 +2860,8 @@
       replaceState(C.normalizeState({}), '모든 데이터를 지웠어요.');
     },
     'shop-add-name': function (el) { addShopping(el.dataset.name); },
+    'scan-barcode': function () { startScan(); },
+    'scan-cancel': function () { stopScan(); },
     'set-use': function (el) {
       var st = (state.sets || []).filter(function (x) { return x.id === el.dataset.id; })[0];
       if (st) useSet(st);
@@ -3049,6 +3162,7 @@
       return;
     }
     if (t.id === 'import-clear-sample' && ui.sheet) { ui.sheet.clearSample = t.checked; return; }
+    if (t.id === 'scan-photo' && t.files && t.files[0]) { scanPhoto(t.files[0]); return; }
     if ((t.id === 'import-images' || t.id === 'import-receipt') && t.files && t.files.length && ui.sheet) { readImportImages(t.files); return; }
     if (t.id === 'import-file' && t.files && t.files[0]) {
       var reader = new FileReader();
@@ -3083,6 +3197,7 @@
   window.addEventListener('scroll', function () { if (tipOpen) hideTip(); }, true);
   window.addEventListener('resize', function () { if (tipOpen) hideTip(); });
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && scan) { e.preventDefault(); stopScan(); return; }
     if (e.key === 'Escape' && tipOpen) { e.preventDefault(); hideTip(); return; }
     if (e.key === 'Escape' && ui.sheet) { e.preventDefault(); closeSheet(false); return; }
     if (e.key === 'Tab' && ui.sheet) {

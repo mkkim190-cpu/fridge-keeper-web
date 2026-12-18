@@ -1241,6 +1241,7 @@
     s.plan = normalizePlan(raw.plan);
     s.fridges = normalizeFridges(raw.fridges);
     s.sets = normalizeSets(raw.sets);
+    s.barcodes = normalizeBarcodes(raw.barcodes);
     var fids = {};
     s.fridges.forEach(function (f) { fids[f.id] = 1; });
     s.items.forEach(function (it) { if (!fids[it.fridgeId]) it.fridgeId = s.fridges[0].id; });
@@ -1276,6 +1277,42 @@
     return items.length <= 2 ? items.join('·') : items.slice(0, 2).join('·') + ' 외 ' + (items.length - 2);
   }
 
+  /** 상품 바코드(EAN-13·EAN-8·UPC-A)인지 검사 숫자까지 확인합니다. */
+  function isBarcode(code) {
+    var c = String(code || '');
+    if (!/^(\d{8}|\d{12}|\d{13})$/.test(c)) return false;
+    if (c.length === 12) c = '0' + c;
+    var sum = 0;
+    for (var i = c.length - 2, w = 3; i >= 0; i--, w = w === 3 ? 1 : 3) sum += Number(c.charAt(i)) * w;
+    return (10 - (sum % 10)) % 10 === Number(c.charAt(c.length - 1));
+  }
+
+  /** 기억해 둔 바코드 → 재료 이름(사용자가 고친 이름이 다음부터 바로 쓰입니다). 최근 500개까지. */
+  function normalizeBarcodes(map) {
+    var out = {};
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
+    Object.keys(map).filter(isBarcode).sort(function (a, b) { return (Number(map[b] && map[b].at) || 0) - (Number(map[a] && map[a].at) || 0); })
+      .slice(0, 500).forEach(function (k) {
+        var v = map[k];
+        if (!v || typeof v.name !== 'string' || !v.name.trim()) return;
+        out[k] = { name: v.name.trim().slice(0, 40), title: str(v.title, 80), at: Number(v.at) || 0 };
+      });
+    return out;
+  }
+
+  /** Open Food Facts 상품 정보로 상품명을 만듭니다(한국어 이름 먼저). */
+  function offTitle(product) {
+    if (!product) return '';
+    var name = String(product.product_name_ko || product.product_name || '').trim();
+    if (!name) return '';
+    var brand = String(product.brands || '').split(',')[0].trim();
+    var qty = String(product.quantity || '').trim();
+    // 한글 상표만 앞에 붙여요(영문 상표 'Seoul Milk'는 재료 이름 찾기에 방해만 돼요).
+    var t = (brand && /[가-힣]/.test(brand) && name.indexOf(brand) < 0 ? brand + ' ' : '') + name;
+    if (qty && t.indexOf(qty) < 0) t += ' ' + qty;
+    return t.replace(/\s+/g, ' ').slice(0, 80);
+  }
+
   function mergeStates(a, b) {
     var newer = (Number(b.savedAt) || 0) > (Number(a.savedAt) || 0) ? b : a;
     var older = newer === a ? b : a;
@@ -1291,6 +1328,7 @@
     out.fridges = (newer.fridges || []).concat(older.fridges || []).filter(function (f) { return f && f.id && (fseen[f.id] ? false : (fseen[f.id] = 1)); });
     var imp = {};
     out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
+    out.barcodes = Object.assign({}, older.barcodes || {}, newer.barcodes || {});
     out.sample = false;
     out.savedAt = Math.max(Number(a.savedAt) || 0, Number(b.savedAt) || 0);
     return normalizeState(out);
@@ -1451,6 +1489,9 @@
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
     normalizeSets: normalizeSets,
+    isBarcode: isBarcode,
+    normalizeBarcodes: normalizeBarcodes,
+    offTitle: offTitle,
     setAutoName: setAutoName,
     recipeAvoided: recipeAvoided,
     filterAvoided: filterAvoided,
