@@ -1014,6 +1014,14 @@
       '#Intent;scheme=fridgekeeper;package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
   }
 
+  /**
+   * 어디서 눌러도(카톡, 문자, 메모) 앱이 있으면 앱으로, 없으면 웹 가져오기 화면으로 여는 https 주소.
+   * 글은 # 뒤에 붙여 서버로 보내지 않습니다.
+   */
+  function appLinkUrl(webUrl, text) {
+    return String(webUrl).replace(/\/?$/, '/') + 'open/' + (text ? '#text=' + encodeURIComponent(text) : '');
+  }
+
   var DISH_EMOJI = [
     [/떡볶이|어묵/, '🍢'], [/만두|만둣/, '🥟'], [/피자/, '🍕'], [/스무디|요거트/, '🥤'], [/오므라이스/, '🍳'], [/나물|쌈/, '🥬'], [/생채/, '🥗'], [/김밥|주먹밥|유부초밥/, '🍙'], [/카레/, '🍛'], [/죽/, '🥣'],
     [/파스타|스파게티/, '🍝'], [/라면|국수|우동|면|냉면|쫄면/, '🍜'], [/찌개|국|탕|전골|수프|스튜/, '🍲'],
@@ -1083,6 +1091,7 @@
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,
     appIntentUrl: appIntentUrl,
+    appLinkUrl: appLinkUrl,
     uid: uid,
     validateItem: validateItem,
     normalizeItem: normalizeItem,

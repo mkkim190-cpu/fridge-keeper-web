@@ -1406,6 +1406,7 @@
       '<p>쇼핑몰 <strong>웹사이트</strong> 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
       (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 <strong>앱</strong>에서는 공유 → 냉장고지기를 쓰세요.</p>' +
       '<div class="row"><button class="btn btn-sm" data-action="copy-bookmarklet">책갈피 주소 복사</button>' +
+      '<button class="btn btn-sm" data-action="copy-app-link">바로 열기 링크 복사</button>' +
       (isAndroidWeb() ? '<a class="btn btn-sm" href="' + esc(C.appIntentUrl(APP_PKG, WEB_URL + '#fridge')) + '">휴대폰 앱으로 열기</a>' : '') + '</div>' +
       '<details class="howto"><summary>책갈피 만드는 방법 (크롬)</summary><dl>' +
       '<dt>1. 만들기</dt><dd>크롬에서 아무 페이지나 ☆(북마크)를 누르고 <strong>수정</strong>을 눌러요.</dd>' +
@@ -1433,7 +1434,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.10 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.11 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2064,6 +2065,11 @@
           navigator.clipboard.writeText(text).then(function () { showToast('백업 내용을 복사했어요.'); }, fallback);
         } else fallback();
       } catch (e) { fallback(); }
+    },
+    'copy-app-link': function () {
+      copyText(C.appLinkUrl(WEB_URL)).then(function (r) {
+        showToast(r === 'copied' ? '링크를 복사했어요. 카톡·메모에 두고 누르면 앱(없으면 웹)이 바로 열려요.' : '복사가 막혀 있어요.');
+      });
     },
     'copy-bookmarklet': function () {
       copyText(C.orderBookmarklet(WEB_URL, APP_PKG)).then(function (r) {
