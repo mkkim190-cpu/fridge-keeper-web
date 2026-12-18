@@ -1161,3 +1161,17 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .account-badge { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; background: var(--accent-soft); color: var(--accent); flex: none; }
 .account-badge.kakao { background: #FEE500; color: #3C1E1E; }
 .account-badge.google { background: #fff; color: #4285F4; box-shadow: inset 0 0 0 1px #DADCE0; }
+
+/* 별명·냉장고 여러 대 */
+.hello { margin: 4px 2px 8px; font-size: 14px; font-weight: 700; color: var(--accent); }
+.fridge-switch { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: none; }
+.fridge-switch::-webkit-scrollbar { display: none; }
+.fridge-switch .chip { flex: none; background: var(--surface); }
+.fridge-switch .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.fridge-switch .chip-add { color: var(--accent); background: var(--accent-soft); }
+.profile .row, .fridge-row { display: flex; gap: 8px; align-items: center; }
+.profile .input, .fridge-row .input { flex: 1; min-width: 0; }
+.fridge-row { margin-bottom: 8px; }
+.fridge-ic { font-size: 20px; }
+.fridge-n { font-size: 13px; color: var(--ink-2, #6B7684); flex: none; }
+.profile .input, .fridge-row .input { background: var(--surface); border-radius: 12px; padding: 0 12px; min-height: 44px; }

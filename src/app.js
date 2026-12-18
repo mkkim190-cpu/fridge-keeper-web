@@ -34,6 +34,52 @@
   }
 
   var state = loadState();
+  // 별명을 따로 정하지 않았으면 자동으로 하나 지어 둡니다.
+  if (!state.settings.nickname) {
+    state.settings.nickname = C.autoNickname();
+    storageSet(JSON.stringify(state));
+  }
+
+  /* ---------- 냉장고 여러 대 ---------- */
+
+  var FRIDGE_KEY = 'fridge-keeper/fridge';
+
+  function currentFridge() {
+    var id = null;
+    try { id = window.localStorage.getItem(FRIDGE_KEY); } catch (e) { /* 무시 */ }
+    if (id === 'all' && state.fridges.length > 1) return 'all';
+    for (var i = 0; i < state.fridges.length; i++) if (state.fridges[i].id === id) return id;
+    return state.fridges.length > 1 ? 'all' : state.fridges[0].id;
+  }
+  function setFridge(id) {
+    try { window.localStorage.setItem(FRIDGE_KEY, id); } catch (e) { /* 무시 */ }
+  }
+  function fridgeById(id) {
+    for (var i = 0; i < state.fridges.length; i++) if (state.fridges[i].id === id) return state.fridges[i];
+    return null;
+  }
+  /** 지금 고른 냉장고의 재료(전체를 고르면 모든 냉장고). */
+  function fridgeItems() {
+    var f = currentFridge();
+    return f === 'all' ? state.items : state.items.filter(function (it) { return it.fridgeId === f; });
+  }
+  /** 새로 넣는 재료가 들어갈 냉장고. */
+  function targetFridge() {
+    var f = currentFridge();
+    return f === 'all' ? state.fridges[0].id : f;
+  }
+
+  function renderFridgeSwitch() {
+    var cur = currentFridge();
+    var many = state.fridges.length > 1;
+    var html = '<div class="fridge-switch" role="group" aria-label="냉장고 고르기">';
+    if (many) html += '<button class="chip" data-action="pick-fridge" data-value="all" aria-pressed="' + (cur === 'all') + '">전체</button>';
+    html += state.fridges.map(function (f) {
+      return '<button class="chip" data-action="pick-fridge" data-value="' + esc(f.id) + '" aria-pressed="' + (cur === f.id) + '">🧊 ' + esc(f.name) + '</button>';
+    }).join('');
+    if (state.fridges.length < 10) html += '<button class="chip chip-add" data-action="add-fridge">＋ 냉장고 추가</button>';
+    return html + '</div>';
+  }
 
   var ui = {
     view: viewFromHash(),
@@ -389,6 +435,7 @@
     var u = cloud.user;
     if (!u) return '';
     var m = u.user_metadata || {};
+    if (state.settings.nickname) return state.settings.nickname;
     return m.full_name || m.name || m.nickname || m.preferred_username || u.email || '회원';
   }
 
@@ -556,7 +603,7 @@
     return null;
   }
 
-  function emptyState() { return C.normalizeState({ settings: state.settings }); }
+  function emptyState() { return C.normalizeState({ settings: state.settings, fridges: state.fridges }); }
 
   function icon(name) {
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + '</svg>';
@@ -658,8 +705,9 @@
   ];
 
   function renderFridge() {
-    var sum = C.summarize(state.items, today, soonDays());
-    var html = '';
+    var items = fridgeItems();
+    var sum = C.summarize(items, today, soonDays());
+    var html = '<p class="hello">' + esc(state.settings.nickname) + '님의 냉장고</p>' + renderFridgeSwitch();
 
     if (state.sample) {
       html += '<div class="banner"><p>지금 보이는 재료와 기록은 <strong>예시</strong>예요. 둘러본 뒤 비우고 내 냉장고를 채워 보세요.</p>' +
@@ -668,7 +716,7 @@
 
     var attention = sum.today + sum.soon;
     // 냉장고 문: 얼굴이 말을 걸고, 상태 숫자는 자석, 오늘 추천은 자석으로 붙인 쪽지
-    var say = heroSay(sum);
+    var say = heroSay(sum, items);
     html += '<section class="hero" aria-label="오늘의 냉장고">' +
       '<div class="hero-text"><h2 class="hero-say">' + say.title + '</h2><p class="hero-sub">' + esc(say.sub) + '</p></div>' +
       '<span class="hero-face" aria-hidden="true">' + faceSvg(faceMood(sum, attention)) + '</span></section>';
@@ -696,7 +744,7 @@
       opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
       '</select></div>';
 
-    var inLocation = state.items.filter(function (it) { return ui.location === 'all' || it.location === ui.location; });
+    var inLocation = items.filter(function (it) { return ui.location === 'all' || it.location === ui.location; });
     var cats = D.CATEGORIES.filter(function (c) {
       return c.name === ui.category || inLocation.some(function (it) { return it.category === c.name; });
     });
@@ -732,9 +780,10 @@
   }
 
   /** 첫 화면 인사: 가장 급한 재료를 짚어 줍니다. title은 HTML(이름은 이스케이프), sub는 글자. */
-  function heroSay(sum) {
-    if (!state.items.length) return { title: '냉장고가 비었어요', sub: '장 본 재료를 넣으면 먹을 순서를 알려 드려요.' };
-    var dated = state.items.filter(function (it) { return C.daysLeft(it, today) !== null && C.daysLeft(it, today) >= 0; })
+  function heroSay(sum, items) {
+    items = items || state.items;
+    if (!items.length) return { title: '냉장고가 비었어요', sub: '장 본 재료를 넣으면 먹을 순서를 알려 드려요.' };
+    var dated = items.filter(function (it) { return C.daysLeft(it, today) !== null && C.daysLeft(it, today) >= 0; })
       .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
     var first = (sum.today + sum.soon) ? dated[0] : null;
     if (first) {
@@ -788,10 +837,11 @@
   }
 
   function renderFridgeResults() {
-    var filtered = C.filterItems(state.items, { location: ui.location, category: ui.category, query: ui.query, status: ui.status }, today, soonDays());
+    var items = fridgeItems();
+    var filtered = C.filterItems(items, { location: ui.location, category: ui.category, query: ui.query, status: ui.status }, today, soonDays());
     var list = C.sortItems(filtered, ui.sort, today);
 
-    if (!state.items.length) {
+    if (!items.length) {
       return '<div class="empty"><strong>냉장고가 비어 있어요</strong><p>장 본 재료를 넣어 두면 유통기한이 가까운 순서로 알려 드려요.</p>' +
         '<button class="btn btn-primary" data-action="add-item">' + icon('plus') + '첫 재료 넣기</button></div>';
     }
@@ -815,7 +865,7 @@
     var left = C.daysLeft(it, today);
     var st = C.freshness(left, soonDays());
     // 남은 날은 오른쪽 D-day가 보여 주니, 아래 줄은 짧게: "냉장 1봉 · 메모"
-    var meta = [(ui.location === 'all' ? D.locationLabel(it.location) + ' ' : '') + C.formatQty(it.qty, it.unit)];
+    var meta = [(currentFridge() === 'all' && fridgeById(it.fridgeId) ? fridgeById(it.fridgeId).name + ' · ' : '') + (ui.location === 'all' ? D.locationLabel(it.location) + ' ' : '') + C.formatQty(it.qty, it.unit)];
     if (it.memo) meta.push(it.memo);
     var finishes = C.isBulkUnit(it.unit) || Number(it.qty) <= 1;
     var useLabel = finishes ? '다 먹음' : '−1' + it.unit;
@@ -1415,6 +1465,7 @@
     return {
       name: '', emoji: '', category: '기타',
       location: ui.location !== 'all' ? ui.location : 'fridge',
+      fridgeId: targetFridge(),
       qty: 1, unit: '개', boughtAt: today, expiresAt: '', memo: '', price: ''
     };
   }
@@ -1522,6 +1573,12 @@
 
     if (s.note) html += '<p class="note" role="status">' + esc(s.note) + '</p>';
 
+    if (state.fridges.length > 1) {
+      html += '<div class="field"><span class="label" id="fr-label">냉장고</span><div class="chips wrap" role="group" aria-labelledby="fr-label">' +
+        state.fridges.map(function (f) {
+          return '<button type="button" class="chip" data-action="draft-fridge" data-value="' + esc(f.id) + '" aria-pressed="' + ((d.fridgeId || state.fridges[0].id) === f.id) + '">🧊 ' + esc(f.name) + '</button>';
+        }).join('') + '</div></div>';
+    }
     html += '<div class="field"><span class="label" id="loc-label">보관 위치</span><div class="seg" role="group" aria-labelledby="loc-label">' +
       D.LOCATIONS.map(function (l) {
         return '<button type="button" data-action="draft-loc" data-value="' + l.key + '" aria-pressed="' + (d.location === l.key) + '">' + esc(l.label) + '</button>';
@@ -1635,6 +1692,20 @@
   function renderSettingsSheet() {
     var s = ui.sheet;
     var html = renderAccount();
+    html += '<div class="stack profile"><h3>내 별명</h3><p>비워 두면 자동으로 지어 드려요. 로그인하면 다른 기기에서도 같은 별명이에요.</p>' +
+      '<div class="row"><input class="input" id="my-nickname" maxlength="20" value="' + esc(state.settings.nickname) + '" placeholder="자동으로 지어 드려요" aria-label="내 별명">' +
+      '<button class="btn btn-sm" data-action="reroll-nickname" aria-label="별명 새로 짓기">🎲 새로 짓기</button></div></div>';
+    html += '<div class="stack fridges"><h3>내 냉장고</h3><p>김치냉장고, 회사 냉장고처럼 여러 대를 따로 관리할 수 있어요. 별명을 비워 두면 자동으로 붙여요.</p>' +
+      state.fridges.map(function (f) {
+        var n = state.items.filter(function (it) { return it.fridgeId === f.id; }).length;
+        return '<div class="fridge-row"><span class="fridge-ic" aria-hidden="true">🧊</span>' +
+          '<input class="input" data-fridge-name="' + esc(f.id) + '" maxlength="20" value="' + esc(f.name) + '" placeholder="자동으로 지어 드려요" aria-label="냉장고 별명">' +
+          '<span class="fridge-n">' + n + '개</span>' +
+          '<button class="btn btn-sm" data-action="reroll-fridge-name" data-value="' + esc(f.id) + '" aria-label="냉장고 별명 새로 짓기">🎲</button>' +
+          (state.fridges.length > 1 ? '<button class="btn btn-sm" data-action="remove-fridge" data-value="' + esc(f.id) + '" aria-label="' + esc(f.name) + ' 빼기">빼기</button>' : '') +
+          '</div>';
+      }).join('') +
+      (state.fridges.length < 10 ? '<button class="btn btn-sm" data-action="add-fridge">＋ 냉장고 추가</button>' : '') + '</div>';
     var nt = state.settings.notify;
     if (nativeApp && plugin('LocalNotifications')) {
       html += '<div class="setting"><div><h3>유통기한 알림</h3><p>매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.</p></div>' +
@@ -1683,7 +1754,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.13 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.14 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2141,7 +2212,7 @@
         var item = C.normalizeItem({
           name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit,
           boughtAt: c.boughtAt, expiresAt: c.expiresAt, memo: c.memo + (c.source ? ' · ' + c.source : ''),
-          unitPrice: c.price ? c.price / Number(c.qty) : null, source: c.source, addedAt: Date.now()
+          unitPrice: c.price ? c.price / Number(c.qty) : null, source: c.source, fridgeId: targetFridge(), addedAt: Date.now()
         });
         state.items.push(item);
         if (c.price) state.purchases.push({ id: C.uid(), name: item.name, price: c.price, at: c.boughtAt, source: c.source });
@@ -2314,6 +2385,42 @@
       ui.sheet.errors = {};
       renderSheet();
       focusLater('f-qty');
+    },
+    'draft-fridge': function (el) { ui.sheet.draft.fridgeId = el.dataset.value; renderSheet(); },
+    'pick-fridge': function (el) { setFridge(el.dataset.value); render(); },
+    'add-fridge': function () {
+      var f = { id: 'f' + C.uid(), name: C.autoFridgeName(state.fridges), createdAt: Date.now() };
+      commit(function () { state.fridges.push(f); }, { msg: '‘' + f.name + '’ 냉장고를 만들었어요. 별명은 설정에서 바꿀 수 있어요.' });
+      setFridge(f.id);
+      render();
+      if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
+    },
+    'remove-fridge': function (el) {
+      var id = el.dataset.value;
+      var f = fridgeById(id);
+      if (!f || state.fridges.length < 2) return;
+      var rest = state.fridges.filter(function (x) { return x.id !== id; });
+      var moved = state.items.filter(function (it) { return it.fridgeId === id; }).length;
+      commit(function () {
+        state.fridges = state.fridges.filter(function (x) { return x.id !== id; });
+        state.items.forEach(function (it) { if (it.fridgeId === id) it.fridgeId = rest[0].id; });
+      }, { msg: '‘' + f.name + '’ 냉장고를 뺐어요.' + (moved ? ' 재료 ' + moved + '개는 ‘' + rest[0].name + '’로 옮겼어요.' : ''), undo: true });
+      if (currentFridge() === id) setFridge(rest[0].id);
+      render();
+      if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
+    },
+    'reroll-nickname': function () {
+      commit(function () { state.settings.nickname = C.autoNickname(); });
+      render();
+      renderSheet();
+    },
+    'reroll-fridge-name': function (el) {
+      var f = fridgeById(el.dataset.value);
+      if (!f) return;
+      var others = state.fridges.filter(function (x) { return x !== f; });
+      commit(function () { f.name = C.autoFridgeName(others.concat([{ name: f.name }])); });
+      render();
+      renderSheet();
     },
     'draft-loc': function (el) {
       var s = ui.sheet;
@@ -2673,6 +2780,21 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.bind === 'sort') { ui.sort = t.value; render(); return; }
+    if (t.id === 'my-nickname') {
+      var nick = t.value.trim().slice(0, 20) || C.autoNickname();
+      commit(function () { state.settings.nickname = nick; }, { msg: '별명을 ‘' + nick + '’(으)로 정했어요.' });
+      render(); renderSheet();
+      return;
+    }
+    if (t.dataset.fridgeName) {
+      var fr = fridgeById(t.dataset.fridgeName);
+      if (!fr) return;
+      var others = state.fridges.filter(function (x) { return x !== fr; });
+      var nm = t.value.trim().slice(0, 20) || C.autoFridgeName(others);
+      commit(function () { fr.name = nm; }, { msg: '냉장고 별명을 ‘' + nm + '’(으)로 정했어요.' });
+      render(); renderSheet();
+      return;
+    }
     if (t.dataset.cook !== undefined && ui.sheet && ui.sheet.type === 'cook') {
       var u = ui.sheet.uses[Number(t.dataset.cook)];
       if (u) u.mode = t.value;

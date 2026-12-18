@@ -863,8 +863,50 @@
       memo: str(it.memo, 200),
       unitPrice: Number(it.unitPrice) > 0 ? round2(Number(it.unitPrice)) : null,
       source: str(it.source, 20),
+      fridgeId: str(it.fridgeId, 40) || 'main',
       addedAt: Number(it.addedAt) || Date.now()
     };
+  }
+
+  /* ---------- 별명 ---------- */
+
+  var NICK_ADJ = ['부지런한', '알뜰한', '싱싱한', '든든한', '상큼한', '포근한', '반짝이는', '꼼꼼한', '배부른', '느긋한', '용감한', '다정한', '야무진', '달콤한', '고소한', '씩씩한'];
+  var NICK_NOUN = ['당근', '감자', '두부', '브로콜리', '토마토', '고구마', '양파', '애호박', '버섯', '시금치', '딸기', '복숭아', '계란', '만두', '김밥', '호떡'];
+  var FRIDGE_NAMES = ['시원한 펭귄', '든든한 곰돌이', '꽁꽁 눈사람', '포근한 이글루', '반짝 얼음성', '알뜰한 다람쥐', '싱싱 텃밭', '하얀 북극곰', '푸른 빙하', '꼬마 김치통'];
+
+  function hashText(t) {
+    var h = 0;
+    t = String(t || '');
+    for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  /** 별명을 직접 안 정하면 붙는 이름. seed가 같으면 늘 같은 별명(예: '부지런한 당근'). */
+  function autoNickname(seed) {
+    var h = seed === undefined ? Math.floor(Math.random() * 1e9) : hashText(seed);
+    return NICK_ADJ[h % NICK_ADJ.length] + ' ' + NICK_NOUN[Math.floor(h / NICK_ADJ.length) % NICK_NOUN.length];
+  }
+
+  /** 새 냉장고에 자동으로 붙는 별명. 이미 쓰는 이름은 건너뜁니다. */
+  function autoFridgeName(fridges) {
+    var used = {};
+    (fridges || []).forEach(function (f) { used[f.name] = 1; });
+    for (var i = 0; i < FRIDGE_NAMES.length; i++) if (!used[FRIDGE_NAMES[i]]) return FRIDGE_NAMES[i];
+    return '냉장고 ' + ((fridges || []).length + 1);
+  }
+
+  function normalizeFridges(list) {
+    var out = [];
+    var seen = {};
+    (Array.isArray(list) ? list : []).forEach(function (f) {
+      if (!f || typeof f !== 'object') return;
+      var id = str(f.id, 40);
+      if (!id || seen[id]) return;
+      seen[id] = 1;
+      out.push({ id: id, name: str(f.name, 20) || autoFridgeName(out), createdAt: Number(f.createdAt) || 0 });
+    });
+    if (!out.length) out.push({ id: 'main', name: '우리집 냉장고', createdAt: 0 });
+    return out.slice(0, 10);
   }
 
   function strList(v, max, len) {
@@ -940,6 +982,11 @@
     var hr = nt ? Math.round(Number(nt.hour)) : 9;
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
     s.plan = normalizePlan(raw.plan);
+    s.fridges = normalizeFridges(raw.fridges);
+    var fids = {};
+    s.fridges.forEach(function (f) { fids[f.id] = 1; });
+    s.items.forEach(function (it) { if (!fids[it.fridgeId]) it.fridgeId = s.fridges[0].id; });
+    s.settings.nickname = raw.settings ? str(raw.settings.nickname, 20) : '';
     s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;
     return s;
   }
@@ -961,6 +1008,8 @@
       (older[key] || []).forEach(function (x) { if (x && x.id && !seen[x.id]) { seen[x.id] = 1; list.push(x); } });
       out[key] = JSON.parse(JSON.stringify(list));
     });
+    var fseen = {};
+    out.fridges = (newer.fridges || []).concat(older.fridges || []).filter(function (f) { return f && f.id && (fseen[f.id] ? false : (fseen[f.id] = 1)); });
     var imp = {};
     out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
     out.sample = false;
@@ -1148,6 +1197,8 @@
     appLinkUrl: appLinkUrl,
     shopOpenUrl: shopOpenUrl,
     mergeStates: mergeStates,
+    autoNickname: autoNickname,
+    autoFridgeName: autoFridgeName,
     syncDecision: syncDecision,
     uid: uid,
     validateItem: validateItem,
