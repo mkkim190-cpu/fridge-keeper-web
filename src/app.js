@@ -717,7 +717,7 @@
       [3, 5, 7].map(function (k) {
         return '<button data-action="plan-days" data-value="' + k + '" aria-pressed="' + (n === k) + '">' + k + '일</button>';
       }).join('') + '</div>' +
-      '<button class="btn btn-primary" data-action="plan-make">' + (plan ? '다시 짜기' : '식단 짜기') + '</button></div>';
+      '<button class="btn' + (plan ? '' : ' btn-primary') + '" data-action="plan-make">' + (plan ? '다시 짜기' : '식단 짜기') + '</button></div>';
 
     if (!plan) {
       html += '<div class="empty"><strong>아직 식단이 없어요</strong><p>' +
@@ -1254,6 +1254,8 @@
         '</div>' +
         (canFreeze(original) && (st === 'today' || st === 'soon') ? '<p class="hint">다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.</p>' : '') +
         '</div>';
+      var tip = D.storageTip(original.name, C);
+      if (tip) html += '<div class="keep-tip"><span class="keep-tip-ic" aria-hidden="true">💡</span><div><strong>보관 꿀팁</strong><p>' + esc(tip) + '</p></div></div>';
     }
 
     if (!editing && !s.shoppingId) {
