@@ -918,10 +918,11 @@
 
   /* ---------- 새로 생긴 기능 ---------- */
 
-  var APP_VERSION = '0.24';
+  var APP_VERSION = '0.25';
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎤', title: '말로 재료 넣기', text: '구매내역 가져오기 → 🎤 "대파 두 단, 두부 한 모, 우유"', action: 'open-import' },
     { emoji: '📅', title: '유통기한 사진으로 읽기', text: '재료 넣기 → 유통기한 옆 📷 사진. 제조일 말고 기한 날짜를 골라요', action: 'add-item' },
     { emoji: '🔎', title: '초성 검색', text: 'ㄷㅍ → 대파, ㄱㅊㅉㄱ → 김치찌개', view: 'fridge' },
     { emoji: '🛒', title: '장보기 마트 코너별', text: '채소 → 정육 → 유제품 순서로 묶어 보고, 보낼 때도 그대로', view: 'shopping' },
@@ -2513,8 +2514,10 @@
     }
     html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
       HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
-    html += '<div class="field"><label for="import-paste">또는 직접 붙여넣기</label>' +
-      '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개서울우유 나100% 1L, 2개&#10;5,980원 2개">#10;5,980원 2개서울우유 나100% 1L, 2개&#10;5,980원 2개">#10;서울우유 나100% 1L, 2개&#10;5,980원 2개">#10;직접 쳐도 돼요: 대파 2, 두부, 계란 10구">' + esc(s.text) + '</textarea></div>';
+    html += '<div class="field"><div class="label-row"><label for="import-paste">또는 직접 붙여넣기</label>' +
+      (speechCtor() ? '<button type="button" class="btn btn-sm' + (s.listening ? ' is-listening' : '') + '" data-action="import-voice">' + (s.listening ? '🎙️ 듣는 중… 그만' : '🎤 말로 넣기') + '</button>' +
+        infoTip('"대파 두 단, 두부 한 모, 우유" 처럼 말하면 재료별로 나눠 넣어요.', '말로 넣기 안내') : '') + '</div>' +
+      '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개&#10;5,980원 2개&#10;&#10;직접 쳐도 돼요: 대파 2, 두부, 계란 10구">' + esc(s.text) + '</textarea></div>';
     if (s.error) html += '<p class="err" role="alert">' + esc(s.error) + '</p>';
     var foot = '<span class="spacer"></span>' +
       (s.busy ? '<button class="btn" data-action="import-stop">그만</button>' : '<button class="btn" data-action="close-sheet">취소</button>') +
@@ -2600,6 +2603,43 @@
     renderSheet();
     var body = $('sheet-body');
     if (body) body.scrollTop = 0;
+  }
+
+  /* ---------- 말로 넣기 ---------- */
+
+  function speechCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+
+  function toggleVoice() {
+    var s = ui.sheet;
+    if (!s || s.type !== 'import') return;
+    if (s.rec) { try { s.rec.stop(); } catch (e) { /* 무시 */ } return; }
+    var Ctor = speechCtor();
+    if (!Ctor) return;
+    var rec = new Ctor();
+    rec.lang = 'ko-KR';
+    rec.interimResults = false;
+    rec.continuous = true;
+    var heard = [];
+    rec.onresult = function (ev) {
+      for (var i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) heard.push(ev.results[i][0].transcript);
+    };
+    rec.onerror = function (ev) {
+      if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) showToast('마이크를 쓸 수 있게 허용해 주세요.');
+      else if (ev && ev.error === 'no-speech') showToast('잘 들리지 않았어요. 다시 눌러 말해 주세요.');
+    };
+    rec.onend = function () {
+      if (ui.sheet !== s) return;
+      s.rec = null; s.listening = false;
+      var list = C.spokenToList(heard.join(" "), D.PRESETS, D.NON_FOOD);
+      if (list) {
+        s.text = (s.text ? s.text.replace(/\s+$/, '') + '\n' : '') + list;
+        renderSheet();
+        readImportText();
+      } else renderSheet();
+    };
+    s.rec = rec; s.listening = true;
+    renderSheet();
+    try { rec.start(); } catch (e) { s.rec = null; s.listening = false; renderSheet(); }
   }
 
   function readImportText() {
@@ -3030,6 +3070,7 @@
   function closeSheet(silent) {
     stopScan();
     if (!ui.sheet) return;
+    if (ui.sheet.rec) try { ui.sheet.rec.abort(); } catch (e) { /* 무시 */ }
     var back = ui.sheet.returnFocus;
     ui.sheet = null;
     renderSheet();
@@ -3503,6 +3544,7 @@
       leaveHousehold();
     },
     'import-read': function () { readImportText(); },
+    'import-voice': function () { toggleVoice(); },
     'import-clipboard': function () { pasteFromClipboard(); },
     'import-stop': function () {
       var s = ui.sheet;

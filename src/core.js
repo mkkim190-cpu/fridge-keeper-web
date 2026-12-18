@@ -735,8 +735,8 @@
     if ((m = t.match(/[,·]\s*(\d{1,3})\s*개\s*$/))) r.count = +m[1];
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
     else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*개\s*$/i))) r.count = +m[1];
-    // '양파 2개'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
-    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*개\s*$/i))) r.count = +m[1];
+    // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
+    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(?:개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄)\s*$/i))) r.count = +m[1];
     if ((m = t.match(/수량\s*:?\s*(\d{1,3})/))) r.count = +m[1];
     if ((m = t.match(/(?:^|[\s\d)\]])[x×*]\s*(\d{1,3})(?![\d.]|\s*(?:g|kg|ml|l|cm|mm)\b)/i))) r.packs = +m[1];
     if ((m = t.match(/(\d{1,3})\s*(?:개입|구|입)(?![가-힣])/))) r.pieces = +m[1];
@@ -933,6 +933,37 @@
       return pr && (normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }));
     });
     return allNames ? words : [line];
+  }
+
+  var KO_NUM = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+
+  /**
+   * 말로 한 재료 목록을 한 줄에 하나씩 나눕니다.
+   * '대파 두 단 두부 한 모 그리고 우유' → '대파 2단\n두부 1모\n우유'
+   */
+  function spokenToList(text, presets, nonFood) {
+    var t = String(text || '')
+      .replace(/그리고|하고|이랑|랑|또|와\s|과\s/g, ' ')
+      .replace(/(한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구|알|덩이|판|줄|kg|킬로|그램)/g, function (_, n, u) {
+        return KO_NUM[n] + (u === '킬로' ? 'kg' : u === '그램' ? 'g' : u);
+      })
+      .replace(/(\d)\s*킬로(그램)?/g, '$1kg').replace(/(\d)\s*그램/g, '$1g')
+      .replace(/(\d)\s+(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구|알|덩이|판|줄|kg|g)(?![가-힣])/g, '$1$2')
+      .replace(/[.,!?。]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    var segs = [];
+    var cur = [];
+    var curFood = null;
+    t.split(' ').forEach(function (w) {
+      var food = matchProduct(w, presets, nonFood);
+      // 새 재료 이름이 나오면 줄을 바꿔요. '돼지고기 앞다리살'처럼 같은 재료를 꾸미는 말은 이어 붙여요.
+      if (food && curFood && food.name !== curFood.name) { segs.push(cur.join(' ')); cur = []; curFood = null; }
+      cur.push(w);
+      if (food && !curFood) curFood = food;
+    });
+    if (cur.length) segs.push(cur.join(' '));
+    return segs.join('\n');
   }
 
   function parsePurchaseText(text, opts) {
@@ -1712,6 +1743,7 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    spokenToList: spokenToList,
     findExpiryDate: findExpiryDate,
     textMatches: textMatches,
     chosung: chosung,
