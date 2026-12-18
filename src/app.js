@@ -1433,7 +1433,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.9 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.10 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -1478,6 +1478,7 @@
 
   function imageModeText() {
     if (ai.sample && ai.images) return 'Claude가 캡처를 읽어요. 처음 한 번 허용할지 물어봐요.';
+    if (nativeOcr()) return '휴대폰 안에서 바로 읽어요. 인터넷이 없어도 되고, 길게 이어 찍은 캡처도 괜찮아요.';
     return '이 기기에서 글자 인식으로 읽어요. 처음엔 인식 데이터를 받느라 조금 걸려요.';
   }
 
@@ -1485,7 +1486,13 @@
     var s = ui.sheet;
     if (s.step === 'review') return renderImportReview();
     var html = '<p class="hint">쇼핑몰 주문목록을 복사해 붙여 넣거나 화면을 캡처해 올리세요. 식재료만 골라 유통기한까지 채워 드려요. 넣기 전에 한 번 확인할 수 있어요.</p>';
-    if (nativeApp) html += '<p class="hint"><strong>더 쉬운 방법:</strong> 쇼핑 앱 주문내역에서 글을 길게 눌러 복사하거나, 캡처를 갤러리에서 <strong>공유 → 냉장고지기</strong>로 보내면 바로 이 화면이 열려요.</p>';
+    if (nativeApp) html += '<p class="hint"><strong>더 쉬운 방법:</strong> 쇼핑 앱 주문내역 글을 복사한 뒤 아래 버튼을 누르거나, 캡처를 갤러리에서 <strong>공유 → 냉장고지기</strong>로 보내면 바로 읽어요.</p>';
+    html += '<div class="import-main">' +
+      '<button class="btn btn-primary paste-btn" data-action="import-clipboard"' + (s.busy ? ' disabled' : '') + '>' + icon('receipt') + '복사한 주문목록 바로 가져오기</button>' +
+      '<label class="btn paste-btn" for="import-images">📸 캡처 이미지 올리기</label>' +
+      '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
+      '<p class="hint">' + esc(imageModeText()) + '</p>' +
+      '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p></div>';
     html += '<div class="field"><span class="label" id="src-label">쇼핑몰</span><div class="chips wrap" role="group" aria-labelledby="src-label">' +
       '<button type="button" class="chip" data-action="import-source" data-value="" aria-pressed="' + (s.source === '') + '">자동으로 알아보기</button>' +
       D.SOURCES.map(function (src) {
@@ -1493,17 +1500,12 @@
       }).join('') + '</div></div>';
     html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
       HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
-    html += '<div class="field"><label for="import-paste">주문목록 붙여넣기</label>' +
+    html += '<div class="field"><label for="import-paste">또는 직접 붙여넣기</label>' +
       '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개&#10;5,980원 2개">' + esc(s.text) + '</textarea></div>';
-    html += '<div class="field"><div class="row-wrap">' +
-      '<label class="btn" for="import-images">' + icon('receipt') + '캡처 이미지 올리기</label>' +
-      '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
-      '</div><p class="hint">' + esc(imageModeText()) + '</p></div>';
-    html += '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p>';
     if (s.error) html += '<p class="err" role="alert">' + esc(s.error) + '</p>';
     var foot = '<span class="spacer"></span>' +
       (s.busy ? '<button class="btn" data-action="import-stop">그만</button>' : '<button class="btn" data-action="close-sheet">취소</button>') +
-      '<button class="btn btn-primary" data-action="import-read"' + (s.busy ? ' disabled' : '') + '>읽기</button>';
+      '<button class="btn btn-primary" data-action="import-read"' + (s.busy ? ' disabled' : '') + '>붙여 넣은 글 읽기</button>';
     return sheetFrame('구매내역 가져오기', html, foot);
   }
 
@@ -1569,7 +1571,7 @@
     var s = ui.sheet;
     if (!s || s.type !== 'import') return;
     var source = s.source || detectedSource || '';
-    var res = C.buildImportCandidates(rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: source, seen: importSeen() });
+    var res = C.buildImportCandidates(rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: source, seen: importSeen(), fuzzy: !!s.fromOcr });
     res.source = source;
     if (!res.items.length && !res.unmatched.length) {
       s.step = 'input';
@@ -1591,6 +1593,29 @@
     if (!text) { s.error = '주문목록을 붙여 넣거나 캡처를 올려 주세요.'; renderSheet(); return; }
     var parsed = C.parsePurchaseText(text, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
     showImportResult(parsed.rows, parsed.source);
+  }
+
+  /** 복사해 둔 주문목록을 한 번에 붙여 넣고 바로 읽습니다. 앱에서는 안드로이드 클립보드를 직접 읽어요. */
+  function pasteFromClipboard() {
+    var s = ui.sheet;
+    if (!s || s.type !== 'import') return;
+    var cap = window.Capacitor;
+    var plug = cap && cap.Plugins && cap.Plugins.ShareIn;
+    var read = plug && typeof plug.clipboard === 'function' ? plug.clipboard().then(function (r) { return (r && r.text) || ''; })
+      : (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject(new Error('no clipboard')));
+    read.then(function (text) {
+      if (ui.sheet !== s) return;
+      text = String(text || '').trim();
+      if (!text) { s.error = '복사한 글이 없어요. 주문목록 화면에서 글을 길게 눌러 전체 선택 → 복사한 뒤 다시 눌러 주세요.'; renderSheet(); return; }
+      s.text = (s.text ? s.text + '\n' : '') + text;
+      s.error = '';
+      readImportText();
+    }, function () {
+      if (ui.sheet !== s) return;
+      s.error = '클립보드를 읽을 수 없었어요. 아래 칸을 길게 눌러 붙여넣기 해 주세요.';
+      renderSheet();
+      focusLater('import-paste');
+    });
   }
 
   function setImportStatus(text) {
@@ -1662,43 +1687,144 @@
     return tesseractLoading;
   }
 
-  /** claude.ai 밖(직접 실행한 앱)에서는 무료 글자 인식(Tesseract)으로 캡처를 읽습니다. */
+  /**
+   * 캡처를 글자 인식하기 좋게 다듬습니다: 작은 글씨는 키우고, 흑백으로 바꾸고,
+   * 다크 모드 캡처는 뒤집고, 흐린 회색 글씨가 진해지도록 명암을 늘립니다.
+   */
+  function prepareForOcr(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = img.naturalWidth;
+        var h = img.naturalHeight;
+        var scale = w < 900 ? 2 : (w < 1300 ? 1.5 : 1);
+        var maxArea = 16000000; // 휴대폰 브라우저 캔버스 한도 아래로
+        if (w * h * scale * scale > maxArea) scale = Math.sqrt(maxArea / (w * h));
+        var cw = Math.max(1, Math.round(w * scale));
+        var ch = Math.max(1, Math.round(h * scale));
+        var cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        var g = cv.getContext('2d', { willReadFrequently: true });
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, cw, ch);
+        try {
+          var data = g.getImageData(0, 0, cw, ch);
+          var px = data.data;
+          var hist = new Uint32Array(256);
+          var sum = 0;
+          var n = cw * ch;
+          for (var i = 0; i < px.length; i += 4) {
+            var y = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000 | 0;
+            px[i] = y; hist[y] += 1; sum += y;
+          }
+          var invert = sum / n < 110;
+          var lo = 0; var hi = 255; var acc = 0;
+          for (lo = 0; lo < 255 && (acc += hist[lo]) < n * 0.01; lo++) { /* 아래 1% */ }
+          acc = 0;
+          for (hi = 255; hi > 0 && (acc += hist[hi]) < n * 0.01; hi--) { /* 위 1% */ }
+          var span = Math.max(1, hi - lo);
+          for (var k = 0; k < px.length; k += 4) {
+            var v = (px[k] - lo) * 255 / span;
+            v = v < 0 ? 0 : (v > 255 ? 255 : v);
+            if (invert) v = 255 - v;
+            // 흐린 회색 글씨를 진하게: 밝은 바탕은 그대로, 중간 회색은 더 어둡게
+            v = v > 200 ? 255 : v * 0.85;
+            px[k] = px[k + 1] = px[k + 2] = v;
+          }
+          g.putImageData(data, 0, 0);
+        } catch (e) { /* 읽기 막힌 이미지는 원본 그대로 */ }
+        resolve(cv);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('image')); };
+      img.src = url;
+    });
+  }
+
+  /** 인식 결과에서 믿을 만한 줄만 모읍니다. 그림을 글자로 잘못 읽은 줄은 확신도가 낮습니다. */
+  function ocrLines(res) {
+    var d = (res && res.data) || {};
+    if (Array.isArray(d.lines) && d.lines.length) {
+      return d.lines.filter(function (l) {
+        var t = String(l.text || '').trim();
+        if (!t) return false;
+        return l.confidence >= 45 || (l.confidence >= 20 && /[가-힣]{2,}/.test(t));
+      }).map(function (l) { return String(l.text).trim(); }).join('\n');
+    }
+    return d.text || '';
+  }
+
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).replace(/^data:[^,]*,/, '')); };
+      r.onerror = function () { reject(r.error); };
+      r.readAsDataURL(file);
+    });
+  }
+
+  function nativeOcr() {
+    var cap = window.Capacitor;
+    var p = cap && cap.Plugins && cap.Plugins.ShareIn;
+    return p && typeof p.readText === 'function' && cap.isNativePlatform && cap.isNativePlatform() ? p : null;
+  }
+
+  /** 앱에서는 휴대폰에 든 구글 글자 인식(ML Kit)으로, 웹에서는 무료 글자 인식(Tesseract)으로 캡처를 읽습니다. */
   function readImagesWithOcr(files) {
     var s = ui.sheet;
     var cancelled = false;
     s.ctl = { abort: function () { cancelled = true; } };
     s.status = '글자 인식을 준비하고 있어요.';
     renderSheet();
+    var native = nativeOcr();
     var worker = null;
-    loadTesseract().then(function (T) {
-      return T.createWorker('kor+eng', 1, {
-        logger: function (m) {
-          if (m && m.status === 'recognizing text') setImportStatus('글자를 읽고 있어요 ' + Math.round((m.progress || 0) * 100) + '%');
-          else if (m && /load|initializ/.test(m.status || '')) setImportStatus('글자 인식 데이터를 받고 있어요.');
-        }
-      });
-    }).then(function (w) {
-      worker = w;
-      var texts = [];
-      return files.reduce(function (p, f) {
-        return p.then(function () {
-          if (cancelled) return null;
-          return w.recognize(f).then(function (res) { texts.push(res.data.text || ''); });
+    var run;
+    if (native) {
+      run = files.reduce(function (p, f, idx) {
+        return p.then(function (texts) {
+          if (cancelled) return texts;
+          setImportStatus('캡처 ' + (idx + 1) + '/' + files.length + '장을 읽고 있어요.');
+          return fileToBase64(f).then(function (b64) {
+            return native.readText({ data: b64 });
+          }).then(function (r) { texts.push((r && r.text) || ''); return texts; });
         });
-      }, Promise.resolve()).then(function () { return texts.join('\n'); });
-    }).then(function (text) {
+      }, Promise.resolve([])).then(function (texts) { return texts.join('\n'); });
+    } else {
+      run = loadTesseract().then(function (T) {
+        return T.createWorker('kor+eng', 1, {
+          logger: function (m) {
+            if (m && m.status === 'recognizing text') setImportStatus('글자를 읽고 있어요 ' + Math.round((m.progress || 0) * 100) + '%');
+            else if (m && /load|initializ/.test(m.status || '')) setImportStatus('글자 인식 데이터를 받고 있어요. 처음 한 번만 조금 걸려요.');
+          }
+        });
+      }).then(function (w) {
+        worker = w;
+        return w.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '4' }).catch(function () {});
+      }).then(function () {
+        var texts = [];
+        return files.reduce(function (p, f) {
+          return p.then(function () {
+            if (cancelled) return null;
+            return prepareForOcr(f).catch(function () { return f; }).then(function (img) {
+              return worker.recognize(img);
+            }).then(function (res) { texts.push(ocrLines(res)); });
+          });
+        }, Promise.resolve()).then(function () { return texts.join('\n'); });
+      });
+    }
+    run.then(function (text) {
       if (worker) worker.terminate();
       if (ui.sheet !== s || cancelled) { if (ui.sheet === s) { s.busy = false; s.status = ''; renderSheet(); } return; }
       s.busy = false; s.status = ''; s.ctl = null;
-      // 한 글자씩 띄어 읽힌 한글을 붙입니다('서 울 우 유' → '서울우유').
-      var cleaned = String(text).replace(/([가-힣]) (?=[가-힣](?:\s|$))/g, '$1');
-      s.text = (s.text ? s.text + '\n' : '') + cleaned.trim();
+      s.fromOcr = true;
+      s.text = (s.text ? s.text + '\n' : '') + C.cleanOcrText(text).trim();
       readImportText();
     }).catch(function () {
       if (worker) try { worker.terminate(); } catch (e) { /* 무시 */ }
       if (ui.sheet !== s) return;
       s.busy = false; s.status = ''; s.ctl = null;
-      s.error = '이 화면에서는 캡처 글자 인식을 쓸 수 없어요. 주문목록 글을 복사해 붙여 넣어 주세요.';
+      s.error = '캡처 글자 인식을 하지 못했어요. 인터넷 연결을 확인하거나, 주문목록 글을 복사해 붙여 넣어 주세요.';
       renderSheet();
     });
   }
@@ -2125,6 +2251,7 @@
     'open-import': function () { openImport(); },
     'import-source': function (el) { ui.sheet.source = el.dataset.value; renderSheet(); },
     'import-read': function () { readImportText(); },
+    'import-clipboard': function () { pasteFromClipboard(); },
     'import-stop': function () {
       var s = ui.sheet;
       if (s && s.ctl) s.ctl.abort();

@@ -569,7 +569,7 @@
 
   var NOISE = /^(배송\s*완료|배송\s*중|배송\s*준비\s*중|결제\s*완료|구매\s*확정(\s*완료)?|주문\s*완료|주문\s*접수|상품\s*준비\s*중|출고\s*완료|장바구니(\s*담기)?|재구매|다시\s*구매|리뷰\s*(작성|쓰기)(하기)?|배송\s*조회|교환|반품|취소|교환\s*[,·/]?\s*반품(\s*신청)?|주문\s*상세(\s*보기)?|주문\s*상세보기|판매자.*|문의(하기)?|.*문의하기|더\s*보기|전체|주문\s*내역|주문\s*목록|로켓\s*(배송|프레시|와우)|무료\s*배송|스마일\s*배송|새벽\s*도착|도착\s*보장|오늘\s*도착|내일\s*도착|선물하기|공유하기|쿠폰.*|적립.*|할인.*|.*주문\s*번호.*|배송비.*|총\s*결제.*|결제\s*금액.*|상품\s*금액.*|최종\s*결제.*|받는\s*(분|사람).*|배송지.*|연락처.*|주소.*|결제\s*수단.*|카드.*결제.*|구매\s*내역|상품\s*명|상품\s*정보|주문\s*상품|배송\s*정보|홈|검색|마이.*|my.*)$/i;
   var PRICE_ONLY = /^(?:판매가|결제|가격|금액)?\s*:?\s*([\d,]{1,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
-  var COUNT_PRICE = /^(\d{1,3})\s*개\s*[/|·,]\s*([\d,]{1,10})\s*원$/;
+  var COUNT_PRICE = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개\s*[/|·,]?\s*([\d,]{1,10})\s*원$/;
   var COUNT_ONLY = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개$|^수량\s*:?\s*(\d{1,3})/;
   var OPTION = /^(?:옵션|선택|상품\s*옵션|옵션\s*정보)\s*[:：]?\s*(.+)$/;
 
@@ -620,6 +620,96 @@
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 80);
+  }
+
+  /* ---------- 캡처 글자 인식(OCR) 정리 ---------- */
+
+  // 한 줄 안에서 OCR이 자주 틀리는 글자를 바로잡습니다.
+  function fixOcrLine(line) {
+    var s = String(line || '')
+      .replace(/^[\s|ㅣ•·\-—_=~*#@©®°'"`.,:;!»«<>]+/, '')
+      .replace(/[\s|ㅣ_=~*#@©®°'"`»«<>]+$/, '');
+    // '서 울 우 유' → '서울우유': 한 글자씩 떨어진 한글을 붙입니다.
+    var toks = s.split(' ');
+    var out = [];
+    toks.forEach(function (t) {
+      var prev = out.length ? out[out.length - 1] : null;
+      if (prev !== null && /^[가-힣]$/.test(t) && /^[가-힣]+$/.test(prev) && (prev.length === 1 || out.joinNext)) {
+        out[out.length - 1] = prev + t;
+        out.joinNext = true;
+      } else {
+        out.joinNext = /^[가-힣]$/.test(t);
+        out.push(t);
+      }
+    });
+    s = out.join(' ');
+    // 숫자 사이·옆의 O/o → 0, l/I/| → 1
+    for (var i = 0; i < 2; i++) s = s.replace(/(\d)[Oo](?=[\d,.Oo]|\s*(?:g|kg|ml|원|개)(?![a-z]))/gi, '$10');
+    s = s.replace(/(\d)[lI|](?=\d)/g, '$11').replace(/(^|[\s(x×*])[lI|](?=\d)/g, '$11');
+    // 단위: 'g'를 '8'이나 '9'로 읽는 일이 잦아요('300g' → '3008').
+    s = s.replace(/(^|[\s(\[])(\d*[1-9]0{1,2})[89](?=$|[\s)\],·x×*])(?!\s*(?:년|원|개|명))/g, '$1$2g')
+      .replace(/(\d)\s*[kK][qg9](?![a-z])/g, '$1kg')
+      .replace(/(\d)\s*m[lI1|](?![a-z])/g, '$1ml')
+      .replace(/(\d)[I|](?![\w가-힣])/g, '$1L')
+      .replace(/(\d)\s*(?:7H|7ㅐ|7\|1|기H|게)(?![가-힣])/g, '$1개')
+      .replace(/(\d)\s*[X×]\s*(?=\d)/g, '$1 x')
+      .replace(/(^|\s)[X×]\s*(?=\d)/g, '$1x');
+    // 값: '5.980원' → '5,980원', '5,980윈' → '5,980원'
+    s = s.replace(/(\d{1,3})\.(\d{3})(?=\s*(?:원|윈|뭔|웬|월)(?![가-힣]))/g, '$1,$2')
+      .replace(/(\d{1,3}(?:,\d{3})+|\d{4,})\s*(?:윈|뭔|웬|월)(?![가-힣])/g, '$1원');
+    return s.replace(/\s+/g, ' ').trim();
+  }
+
+  // 글자다운 글자(한글·영문·숫자)가 너무 적은 줄은 그림을 잘못 읽은 것으로 봅니다.
+  function isOcrGarbage(line) {
+    var compact = line.replace(/\s/g, '');
+    if (compact.length < 2) return true;
+    var good = (compact.match(/[가-힣a-z0-9]/gi) || []).length;
+    return good / compact.length < 0.6;
+  }
+
+  var WRAP_START = /^(?:\d+(?:\.\d+)?\s*(?:kg|g|ml|l|리터|개입|입|구|팩|봉|매|장)(?![가-힣a-z])|[x×]\s*\d|[)\]])/i;
+
+  /**
+   * 캡처에서 읽은 글을 주문목록 글처럼 다듬습니다.
+   * 잘못 읽은 글자를 고치고, 쓰레기 줄을 빼고, 두 줄로 넘어간 상품명을 한 줄로 붙입니다.
+   */
+  function cleanOcrText(text) {
+    var lines = [];
+    String(text || '').split(/\r?\n/).forEach(function (raw) {
+      var line = fixOcrLine(raw);
+      if (!line || isOcrGarbage(line)) return;
+      var prev = lines.length ? lines[lines.length - 1] : null;
+      var open = prev ? (prev.split('(').length - prev.split(')').length) + (prev.split('[').length - prev.split(']').length) : 0;
+      if (prev && /[가-힣]/.test(prev) && !/원$/.test(prev) && (open > 0 || WRAP_START.test(line))) {
+        lines[lines.length - 1] = prev + ' ' + line;
+      } else {
+        lines.push(line);
+      }
+    });
+    return lines.join('\n');
+  }
+
+  // 한 글자만 잘못 읽은 재료 이름(세 글자 이상)을 찾아 줍니다. 예: '돼지고가' → 돼지고기
+  function fuzzyPresetMatch(title, presets) {
+    var words = String(title || '').match(/[가-힣]+/g) || [];
+    var best = null;
+    var bestLen = 0;
+    presets.forEach(function (p) {
+      presetKeys(p).forEach(function (k) {
+        if (k.length < 3 || k.length <= bestLen || !/^[가-힣]+$/.test(k)) return;
+        var hit = words.some(function (w) {
+          for (var i = 0; i + k.length <= w.length; i++) {
+            var diff = 0;
+            for (var j = 0; j < k.length && diff < 2; j++) if (w.charAt(i + j) !== k.charAt(j)) diff += 1;
+            if (diff <= 1) return true;
+          }
+          return false;
+        });
+        if (hit) { best = p; bestLen = k.length; }
+      });
+    });
+    return best;
   }
 
   /**
@@ -687,7 +777,8 @@
       if (!title) return;
       if (row.food === false || isNonFood(title, opts.nonFood)) { skipped += 1; return; }
       var preset = matchProduct(title, opts.presets, opts.nonFood) ||
-        (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null);
+        (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
+        (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
       if (!preset) {
         if (unmatched.indexOf(title) < 0) unmatched.push(title);
         return;
@@ -901,8 +992,16 @@
    * 안드로이드에서는 앱을 열고, 앱이 없거나 PC면 웹 주소(webUrl)로 엽니다.
    */
   function orderBookmarklet(webUrl, pkg) {
+    // 주의: javascript: 주소 안이라 퍼센트 기호를 쓰면 안 됩니다.
     var code = "(function(){var s=String(window.getSelection&&window.getSelection()||'');" +
-      "var t=(s.length>20?s:(document.body&&document.body.innerText)||'').replace(/[ \\t]+/g,' ').replace(/\\n\\s*\\n+/g,'\\n').slice(0,4000);" +
+      // 선택한 글이 없으면 메뉴·머리말·꼬리말을 뺀 본문만 읽습니다.
+      "var r=document.querySelector('main,[role=main],#contents,#content,.order-list,#orderList')||document.body;" +
+      "var raw=s.length>20?s:(r&&r.innerText)||'';" +
+      "var seen={},out=[location.hostname];" +
+      "raw.split(/\\n/).forEach(function(l){l=l.replace(/[ \\t\\u00a0]+/g,' ').trim();" +
+      "if(l.length<2||l.length>160||!/[\\uac00-\\ud7a30-9]/.test(l))return;" +
+      "if(seen[l]>1&&!/[0-9]/.test(l))return;seen[l]=(seen[l]||0)+1;out.push(l);});" +
+      "var t=out.join('\\n').slice(0,6000);" +
       "var e=encodeURIComponent(t);var w='" + webUrl + "#import='+e;" +
       "if(/Android/i.test(navigator.userAgent)){location.href='intent://import?text='+e+'#Intent;scheme=fridgekeeper;package=" + pkg + ";S.browser_fallback_url='+encodeURIComponent(w)+';end';}" +
       "else{window.open(w,'_blank')||(location.href=w);}})();";
@@ -959,6 +1058,8 @@
     parseQuantity: parseQuantity,
     cleanTitle: cleanTitle,
     parsePurchaseText: parsePurchaseText,
+    cleanOcrText: cleanOcrText,
+    fuzzyPresetMatch: fuzzyPresetMatch,
     buildImportCandidates: buildImportCandidates,
     normalizeRecipe: normalizeRecipe,
     searchPresets: searchPresets,

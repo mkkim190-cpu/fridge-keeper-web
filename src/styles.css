@@ -1136,3 +1136,8 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .day.is-today { box-shadow: none; background: linear-gradient(var(--accent-soft), var(--surface) 72px); }
 .day-title strong { font-weight: 700; }
 .status-card .btn, .sheet .stack .btn, .sheet .setting .btn { background: var(--surface); }
+
+/* 복사한 주문목록 바로 가져오기 */
+.paste-btn { width: 100%; min-height: 54px; border-radius: 16px; font-size: 1.0625rem; gap: 8px; }
+.import-main { display: flex; flex-direction: column; gap: 8px; }
+.import-main .hint:empty { display: none; }
