@@ -1230,14 +1230,26 @@
 
     if (todo.length) {
       html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
+        (todo.length >= 3 ? '<button class="btn btn-ghost btn-sm" data-action="shop-group" aria-pressed="' + (state.settings.shopGroup !== false) + '">🛒 코너별</button>' : '') +
         '<button class="btn btn-ghost btn-sm" data-action="shop-share">' + icon('share') + '목록 보내기</button></div>' +
-        '<ul class="shop-list">' + todo.map(shopRow).join('') + '</ul>';
+        renderShopTodo(todo);
     }
     if (done.length) {
       html += '<h2 class="section-title">산 것 ' + done.length + ' · 냉장고에 넣으면 목록에서 빠져요</h2><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
         '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
     }
     return html;
+  }
+
+  /** 살 것: 3개 이상이면 마트 코너 순서로 묶어 보여 줘요(끌 수 있음). */
+  function renderShopTodo(todo) {
+    if (todo.length < 3 || state.settings.shopGroup === false) return '<ul class="shop-list">' + todo.map(shopRow).join('') + '</ul>';
+    var emo = {};
+    D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
+    return C.groupShopping(todo, D.PRESETS).map(function (g) {
+      return '<h3 class="aisle"><span aria-hidden="true">' + esc(emo[g.category] || '📦') + '</span> ' + esc(g.category) + ' <span class="sub">' + g.items.length + '</span></h3>' +
+        '<ul class="shop-list">' + g.items.map(shopRow).join('') + '</ul>';
+    }).join('');
   }
 
   var STARTER_SETS = [
@@ -2343,7 +2355,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.21 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.22 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -3338,6 +3350,9 @@
       }, { msg: '식단 재료 ' + names.length + '개를 장보기 목록에 넣었어요.' });
     },
     'cook-save': function () { saveCook(); },
+    'shop-group': function () {
+      commit(function () { state.settings.shopGroup = state.settings.shopGroup === false; }, { msg: state.settings.shopGroup === false ? '마트 코너별로 묶어 볼게요.' : '넣은 순서대로 볼게요.' });
+    },
     'cook-leftover': function (el) { ui.sheet.leftover = el.dataset.value; renderSheet(); },
     'chef-stop': function () { if (ui.chef.ctl) ui.chef.ctl.abort(); },
     'chef-save': function (el) {

@@ -1296,3 +1296,8 @@ h3 .info, h2 + .info { vertical-align: 3px; }
   :root:not([data-theme="light"]) .meal-dinner { background: #2E2640; color: #C5B0FF; }
 }
 .leftover { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
+
+/* 장보기: 마트 코너별 */
+.aisle { margin: 14px 2px 6px; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.aisle .sub { font-weight: 600; opacity: .7; }
+.section-head [data-action="shop-group"][aria-pressed="true"] { color: var(--accent); }

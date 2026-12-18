@@ -395,6 +395,18 @@
     return daysBetween(since, today) >= 7;
   }
 
+  /** 마트를 도는 순서(입구 채소 → 정육 → 냉장 → 냉동 → 기타)대로 장보기 목록을 묶습니다. */
+  var AISLE_ORDER = ['채소', '과일', '육류', '해산물', '달걀·두부', '유제품', '반찬·김치', '곡물·빵·면', '소스·양념', '간편식', '냉동식품', '간식', '음료', '기타'];
+  function groupShopping(list, presets) {
+    var groups = {};
+    list.forEach(function (x) {
+      var p = findPreset(x.name, presets);
+      var cat = p && AISLE_ORDER.indexOf(p.category) >= 0 ? p.category : '기타';
+      (groups[cat] = groups[cat] || []).push(x);
+    });
+    return AISLE_ORDER.filter(function (c) { return groups[c]; }).map(function (c) { return { category: c, items: groups[c] }; });
+  }
+
   /** 끼니: 아침·점심·저녁. 저녁은 예전 식단과 맞도록 날짜만으로 구분합니다. */
   var MEALS = ['breakfast', 'lunch', 'dinner'];
   var MEAL_LABEL = { breakfast: '아침', lunch: '점심', dinner: '저녁' };
@@ -1344,6 +1356,7 @@
     if (pd === 3 || pd === 5 || pd === 7) s.settings.planDays = pd;
     s.settings.meals = normalizeMeals(raw.settings && raw.settings.meals);
     if (raw.settings && isISODate(raw.settings.lastCheck)) s.settings.lastCheck = raw.settings.lastCheck;
+    if (raw.settings && raw.settings.shopGroup === false) s.settings.shopGroup = false;
     var nt = raw.settings && raw.settings.notify;
     var hr = nt ? Math.round(Number(nt.hour)) : 9;
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
@@ -1597,6 +1610,7 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    groupShopping: groupShopping,
     checkOrder: checkOrder,
     checkDue: checkDue,
     slotKey: slotKey,
