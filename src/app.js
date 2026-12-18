@@ -2555,7 +2555,7 @@
           D.LOCATIONS.map(function (l) { return opt(l.key, l.label, c.location); }).join('') + '</select>' +
           '<label class="sr-only" for="cand-exp-' + i + '">유통기한</label><input class="input input-sm" type="date" id="cand-exp-' + i + '" data-cand="expiresAt" data-index="' + i + '" value="' + esc(c.expiresAt) + '">' +
           '</div>' +
-          '<p class="cand-src">' + esc(meta.join(' · ')) + (c.duplicate ? ' · <strong>이미 가져옴</strong>' : '') + '</p>' +
+          '<p class="cand-src">' + esc(meta.join(' · ')) + (c.duplicate ? ' · <strong>이미 가져옴</strong>' : '') + (c.pending ? ' · <span class="cand-pending" title="아직 배송 중이라 오늘 산 것으로 넣어요">🚚 배송 중</span>' : '') + '</p>' +
           '</div></li>';
       }).join('') + '</ul>';
     } else {

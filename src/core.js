@@ -696,6 +696,9 @@
     return s;
   }
 
+  // 주문 상태 줄: 아직 안 온 것 / 받은 것
+  var IN_TRANSIT = /^(배송\s*중|배송\s*준비\s*중|상품\s*준비\s*중|결제\s*완료|주문\s*완료|주문\s*접수|출고\s*완료|발송\s*완료|배송\s*시작)$/;
+  var ARRIVED = /^(배송\s*완료|구매\s*확정(\s*완료)?|수령\s*완료)$/;
   var NOISE = /^(배송\s*완료|배송\s*중|배송\s*준비\s*중|결제\s*완료|구매\s*확정(\s*완료)?|주문\s*완료|주문\s*접수|상품\s*준비\s*중|출고\s*완료|장바구니(\s*담기)?|재구매|다시\s*구매|리뷰\s*(작성|쓰기)(하기)?|배송\s*조회|교환|반품|취소|교환\s*[,·/]?\s*반품(\s*신청)?|주문\s*상세(\s*보기)?|주문\s*상세보기|판매자.*|문의(하기)?|.*문의하기|더\s*보기|전체|주문\s*내역|주문\s*목록|로켓\s*(배송|프레시|와우)|무료\s*배송|스마일\s*배송|새벽\s*도착|도착\s*보장|오늘\s*도착|내일\s*도착|선물하기|공유하기|쿠폰.*|적립.*|할인.*|.*주문\s*번호.*|배송비.*|총\s*결제.*|결제\s*금액.*|상품\s*금액.*|최종\s*결제.*|받는\s*(분|사람).*|배송지.*|연락처.*|주소.*|결제\s*수단.*|카드.*결제.*|구매\s*내역|상품\s*명|상품\s*정보|주문\s*상품|배송\s*정보|홈|검색|마이.*|my.*)$/i;
   var PRICE_PAIR = /^(?:[가-힣]{0,4}\s*:?\s*)?[\d,]{3,10}\s*원\s*(?:→|->|>|\/|\s)\s*(?:[가-힣]{0,4}\s*:?\s*)?([\d,]{3,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var PRICE_ONLY = /^(?:판매가|결제|가격|금액)?\s*:?\s*([\d,]{1,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
@@ -913,11 +916,14 @@
     var rows = [];
     var date = null;
     var cur = null;
+    var pending = false; // 아직 안 온 주문(배송 중·준비 중) 아래 상품들
     lines.forEach(function (raw) {
       var line = raw.slice(0, 200);
       var m;
       var d = parseDateIn(line, today);
-      if (d) { date = d; return; }
+      if (d) { date = d; pending = false; return; }
+      if (IN_TRANSIT.test(line)) { pending = true; return; }
+      if (ARRIVED.test(line)) { pending = false; return; }
       if (NOISE.test(line)) return;
       if ((m = line.match(PRICE_PAIR))) {
         // 지운 정가 옆의 실제 결제가(뒤쪽 값)를 씁니다.
@@ -940,6 +946,7 @@
       if (!/[가-힣a-z]/i.test(line) || line.length < 2) return;
       if (matchProduct(line, opts.presets, opts.nonFood) || looksLikeProduct(line)) {
         cur = { title: line, count: 0, price: null, date: date };
+        if (pending) cur.pending = true;
         rows.push(cur);
       }
     });
@@ -1170,7 +1177,8 @@
       }
       var q = parseQuantity(title);
       var count = Number(row.count) > 0 ? Math.round(Number(row.count)) : (q.count || 1);
-      var date = isISODate(row.date) && row.date <= today ? row.date : today;
+      // 아직 배송 중인 상품은 곧 받을 테니 오늘 산 것으로 봐요(주문일이 오래돼도 지난 재료로 꺼지지 않게).
+      var date = !row.pending && isISODate(row.date) && row.date <= today ? row.date : today;
       var location = /냉동/.test(title) ? 'freezer' : preset.location;
       var unit = preset.unit;
       var qty;
@@ -1207,6 +1215,7 @@
         memo: cleanTitle(title),
         duplicate: duplicate,
         stale: stale,
+        pending: !!row.pending,
         selected: !duplicate && !stale
       });
     });
