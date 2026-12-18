@@ -1240,6 +1240,7 @@
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
     s.plan = normalizePlan(raw.plan);
     s.fridges = normalizeFridges(raw.fridges);
+    s.sets = normalizeSets(raw.sets);
     var fids = {};
     s.fridges.forEach(function (f) { fids[f.id] = 1; });
     s.items.forEach(function (it) { if (!fids[it.fridgeId]) it.fridgeId = s.fridges[0].id; });
@@ -1252,12 +1253,29 @@
     return s;
   }
 
-  var MERGE_LISTS = ['items', 'shopping', 'history', 'purchases', 'cooked', 'myRecipes'];
+  var MERGE_LISTS = ['items', 'shopping', 'history', 'purchases', 'cooked', 'myRecipes', 'sets'];
 
   /**
    * 두 기기의 냉장고를 합칩니다(처음 로그인할 때). 같은 id는 더 최근에 저장한 쪽을 씁니다.
    * 설정·식단도 최근 쪽을 따릅니다.
    */
+  /** 장보기 세트: 자주 같이 사는 재료 묶음. 최대 20개, 세트마다 재료 30개까지. */
+  function normalizeSets(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (x) {
+      if (!x || typeof x !== 'object') return null;
+      var items = (Array.isArray(x.items) ? x.items : []).filter(function (n) { return typeof n === 'string' && n.trim(); })
+        .map(function (n) { return n.trim().slice(0, 40); })
+        .filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 30);
+      if (!items.length) return null;
+      return { id: str(x.id, 40) || uid(), name: str(x.name, 20).trim() || setAutoName(items), emoji: str(x.emoji, 4) || '🧺', items: items };
+    }).filter(Boolean).slice(0, 20);
+  }
+
+  function setAutoName(items) {
+    return items.length <= 2 ? items.join('·') : items.slice(0, 2).join('·') + ' 외 ' + (items.length - 2);
+  }
+
   function mergeStates(a, b) {
     var newer = (Number(b.savedAt) || 0) > (Number(a.savedAt) || 0) ? b : a;
     var older = newer === a ? b : a;
@@ -1432,6 +1450,8 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    normalizeSets: normalizeSets,
+    setAutoName: setAutoName,
     recipeAvoided: recipeAvoided,
     filterAvoided: filterAvoided,
     findCuts: findCuts,

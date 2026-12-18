@@ -1219,3 +1219,10 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .avoid .avoid-sug .chip { font-size: var(--fs-sm); }
 .avoid form .input { flex: 1; min-width: 0; background: var(--surface); }
 :root[data-theme="dark"] .avoid .avoid-chip, .dark .avoid .avoid-chip { background: #3A1E22; border-color: #5A2A30; color: #FF9AA0; }
+
+/* 장보기 세트 */
+.sets .set-chip .sub { margin-left: 2px; color: var(--accent); font-weight: 700; }
+.sets .set-chip span[aria-hidden] { margin-right: 4px; }
+.set-wrap { display: inline-flex; align-items: center; }
+.set-del { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 6px 6px 2px; cursor: pointer; opacity: 0.6; }
+.set-del:hover { opacity: 1; color: #C2343B; }

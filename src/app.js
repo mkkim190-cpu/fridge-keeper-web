@@ -988,6 +988,8 @@
       '<input class="input" id="shop-input" maxlength="40" placeholder="살 것 적기 (예: 대파)">' +
       '<button class="btn btn-primary" type="submit">추가</button></form>';
 
+    html += renderSets();
+
     var sugg = C.shoppingSuggestions(state.history, state.items, state.shopping, today, 14, D.SYNONYMS);
     if (sugg.length) {
       html += '<div><p class="suggest-title">최근 다 먹은 재료</p><div class="chips wrap">' +
@@ -1014,6 +1016,39 @@
         '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
     }
     return html;
+  }
+
+  var STARTER_SETS = [
+    { emoji: '🍳', name: '아침 기본', items: ['달걀', '우유', '식빵', '바나나'] },
+    { emoji: '🍲', name: '찌개 재료', items: ['두부', '애호박', '양파', '대파', '감자'] },
+    { emoji: '🥗', name: '샐러드', items: ['양상추', '방울토마토', '오이', '닭가슴살'] },
+    { emoji: '🍜', name: '라면 친구', items: ['라면', '달걀', '대파', '김치'] }
+  ];
+
+  function renderSets() {
+    var todo = state.shopping.filter(function (s) { return !s.done; });
+    var mine = state.sets || [];
+    var chip = function (st, attrs) {
+      var left = st.items.filter(function (n) { return !inShoppingList(n); }).length;
+      return '<button class="chip set-chip" ' + attrs + ' aria-label="' + esc(st.name + ' 세트 담기: ' + st.items.join(', ')) + '">' +
+        '<span aria-hidden="true">' + esc(st.emoji) + '</span>' + esc(st.name) + ' <span class="sub">' + (left || '✓') + '</span></button>';
+    };
+    var html = '<div class="sets"><p class="suggest-title row-tip">장보기 세트' + tip('자주 같이 사는 재료를 묶어 두면 한 번에 장보기 목록에 담을 수 있어요. 지금 목록을 세트로 저장하거나 추천 세트를 눌러 보세요. 숫자는 아직 목록에 없는 재료 수예요.') + '</p><div class="chips wrap">';
+    html += mine.map(function (st) {
+      return '<span class="set-wrap">' + chip(st, 'data-action="set-use" data-id="' + esc(st.id) + '"') +
+        '<button class="set-del" data-action="set-delete" data-id="' + esc(st.id) + '" aria-label="' + esc(st.name) + ' 세트 지우기">✕</button></span>';
+    }).join('');
+    if (!mine.length) html += STARTER_SETS.map(function (st, i) { return chip(st, 'data-action="set-use-starter" data-index="' + i + '"'); }).join('');
+    if (todo.length >= 2 && mine.length < 20) html += '<button class="chip chip-add" data-action="set-save">＋ 지금 목록 저장</button>';
+    return html + '</div></div>';
+  }
+
+  function useSet(st) {
+    var add = st.items.filter(function (n) { return !inShoppingList(n); });
+    if (!add.length) { showToast(st.name + ' 재료는 모두 목록에 있어요.'); return; }
+    commit(function () {
+      add.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() }); });
+    }, { msg: st.emoji + ' ' + st.name + ' ' + add.length + '개를 장보기 목록에 담았어요.' });
   }
 
   function shopRow(s) {
@@ -2690,6 +2725,22 @@
       replaceState(C.normalizeState({}), '모든 데이터를 지웠어요.');
     },
     'shop-add-name': function (el) { addShopping(el.dataset.name); },
+    'set-use': function (el) {
+      var st = (state.sets || []).filter(function (x) { return x.id === el.dataset.id; })[0];
+      if (st) useSet(st);
+    },
+    'set-use-starter': function (el) { var st = STARTER_SETS[+el.dataset.index]; if (st) useSet(st); },
+    'set-save': function () {
+      var names = state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; });
+      var st = C.normalizeSets([{ items: names }])[0];
+      if (!st) return;
+      commit(function () { state.sets = (state.sets || []).concat([st]); }, { msg: '🧺 ' + st.name + ' 세트로 저장했어요. 다음엔 한 번에 담아요.' });
+    },
+    'set-delete': function (el) {
+      var id = el.dataset.id;
+      var st = (state.sets || []).filter(function (x) { return x.id === id; })[0];
+      commit(function () { state.sets = state.sets.filter(function (x) { return x.id !== id; }); }, { msg: (st ? st.name + ' ' : '') + '세트를 지웠어요.' });
+    },
     'shop-toggle': function (el) {
       var id = el.dataset.id;
       commit(function () { state.shopping = state.shopping.map(function (s) { return s.id === id ? Object.assign({}, s, { done: !s.done }) : s; }); });
