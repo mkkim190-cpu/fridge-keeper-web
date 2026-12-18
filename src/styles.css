@@ -1241,14 +1241,14 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .scan-actions { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; gap: 10px; justify-content: center; }
 
 /* 가족과 함께 쓰기 */
-.family { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line, #e5e7eb); }
+.family { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
 .family h3 { display: flex; align-items: center; gap: 4px; }
-.family-code { display: flex; align-items: center; gap: 10px; background: var(--mint-50, #eefaf5); border-radius: 16px; padding: 10px 12px; margin: 8px 0; }
+.family-code { display: flex; align-items: center; gap: 10px; background: var(--accent-soft); border-radius: 16px; padding: 10px 12px; margin: 8px 0; }
 .family-code span { font-size: 13px; color: var(--muted, #6b7280); }
 .family-code b { flex: 1; font-size: 22px; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
 .family-members { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
-.family-members .chip { padding: 5px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line, #e5e7eb); font-size: 13px; }
-.family-members .chip.is-me { border-color: var(--accent, #3cb489); color: var(--accent, #3cb489); font-weight: 700; }
+.family-members .chip { padding: 5px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
+.family-members .chip.is-me { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .family-join { display: flex; gap: 8px; margin: 8px 0; }
 .family-join input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .15em; }
 .family-make { width: 100%; }
@@ -1264,8 +1264,8 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 /* 아침·점심·저녁 식단 */
 .plan-controls .seg.meals button { min-width: 48px; }
 .meal-tag { display: inline-block; align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-bottom: 4px; }
-.meal-breakfast { background: #fff4cc; color: #9a6b00; }
-.meal-lunch { background: #e3f6ff; color: #1f6f99; }
+.meal-breakfast { background: var(--butter-soft); color: #9a6b00; }
+.meal-lunch { background: var(--accent-soft); color: var(--accent); }
 .meal-dinner { background: #f1e9ff; color: #6b46b5; }
 .day.same-day { margin-top: -6px; }
 .day.same-day .day-date { visibility: hidden; }
@@ -1274,8 +1274,8 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 
 /* 냉장고 점검 */
 .entry-check .entry-ico { font-size: 26px; width: 40px; text-align: center; }
-.check-progress { height: 8px; border-radius: 999px; background: var(--surface-2, #f1f3f5); overflow: hidden; }
-.check-progress span { display: block; height: 100%; background: var(--accent, #3cb489); border-radius: 999px; transition: width .25s; }
+.check-progress { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.check-progress span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .25s; }
 .check-count { margin: 8px 0 4px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; justify-content: center; font-variant-numeric: tabular-nums; }
 .check-card, .check-done { text-align: center; padding: 18px 8px 6px; }
 .check-card h3, .check-done h3 { margin: 6px 0 2px; font-size: 22px; }
@@ -1287,3 +1287,11 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .check-btns .btn { width: 100%; min-height: 48px; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .check-big { animation: none; } }
 .toolbar .check-btn { flex: none; white-space: nowrap; }
+
+/* 다크 모드: 0.16~0.20에 더한 조각들 */
+:root[data-theme="dark"] .meal-breakfast { color: var(--butter); background: #3A3020; }
+:root[data-theme="dark"] .meal-dinner { background: #2E2640; color: #C5B0FF; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .meal-breakfast { color: var(--butter); background: #3A3020; }
+  :root:not([data-theme="light"]) .meal-dinner { background: #2E2640; color: #C5B0FF; }
+}
