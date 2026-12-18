@@ -309,6 +309,7 @@
   /* ---------- 로그인·동기화 (Supabase: 구글·카카오) ---------- */
 
   // 공개해도 되는 값입니다(브라우저용 anon 키). 데이터는 표의 행 보안 규칙(RLS)으로 본인 것만 읽고 씁니다.
+  var WEB_BASE = 'https://mkkim190-cpu.github.io/fridge-keeper-web/';
   var CLOUD = { url: 'https://tmlkaoqfjgbjqswkxwdj.supabase.co', key: 'sb_publishable_hS42QXxBN1zzl1vJFGdUbw_iuyZlFpf' };
   var SYNC_USER_KEY = 'fridge-keeper/sync-user';
   var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, pushTimer: null, providers: null };
@@ -1754,7 +1755,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.14 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.14 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요. <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
