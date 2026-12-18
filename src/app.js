@@ -890,7 +890,7 @@
     actions += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener">만개의레시피에서 보기</a>';
     if (r.custom && !opts.ai) actions += '<button class="btn btn-sm btn-ghost btn-danger" data-action="my-recipe-delete" data-key="' + key + '">삭제</button>';
     return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + '" id="recipe-' + key + '">' +
-      '<div class="recipe-head"><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
+      '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
       '<span class="meta">' + r.minutes + '분</span>' +
       '<span class="match' + (m.missing.length ? '' : ' full') + '" title="있는 재료 / 필요한 재료">' + m.have.length + '/' + total + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +

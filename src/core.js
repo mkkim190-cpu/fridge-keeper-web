@@ -915,6 +915,21 @@
       '#Intent;scheme=fridgekeeper;package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
   }
 
+  var DISH_EMOJI = [
+    [/떡볶이|어묵/, '🍢'], [/만두|만둣/, '🥟'], [/피자/, '🍕'], [/스무디|요거트/, '🥤'], [/오므라이스/, '🍳'], [/나물|쌈/, '🥬'], [/생채/, '🥗'], [/김밥|주먹밥|유부초밥/, '🍙'], [/카레/, '🍛'], [/죽/, '🥣'],
+    [/파스타|스파게티/, '🍝'], [/라면|국수|우동|면|냉면|쫄면/, '🍜'], [/찌개|국|탕|전골|수프|스튜/, '🍲'],
+    [/볶음밥|덮밥|비빔밥|밥/, '🍚'], [/토스트|샌드위치|빵/, '🥪'], [/샐러드|무침|겉절이/, '🥗'],
+    [/전|부침|파전|팬케이크/, '🥞'], [/계란|달걀|오믈렛|스크램블/, '🍳'], [/구이|스테이크|불고기|제육/, '🍖'],
+    [/튀김|까스/, '🍤'], [/조림|찜/, '🥘'], [/볶음/, '🍳']
+  ];
+
+  /** 요리 이름에 어울리는 그림 문자. */
+  function dishEmoji(name) {
+    var n = String(name || '');
+    for (var i = 0; i < DISH_EMOJI.length; i++) if (DISH_EMOJI[i][0].test(n)) return DISH_EMOJI[i][1];
+    return '🍽️';
+  }
+
   return {
     LOCATIONS: LOCATIONS,
     BULK_UNITS: BULK_UNITS,
@@ -963,6 +978,7 @@
     monthlyStats: monthlyStats,
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
+    dishEmoji: dishEmoji,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,
     appIntentUrl: appIntentUrl,
