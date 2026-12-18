@@ -1,5 +1,5 @@
 /* 냉장고지기 서비스 워커 — 앱 파일을 캐시해 오프라인에서도 열리게 합니다. */
-var CACHE = 'fridge-keeper-v18';
+var CACHE = 'fridge-keeper-v19';
 var ASSETS = [
   './',
   './index.html',
@@ -27,8 +27,25 @@ self.addEventListener('activate', function (event) {
 });
 
 // 네트워크를 먼저 쓰고, 연결이 없을 때만 캐시로 엽니다. 업데이트가 바로 반영됩니다.
+var SHARE_CACHE = 'fridge-share';
+
+// 휴대폰 '공유' 메뉴로 받은 글·캡처(Web Share Target): 잠깐 담아 두고 앱을 열어 읽게 합니다.
+function takeShare(event) {
+  event.respondWith(event.request.formData().then(function (form) {
+    var text = ['title', 'text', 'url'].map(function (k) { return String(form.get(k) || '').trim(); })
+      .filter(function (v, i, arr) { return v && arr.indexOf(v) === i; }).join('\n');
+    var files = form.getAll('images').filter(function (f) { return f && f.size && /^image\//.test(f.type); }).slice(0, 5);
+    return caches.delete(SHARE_CACHE).then(function () { return caches.open(SHARE_CACHE); }).then(function (cache) {
+      var puts = [cache.put('./shared/text', new Response(text, { headers: { 'content-type': 'text/plain;charset=utf-8' } }))];
+      files.forEach(function (f, i) { puts.push(cache.put('./shared/image-' + i, new Response(f, { headers: { 'content-type': f.type } }))); });
+      return Promise.all(puts);
+    }).then(function () { return Response.redirect('./#shared', 303); });
+  }).catch(function () { return Response.redirect('./#import', 303); }));
+}
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
+  if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share-target')) { takeShare(event); return; }
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   var sameOrigin = url.origin === self.location.origin;

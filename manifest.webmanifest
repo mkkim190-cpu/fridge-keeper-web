@@ -28,7 +28,7 @@
   ],
   "shortcuts": [
     {
-      "name": "쇼핑몰 구매내역 가져오기",
+      "name": "구매내역·영수증 가져오기",
       "short_name": "구매내역 가져오기",
       "url": "./#import",
       "icons": [
@@ -39,5 +39,23 @@
         }
       ]
     }
-  ]
+  ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "images",
+          "accept": [
+            "image/*"
+          ]
+        }
+      ]
+    }
+  }
 }

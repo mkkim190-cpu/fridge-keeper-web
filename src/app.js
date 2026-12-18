@@ -302,6 +302,30 @@
     return true;
   }
 
+  /** 웹 앱(홈 화면 설치)을 휴대폰 '공유' 메뉴로 열었을 때: 서비스 워커가 담아 둔 글·캡처를 꺼내 바로 읽습니다. */
+  function takeWebShare() {
+    if (String(window.location.hash) !== '#shared') return false;
+    try { window.history.replaceState(null, '', '#fridge'); } catch (e) { /* 무시 */ }
+    if (!window.caches) { openSharedImport('', []); return true; }
+    caches.open('fridge-share').then(function (cache) {
+      return cache.keys().then(function (reqs) {
+        return Promise.all(reqs.map(function (r) {
+          return cache.match(r).then(function (res) {
+            var path = new URL(r.url).pathname;
+            if (/\/shared\/text$/.test(path)) return res.text().then(function (t) { return { text: t }; });
+            return res.blob().then(function (b) { return { file: new File([b], path.split('/').pop() + '.' + ((b.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), { type: b.type }) }; });
+          });
+        }));
+      });
+    }).then(function (parts) {
+      caches.delete('fridge-share');
+      var text = parts.filter(function (x) { return x.text; }).map(function (x) { return x.text; }).join('\n');
+      var files = parts.filter(function (x) { return x.file; }).map(function (x) { return x.file; });
+      openSharedImport(text.trim(), files);
+    }).catch(function () { openSharedImport('', []); });
+    return true;
+  }
+
   function isAndroidWeb() {
     return !nativeApp && /Android/i.test(navigator.userAgent || '');
   }
@@ -3073,7 +3097,7 @@
     }
   });
 
-  window.addEventListener('hashchange', function () { if (!takeHashImport()) setView(viewFromHash()); });
+  window.addEventListener('hashchange', function () { if (!takeWebShare() && !takeHashImport()) setView(viewFromHash()); });
 
   // 자정이 지나면 D-day를 새로 계산합니다.
   function checkDay() {
@@ -3097,5 +3121,5 @@
   initClaude();
   initNative();
   initCloud();
-  takeHashImport();
+  if (!takeWebShare()) takeHashImport();
 })();
