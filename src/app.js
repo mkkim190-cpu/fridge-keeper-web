@@ -423,7 +423,7 @@
     var say = heroSay(sum);
     html += '<section class="hero" aria-label="오늘의 냉장고">' +
       '<div class="hero-text"><h2 class="hero-say">' + say.title + '</h2><p class="hero-sub">' + esc(say.sub) + '</p></div>' +
-      '<span class="hero-face" aria-hidden="true">' + FACE_SVG + '</span></section>';
+      '<span class="hero-face" aria-hidden="true">' + faceSvg(faceMood(sum, attention)) + '</span></section>';
     html += '<div class="stats3" role="group" aria-label="상태로 거르기">' +
       tile('expired', sum.expired, '기한 지남', 'm-bad') +
       tile('attention', attention, soonDays() + '일 안에 먹기', 'm-warn') +
@@ -464,10 +464,24 @@
     return html;
   }
 
-  var FACE_SVG = '<svg viewBox="0 0 64 40"><g class="eyes"><ellipse cx="20" cy="16" rx="4.2" ry="5.2"/><ellipse cx="44" cy="16" rx="4.2" ry="5.2"/></g>' +
-    '<circle cx="21.5" cy="14" r="1.4" fill="#fff"/><circle cx="45.5" cy="14" r="1.4" fill="#fff"/>' +
-    '<ellipse class="blush" cx="11" cy="25" rx="5.5" ry="3.2"/><ellipse class="blush" cx="53" cy="25" rx="5.5" ry="3.2"/>' +
-    '<path class="mouth" d="M27 25q5 5 10 0"/></svg>';
+  // 냉장고 얼굴: 기한 지난 재료가 있으면 걱정, 급한 게 있으면 보통, 다 싱싱하면 활짝.
+  var MOUTHS = {
+    happy: '<path class="mouth fill" d="M25 23q7 9 14 0z"/>',
+    ok: '<path class="mouth" d="M27 25q5 5 10 0"/>',
+    worry: '<path class="mouth" d="M27 28q5 -5 10 0"/><path class="brow" d="M14 9l8 -3M50 9l-8 -3"/>',
+    empty: '<ellipse class="mouth fill" cx="32" cy="27" rx="3.2" ry="3.8"/>'
+  };
+  function faceSvg(mood) {
+    return '<svg viewBox="0 0 64 40"><g class="eyes"><ellipse cx="20" cy="16" rx="4.2" ry="5.2"/><ellipse cx="44" cy="16" rx="4.2" ry="5.2"/></g>' +
+      '<circle cx="21.5" cy="14" r="1.4" fill="#fff"/><circle cx="45.5" cy="14" r="1.4" fill="#fff"/>' +
+      '<ellipse class="blush" cx="11" cy="25" rx="5.5" ry="3.2"/><ellipse class="blush" cx="53" cy="25" rx="5.5" ry="3.2"/>' +
+      (MOUTHS[mood] || MOUTHS.ok) + '</svg>';
+  }
+  function faceMood(sum, attention) {
+    if (!sum.total) return 'empty';
+    if (sum.expired) return 'worry';
+    return attention ? 'ok' : 'happy';
+  }
 
   /** 첫 화면 인사: 가장 급한 재료를 짚어 줍니다. title은 HTML(이름은 이스케이프), sub는 글자. */
   function heroSay(sum) {
