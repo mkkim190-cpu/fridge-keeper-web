@@ -916,6 +916,42 @@
     }];
   }
 
+  /* ---------- 새로 생긴 기능 ---------- */
+
+  var APP_VERSION = '0.23';
+  var NEWS_KEY = 'fridge-keeper/seen-news';
+  // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
+  var WHATS_NEW = [
+    { emoji: '🔎', title: '초성 검색', text: 'ㄷㅍ → 대파, ㄱㅊㅉㄱ → 김치찌개', view: 'fridge' },
+    { emoji: '🛒', title: '장보기 마트 코너별', text: '채소 → 정육 → 유제품 순서로 묶어 보고, 보낼 때도 그대로', view: 'shopping' },
+    { emoji: '🍱', title: '남은 음식 넣기', text: '‘요리했어요’에서 남은 음식을 냉장 3일·냉동 30일로', view: 'recipes' },
+    { emoji: '🧹', title: '냉장고 점검', text: '있어요·먹었어요·버렸어요로 1분 정리', view: 'fridge' },
+    { emoji: '🍳', title: '아침·점심 식단', text: '식단에서 끼니를 골라요', view: 'plan' },
+    { emoji: '✍️', title: '내 레시피 쓰기', text: '우리 집 요리를 사진과 함께', view: 'recipes' },
+    { emoji: '👨‍👩‍👧', title: '가족과 냉장고 함께 쓰기', text: '설정 → 초대 코드로 식구와 같은 냉장고', action: 'open-settings' },
+    { emoji: '▥', title: '바코드로 넣기', text: '재료 넣기 → 바코드', action: 'add-item' }
+  ];
+
+  function newsUnseen() { return keyGet(NEWS_KEY) !== APP_VERSION; }
+  function markNewsSeen() { keySet(NEWS_KEY, APP_VERSION); }
+
+  function renderNewsBanner() {
+    // 처음 쓰는 사람(예시 화면)에게는 보이지 않고 바로 본 것으로 둡니다.
+    if (state.sample) { if (newsUnseen()) markNewsSeen(); return ''; }
+    if (!newsUnseen()) return '';
+    return '<div class="news-banner"><button class="news-open" data-action="news-open"><span aria-hidden="true">✨</span>' +
+      '<span><strong>새로 생긴 기능 ' + WHATS_NEW.length + '가지</strong><span class="hint">' + esc(WHATS_NEW.slice(0, 3).map(function (n) { return n.title; }).join(' · ')) + ' …</span></span></button>' +
+      '<button class="icon-btn news-x" data-action="news-dismiss" aria-label="새 기능 알림 닫기">✕</button></div>';
+  }
+
+  function renderNewsSheet() {
+    var body = '<ul class="news-list">' + WHATS_NEW.map(function (n, i) {
+      var go = n.view || n.action ? '<button class="btn btn-sm" data-action="news-go" data-index="' + i + '">가 보기</button>' : '';
+      return '<li><span class="news-emoji" aria-hidden="true">' + esc(n.emoji) + '</span><div><strong>' + esc(n.title) + '</strong><p class="hint">' + esc(n.text) + '</p></div>' + go + '</li>';
+    }).join('') + '</ul>';
+    return sheetFrame('✨ 새로 생긴 기능', body, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">좋아요</button>');
+  }
+
   /* ---------- 냉장고 점검 ---------- */
 
   function startCheck() {
@@ -1041,6 +1077,7 @@
       tile('attention', attention, soonDays() + '일 안에 먹기', 'm-warn') +
       tile('all', sum.total, '전체 재료', 'm-all') +
       '</div>';
+    html += renderNewsBanner();
     html += todaysPick();
 
     if (!state.sample && C.checkDue(items, state.settings.lastCheck, today)) {
@@ -2355,7 +2392,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.22 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint"><button class="link-btn" data-action="news-open">냉장고지기 ' + APP_VERSION + '</button> ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2921,7 +2958,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : renderSettingsSheet();
+    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : renderSettingsSheet();
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -3363,6 +3400,19 @@
       commit(function () { state.myRecipes.push(saved); }, { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에 저장했어요.' });
     },
     'check-start': function () { startCheck(); },
+    'news-open': function () {
+      markNewsSeen();
+      ui.sheet = { type: 'news', returnFocus: document.activeElement };
+      render();
+      renderSheet();
+    },
+    'news-dismiss': function () { markNewsSeen(); render(); },
+    'news-go': function (el) {
+      var n = WHATS_NEW[Number(el.dataset.index)];
+      closeSheet(true);
+      if (n.view) setView(n.view);
+      if (n.action && ACTIONS[n.action]) ACTIONS[n.action](el);
+    },
     'check-answer': function (el) { answerCheck(el.dataset.value); },
     'check-finish': function () { finishCheck(); },
     'check-back': function () {
