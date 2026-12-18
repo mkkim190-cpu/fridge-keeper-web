@@ -1212,3 +1212,10 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .import-main .pair .paste-btn { flex: 1; }
 .shop-go { display: flex; align-items: center; gap: 4px; }
 .shop-go .btn { flex: 1; }
+
+/* 못 먹는 재료 */
+.avoid .avoid-chip { background: #FFECEC; border-color: #FFD3D3; color: #C2343B; }
+.avoid .avoid-chip span { margin-left: 2px; opacity: 0.6; }
+.avoid .avoid-sug .chip { font-size: var(--fs-sm); }
+.avoid form .input { flex: 1; min-width: 0; background: var(--surface); }
+:root[data-theme="dark"] .avoid .avoid-chip, .dark .avoid .avoid-chip { background: #3A1E22; border-color: #5A2A30; color: #FF9AA0; }

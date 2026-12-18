@@ -644,6 +644,58 @@
   /** 기본 레시피와 내가 저장한 레시피 */
   function allRecipes() { return D.RECIPES.concat(state.myRecipes); }
 
+  /** 추천·식단에 쓸 요리: 못 먹는 재료가 든 요리는 뺍니다. */
+  var AVOID_SUGGEST = ['땅콩', '새우', '게', '우유', '달걀', '밀가루', '대두', '고등어', '복숭아', '토마토', '오이', '고수', '견과류', '조개'];
+
+  function renderAvoidSetting() {
+    var av = state.settings.avoid;
+    var sug = AVOID_SUGGEST.filter(function (a) { return av.indexOf(a) < 0; }).slice(0, 8);
+    return '<div class="stack avoid"><h3>못 먹는 재료' + tip('알레르기가 있거나 싫어하는 재료를 넣으면, 그 재료가 들어간 요리는 레시피 추천·식단 짜기·AI 셰프에서 빠져요. 냉장고 재료는 그대로 둬요.') + '</h3>' +
+      (av.length ? '<div class="chips wrap" aria-label="못 먹는 재료">' + av.map(function (a) {
+        return '<button type="button" class="chip avoid-chip" data-action="avoid-remove" data-value="' + esc(a) + '" aria-label="' + esc(a) + ' 빼기">🚫 ' + esc(a) + ' <span aria-hidden="true">✕</span></button>';
+      }).join('') + '</div>' : '') +
+      '<form class="row" id="avoid-form" autocomplete="off"><label class="sr-only" for="avoid-input">못 먹는 재료 추가</label>' +
+      '<input class="input" id="avoid-input" maxlength="20" placeholder="예: 땅콩, 오이">' +
+      '<button class="btn btn-sm" type="submit">추가</button></form>' +
+      (sug.length ? '<div class="chips wrap avoid-sug">' + sug.map(function (a) {
+        return '<button type="button" class="chip" data-action="avoid-add" data-value="' + esc(a) + '">＋ ' + esc(a) + '</button>';
+      }).join('') + '</div>' : '') + '</div>';
+  }
+
+  function addAvoid(text) {
+    var names = String(text || '').split(/[,，、\s]+/).map(function (x) { return x.trim().slice(0, 20); }).filter(Boolean);
+    if (!names.length) return;
+    var added = names.filter(function (n) { return state.settings.avoid.indexOf(n) < 0; });
+    if (!added.length) { showToast('이미 들어 있어요.'); return; }
+    var toast = { msg: '' };
+    commit(function () {
+      state.settings.avoid = state.settings.avoid.concat(added).slice(0, 30);
+      var swapped = swapAvoidedPlanDays(); // 토스트 글은 바꾼 뒤에 정해요(commit이 이 뒤에 읽어요).
+      toast.msg = added.join(', ') + C.josa(added[added.length - 1], '이', '가') + ' 든 요리는 추천에서 뺄게요.' + (swapped ? ' 식단 ' + swapped + '끼도 바꿨어요.' : '');
+    }, toast);
+    renderSheet();
+    focusLater('avoid-input');
+  }
+
+  /** 아직 안 먹은 식단 중 못 먹는 재료가 든 요리를 다른 요리로 바꿉니다. 직접 고정한 날은 그대로 둬요. */
+  function swapAvoidedPlanDays() {
+    var p = state.plan;
+    if (!p || !p.days) return 0;
+    var n = 0;
+    p.days.forEach(function (d, i) {
+      if (d.done || d.locked || !d.recipeId || d.date < today) return;
+      var r = findRecipe(d.recipeId);
+      if (!r || !C.recipeAvoided(r, state.settings.avoid, D.SYNONYMS)) return;
+      var others = p.days.filter(function (x, j) { return j !== i && x.recipeId; }).map(function (x) { return x.recipeId; });
+      d.recipeId = null;
+      d.recipeId = refillDay(i, others);
+      n += 1;
+    });
+    return n;
+  }
+
+  function okRecipes() { return C.filterAvoided(allRecipes(), state.settings.avoid, D.SYNONYMS); }
+
   function findRecipe(key) {
     var list = allRecipes().concat(ui.chef.results);
     for (var i = 0; i < list.length; i++) if (list[i].id === key) return list[i];
@@ -857,7 +909,7 @@
         '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + planDayIndex(today) + '">요리했어요</button>' +
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
-    var m = C.matchRecipes(allRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return x.urgentCount > 0; })[0];
+    var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return x.urgentCount > 0; })[0];
     if (!m) return '';
     var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) {
       return h.item.name + '(' + C.dday(C.daysLeft(h.item, today)) + ')';
@@ -1021,7 +1073,7 @@
       });
     }
     for (var i = 0; i < n; i++) skip[C.addDays(today, i)] = done;
-    var res = C.planMeals({ recipes: allRecipes(), items: state.items, start: today, days: n, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fixed, skip: skip });
+    var res = C.planMeals({ recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today, days: n, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fixed, skip: skip });
     state.plan = {
       start: today,
       days: res.days.map(function (d) {
@@ -1039,7 +1091,7 @@
     var skip = {};
     skip[day.date] = (day.skip || []).concat(avoid || []).concat(doneRecipeIds());
     var res = C.planMeals({
-      recipes: allRecipes(), items: state.items, start: today,
+      recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today,
       days: C.daysBetween(today, p.days[p.days.length - 1].date) + 1,
       soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip
     });
@@ -1198,7 +1250,7 @@
   ];
 
   function recipeMatches() {
-    return C.matchRecipes(allRecipes(), state.items, today, soonDays(), D.SYNONYMS);
+    return C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS);
   }
 
   function passesRecipeFilter(m, key) {
@@ -1299,7 +1351,7 @@
     if (c.busy) html += '<p class="hint" role="status">Claude가 레시피를 생각하고 있어요. 30초쯤 걸릴 수 있어요.</p>';
     if (c.error) html += '<p class="err" role="alert">' + esc(c.error) + '</p>';
     if (c.results.length) {
-      var ms = C.matchRecipes(c.results, state.items, today, soonDays(), D.SYNONYMS);
+      var ms = C.matchRecipes(C.filterAvoided(c.results, state.settings.avoid, D.SYNONYMS), state.items, today, soonDays(), D.SYNONYMS);
       // 냉장고 재료와 하나도 안 겹치는 추천도 보여 줍니다.
       var shown = c.results.map(function (r) {
         return ms.filter(function (m) { return m.recipe === r; })[0] || { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 };
@@ -1325,6 +1377,7 @@
       lines.join('\n'),
       '',
       '요청: ' + (c.wish.trim() || '특별한 요청 없음'),
+      (state.settings.avoid.length ? '절대 쓰면 안 되는 재료(알레르기·못 먹음): ' + state.settings.avoid.join(', ') + '. 이 재료와 이것이 든 양념·가공품도 빼.' : ''),
       '',
       '이 재료를 최대한 활용하는 요리 3가지를 추천해. 기한이 가까운 재료를 먼저 쓰고, 냉장고에 없는 재료는 요리마다 2개 이하로 해. 양념(간장, 소금, 설탕, 기름 등)은 있다고 봐.',
       'JSON 배열로만 답해. 각 항목: {"name": 요리 이름, "minutes": 조리 시간(분, 숫자), "ingredients": [재료 이름 — 냉장고에 있는 건 위 목록의 이름 그대로, 양념 제외], "seasonings": [양념 이름], "steps": [짧은 단계 3~5개], "note": 이 요리를 고른 이유 한 문장}',
@@ -1750,6 +1803,7 @@
           '</div>';
       }).join('') +
       (state.fridges.length < 10 ? '<button class="btn btn-sm" data-action="add-fridge">＋ 냉장고 추가</button>' : '') + '</div>';
+    html += renderAvoidSetting();
     var nt = state.settings.notify;
     if (nativeApp && plugin('LocalNotifications')) {
       html += '<div class="setting"><div><h3>유통기한 알림' + tip('매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.') + '</h3></div>' +
@@ -2521,6 +2575,12 @@
       render();
       if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
     },
+    'avoid-add': function (el) { addAvoid(el.dataset.value); },
+    'avoid-remove': function (el) {
+      var v = el.dataset.value;
+      commit(function () { state.settings.avoid = state.settings.avoid.filter(function (a) { return a !== v; }); }, { msg: v + ' 빼기를 풀었어요.' });
+      renderSheet();
+    },
     'reroll-nickname': function () {
       commit(function () { state.settings.nickname = C.autoNickname(); });
       render();
@@ -2935,6 +2995,7 @@
     e.preventDefault();
     if (e.target.id === 'item-form') saveItemSheet();
     if (e.target.id === 'chef-form') askChef();
+    if (e.target.id === 'avoid-form') { var ai0 = $('avoid-input'); addAvoid(ai0 && ai0.value); return; }
     if (e.target.id === 'shop-form') {
       var input = $('shop-input');
       var name = input.value;

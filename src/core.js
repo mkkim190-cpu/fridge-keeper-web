@@ -353,6 +353,22 @@
    *         fixed: {날짜: 레시피 id 또는 null(비운 날)}, skip: {날짜: [뺄 레시피 id]} }
    * 반환: { days: [{date, recipeId}], unusedUrgent: [식단에 못 들어간 임박 재료] }
    */
+  /** 못 먹는 재료(알레르기·싫어하는 것)가 들어간 요리인지. 양념 이름도 봅니다. */
+  function recipeAvoided(recipe, avoid, synonyms) {
+    if (!recipe || !avoid || !avoid.length) return false;
+    var names = (recipe.ingredients || []).concat(recipe.seasonings || []);
+    return avoid.some(function (a) {
+      var na = normalize(a);
+      if (!na) return false;
+      return names.some(function (ing) { return itemMatches(ing, a, synonyms) || itemMatches(a, ing, synonyms) || normalize(ing).indexOf(na) >= 0; });
+    });
+  }
+
+  function filterAvoided(recipes, avoid, synonyms) {
+    if (!avoid || !avoid.length) return recipes;
+    return recipes.filter(function (r) { return !recipeAvoided(r, avoid, synonyms); });
+  }
+
   function planMeals(opts) {
     var pool = clonePool(opts.items);
     var used = [];
@@ -370,7 +386,7 @@
         rid = fixed[date] && byId[fixed[date]] ? fixed[date] : null;
         if (rid) match = matchRecipes([byId[rid]], pool, date, opts.soonDays, opts.synonyms)[0] || null;
       } else {
-        var best = rankForDay(opts.recipes, pool, date, opts.soonDays, opts.synonyms, used.concat(skip[date] || []))[0];
+        var best = rankForDay(opts.pickFrom || opts.recipes, pool, date, opts.soonDays, opts.synonyms, used.concat(skip[date] || []))[0];
         if (best && best.score > 0) { rid = best.match.recipe.id; match = best.match; }
       }
       if (rid) used.push(rid);
@@ -1228,6 +1244,10 @@
     s.fridges.forEach(function (f) { fids[f.id] = 1; });
     s.items.forEach(function (it) { if (!fids[it.fridgeId]) it.fridgeId = s.fridges[0].id; });
     s.settings.nickname = raw.settings ? str(raw.settings.nickname, 20) : '';
+    var av = raw.settings && Array.isArray(raw.settings.avoid) ? raw.settings.avoid : [];
+    s.settings.avoid = av.filter(function (a) { return typeof a === 'string' && a.trim(); })
+      .map(function (a) { return a.trim().slice(0, 20); })
+      .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 30);
     s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;
     return s;
   }
@@ -1412,6 +1432,8 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    recipeAvoided: recipeAvoided,
+    filterAvoided: filterAvoided,
     findCuts: findCuts,
     looksLikePhoto: looksLikePhoto,
     isReceiptText: isReceiptText,
