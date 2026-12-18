@@ -1184,8 +1184,45 @@
       seasonings: strList(r.seasonings, 12, 20),
       steps: strList(r.steps, 10, 200),
       note: str(r.note, 200),
+      photo: isRecipePhoto(r.photo) ? r.photo : '',
       custom: true
     };
+  }
+
+  /** 내 레시피 사진: 작게 줄인 JPEG/WebP data URL만(동기화 크기를 지키려고 약 90KB까지). */
+  function isRecipePhoto(p) {
+    return typeof p === 'string' && p.length <= 120000 && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+\/=]+$/.test(p);
+  }
+
+  /** 쉼표·줄바꿈·가운뎃점으로 나눈 짧은 목록. */
+  function splitList(text, max, len) {
+    var seen = {};
+    return String(text || '').split(/[,\n·、/]+/).map(function (x) { return x.trim().slice(0, len); }).filter(function (x) {
+      var k = x.toLowerCase();
+      if (!x || seen[k]) return false;
+      seen[k] = true;
+      return true;
+    }).slice(0, max);
+  }
+
+  /**
+   * 직접 쓴 레시피 칸을 레시피로 바꿉니다. 만드는 법은 한 줄에 하나(앞 번호는 지움).
+   * 잘못되면 { error }를 돌려줍니다.
+   */
+  function recipeFromForm(f) {
+    f = f || {};
+    var name = String(f.name || '').trim();
+    if (!name) return { error: '요리 이름을 적어 주세요.' };
+    var ingredients = splitList(f.ingredients, 12, 20);
+    if (!ingredients.length) return { error: '재료를 하나 이상 적어 주세요. 쉼표로 나눠요.' };
+    var steps = String(f.steps || '').split(/\n+/).map(function (x) {
+      return x.replace(/^\s*(\d+\s*[.)]|[-•*])\s*/, '').trim();
+    }).filter(Boolean).slice(0, 10);
+    var r = normalizeRecipe({
+      id: f.id || 'my-' + uid(), name: name, minutes: Number(f.minutes) || 20, ingredients: ingredients,
+      seasonings: splitList(f.seasonings, 12, 20), steps: steps, note: String(f.note || '').trim(), photo: f.photo
+    });
+    return { recipe: r };
   }
 
   /** 식단: { start, days: [{date, recipeId, done, locked, skip: []}] } */
@@ -1488,6 +1525,8 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    recipeFromForm: recipeFromForm,
+    isRecipePhoto: isRecipePhoto,
     normalizeSets: normalizeSets,
     isBarcode: isBarcode,
     normalizeBarcodes: normalizeBarcodes,

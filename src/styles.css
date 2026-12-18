@@ -1252,3 +1252,11 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .family-join { display: flex; gap: 8px; margin: 8px 0; }
 .family-join input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .15em; }
 .family-make { width: 100%; }
+
+/* 내 레시피 직접 쓰기 */
+.toolbar .write-recipe { flex: none; white-space: nowrap; }
+.recipe .recipe-photo { display: block; width: calc(100% + 28px); max-width: none; margin: -14px -14px 0; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-md) var(--r-md) 0 0; }
+.rf-photo { display: flex; align-items: center; gap: 10px; }
+.rf-photo img { width: 96px; height: 72px; object-fit: cover; border-radius: 14px; }
+.rf-photo-add { cursor: pointer; }
+#recipe-form textarea { resize: vertical; min-height: 110px; line-height: 1.5; }

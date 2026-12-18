@@ -1456,7 +1456,8 @@
 
     var matches = recipeMatches();
     html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
-      '<input id="recipe-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label></div>';
+      '<input id="recipe-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
+      '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
     html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
@@ -1481,7 +1482,7 @@
     }
     if (!list.length) {
       var why = !state.items.length ? '냉장고에 재료를 넣으면 만들 수 있는 요리를 찾아 드려요.'
-        : ui.recipeFilter === 'mine' ? 'AI 셰프 추천에서 마음에 드는 요리를 저장하면 여기에 모여요.'
+        : ui.recipeFilter === 'mine' ? '‘레시피 쓰기’로 우리 집 요리를 적거나, AI 셰프 추천을 저장하면 여기에 모여요.'
           : '검색어나 거르기 조건을 바꿔 보세요.';
       return '<div class="empty"><strong>맞는 요리가 없어요</strong><p>' + why + '</p></div>';
     }
@@ -1511,8 +1512,10 @@
     if (m.have.length) actions += '<button class="btn btn-sm" data-action="cook-open" data-key="' + key + '">요리했어요</button>';
     if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '">없는 재료 ' + missingToBuy.length + '개 장보기에</button>';
     actions += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener">만개의레시피에서 보기</a>';
-    if (r.custom && !opts.ai) actions += '<button class="btn btn-sm btn-ghost btn-danger" data-action="my-recipe-delete" data-key="' + key + '">삭제</button>';
-    return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + '" id="recipe-' + key + '">' +
+    if (r.custom && !opts.ai) actions += '<button class="btn btn-sm btn-ghost" data-action="my-recipe-edit" data-key="' + key + '">고치기</button>' +
+      '<button class="btn btn-sm btn-ghost btn-danger" data-action="my-recipe-delete" data-key="' + key + '">삭제</button>';
+    return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + (r.photo ? ' has-photo' : '') + '" id="recipe-' + key + '">' +
+      (r.photo && !opts.ai ? '<img class="recipe-photo" src="' + esc(r.photo) + '" alt="' + esc(r.name) + ' 사진" loading="lazy">' : '') +
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
       '<span class="meta">' + r.minutes + '분</span>' +
       '<span class="match' + (m.missing.length ? '' : ' full') + '" title="있는 재료 / 필요한 재료">' + m.have.length + '/' + total + '</span></div>' +
@@ -1522,6 +1525,86 @@
       (r.steps.length ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary><ol>' + r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
       '</article>';
+  }
+
+  /* ---------- 내 레시피 직접 쓰기 ---------- */
+
+  function openRecipeEdit(key) {
+    var r = key ? findRecipe(key) : null;
+    if (key && (!r || !r.custom)) return;
+    ui.sheet = {
+      type: 'recipe-edit', id: r ? r.id : '', photo: r ? r.photo || '' : '', error: '', returnFocus: document.activeElement,
+      f: r ? { name: r.name, minutes: r.minutes, ingredients: r.ingredients.join(', '), seasonings: r.seasonings.join(', '), steps: r.steps.join('\n'), note: r.note }
+        : { name: '', minutes: 20, ingredients: '', seasonings: '', steps: '', note: '' }
+    };
+    renderSheet();
+    window.setTimeout(function () { var n = $('rf-name'); if (n && !r) n.focus(); }, 60);
+  }
+
+  function readRecipeForm() {
+    var s = ui.sheet, f = {};
+    ['name', 'minutes', 'ingredients', 'seasonings', 'steps', 'note'].forEach(function (k) { var el = $('rf-' + k); if (el) f[k] = el.value; });
+    s.f = f;
+    return f;
+  }
+
+  function renderRecipeEditSheet() {
+    var s = ui.sheet, f = s.f;
+    function field(id, label, input, tip) {
+      var lab = '<label for="rf-' + id + '">' + label + '</label>';
+      return '<div class="field">' + (tip ? '<div class="label-row">' + lab + infoTip(tip, label) + '</div>' : lab) + input + '</div>';
+    }
+    var photo = '<div class="rf-photo">' + (s.photo
+      ? '<img src="' + esc(s.photo) + '" alt="요리 사진"><button type="button" class="btn btn-sm btn-ghost" data-action="recipe-photo-remove">사진 빼기</button>'
+      : '<label class="btn btn-sm rf-photo-add">📷 사진 붙이기<input id="rf-photo" type="file" accept="image/*" hidden></label>') + '</div>';
+    var body = '<form id="recipe-form" class="sheet-form" novalidate autocomplete="off" style="display:flex;flex-direction:column;gap:14px">' + photo +
+      field('name', '요리 이름', '<input class="input" id="rf-name" maxlength="40" placeholder="예: 엄마표 계란말이" value="' + esc(f.name) + '">') +
+      field('minutes', '걸리는 시간(분)', '<input class="input" id="rf-minutes" type="number" inputmode="numeric" min="1" max="599" value="' + esc(f.minutes) + '">') +
+      field('ingredients', '재료', '<input class="input" id="rf-ingredients" placeholder="계란, 대파, 당근" value="' + esc(f.ingredients) + '">', '쉼표로 나눠 적어요. 냉장고에 있는 재료와 맞춰서 ‘만들 수 있는 요리’에 보여 줘요.') +
+      field('seasonings', '양념', '<input class="input" id="rf-seasonings" placeholder="소금, 설탕 (없어도 돼요)" value="' + esc(f.seasonings) + '">') +
+      field('steps', '만드는 법', '<textarea class="input" id="rf-steps" rows="5" placeholder="한 줄에 하나씩 적어요">' + esc(f.steps) + '</textarea>') +
+      field('note', '메모', '<input class="input" id="rf-note" maxlength="200" placeholder="예: 아이 반찬, 간은 싱겁게" value="' + esc(f.note) + '">') +
+      (s.error ? '<p class="err" role="alert">' + esc(s.error) + '</p>' : '') + '</form>';
+    return sheetFrame(s.id ? '레시피 고치기' : '내 레시피 쓰기', body,
+      '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="recipe-form-save">저장</button>');
+  }
+
+  function saveRecipeForm() {
+    var s = ui.sheet;
+    var f = readRecipeForm();
+    f.id = s.id; f.photo = s.photo;
+    var res = C.recipeFromForm(f);
+    if (res.error) { s.error = res.error; renderSheet(); return; }
+    var r = res.recipe;
+    closeSheet(true);
+    commit(function () {
+      var i = state.myRecipes.findIndex(function (x) { return x.id === r.id; });
+      if (i >= 0) state.myRecipes[i] = r; else state.myRecipes.push(r);
+    }, { msg: r.name + C.josa(r.name, '을', '를') + (s.id ? ' 고쳤어요.' : ' 내 레시피에 저장했어요.') });
+    ui.recipeFilter = 'mine';
+    ui.recipeFocus = r.id;
+    if (ui.view !== 'recipes') setView('recipes'); else render();
+  }
+
+  /** 사진을 긴 쪽 480px JPEG로 줄여요(동기화가 가볍도록). */
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var scale = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        var q = 0.75, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 110000 && q > 0.3) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+        if (C.isRecipePhoto(out)) resolve(out); else reject(new Error('too big'));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+      img.src = url;
+    });
   }
 
   /* ---------- AI 셰프 ---------- */
@@ -2163,7 +2246,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.17 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint">냉장고지기 0.18 ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2729,7 +2812,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : renderSettingsSheet();
+    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : renderSettingsSheet();
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -3155,6 +3238,10 @@
       ui.chef.results = ui.chef.results.filter(function (x) { return x !== r; });
       commit(function () { state.myRecipes.push(saved); }, { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에 저장했어요.' });
     },
+    'my-recipe-new': function () { openRecipeEdit(''); },
+    'my-recipe-edit': function (el) { openRecipeEdit(el.dataset.key); },
+    'recipe-form-save': function () { saveRecipeForm(); },
+    'recipe-photo-remove': function () { readRecipeForm(); ui.sheet.photo = ''; renderSheet(); },
     'my-recipe-delete': function (el) {
       var r = findRecipe(el.dataset.key);
       if (!r || !r.custom) return;
@@ -3291,6 +3378,14 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.bind === 'sort') { ui.sort = t.value; render(); return; }
+    if (t.id === 'rf-photo' && t.files && t.files[0]) {
+      readRecipeForm();
+      shrinkPhoto(t.files[0]).then(function (d) {
+        if (!ui.sheet || ui.sheet.type !== 'recipe-edit') return;
+        ui.sheet.photo = d; ui.sheet.error = ''; renderSheet();
+      }, function () { if (ui.sheet) { ui.sheet.error = '사진을 읽지 못했어요. 다른 사진으로 해 주세요.'; renderSheet(); } });
+      return;
+    }
     if (t.id === 'my-nickname') {
       var nick = t.value.trim().slice(0, 20) || C.autoNickname();
       commit(function () { state.settings.nickname = nick; }, { msg: '별명을 ‘' + nick + '’(으)로 정했어요.' });
@@ -3334,6 +3429,7 @@
     e.preventDefault();
     if (e.target.id === 'item-form') saveItemSheet();
     if (e.target.id === 'chef-form') askChef();
+    if (e.target.id === 'recipe-form') { saveRecipeForm(); return; }
     if (e.target.id === 'family-join') { var fc = $('family-code'); joinHousehold(fc && fc.value); return; }
     if (e.target.id === 'avoid-form') { var ai0 = $('avoid-input'); addAvoid(ai0 && ai0.value); return; }
     if (e.target.id === 'shop-form') {
