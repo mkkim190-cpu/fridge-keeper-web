@@ -96,7 +96,9 @@
   var reminderTimer = null;
 
   function persist() {
+    state.savedAt = Date.now();
     storageSet(JSON.stringify(state));
+    schedulePush();
     // 앱에서는 데이터가 바뀔 때마다 알림 내용을 새로 맞춥니다.
     if (nativeApp) {
       window.clearTimeout(reminderTimer);
@@ -184,6 +186,7 @@
     if (!Share || !Share.take) return;
     Share.take().then(function (data) {
       if (!data) return;
+      if (data.authCode || data.authError) { finishNativeSignIn(data.authCode, data.authError); return; }
       var text = typeof data.text === 'string' ? data.text.slice(0, 20000) : '';
       var files = (Array.isArray(data.images) ? data.images : []).map(function (img, i) {
         return base64File(img && img.data, (img && img.mime) || 'image/jpeg', 'shared-' + (i + 1) + '.jpg');
@@ -255,6 +258,251 @@
 
   function isAndroidWeb() {
     return !nativeApp && /Android/i.test(navigator.userAgent || '');
+  }
+
+  /* ---------- 로그인·동기화 (Supabase: 구글·카카오) ---------- */
+
+  // 공개해도 되는 값입니다(브라우저용 anon 키). 데이터는 표의 행 보안 규칙(RLS)으로 본인 것만 읽고 씁니다.
+  var CLOUD = { url: 'https://tmlkaoqfjgbjqswkxwdj.supabase.co', key: 'sb_publishable_hS42QXxBN1zzl1vJFGdUbw_iuyZlFpf' };
+  var SYNC_USER_KEY = 'fridge-keeper/sync-user';
+  var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, pushTimer: null, providers: null };
+
+  /** 카카오·구글 중 준비가 끝난 로그인만 버튼으로 보여 줍니다. */
+  function loadProviders() {
+    if (!cloudEnabled() || cloud.providers || !window.fetch) return;
+    cloud.providers = {};
+    window.fetch(CLOUD.url + '/auth/v1/settings', { headers: { apikey: CLOUD.key } }).then(function (r) { return r.json(); }).then(function (d) {
+      var ex = (d && d.external) || {};
+      cloud.providers = { kakao: !!ex.kakao, google: !!ex.google };
+      refreshAccount();
+    }).catch(function () { cloud.providers = null; });
+  }
+
+  function cloudEnabled() { return !!(CLOUD.url && CLOUD.key); }
+
+  function keyGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function keySet(k, v) { try { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch (e) { /* 무시 */ } }
+
+  function hasSavedSession() {
+    try {
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (/^sb-.*-auth-token$/.test(k)) return true;
+      }
+    } catch (e) { /* 무시 */ }
+    return false;
+  }
+
+  function loadSupabase() {
+    if (window.supabase && window.supabase.createClient) return Promise.resolve(window.supabase);
+    if (cloud.loading) return cloud.loading;
+    cloud.loading = new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js';
+      sc.onload = function () { if (window.supabase && window.supabase.createClient) resolve(window.supabase); else reject(new Error('no supabase')); };
+      sc.onerror = function () { cloud.loading = null; reject(new Error('load failed')); };
+      document.head.appendChild(sc);
+    });
+    return cloud.loading;
+  }
+
+  function ensureClient() {
+    if (cloud.client) return Promise.resolve(cloud.client);
+    return loadSupabase().then(function (sb) {
+      if (cloud.client) return cloud.client;
+      cloud.client = sb.createClient(CLOUD.url, CLOUD.key, {
+        auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: !nativeApp }
+      });
+      cloud.client.auth.onAuthStateChange(function (event, session) {
+        var before = cloud.user && cloud.user.id;
+        cloud.user = session ? session.user : null;
+        if (cloud.user && cloud.user.id !== before) {
+          window.setTimeout(syncNow, 0);
+          if (event === 'SIGNED_IN') showToast(userLabel() + ' 님, 로그인했어요.');
+        }
+        if (!cloud.user && before) { cloud.lastSync = 0; cloud.remoteAt = 0; }
+        refreshAccount();
+      });
+      return cloud.client;
+    });
+  }
+
+  /** 예전에 로그인했거나 로그인에서 막 돌아왔을 때만 Supabase를 불러옵니다(처음 여는 사람은 가볍게). */
+  function initCloud() {
+    if (!cloudEnabled()) return;
+    var back = /[?&]code=/.test(window.location.search) || /[?&#]error_description=/.test(window.location.href);
+    if (!back && !hasSavedSession()) return;
+    ensureClient().then(function (c) {
+      if (back) {
+        var q = new URLSearchParams(window.location.search);
+        if (q.get('error_description')) { cloud.error = q.get('error_description'); showToast('로그인하지 못했어요: ' + cloud.error); }
+        // 로그인 코드가 주소에 남지 않게 지웁니다(Supabase가 먼저 세션으로 바꾼 뒤).
+        window.setTimeout(function () {
+          try { window.history.replaceState(null, '', window.location.pathname + (window.location.hash || '#fridge')); } catch (e) { /* 무시 */ }
+        }, 1500);
+      }
+      return c.auth.getSession();
+    }).catch(function () { cloud.error = '로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; refreshAccount(); });
+  }
+
+  function signIn(provider) {
+    cloud.error = '';
+    ensureClient().then(function (c) {
+      var opts = { redirectTo: nativeApp ? 'fridgekeeper://auth' : window.location.origin + window.location.pathname };
+      if (nativeApp) opts.skipBrowserRedirect = true;
+      return c.auth.signInWithOAuth({ provider: provider, options: opts });
+    }).then(function (r) {
+      if (r && r.error) throw r.error;
+      if (!nativeApp) return; // 웹은 그대로 로그인 화면으로 넘어갑니다.
+      var Share = plugin('ShareIn');
+      if (!Share || !Share.openUrl) throw new Error('앱을 업데이트해 주세요.');
+      return Share.openUrl({ url: r.data.url });
+    }).catch(function (e) {
+      cloud.error = '로그인을 시작하지 못했어요. ' + ((e && e.message) || '');
+      refreshAccount();
+    });
+  }
+
+  /** 앱: 브라우저에서 로그인을 마치고 fridgekeeper://auth?code= 로 돌아왔을 때. */
+  function finishNativeSignIn(code, err) {
+    if (err) { cloud.error = '로그인하지 못했어요: ' + err; refreshAccount(); showToast(cloud.error); return; }
+    ensureClient().then(function (c) { return c.auth.exchangeCodeForSession(code); }).then(function (r) {
+      if (r && r.error) throw r.error;
+    }).catch(function (e) {
+      cloud.error = '로그인을 마치지 못했어요. 다시 시도해 주세요. ' + ((e && e.message) || '');
+      refreshAccount();
+      showToast('로그인을 마치지 못했어요.');
+    });
+  }
+
+  function signOut() {
+    if (!cloud.client) return;
+    cloud.client.auth.signOut().then(function () {
+      keySet(SYNC_USER_KEY, null);
+      cloud.user = null;
+      refreshAccount();
+      showToast('로그아웃했어요. 이 기기의 냉장고는 그대로 남아 있어요.');
+    });
+  }
+
+  function userLabel() {
+    var u = cloud.user;
+    if (!u) return '';
+    var m = u.user_metadata || {};
+    return m.full_name || m.name || m.nickname || m.preferred_username || u.email || '회원';
+  }
+
+  function remoteRow() {
+    return cloud.client.from('fridge_state').select('data,saved_at').eq('user_id', cloud.user.id).maybeSingle().then(function (r) {
+      if (r.error) throw r.error;
+      if (!r.data) return null;
+      var st = C.normalizeState(r.data.data || {});
+      st.savedAt = Number(r.data.saved_at) || 0;
+      return st;
+    });
+  }
+
+  function pushState() {
+    var body = JSON.parse(JSON.stringify(state));
+    return cloud.client.from('fridge_state').upsert({
+      user_id: cloud.user.id, data: body, saved_at: state.savedAt || Date.now(), updated_at: new Date().toISOString()
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      cloud.remoteAt = state.savedAt;
+    });
+  }
+
+  function applyState(next) {
+    state = next;
+    storageSet(JSON.stringify(state));
+    render();
+    if (ui.sheet && ui.sheet.type !== 'import') renderSheet();
+  }
+
+  /** 서버와 이 기기를 맞춥니다. 로그인 직후, 앱으로 돌아올 때, 버튼을 누를 때. */
+  function syncNow() {
+    if (!cloud.user || !cloud.client || cloud.busy) return Promise.resolve();
+    cloud.busy = true;
+    cloud.error = '';
+    refreshAccount();
+    var uid = cloud.user.id;
+    return remoteRow().then(function (remote) {
+      var first = keyGet(SYNC_USER_KEY) !== uid;
+      var d = C.syncDecision(state, remote, first);
+      if (remote) cloud.remoteAt = remote.savedAt;
+      if (d === 'pull') { applyState(remote); if (first) showToast('저장된 냉장고를 불러왔어요.'); return null; }
+      if (d === 'merge') {
+        var merged = C.mergeStates(state, remote);
+        merged.savedAt = Date.now();
+        applyState(merged);
+        showToast('이 기기와 저장된 냉장고를 합쳤어요.');
+        return pushState();
+      }
+      if (d === 'push') return pushState();
+      return null;
+    }).then(function () {
+      keySet(SYNC_USER_KEY, uid);
+      cloud.lastSync = Date.now();
+    }).catch(function (e) {
+      cloud.error = '동기화하지 못했어요. ' + ((e && e.message) || '');
+    }).then(function () {
+      cloud.busy = false;
+      refreshAccount();
+    });
+  }
+
+  /** 바뀐 내용을 잠시 모았다가 올립니다. 그사이 다른 기기가 올렸으면 먼저 합칩니다. */
+  function schedulePush() {
+    if (!cloud.user || !cloud.client) return;
+    window.clearTimeout(cloud.pushTimer);
+    cloud.pushTimer = window.setTimeout(function () {
+      if (cloud.busy) { schedulePush(); return; }
+      cloud.client.from('fridge_state').select('saved_at').eq('user_id', cloud.user.id).maybeSingle().then(function (r) {
+        var at = r && r.data ? Number(r.data.saved_at) || 0 : 0;
+        if (at > cloud.remoteAt) return syncNowMerge();
+        return pushState().then(function () { cloud.lastSync = Date.now(); });
+      }).catch(function () { cloud.error = '올리지 못했어요. 인터넷이 연결되면 다시 시도할게요.'; refreshAccount(); });
+    }, 1500);
+  }
+
+  function syncNowMerge() {
+    return remoteRow().then(function (remote) {
+      if (!remote) return pushState();
+      var merged = C.mergeStates(state, remote);
+      merged.savedAt = Date.now();
+      applyState(merged);
+      return pushState();
+    }).then(function () { cloud.lastSync = Date.now(); refreshAccount(); });
+  }
+
+  function refreshAccount() {
+    if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
+  }
+
+  function renderAccount() {
+    if (!cloudEnabled()) return '';
+    var html = '<div class="account">';
+    if (cloud.user) {
+      var when = cloud.busy ? '맞추는 중…' : cloud.lastSync ? '방금 전에 맞췄어요' : '아직 맞추지 않았어요';
+      if (cloud.lastSync && !cloud.busy) {
+        var min = Math.floor((Date.now() - cloud.lastSync) / 60000);
+        if (min >= 1) when = min < 60 ? min + '분 전에 맞췄어요' : '한참 전에 맞췄어요';
+      }
+      var prov = (cloud.user.app_metadata && cloud.user.app_metadata.provider) || '';
+      html += '<div class="account-me"><span class="account-badge ' + esc(prov) + '">' + (prov === 'kakao' ? 'K' : prov === 'google' ? 'G' : '✓') + '</span>' +
+        '<div><h3>' + esc(userLabel()) + '</h3><p>' + esc(when) + ' · 휴대폰과 웹이 같은 냉장고를 봐요.</p></div></div>' +
+        '<div class="row"><button class="btn btn-sm" data-action="sync-now"' + (cloud.busy ? ' disabled' : '') + '>지금 맞추기</button>' +
+        '<button class="btn btn-sm" data-action="sign-out">로그아웃</button></div>';
+    } else {
+      var pv = cloud.providers || {};
+      if (!pv.kakao && !pv.google) return '';
+      html += '<h3>로그인하고 어디서든 같은 냉장고</h3><p>로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.</p>' +
+        '<div class="login-btns">' +
+        (pv.kakao ? '<button class="btn login-kakao" data-action="sign-in" data-provider="kakao"><span class="login-logo" aria-hidden="true">💬</span>카카오로 시작하기</button>' : '') +
+        (pv.google ? '<button class="btn login-google" data-action="sign-in" data-provider="google"><span class="login-logo g" aria-hidden="true">G</span>Google로 시작하기</button>' : '') + '</div>';
+    }
+    if (cloud.error) html += '<p class="err" role="alert">' + esc(cloud.error) + '</p>';
+    return html + '</div>';
   }
 
   /* ---------- 유틸 ---------- */
@@ -1379,13 +1627,14 @@
   /* ---------- 시트: 설정 ---------- */
 
   function openSettings() {
+    loadProviders();
     ui.sheet = { type: 'settings', armed: null, exportText: '', importError: '', returnFocus: document.activeElement };
     renderSheet();
   }
 
   function renderSettingsSheet() {
     var s = ui.sheet;
-    var html = '';
+    var html = renderAccount();
     var nt = state.settings.notify;
     if (nativeApp && plugin('LocalNotifications')) {
       html += '<div class="setting"><div><h3>유통기한 알림</h3><p>매일 정한 시각에 오늘·내일까지 먹을 재료와 오늘 식단을 알려 줘요.</p></div>' +
@@ -1434,7 +1683,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.12 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.13 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
@@ -2306,6 +2555,9 @@
     'open-import': function () { openImport(); },
     'import-source': function (el) { ui.sheet.source = el.dataset.value; renderSheet(); },
     'open-shop': function () { openShop(); },
+    'sign-in': function (el) { signIn(el.dataset.provider); },
+    'sign-out': function () { signOut(); },
+    'sync-now': function () { syncNow(); },
     'import-read': function () { readImportText(); },
     'import-clipboard': function () { pasteFromClipboard(); },
     'import-stop': function () {
@@ -2483,7 +2735,7 @@
     }
   }
   window.setInterval(checkDay, 60000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkDay(); backFromShop(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkDay(); backFromShop(); syncNow(); } });
 
   // 다른 탭에서 바꾼 내용 반영
   window.addEventListener('storage', function (e) {
@@ -2494,5 +2746,6 @@
   render();
   initClaude();
   initNative();
+  initCloud();
   takeHashImport();
 })();

@@ -940,7 +940,50 @@
     var hr = nt ? Math.round(Number(nt.hour)) : 9;
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
     s.plan = normalizePlan(raw.plan);
+    s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;
     return s;
+  }
+
+  var MERGE_LISTS = ['items', 'shopping', 'history', 'purchases', 'cooked', 'myRecipes'];
+
+  /**
+   * 두 기기의 냉장고를 합칩니다(처음 로그인할 때). 같은 id는 더 최근에 저장한 쪽을 씁니다.
+   * 설정·식단도 최근 쪽을 따릅니다.
+   */
+  function mergeStates(a, b) {
+    var newer = (Number(b.savedAt) || 0) > (Number(a.savedAt) || 0) ? b : a;
+    var older = newer === a ? b : a;
+    var out = JSON.parse(JSON.stringify(newer));
+    MERGE_LISTS.forEach(function (key) {
+      var seen = {};
+      var list = [];
+      (newer[key] || []).forEach(function (x) { if (x && x.id && !seen[x.id]) { seen[x.id] = 1; list.push(x); } });
+      (older[key] || []).forEach(function (x) { if (x && x.id && !seen[x.id]) { seen[x.id] = 1; list.push(x); } });
+      out[key] = JSON.parse(JSON.stringify(list));
+    });
+    var imp = {};
+    out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
+    out.sample = false;
+    out.savedAt = Math.max(Number(a.savedAt) || 0, Number(b.savedAt) || 0);
+    return normalizeState(out);
+  }
+
+  function isBlankState(st) {
+    return !st || st.sample || (!(st.items || []).length && !(st.history || []).length && !(st.shopping || []).length && !(st.myRecipes || []).length);
+  }
+
+  /**
+   * 로그인한 뒤 이 기기(local)와 서버(remote) 중 무엇을 따를지 정합니다.
+   * 'push' 서버로 올리기, 'pull' 서버 것 받기, 'merge' 합치기, 'none' 그대로.
+   */
+  function syncDecision(local, remote, firstOnDevice) {
+    if (!remote) return isBlankState(local) ? 'none' : 'push';
+    if (isBlankState(local)) return 'pull';
+    if (isBlankState(remote)) return 'push';
+    if (firstOnDevice) return 'merge';
+    var l = Number(local.savedAt) || 0;
+    var r = Number(remote.savedAt) || 0;
+    return r > l ? 'pull' : l > r ? 'push' : 'none';
   }
 
   /** 백업 텍스트(JSON)를 읽어 상태로 바꿉니다. 잘못된 입력이면 Error를 던집니다. */
@@ -1104,6 +1147,8 @@
     appIntentUrl: appIntentUrl,
     appLinkUrl: appLinkUrl,
     shopOpenUrl: shopOpenUrl,
+    mergeStates: mergeStates,
+    syncDecision: syncDecision,
     uid: uid,
     validateItem: validateItem,
     normalizeItem: normalizeItem,
