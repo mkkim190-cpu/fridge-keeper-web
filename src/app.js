@@ -420,14 +420,16 @@
 
     var attention = sum.today + sum.soon;
     // 냉장고 문: 얼굴이 말을 걸고, 상태 숫자는 자석, 오늘 추천은 자석으로 붙인 쪽지
-    html += '<section class="door" aria-label="냉장고 문">' +
-      '<div class="door-top"><span class="door-face" aria-hidden="true">' + FACE_SVG + '</span>' +
-      '<p class="door-say">' + doorSay(sum) + '</p></div>' +
-      '<div class="magnets" role="group" aria-label="상태로 거르기">' +
-      tile('expired', sum.expired, '지났어요', 'm-bad') +
-      tile('attention', attention, soonDays() + '일 안에', 'm-warn') +
-      tile('all', sum.total, '전체', 'm-all') +
-      '</div>' + todaysPick() + '</section>';
+    var say = heroSay(sum);
+    html += '<section class="hero" aria-label="오늘의 냉장고">' +
+      '<div class="hero-text"><h2 class="hero-say">' + say.title + '</h2><p class="hero-sub">' + esc(say.sub) + '</p></div>' +
+      '<span class="hero-face" aria-hidden="true">' + FACE_SVG + '</span></section>';
+    html += '<div class="stats3" role="group" aria-label="상태로 거르기">' +
+      tile('expired', sum.expired, '기한 지남', 'm-bad') +
+      tile('attention', attention, soonDays() + '일 안에 먹기', 'm-warn') +
+      tile('all', sum.total, '전체 재료', 'm-all') +
+      '</div>';
+    html += todaysPick();
 
     html += '<button class="entry" data-action="open-import">' + icon('receipt') +
       '<span class="entry-txt"><strong>쇼핑몰 구매내역 가져오기</strong>' +
@@ -467,14 +469,23 @@
     '<ellipse class="blush" cx="11" cy="25" rx="5.5" ry="3.2"/><ellipse class="blush" cx="53" cy="25" rx="5.5" ry="3.2"/>' +
     '<path class="mouth" d="M27 25q5 5 10 0"/></svg>';
 
-  /** 냉장고가 하는 말: 가장 급한 재료를 짚어 줍니다. */
-  function doorSay(sum) {
-    if (!state.items.length) return '텅 비었어요. 장 본 재료를 넣어 주세요!';
-    if (sum.expired) return '기한 지난 재료가 <b>' + sum.expired + '개</b> 있어요. 한번 살펴봐 주세요.';
+  /** 첫 화면 인사: 가장 급한 재료를 짚어 줍니다. title은 HTML(이름은 이스케이프), sub는 글자. */
+  function heroSay(sum) {
+    if (!state.items.length) return { title: '냉장고가 비었어요', sub: '장 본 재료를 넣으면 먹을 순서를 알려 드려요.' };
     var dated = state.items.filter(function (it) { return C.daysLeft(it, today) !== null && C.daysLeft(it, today) >= 0; })
       .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
-    if (sum.today + sum.soon && dated[0]) return '<b>' + esc(dated[0].name) + '</b>부터 먹어요! ' + esc(C.leftText(C.daysLeft(dated[0], today))) + '.';
-    return '모두 싱싱해요. 오늘도 맛있게 먹어요!';
+    var first = (sum.today + sum.soon) ? dated[0] : null;
+    if (first) {
+      return {
+        title: '오늘은<br><em>' + esc(first.name) + '</em>부터 먹어요',
+        sub: (function (d) {
+          var when = d === 0 ? '오늘까지 먹어야 해요' : (d === 1 ? '내일까지 먹어야 해요' : d + '일 안에 먹어야 해요');
+          return when + (sum.expired ? '. 기한 지난 재료도 ' + sum.expired + '개 있어요' : '');
+        })(C.daysLeft(first, today))
+      };
+    }
+    if (sum.expired) return { title: '기한 지난 재료가<br><em>' + sum.expired + '개</em> 있어요', sub: '아래에서 확인하고 정리해 주세요.' };
+    return { title: '모두<br><em>싱싱해요</em>', sub: '급하게 먹을 재료가 없어요.' };
   }
 
   /** 기한이 가까운 재료를 가장 많이 쓰는 요리 하나 */
@@ -541,10 +552,8 @@
   function itemRow(it) {
     var left = C.daysLeft(it, today);
     var st = C.freshness(left, soonDays());
-    var meta = [];
-    if (ui.location === 'all') meta.push(D.locationLabel(it.location));
-    meta.push(C.formatQty(it.qty, it.unit));
-    if (it.expiresAt) meta.push(C.formatShortDate(it.expiresAt) + '까지');
+    // 남은 날은 오른쪽 D-day가 보여 주니, 아래 줄은 짧게: "냉장 1봉 · 메모"
+    var meta = [(ui.location === 'all' ? D.locationLabel(it.location) + ' ' : '') + C.formatQty(it.qty, it.unit)];
     if (it.memo) meta.push(it.memo);
     var finishes = C.isBulkUnit(it.unit) || Number(it.qty) <= 1;
     var useLabel = finishes ? '다 먹음' : '−1' + it.unit;
@@ -1408,7 +1417,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
-    html += '<p class="hint">냉장고지기 0.8 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
+    html += '<p class="hint">냉장고지기 0.9 · 보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.</p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
