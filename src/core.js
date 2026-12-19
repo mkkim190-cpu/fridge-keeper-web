@@ -1095,6 +1095,9 @@
       if (/(알림|알람)/.test(t) && /(꺼|끄|켜|시간|설정|바꿔|며칠\s*전|일\s*전)/.test(t)) return 'settings';
       if (/냉장고/.test(t) && /(만들|추가|새로|하나\s*더|이름)/.test(t) && !inItems.length && !inPresets.length) return 'settings';
       if (/(백업|로그아웃|내\s*정보)/.test(t)) return 'settings';
+      if (/(제일|가장)\s*(비싼|비쌌)/.test(t)) return 'spend-top';
+      if (/^(오늘|어제|이번\s*주|이번\s*달)\s*(쓴|나간)\s*(돈|거|금액)/.test(t)) return 'spend-ask';
+      if (/(마트|시장|장)\s*(가서|가면|갈\s*건데)/.test(t) && /(뭐|뭘|무엇)/.test(t)) return 'list-ask:shopping';
       if (/(제일|가장|많이)\s*(많이\s*)?(쓴|나간|썼)/.test(t) || /(어디에|어디서|뭐에)\s*(제일|가장|많이)?\s*(썼|쓰|나갔)/.test(t)) return 'spend-top';
       if ((inItems.length || inShop.length) && /(얼마(였|야|예요|지|더라|에\s*샀|주고|해)|값|가격)/.test(t) && !/(썼|남았|남은|식비|예산|원\s*(어치)?\s*(샀|썼))/.test(t)) return 'price-ask';
       if (/(오늘|어제)\s*(뭐|뭘|무엇)\s*(샀|사)/.test(t)) return 'spend-ask';
@@ -1146,7 +1149,7 @@
         if (inShop.length) return 'shop-remove';
       }
       if (/(체크|장보기에서|목록에서)/.test(t) && /(샀|체크|했)/.test(t) && inShop.length) return 'shop-done';
-      if (/^(다|전부|모두|장\s*다|장보기\s*다)\s*(샀|봤|사\s*왔)/.test(t) || /^장\s*(다\s*)?봤/.test(t)) return 'shop-done-all';
+      if (/^(다|전부|모두|장\s*다|장보기\s*다)\s*(샀|봤|사\s*왔)/.test(t) || /^장\s*(다\s*)?봤/.test(t) || /^(장보기|쇼핑)\s*(다|끝)\s*(했|냈|났|봤)/.test(t)) return 'shop-done-all';
       if (/(레시피|요리법)\s*(추가|쓰기|쓸래|적을래|적기|만들기|새로)/.test(t) || /(새\s*레시피|레시피\s*쓸)/.test(t)) return 'recipe-new';
       if (inRecipes.length && /(시간|몇\s*분|오래\s*걸|얼마나\s*걸|걸려)/.test(t)) return 'recipe';
       if (/(식단|메뉴)/.test(t) && /(장보기|장\s*볼|살\s*거|사야|필요한|모자란)/.test(t) && !/(보여|열어|화면)/.test(t)) return 'plan-shop';
@@ -1198,7 +1201,7 @@
       switch (intent) {
         case 'add':
           var loc = /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
-          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').trim(); }).filter(Boolean);
+          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
