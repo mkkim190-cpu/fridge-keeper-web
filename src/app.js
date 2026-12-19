@@ -1534,11 +1534,13 @@
       var shopCost = shop.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases); return a + (g === null ? 3000 : g); }, 0);
       var bn = budgetNow();
       html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개 <span class="hint">· 약 ' + won(shopCost) + '</span>' +
-        infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
+        infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요. 냉장고에 있어도 앞 요리에서 다 쓰거나 그날 전에 기한이 끝나면 \'○○용\'으로 한 번 더 사도록 알려 줘요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
         (bn ? '<p class="hint">이번 달 남은 식비 ' + (bn.over ? '<strong class="bad-txt">' + won(bn.left) + '</strong>' : won(bn.left)) + '</p>' : '') +
         '<ul class="ings">' + shop.map(function (x) {
           var inList = inShoppingList(x.name);
-          return '<li class="ing ' + (inList ? 'have' : 'miss') + '" title="' + esc(x.dishes.join(', ')) + '">' + esc(x.name) + (inList ? ' · 목록에 있음' : '') + '</li>';
+          // 냉장고에 있는데도 모자라면(앞 요리에서 다 쓰거나 그날 전에 기한이 끝나) 어느 요리용인지 알려 줘요.
+          var why = !inList && itemsByName(x.name).length ? ' · ' + x.dishes[x.dishes.length - 1] + '용' : '';
+          return '<li class="ing ' + (inList ? 'have' : 'miss') + '" title="' + esc(x.dishes.join(', ')) + '">' + esc(x.name) + (inList ? ' · 목록에 있음' : esc(why)) + '</li>';
         }).join('') + '</ul>' +
         (toBuy.length ? '<div><button class="btn btn-sm" data-action="plan-shop">' + toBuy.length + '개 장보기 목록에 넣기</button></div>' : '<p class="hint">모두 장보기 목록에 있어요.</p>') +
         '</section>';
