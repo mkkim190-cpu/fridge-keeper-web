@@ -3336,6 +3336,17 @@
         else if (cmd.period === 'week') { var ws = C.weekStart(today); label = '이번 주'; spent = sumF(function (d) { return d >= ws && d <= today; }); }
         else if (cmd.period === 'lastweek') { var lws = C.addDays(C.weekStart(today), -7), lwe = C.addDays(C.weekStart(today), -1); label = '지난주'; spent = sumF(function (d) { return d >= lws && d <= lwe; }); }
         else if (cmd.period === 'yesterday') { var yd = C.addDays(today, -1); label = '어제'; spent = sumF(function (d) { return d === yd; }); }
+        else if (cmd.period === 'compare') {
+          var cNow = sumF(function (d) { return d.slice(0, 7) === mon && d <= today; });
+          var dayN = Number(today.slice(8, 10));
+          var cPrev = sumF(function (d) { return d.slice(0, 7) === prevMon && Number(d.slice(8, 10)) <= dayN; });
+          var cDiff = cNow - cPrev;
+          var cLine = !cPrev ? '이번 달 ' + dayN + '일까지 ' + won(cNow) + ' 썼어요. 지난달엔 적힌 식비가 없어서 비교할 수 없어요.' :
+            '이번 달 ' + dayN + '일까지 ' + won(cNow) + ', 지난달 같은 때는 ' + won(cPrev) + '이었어요. ' +
+            (cDiff > 0 ? won(cDiff) + ' 더 썼어요.' : cDiff < 0 ? won(-cDiff) + ' 덜 썼어요. 잘하고 있어요!' : '똑같아요.');
+          voiceSay('answer', (cDiff > 0 ? '📈 ' : '📉 ') + esc(cLine), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: cLine, next: ['어디에 제일 많이 썼어', '식비 얼마 남았어'] });
+          return true;
+        }
         else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
         else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
         var line = spent ? label + ' 식비로 ' + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
@@ -3436,6 +3447,13 @@
         var topLine = '이번 달엔 ' + t0.category + '에 제일 많이 썼어요. ' + won(t0.total) + ', 식비의 ' + Math.round(t0.share * 100) + '%예요.' +
           (tops[1] ? ' 다음은 ' + tops[1].category + ' ' + won(tops[1].total) + '.' : '');
         voiceSay('answer', '🐷 ' + esc(topLine), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: topLine });
+        return true;
+      }
+      case 'saved-ask': {
+        var sv0 = C.rescuedSavings(state.history, today.slice(0, 7), state.purchases);
+        var svLine = sv0.count ? '이번 달 기한이 가까운 재료 ' + sv0.count + '개를 버리지 않고 먹었어요.' + (sv0.amount ? ' 약 ' + won(sv0.amount) + '을 아꼈어요!' : '') :
+          '이번 달엔 아직 구한 재료가 없어요. 기한이 가까운 재료를 먼저 먹으면 아낀 돈으로 쌓여요.';
+        voiceSay('answer', (sv0.count ? '💚 ' : '🌱 ') + esc(svLine), { buttons: [['voice-nav', '기록 보기', 'stats']], say: svLine, next: ['급한 거로 뭐 해먹지', '이번 달 얼마나 버렸어'] });
         return true;
       }
       case 'waste-ask': {
