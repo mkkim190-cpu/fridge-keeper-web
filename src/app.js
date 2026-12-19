@@ -1334,11 +1334,12 @@
       '<button class="btn btn-primary" type="submit">추가</button></form>';
 
     html += renderSets();
-    html += renderBestBuys();
+    // 추천(이것만 사면·최근 다 먹은 재료)은 살 것 목록 아래에 둬요. 목록이 먼저 보이게.
+    var extras = renderBestBuys();
 
     var sugg = C.shoppingSuggestions(state.history, state.items, state.shopping, today, 14, D.SYNONYMS);
     if (sugg.length) {
-      html += '<div><p class="suggest-title">최근 다 먹은 재료</p><div class="chips wrap">' +
+      extras += '<div><p class="suggest-title">최근 다 먹은 재료</p><div class="chips wrap">' +
         sugg.map(function (s) {
           return '<button class="chip" data-action="shop-add-name" data-name="' + esc(s.name) + '">' + icon('plus') + esc((s.emoji ? s.emoji + ' ' : '') + s.name) + '</button>';
         }).join('') + '</div></div>';
@@ -1349,7 +1350,7 @@
 
     if (!state.shopping.length) {
       html += '<div class="empty"><strong>살 것이 없어요</strong><p>다 먹은 재료나 레시피에서 모자란 재료를 여기에 모아 둘 수 있어요.</p></div>';
-      return html;
+      return html + (extras ? '<div class="shop-extras">' + extras + '</div>' : '');
     }
 
     if (todo.length) {
@@ -1364,6 +1365,7 @@
         '<button class="btn btn-ghost btn-sm" data-action="shop-share">' + icon('share') + '목록 보내기</button></div>' +
         renderShopTodo(todo);
     }
+    if (extras) html += '<div class="shop-extras">' + extras + '</div>';
     if (done.length) {
       html += '<h2 class="section-title row-tip">산 것 ' + done.length + infoTip('\'냉장고에 넣기\'를 누르면 재료가 냉장고로 들어가고 이 목록에서 빠져요.', '산 것 안내') + '</h2><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
         '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
