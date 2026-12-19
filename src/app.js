@@ -2007,7 +2007,8 @@
       [['day', '일별'], ['week', '주별'], ['month', '월별']].map(function (x) {
         return '<button data-action="ledger-period" data-value="' + x[0] + '" aria-pressed="' + (period === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
-      '<button class="btn btn-sm" data-action="ledger-add-open">＋ 지출 적기</button></div>';
+      '<span class="row-wrap"><button class="btn btn-sm btn-ghost" data-action="ledger-export" aria-label="이 달 가계부 표로 내보내기" title="엑셀·구글 시트에서 열 수 있는 표(CSV)로 내보내요">⬇ 표</button>' +
+      '<button class="btn btn-sm" data-action="ledger-add-open">＋ 지출 적기</button></span></div>';
     if (ui.ledgerAdd) {
       html += '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
         '<div class="row2"><div class="field"><label for="lg-name">무엇</label><input class="input" id="lg-name" maxlength="40" placeholder="예: 마트 장보기"></div>' +
@@ -3446,6 +3447,25 @@
     'budget-clear': function () {
       ui.budgetEdit = false;
       commit(function () { delete state.settings.budget; }, { msg: '식비 예산을 없앴어요.' });
+    },
+    'ledger-export': function () {
+      var csv = C.ledgerCsv(state.purchases, ui.month);
+      var name = '냉장고지기-식비-' + ui.month + '.csv';
+      if (plugin('ShareIn')) {
+        shareOut({ text: csv, title: C.formatMonth(ui.month) + ' 식비', filename: name }).then(function (r) {
+          if (r === 'copied') showToast('파일로 못 보내서 표 내용을 복사했어요.');
+        });
+        return;
+      }
+      var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('🧾 ' + C.formatMonth(ui.month) + ' 가계부를 표로 내보냈어요.');
     },
     'ledger-period': function (el) { ui.ledger = el.dataset.value; render(); },
     'ledger-add-open': function () { ui.ledgerAdd = true; render(); focusLater('lg-name'); },
