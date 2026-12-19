@@ -935,6 +935,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '💬', title: '말로 하기가 더 다정해졌어요', text: '대답 아래 \'이어서\' 칩, "다시 말해줘", "주말 메뉴 뭐야", "식단 재료 장보기에 넣어"', action: 'voice-open' },
     { emoji: '☀️', title: '말로 오늘 브리핑·점검', text: '"굿모닝", "냉장고 점검하자", "기한 지난 거 다 버려", "고기 뭐 있어"', action: 'voice-open' },
     { emoji: '📌', title: '말로 메뉴 정하기', text: '"내일 저녁 김치찌개로 해줘", "10분 안에 만들 수 있는 거", "다 샀어"', action: 'voice-open' },
     { emoji: '🗑️', title: '기한 지난 재료는 버림 버튼', text: '목록에서 바로 정리하고, 잘못 눌렀으면 되돌리기', view: 'fridge' },
