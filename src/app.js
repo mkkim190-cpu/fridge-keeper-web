@@ -3628,7 +3628,7 @@
       case 'plan-what': case 'plan-swap': case 'plan-cooked': {
         var pi = voicePlanIndex(cmd.day, cmd.meal);
         if (pi < 0) {
-          voiceSay('answer', dayWord(cmd.day) + ' 식단이 아직 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] , say: dayWord(cmd.day) + ' 식단이 아직 없어요. 식단 짜줘 라고 말해 보세요.' });
+          voiceSay('answer', dayWord(cmd.day) + ' 식단이 아직 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']].concat(cmd.day ? [] : [['voice-try', '🍳 지금 추천', (cmd.meal ? C.MEAL_LABEL[cmd.meal] + ' ' : '') + '뭐 먹지']]), say: dayWord(cmd.day) + ' 식단이 아직 없어요. 식단 짜줘 라고 말해 보세요.' });
           return true;
         }
         var pd = state.plan.days[pi];

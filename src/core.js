@@ -1011,7 +1011,7 @@
       if (intent === 'recommend') {
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
-        else if (/(간단|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
+        else if (/(간단|쉬운|혼밥|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
       }
       if (intent === 'recommend' || intent === 'plan-make' || (intent === 'nav' && o.view === 'recipes')) {
         var tw = String(raw || '');
@@ -1165,6 +1165,8 @@
       if (/(내일|모레|주말|토요일|일요일)/.test(t) && /(식단|메뉴|뭐\s*(해\s*)?먹|뭘\s*먹)/.test(t)) return 'plan-what';
       if (/(내일|모레|주말|토요일|일요일)\s*(아침|점심|저녁)\s*(은|는)?\s*(뭐야|뭐예요|뭐지|뭐니|뭐더라)/.test(t)) return 'plan-what';
       if (/(오늘|이번)\s*(아침|점심|저녁)?\s*(식단|메뉴)/.test(t) && /(뭐|알려|어때|보여)/.test(t)) return 'plan-what';
+      if (/^오늘\s*(아침|점심|저녁)\s*(은|는)?\s*(뭐야|뭐예요|뭐지|뭐니|뭐더라)/.test(t)) return 'plan-what';
+      if (!inRecipes.length && /(간단한|간단히|쉬운|혼밥|혼자\s*먹을)\s*(거|것|요리|메뉴|반찬)?/.test(t) && /(뭐|있|추천|메뉴|알려)/.test(t)) return 'recommend';
       if (!inRecipes.length && /(요리했|해\s*먹었|만들어\s*먹었|식단\s*(대로|먹었)|다\s*해\s*먹)/.test(t) && /(오늘|식단|저녁|점심|아침|요리)/.test(t)) return 'plan-cooked';
       if ((/(식단)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) || (/(메뉴|끼니)/.test(t) && /(일주일|주간|며칠)/.test(t) && /(짜|만들|세워)/.test(t))) return 'plan-make';
       if ((inItems.length || inPresets.length) && /(으로|로|랑|하고|넣고)/.test(t) && /(뭐|만들|해\s*먹|요리|레시피|할\s*수)/.test(t) && !inRecipes.length) return 'recommend-with';
@@ -1202,7 +1204,7 @@
       switch (intent) {
         case 'add':
           var loc = /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
-          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두)$/, '').trim(); }).filter(Boolean);
+          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
