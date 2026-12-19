@@ -871,6 +871,7 @@
     persist();
     render();
     if (toast && ui.voiceBatch) { ui.voiceBatch.push(toast.msg.replace(/^🎙️\s*/, '')); return; }
+    if (toast) speakOut(toast.msg);
     if (toast) {
       var actions = [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }];
       showToast(toast.msg, actions.concat(toast.extra || []));
@@ -2859,6 +2860,21 @@
     ['plan-make', '📅 식단 짜기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
 
+  var SPEAK_KEY = 'fridge-keeper/voice-speak';
+  function speakOn() { try { return localStorage.getItem(SPEAK_KEY) !== 'off'; } catch (e) { return true; } }
+  /** 마이크로 말했을 때만 대답을 소리로 읽어 줘요(손이 바쁠 때). */
+  function speakOut(text) {
+    if (!ui.voiceSpeak || !speakOn() || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+    var t = String(text || '').replace(/<[^>]+>/g, ' ').replace(/🎙️|[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').replace(/\s+/g, ' ').trim();
+    if (!t) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(t.slice(0, 200));
+      u.lang = 'ko-KR'; u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* 무시 */ }
+  }
+
   function voiceData() {
     if (!state.voice) state.voice = { learned: {}, log: [] };
     return state.voice;
@@ -2924,7 +2940,7 @@
       if (ui.sheet !== s) return;
       s.rec = null; s.listening = false;
       var text = finalText.trim();
-      if (text) { runVoice(text, alts); return; }
+      if (text) { ui.voiceSpeak = true; try { runVoice(text, alts); } finally { ui.voiceSpeak = false; } return; }
       renderSheet();
     };
     s.rec = rec; s.listening = true; s.interim = ''; s.result = null;
@@ -2960,6 +2976,7 @@
       ui.voiceBatch = null;
       ui.lastBefore = before;
       if (msgs.length) {
+        speakOut(msgs.join(' '));
         showToast('🎙️ ' + msgs.join(' '), [{ label: '되돌리기', run: function () { var kv = state.voice; state = JSON.parse(before); state.voice = kv; persist(); render(); showToast('되돌렸어요.'); } }]);
       }
     }
@@ -2984,6 +3001,7 @@
   function voiceSay(kind, html, extra) {
     // 여러 일을 한 번에 할 때 짧은 안내는 묶음 알림에 넣어요.
     if (ui.voiceBatch && !extra && kind !== 'help') { ui.voiceBatch.push(String(html).replace(/<[^>]+>/g, '')); return; }
+    speakOut(extra && extra.say ? extra.say : kind === 'help' ? '이렇게 말해 보세요' : html);
     if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
     ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
     renderSheet();
@@ -3068,11 +3086,16 @@
           voiceSay('answer', nm ? esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요.' : '어떤 재료를 찾을까요?', nm && !inShoppingList(nm) ? { buttons: [['voice-shop', '🛒 장보기에 담기', nm]] } : null);
           return true;
         }
+        var say = rows.slice(0, 3).map(function (x) {
+          var left = C.daysLeft(x, today);
+          return x.name + C.josa(x.name, '은', '는') + ' ' + D.locationLabel(x.location) + '에 ' + C.formatQty(x.qty, x.unit) + ' 있어요' +
+            (left === null ? '.' : left < 0 ? ', 기한이 ' + (-left) + '일 지났어요.' : left === 0 ? ', 오늘까지예요.' : ', ' + left + '일 남았어요.');
+        }).join(' ');
         voiceSay('answer', '<ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
           var left = C.daysLeft(x, today);
           return '<li>' + esc(emojiFor(x) + ' ' + x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
             (left !== null ? ' <strong class="' + (left < 0 ? 'bad' : left <= 2 ? 'warn' : '') + '">' + esc(C.dday(left)) + '</strong>' : '') + '</li>';
-        }).join('') + '</ul>');
+        }).join('') + '</ul>', { say: say });
         return true;
       }
       case 'shop-add': {
@@ -3119,7 +3142,8 @@
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
           '<p class="hint">' + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
-          { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']] });
+          { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
+            say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
         return true;
       }
       case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make'](); return true;
@@ -3188,7 +3212,8 @@
       '<button class="btn btn-primary" type="submit">하기</button></form>';
     var tip = '<p class="hint row-tip voice-tip">무엇이든 말해 보세요' + infoTip('재료 넣기·다 먹음·버림·얼리기, 장보기 담기·빼기, 지출·식비 적기, 요리 추천, 식단 짜기, 화면 이동, 취소까지 말 한마디로 해요. 못 알아들은 말은 뜻을 골라 주면 다음부터 알아들어요. 들은 말은 이 기기에만 남고, 설정 › 더 보기에서 지울 수 있어요.', '말로 하기 안내') + '</p>';
     body = body.replace('</div>', tip + '</div>');
-    return sheetFrame('🎙️ 말로 하기', body, '<button class="btn btn-ghost btn-sm" data-action="voice-try" data-value="뭐라고 말하면 돼">도움말</button><span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
+    var spk = window.speechSynthesis ? '<button class="btn btn-ghost btn-sm" data-action="voice-speak-toggle" aria-pressed="' + speakOn() + '" title="마이크로 말하면 대답을 소리로 읽어 줘요">' + (speakOn() ? '🔊 소리 대답' : '🔇 소리 끔') + '</button>' : '';
+    return sheetFrame('🎙️ 말로 하기', body, spk + '<button class="btn btn-ghost btn-sm" data-action="voice-try" data-value="뭐라고 말하면 돼">도움말</button><span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
   }
 
   /* ---------- 말로 넣기 ---------- */
@@ -3888,6 +3913,11 @@
     'open-settings': function () { openSettings(); },
     'voice-open': function () { openVoice(); },
     'voice-listen': function () { startVoiceListen(); },
+    'voice-speak-toggle': function () {
+      try { localStorage.setItem(SPEAK_KEY, speakOn() ? 'off' : 'on'); } catch (e) { /* 무시 */ }
+      if (!speakOn() && window.speechSynthesis) window.speechSynthesis.cancel();
+      renderSheet();
+    },
     'voice-try': function (el) { runVoice(el.dataset.value); },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
