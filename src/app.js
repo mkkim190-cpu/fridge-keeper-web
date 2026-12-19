@@ -3989,6 +3989,11 @@
         commit(function () { state.shopping = []; }, { msg: '🎙️ 장보기 목록 ' + left + '개를 모두 지웠어요.' });
         return true;
       }
+      case 'plan-days':
+        closeSheet(true); setView('plan');
+        ACTIONS['plan-days']({ dataset: { value: String(cmd.days || 7) } });
+        showToast('📅 식단을 ' + (cmd.days || 7) + '일치로 바꿨어요.');
+        return true;
       case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make']({ taste: cmd.taste || null }); return true;
       case 'plan-shop': {
         if (!activePlan()) {
