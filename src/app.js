@@ -936,7 +936,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
-    { emoji: '⏰', title: '요리 타이머', text: '마이크에 "타이머 10분", "3분 뒤에 알려줘"라고 말해 보세요', action: 'voice-open' },
+    { emoji: '⏰', title: '요리 타이머', text: '만드는 법의 ⏰ 5분을 누르거나 "타이머 10분"이라고 말해 보세요', action: 'voice-open' },
     { emoji: '🌙', title: '다크 모드·글씨 크게', text: '설정에서 고르거나 "다크 모드 켜줘", "글씨 크게 해줘"라고 말해 보세요', action: 'open-settings' },
     { emoji: '🌶️', title: '맛으로 요리 고르기', text: '파먹기의 매콤·국물·가볍게·달달·고기 칩, "매운 거 먹고 싶어"', view: 'recipes' },
     { emoji: '💬', title: '말로 하기가 더 다정해졌어요', text: '대답 아래 \'이어서\' 칩, "다시 말해줘", "주말 메뉴 뭐야", "식단 재료 장보기에 넣어"', action: 'voice-open' },
@@ -1608,7 +1608,7 @@
         var left = C.daysLeft(h.item, today);
         return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
       }).join('') + '</ul>';
-      if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></details>';
+      if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + stepWithTimers(x, r.name) + '</li>'; }).join('') + '</ol></details>';
       html += '<div class="day-actions">' +
         (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">요리했어요</button>' : '') +
         '<button class="btn btn-sm" data-action="plan-swap" data-index="' + i + '">바꾸기</button>' +
@@ -1780,7 +1780,7 @@
         (r.steps.length ? servingsRow() : '') +
         (r.steps.length ? ingAmounts(r) : '') +
         (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
-        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + esc(C.scaleStepText(s, servings() / 2)) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
+        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + stepWithTimers(C.scaleStepText(s, servings() / 2), r.name) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
       '</article>';
   }
@@ -2099,6 +2099,14 @@
     try { if (v === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, v); } catch (e) { /* 무시 */ }
     applyTheme(v);
   }
+  if (typeof document !== 'undefined') setTimeout(function () {
+    // 새로고침해도 돌고 있던 타이머를 이어 가요.
+    try {
+      var saved = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+      if (saved && saved.end > Date.now() + 1000) timerStart(saved.total, saved.label, false, saved.end);
+      else if (saved) localStorage.removeItem(TIMER_KEY);
+    } catch (e) { /* 무시 */ }
+  }, 0);
   if (typeof document !== 'undefined') {
     applyTheme(themeNow());
     if (window.matchMedia) {
@@ -3041,6 +3049,22 @@
   // ⏰ 요리 타이머: "타이머 10분", "3분 뒤에 알려줘". 화면 아래에 남은 시간이 떠요.
   var TIMER_NOTE_ID = 7777;
   var cookTimer = null;
+  var TIMER_KEY = 'fridge-keeper/timer';
+  function timerSave() {
+    try {
+      if (cookTimer) localStorage.setItem(TIMER_KEY, JSON.stringify({ end: cookTimer.end, total: cookTimer.total, label: cookTimer.label }));
+      else localStorage.removeItem(TIMER_KEY);
+    } catch (e) { /* 무시 */ }
+  }
+  /** 만드는 법 글 속 '5분', '30초'를 누르면 바로 타이머가 맞춰지는 버튼으로 바꿔요. */
+  function stepWithTimers(text, label) {
+    return esc(text).replace(/(\d+)(?:\s*[~-]\s*(\d+))?\s*(분|초)/g, function (all, a, b, unit) {
+      var n = Number(b || a);
+      var sec = unit === '분' ? n * 60 : n;
+      if (!sec || sec > 4 * 3600) return all;
+      return '<button type="button" class="step-timer" data-action="timer-step" data-value="' + sec + '" data-label="' + esc(label || '') + '" aria-label="' + all + ' 타이머 맞추기">⏰ ' + all + '</button>';
+    });
+  }
   function timerText(sec) {
     sec = Math.max(0, Math.round(sec));
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
@@ -3089,6 +3113,7 @@
     var LN = plugin('LocalNotifications');
     if (LN) { try { LN.cancel({ notifications: [{ id: TIMER_NOTE_ID }] }).catch(function () {}); } catch (e) { /* 무시 */ } }
     cookTimer = null;
+    timerSave();
     timerPill();
     if (!silent) showToast('타이머를 껐어요.');
   }
@@ -3096,6 +3121,7 @@
     var t = cookTimer;
     clearInterval(t.tick);
     cookTimer = null;
+    timerSave();
     timerPill();
     var msg = '⏰ ' + (t.label ? t.label + ' ' : '') + timerWords(t.total) + ' 타이머가 끝났어요!';
     timerBeep();
@@ -3103,11 +3129,13 @@
     showToast(msg);
     if (t.spoken) { var was = ui.voiceSpeak; ui.voiceSpeak = true; speakOut(msg); ui.voiceSpeak = was; }
   }
-  function timerStart(sec, label, spoken) {
+  function timerStart(sec, label, spoken, endAt) {
     timerStop(true);
-    cookTimer = { end: Date.now() + sec * 1000, total: sec, label: label || null, spoken: !!spoken };
+    cookTimer = { end: endAt || Date.now() + sec * 1000, total: sec, label: label || null, spoken: !!spoken };
     cookTimer.tick = setInterval(function () { if (timerLeft() <= 0) timerDone(); else timerPill(); }, 500);
+    timerSave();
     timerPill();
+    if (endAt) return; // 새로고침 뒤 이어 가기: 앱 알림은 이미 예약돼 있어요.
     // 안드로이드 앱: 화면을 꺼도 알림이 오게 예약해 둬요.
     var LN = plugin('LocalNotifications');
     if (LN) {
@@ -4798,6 +4826,11 @@
     },
     'cook-open': function (el) { openCookSheet(el.dataset.key); },
     'timer-cancel': function () { timerStop(false); },
+    'timer-step': function (el) {
+      var sec = Number(el.dataset.value);
+      timerStart(sec, el.dataset.label || null, false);
+      showToast('⏰ ' + (el.dataset.label ? el.dataset.label + ' ' : '') + timerWords(sec) + ' 타이머를 맞췄어요.');
+    },
     'theme-set': function (el) { setTheme(el.dataset.value); renderSheet(); },
     'big-text-toggle': function () { setBigText(!bigTextOn()); renderSheet(); showToast(bigTextOn() ? '글씨를 크게 했어요.' : '글씨를 원래 크기로 했어요.'); },
     'notify-toggle': function () { setReminders(!state.settings.notify.enabled); },

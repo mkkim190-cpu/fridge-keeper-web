@@ -1458,7 +1458,7 @@ html.big-text .brand-date { white-space: nowrap; }
 /* ⏰ 요리 타이머: 탭바 위에 작은 알약 */
 .timer-pill {
   position: fixed; z-index: 45; left: var(--gutter-l);
-  bottom: calc(var(--tab-h) + 16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--tab-h) + 80px + env(safe-area-inset-bottom, 0px));
   display: inline-flex; align-items: center; gap: 8px;
   padding: 8px 8px 8px 14px; border-radius: 999px;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line);
@@ -1466,3 +1466,4 @@ html.big-text .brand-date { white-space: nowrap; }
 }
 .timer-pill b { font-variant-numeric: tabular-nums; }
 .timer-pill button { border: 0; background: var(--surface-2); color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 13px; cursor: pointer; }
+.step-timer { display: inline; border: 0; padding: 1px 7px; margin: 0 1px; border-radius: 999px; background: var(--accent-soft, rgba(44,207,195,.16)); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
