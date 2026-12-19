@@ -3005,6 +3005,19 @@
           return false;
         }
         var action = cmd.intent === 'eat' ? 'consumed' : 'wasted';
+        // 일부만 먹었으면 그만큼만 줄여요.
+        if ((cmd.amount || cmd.half) && picked.length === 1) {
+          var one = picked[0];
+          var use = cmd.half ? Number(one.qty) / 2 : cmd.amount;
+          if (Number(one.qty) > use) {
+            var res = C.applyUse(one, use);
+            closeSheet(true);
+            commit(function () {
+              state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' });
+            return true;
+          }
+        }
         closeSheet(true);
         commit(function () {
           var ids = picked.map(function (x) { return x.id; });

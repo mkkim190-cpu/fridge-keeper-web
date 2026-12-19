@@ -970,6 +970,12 @@
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : namesFor();
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
+          // '계란 두 개 먹었어', '우유 반 마셨어' → 그만큼만 줄여요.
+          if (intent === 'eat' || intent === 'waste') {
+            var cm = t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|g|그램|ml)/);
+            if (cm) extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]];
+            else if (/(반\s*(개|모|병|팩|통)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반)/.test(t)) extra.half = true;
+          }
           return out(intent, Object.assign(extra, { names: names }));
         case 'shop-add':
           return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+[0-9.]+\S*$/, ''); }) }));
