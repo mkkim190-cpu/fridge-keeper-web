@@ -1287,7 +1287,10 @@
       '<span class="item-body"><span class="item-name">' + esc(it.name) + '</span><span class="item-meta">' + esc(meta.join(', ')) + '</span></span>' +
       '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
       '</button>' +
-      '<button class="item-use" data-action="use-one" data-id="' + esc(it.id) + '" aria-label="' + esc(useAria) + '">' + esc(useLabel) + '</button>' +
+      // 기한이 지난 재료는 '버림'이 먼저예요(먹었으면 눌러서 열고 '다 먹음').
+      (left < 0
+        ? '<button class="item-use is-waste" data-action="finish" data-kind="wasted" data-id="' + esc(it.id) + '" aria-label="' + esc(it.name + ' 버림') + '">🗑️ 버림</button>'
+        : '<button class="item-use" data-action="use-one" data-id="' + esc(it.id) + '" aria-label="' + esc(useAria) + '">' + esc(useLabel) + '</button>') +
       '</li>';
   }
 
