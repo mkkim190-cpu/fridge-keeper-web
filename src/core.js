@@ -1013,7 +1013,7 @@
         if (mm) o.maxMinutes = Number(mm[1]);
         else if (/(간단|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
       }
-      if (intent === 'recommend' || (intent === 'nav' && o.view === 'recipes')) {
+      if (intent === 'recommend' || intent === 'plan-make' || (intent === 'nav' && o.view === 'recipes')) {
         var tw = String(raw || '');
         var taste = /(매운|매콤|칼칼|얼큰)/.test(tw) ? 'spicy' : /(국물|뜨끈|따뜻한|시원한\s*국)/.test(tw) ? 'soup' :
           /(가벼운|가볍게|다이어트|담백|건강|살\s*안\s*찌)/.test(tw) ? 'light' : /(달달|달콤|단\s*거|디저트)/.test(tw) ? 'sweet' :

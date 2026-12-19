@@ -1462,7 +1462,7 @@
   }
 
   /** 식단 짜기. keep: 고정했거나 다 먹은 날은 그대로 둡니다. */
-  function generatePlan(keep) {
+  function generatePlan(keep, taste) {
     var n = state.settings.planDays || 7;
     var prev = {};
     var fixed = {};
@@ -1479,7 +1479,17 @@
     }
     var meals = planMealsSetting();
     for (var i = 0; i < n; i++) meals.forEach(function (m) { skip[C.slotKey(C.addDays(today, i), m)] = done; });
-    var res = C.planMeals({ recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today, days: n, meals: meals, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fixed, skip: skip, costOf: planCostOf() });
+    // '매운 거 위주로 식단 짜줘': 그 맛 요리가 넉넉하면(4개 이상) 그 안에서 골라요.
+    var pool = okRecipes();
+    var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf() }; };
+    var tp = taste ? pool.filter(function (r) { return C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
+    var res = C.planMeals(planOpts(tp.length >= 4 ? tp : pool, fixed));
+    // 그 맛 요리만으로 다 못 채운 끼니는 다른 요리로 채워요(맛 요리는 그대로 둬요).
+    if (tp.length >= 4 && res.days.some(function (d) { return !d.recipeId; })) {
+      var fx2 = Object.assign({}, fixed);
+      res.days.forEach(function (d) { if (d.recipeId) fx2[planKey(d)] = d.recipeId; });
+      res = C.planMeals(planOpts(pool, fx2));
+    }
     state.plan = {
       start: today,
       days: res.days.map(function (d) {
@@ -3611,7 +3621,7 @@
         commit(function () { state.shopping = []; }, { msg: '🎙️ 장보기 목록 ' + left + '개를 모두 지웠어요.' });
         return true;
       }
-      case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make'](); return true;
+      case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make']({ taste: cmd.taste || null }); return true;
       case 'plan-shop': {
         if (!activePlan()) {
           voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']], say: '아직 식단이 없어요. 식단 짜줘 라고 말해 보세요.' });
@@ -4692,9 +4702,11 @@
         if (had) generatePlan(true);
       }, { msg: C.normalizeMeals(next).map(function (x) { return C.MEAL_LABEL[x]; }).join('·') + (had ? ' 식단으로 다시 짰어요.' : ' 식단을 짤게요.') });
     },
-    'plan-make': function () {
+    'plan-make': function (el) {
       var had = !!activePlan();
-      commit(function () { generatePlan(true); }, { msg: had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.' });
+      var taste = el && el.taste ? el.taste : null;
+      var TW = { spicy: '매콤한', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
+      commit(function () { generatePlan(true, taste); }, { msg: (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') });
     },
     'plan-swap': function (el) {
       var i = Number(el.dataset.index);
