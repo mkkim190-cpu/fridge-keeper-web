@@ -941,6 +941,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '👆', title: '말로 화면 다루기', text: '"냉동실 보여줘", "채소만 보여줘", "이름순으로 정렬", "닫아줘" — 앱에서는 "알림 저녁 8시로"도 돼요', action: 'voice-open' },
     { emoji: '🍜', title: '말이 더 자연스러워졌어요', text: '"오늘 마트에서 양파 샀어"는 양파만, "양파 기억해줘"는 장보기에, "라면 타이머"는 4분, "저녁은 외식"은 그 끼니 비우기', action: 'voice-open' },
     { emoji: '🛡️', title: '물어보면 먼저 확인해요', text: '"두부 버려야 돼?"는 기한을 보고 대답, "다 버릴까?"는 "응·아니"로 확인한 뒤에 해요', action: 'voice-open' },
     { emoji: '🗣️', title: '말로 메뉴 고르기', text: '"감자로 뭐 해먹지" → "다른 거" → "좋아"라고 하면 한 단계씩 같이 만들어요', action: 'voice-open' },
