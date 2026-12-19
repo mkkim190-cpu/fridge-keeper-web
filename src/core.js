@@ -829,6 +829,43 @@
     return seen && v > 0 ? v : null;
   }
 
+  /**
+   * 말로 한 날짜: '오늘', '내일', '모레', '글피', '3일 뒤', '사흘', '일주일', '12월 25일', '25일까지'.
+   * 날짜가 없으면 null. (돌려주는 값은 YYYY-MM-DD)
+   */
+  var KO_DAYS = { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '이레': 7, '열흘': 10, '보름': 15 };
+  function parseSpokenDate(text, today) {
+    var t = String(text || '');
+    if (/오늘/.test(t)) return today;
+    if (/내일/.test(t)) return addDays(today, 1);
+    if (/모레/.test(t)) return addDays(today, 2);
+    if (/글피/.test(t)) return addDays(today, 3);
+    var m = t.match(/([0-9]{1,2})\s*월\s*([0-9]{1,2})\s*일/);
+    if (m) {
+      var y = Number(today.slice(0, 4));
+      var d = y + '-' + pad(Number(m[1])) + '-' + pad(Number(m[2]));
+      if (!isISODate(d)) return null;
+      if (d < addDays(today, -60)) d = (y + 1) + d.slice(4);
+      return d;
+    }
+    m = t.match(/([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)\s*(뒤|후|남|더|정도|있)/);
+    if (m) {
+      var n = /^[0-9]/.test(m[1]) ? Number(m[1]) : KO_NUM[m[1]];
+      return addDays(today, m[2] === '일' ? n : m[2] === '주' ? n * 7 : n * 30);
+    }
+    m = t.match(/(일주일|하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|보름|한\s*달)/);
+    if (m && /(뒤|후|남|더|정도|까지|있)/.test(t)) return addDays(today, m[1] === '일주일' ? 7 : /한\s*달/.test(m[1]) ? 30 : KO_DAYS[m[1]]);
+    m = t.match(/([0-9]{1,2})\s*일\s*까지/);
+    if (m) {
+      var dd = Number(m[1]);
+      var cand = today.slice(0, 8) + pad(dd);
+      if (!isISODate(cand)) return null;
+      if (cand < today) { var nm = addDays(lastDayOfMonth(today.slice(0, 7)), 1); cand = nm.slice(0, 8) + pad(dd); }
+      return isISODate(cand) ? cand : null;
+    }
+    return null;
+  }
+
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   function mentionedNames(text, names) {
     var n = normalize(text);
@@ -941,6 +978,7 @@
       if (/(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐|할\s*만한|먹을\s*만한|파먹기\s*할|뭐\s*할까)/.test(t)) return 'recommend';
       if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었)/.test(t)) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
+      if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
       if (/(버렸|버림|버려|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t)) return 'eat';
@@ -977,6 +1015,8 @@
             else if (/(반\s*(개|모|병|팩|통)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반)/.test(t)) extra.half = true;
           }
           return out(intent, Object.assign(extra, { names: names }));
+        case 'expiry':
+          return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
           return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+[0-9.]+\S*$/, ''); }) }));
         case 'shop-remove': case 'shop-done':
@@ -999,7 +1039,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|expiry|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -2186,6 +2226,7 @@
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,
     parseWon: parseWon,
+    parseSpokenDate: parseSpokenDate,
     parseVoiceCommand: parseVoiceCommand,
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice,

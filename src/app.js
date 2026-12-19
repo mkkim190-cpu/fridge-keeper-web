@@ -2855,7 +2855,7 @@
 
   var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
   var VOICE_TEACH = [
-    ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'],
+    ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['expiry', '📅 기한 바꾸기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['recommend', '🍳 요리 추천'],
     ['plan-make', '📅 식단 짜기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
@@ -2892,7 +2892,8 @@
       items: state.items.map(function (x) { return { id: x.id, name: x.name }; }),
       recipes: okRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
-      learned: voiceData().learned
+      learned: voiceData().learned,
+      today: today
     };
   }
 
@@ -3078,6 +3079,15 @@
         });
         return true;
       }
+      case 'expiry': {
+        var it = names.length ? itemsByName(names[0])[0] : null;
+        if (!it || !cmd.date) { voiceSay('unknown', '어느 재료의 기한을 언제로 할지 말해 주세요. 예: "두부 유통기한 내일까지"'); return false; }
+        closeSheet(true);
+        commit(function () {
+          state.items = state.items.map(function (x) { return x.id === it.id ? Object.assign({}, x, { expiresAt: cmd.date }) : x; });
+        }, { msg: '🎙️ ' + it.name + ' 유통기한을 ' + C.formatDate(cmd.date) + '로 바꿨어요.' });
+        return true;
+      }
       case 'freeze': {
         var f = names.map(function (n) { return itemsByName(n).filter(canFreeze)[0]; }).filter(Boolean)[0];
         if (!f) { voiceSay('unknown', '얼릴 수 있는 그 재료가 없어요.'); return false; }
@@ -3195,7 +3205,7 @@
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {
-        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
+        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
           return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
         }).join('') + '</div>';
       } else if (r.html) body += '<div>' + r.html + '</div>';
