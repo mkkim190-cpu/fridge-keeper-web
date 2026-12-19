@@ -1017,6 +1017,7 @@
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
       if (/(버렸|버림|버려|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
+      if (inItems.length && (/(해동)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t)) return 'eat';
       if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디|언제까지|며칠)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || inPresets.length)) return 'search';
@@ -1059,6 +1060,8 @@
           }));
         case 'spend-ask':
           return out('spend-ask', Object.assign(extra, { period: /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은)/.test(t) }));
+        case 'move':
+          return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동/.test(t) }));
         case 'expiry':
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
@@ -1083,7 +1086,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

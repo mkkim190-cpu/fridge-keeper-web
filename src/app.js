@@ -2896,7 +2896,7 @@
 
   var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
   var VOICE_TEACH = [
-    ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['expiry', '📅 기한 바꾸기'],
+    ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['recommend', '🍳 요리 추천'],
     ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
@@ -3143,6 +3143,23 @@
         commit(function () {
           state.items = state.items.map(function (x) { return x.id === it.id ? Object.assign({}, x, { expiresAt: cmd.date }) : x; });
         }, { msg: '🎙️ ' + it.name + ' 유통기한을 ' + C.formatDate(cmd.date) + '로 바꿨어요.' });
+        return true;
+      }
+      case 'move': {
+        var mv = names.map(function (n) { return itemsByName(n)[0]; }).filter(Boolean);
+        if (!mv.length) { voiceSay('unknown', '옮길 재료를 찾지 못했어요.'); return false; }
+        var toLabel = cmd.to === 'pantry' ? '실온' : '냉장';
+        closeSheet(true);
+        commit(function () {
+          var ids = mv.map(function (x) { return x.id; });
+          state.items = state.items.map(function (x) {
+            if (ids.indexOf(x.id) < 0) return x;
+            var nx = Object.assign({}, x, { location: cmd.to });
+            // 얼린 걸 냉장으로 꺼내면(해동) 이틀 안에 먹도록 기한을 당겨요.
+            if (x.location === 'freezer' && cmd.to === 'fridge') { var lim = C.addDays(today, 2); if (!nx.expiresAt || nx.expiresAt > lim) nx.expiresAt = lim; }
+            return nx;
+          });
+        }, { msg: '🎙️ ' + mv.map(function (x) { return x.name; }).join(', ') + C.josa(mv[mv.length - 1].name, '을', '를') + ' ' + toLabel + '으로 옮겼어요.' + (mv.some(function (x) { return x.location === 'freezer'; }) && cmd.to === 'fridge' ? ' 해동한 건 이틀 안에 드세요.' : '') });
         return true;
       }
       case 'freeze': {
