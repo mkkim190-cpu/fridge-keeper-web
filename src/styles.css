@@ -1482,3 +1482,7 @@ html.big-text .brand-date { white-space: nowrap; }
 .plan-unused .chips { gap: 6px; align-items: center; }
 .plan-unused .chip { background: var(--surface); }
 .plan-unused .btn-sm { background: var(--surface); padding: 6px 10px; }
+#exp-hint:empty { display: none; }
+.label-row .row-tip { gap: 4px; flex: 1 1 auto; }
+.label-row .row-tip label { flex: none; }
+.label-row > .btn { flex: none; }

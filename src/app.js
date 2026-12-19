@@ -2510,7 +2510,7 @@
       unitOptions(d.unit) + '</select>' +
       '<button type="button" class="step" data-action="qty-step" data-dir="1" aria-label="수량 늘리기">+</button>' +
       '</div>' + (e.qty ? '<p class="err">' + esc(e.qty) + '</p>' : '') + '</div>' +
-      '<div class="field"><div class="label-row"><label for="f-expires">유통기한</label>' +
+      '<div class="field"><div class="label-row"><span class="row-tip"><label for="f-expires">유통기한</label>' + infoTip('비워 두면 기한 없는 재료로 목록 맨 아래에 보여요. 📷 사진으로 포장지 날짜를 찍으면 채워 줘요.', '유통기한') + '</span>' +
       '<label class="btn btn-sm scan-btn exp-photo' + (s.expBusy ? ' is-busy' : '') + '" title="포장지 날짜를 찍어서 채우기">' + (s.expBusy ? '읽는 중…' : '📷 사진') +
       '<input id="expiry-photo" type="file" accept="image/*" capture="environment" hidden' + (s.expBusy ? ' disabled' : '') + '></label></div>' +
       '<input class="input' + (e.expiresAt ? ' is-invalid' : '') + '" type="date" id="f-expires" data-field="expiresAt" value="' + esc(d.expiresAt) + '"></div>' +
@@ -2551,7 +2551,7 @@
   }
 
   function expiryHint(exp) {
-    if (!exp) return '유통기한을 비워 두면 기한 없는 재료로 맨 아래에 보여요.';
+    if (!exp) return '';
     if (!C.isISODate(exp)) return '';
     var left = C.daysBetween(today, exp);
     return C.dday(left) + ' · ' + C.formatDate(exp) + ' · ' + C.leftText(left);
