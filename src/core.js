@@ -1010,6 +1010,24 @@
     return v;
   }
 
+  /**
+   * '두부 다 먹었고 대파 장보기에 넣어줘'처럼 한 번에 말한 여러 일을 나눠요.
+   * 나눈 조각이 모두 알아들을 수 있는 말일 때만 나누고, 아니면 통째로 하나.
+   */
+  var CLAUSE_END = { '샀고': '샀어', '썼고': '썼어', '넣고': '넣어', '담고': '담아', '빼고': '빼', '얼리고': '얼려', '지우고': '지워', '버리고': '버려' };
+  function splitVoice(text, ctx) {
+    var t = String(text || '').trim();
+    var marked = t
+      .replace(/(\S*?)(었고|았고|했고|렸고|웠고|셨고)(\s+|,\s*)(그리고\s+)?/g, function (m, a, b) { return a + b.slice(0, -1) + '\n'; })
+      .replace(/(\S+고)(\s+|,\s*)(그리고\s+)?/g, function (m, w) { return CLAUSE_END[w] ? CLAUSE_END[w] + '\n' : m; })
+      .replace(/\s*(그리고\s*나서|그\s*다음에|그다음에|다음에|그리고\s*또)\s+/g, '\n')
+      .replace(/[.。]\s+/g, '\n');
+    var parts = marked.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (parts.length < 2) return [t];
+    var ok = parts.every(function (p) { var r = parseVoiceCommand(p, ctx); return r.intent !== 'unknown' && r.intent !== 'nav'; });
+    return ok ? parts : [t];
+  }
+
   /** 못 알아들은 말을 '가르치기'할 때 저장할 열쇠 */
   function voiceLearnKey(text, ctx) {
     ctx = ctx || {};
@@ -2170,6 +2188,7 @@
     parseWon: parseWon,
     parseVoiceCommand: parseVoiceCommand,
     voiceLearnKey: voiceLearnKey,
+    splitVoice: splitVoice,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
     priceGuess: priceGuess,

@@ -870,6 +870,7 @@
     mutator();
     persist();
     render();
+    if (toast && ui.voiceBatch) { ui.voiceBatch.push(toast.msg.replace(/^🎙️\s*/, '')); return; }
     if (toast) {
       var actions = [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }];
       showToast(toast.msg, actions.concat(toast.extra || []));
@@ -2851,7 +2852,7 @@
 
   /* ---------- 음성 명령: 마이크 하나로 모든 기능 ---------- */
 
-  var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었어', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
+  var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['recommend', '🍳 요리 추천'],
@@ -2943,6 +2944,28 @@
 
   /** 들은 말(그리고 다른 후보들)을 기능으로 실행해요. */
   function runVoice(text, alts) {
+    var parts = C.splitVoice(text, voiceCtx());
+    if (parts.length > 1) { runVoiceBatch(text, parts); return; }
+    runVoiceOne(text, alts);
+  }
+
+  /** 한 번에 말한 여러 일: 차례로 하고, 알림 하나·되돌리기 하나로 묶어요. */
+  function runVoiceBatch(text, parts) {
+    var before = JSON.stringify(state);
+    ui.voiceBatch = [];
+    try {
+      parts.forEach(function (p) { runVoiceOne(p); });
+    } finally {
+      var msgs = ui.voiceBatch;
+      ui.voiceBatch = null;
+      ui.lastBefore = before;
+      if (msgs.length) {
+        showToast('🎙️ ' + msgs.join(' '), [{ label: '되돌리기', run: function () { var kv = state.voice; state = JSON.parse(before); state.voice = kv; persist(); render(); showToast('되돌렸어요.'); } }]);
+      }
+    }
+  }
+
+  function runVoiceOne(text, alts) {
     var ctx = voiceCtx();
     var cmd = C.parseVoiceCommand(text, ctx);
     // 첫 후보를 못 알아들으면 다른 후보로 다시 시도
@@ -2959,6 +2982,8 @@
   }
 
   function voiceSay(kind, html, extra) {
+    // 여러 일을 한 번에 할 때 짧은 안내는 묶음 알림에 넣어요.
+    if (ui.voiceBatch && !extra && kind !== 'help') { ui.voiceBatch.push(String(html).replace(/<[^>]+>/g, '')); return; }
     if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
     ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
     renderSheet();
@@ -3052,7 +3077,7 @@
       }
       case 'shop-add': {
         var add = names.map(function (n) { return String(n).trim(); }).filter(function (n) { return n && !inShoppingList(n); });
-        if (!add.length) { voiceSay('answer', names.length ? '이미 장보기 목록에 있어요.' : '무엇을 담을까요? 예: "장보기에 대파 추가"'); return names.length > 0; }
+        if (!add.length) { voiceSay('answer', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 이미 장보기 목록에 있어요.' : '무엇을 담을까요? 예: "장보기에 대파 추가"'); return names.length > 0; }
         closeSheet(true);
         commit(function () {
           add.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n.slice(0, 40), done: false, addedAt: Date.now() }); });
