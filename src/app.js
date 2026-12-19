@@ -766,7 +766,12 @@
     return null;
   }
 
-  function emojiFor(item) { return item.emoji || D.categoryEmoji(item.category); }
+  // 그림이 비어 있으면 이름으로 자주 쓰는 재료를 찾아 그 그림을 써요(예전에 그림 없이 들어간 '우유' 📦 → 🥛).
+  function emojiFor(item) {
+    if (item.emoji) return item.emoji;
+    var p = C.findPreset(item.name, D.PRESETS);
+    return (p && p.emoji) || D.categoryEmoji(item.category);
+  }
 
   function soonDays() { return state.settings.soonDays; }
 
