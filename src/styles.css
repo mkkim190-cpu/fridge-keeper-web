@@ -1490,3 +1490,8 @@ html.big-text .brand-date { white-space: nowrap; }
 .label-row .row-tip { gap: 4px; flex: 1 1 auto; }
 .label-row .row-tip label { flex: none; }
 .label-row > .btn { flex: none; }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.empty-actions .btn:not(.btn-primary) { background: var(--surface-2); }
+.empty-eg { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px !important; }
+.empty-chips { justify-content: center; margin-top: 4px; }
+.empty-chips .chip { background: var(--surface-2); padding: 8px 14px; }

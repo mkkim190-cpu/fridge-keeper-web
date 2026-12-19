@@ -1273,7 +1273,9 @@
 
     if (!items.length) {
       return '<div class="empty"><strong>냉장고가 비어 있어요</strong><p>장 본 재료를 넣어 두면 유통기한이 가까운 순서로 알려 드려요.</p>' +
-        '<button class="btn btn-primary" data-action="add-item">' + icon('plus') + '첫 재료 넣기</button></div>';
+        '<div class="empty-actions"><button class="btn btn-primary" data-action="add-item">' + icon('plus') + '첫 재료 넣기</button>' +
+        '<button class="btn" data-action="voice-open">🎤 말로 넣기</button></div>' +
+        '<p class="empty-eg">예: “우유랑 계란 샀어”</p></div>';
     }
     if (!list.length) {
       return '<div class="empty"><strong>조건에 맞는 재료가 없어요</strong><p>검색어나 거르기 조건을 바꿔 보세요.</p>' +
@@ -1355,7 +1357,11 @@
     var done = state.shopping.filter(function (s) { return s.done; });
 
     if (!state.shopping.length) {
-      html += '<div class="empty"><strong>살 것이 없어요</strong><p>다 먹은 재료나 레시피에서 모자란 재료를 여기에 모아 둘 수 있어요.</p></div>';
+      html += '<div class="empty"><strong>살 것이 없어요</strong><p>자주 사는 것을 눌러 바로 담아 보세요.</p>' +
+        '<div class="chips wrap empty-chips">' + ['우유', '계란', '두부', '대파', '양파', '라면'].map(function (n) {
+          var pr = C.findPreset(n, D.PRESETS);
+          return '<button type="button" class="chip" data-action="voice-try" data-value="' + esc(n + ' 장보기에 넣어줘') + '">' + (pr && pr.emoji ? pr.emoji + ' ' : '') + esc(n) + '</button>';
+        }).join('') + '</div></div>';
       return html + (extras ? '<div class="shop-extras">' + extras + '</div>' : '');
     }
 
