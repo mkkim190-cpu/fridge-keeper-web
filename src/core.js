@@ -535,12 +535,19 @@
 
   /** 그 달 가계부를 표(CSV)로: 날짜,무엇,금액,어디서. 엑셀이 한글을 읽게 맨 앞에 BOM을 붙여요. */
   function ledgerCsv(purchases, month) {
-    function cell(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    // 엑셀이 '=', '+', '-', '@'로 시작하는 글을 수식으로 실행하지 않게 앞에 '를 붙여요(숫자는 그대로).
+    function cell(v) {
+      v = String(v === null || v === undefined ? '' : v);
+      if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+      return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }
     var rows = spendRows(purchases).filter(function (r) { return monthOf(r.at) === month; })
       .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
     var total = rows.reduce(function (a, r) { return a + r.price; }, 0);
-    return '\ufeff날짜,무엇,금액,어디서\n' + rows.map(function (r) { return [r.at, r.name, r.price, r.source || ''].map(cell).join(','); }).join('\n') +
-      (rows.length ? '\n' : '') + ',합계,' + total + ',\n';
+    // 엑셀은 줄바꿈을 \r\n으로 읽는 게 가장 안전해요.
+    var lines = ['날짜,무엇,금액,어디서'].concat(rows.map(function (r) { return [cell(r.at), cell(r.name), String(Number(r.price) || 0), cell(r.source || '')].join(','); }));
+    lines.push(',합계,' + total + ',');
+    return '\ufeff' + lines.join('\r\n') + '\r\n';
   }
 
   /** 한 달 식비 예산 상태: 쓴 돈, 남은 돈, 남은 날(오늘 포함), 하루에 쓸 수 있는 돈 */
