@@ -3414,6 +3414,32 @@
         voiceSay('answer', '🐷 ' + esc(line), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: line });
         return true;
       }
+      case 'plan-meals': {
+        var curM = planMealsSetting();
+        var hasM = curM.indexOf(cmd.meal) >= 0;
+        var mWord = C.MEAL_LABEL[cmd.meal];
+        if (hasM === cmd.on) {
+          voiceSay('answer', C.josa(mWord, '은', '는') + ' 이미 식단에 ' + (cmd.on ? '들어 있어요.' : '없어요.'));
+          return true;
+        }
+        if (!cmd.on && curM.length === 1) { voiceSay('answer', '끼니를 하나는 남겨야 해요.'); return true; }
+        closeSheet(true); setView('plan');
+        ACTIONS['plan-meal']({ dataset: { value: cmd.meal } });
+        return true;
+      }
+      case 'plan-empty': {
+        if (!activePlan()) { voiceSay('answer', '지울 식단이 없어요.'); return true; }
+        if (cmd.whole) {
+          closeSheet(true); setView('plan');
+          commit(function () { state.plan = null; }, { msg: '식단을 지웠어요.' });
+          return true;
+        }
+        var ei = voicePlanIndex(cmd.day, cmd.meal);
+        if (ei < 0) { voiceSay('answer', dayWord(cmd.day) + ' 식단이 없어요.'); return true; }
+        closeSheet(true); setView('plan');
+        ACTIONS['plan-clear']({ dataset: { index: String(ei) } });
+        return true;
+      }
       case 'plan-what': case 'plan-swap': case 'plan-cooked': {
         var pi = voicePlanIndex(cmd.day, cmd.meal);
         if (pi < 0) {

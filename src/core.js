@@ -1102,7 +1102,7 @@
       if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게)/.test(t)) return 'theme';
       if (/(글씨|글자|폰트|화면)/.test(t) && /(크게|키워|확대|잘\s*안\s*보|작게|줄여|원래|보통)/.test(t)) return /(작게|줄여|원래|보통)/.test(t) ? 'text-normal' : 'text-big';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
-      if (inRecipes.length && (/(식단에|식단으로)/.test(t) || (/(내일|모레|오늘)/.test(t) && /(아침|점심|저녁)/.test(t))) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
+      if (inRecipes.length && (/(식단에|식단으로)/.test(t) || /(내일|모레|오늘|주말|요일|아침에|점심에|저녁에|아침으로|점심으로|저녁으로)/.test(t)) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
       if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀|류)?\s*(뭐\s*있|뭐\s*남|있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
       if (inRecipes.length && /재료/.test(t) && /(장보기|사야|담아|넣어|주문)/.test(t)) return 'recipe-shop';
       if (inRecipes.length && /(할\s*수\s*있|만들\s*수\s*있|해\s*먹을\s*수|재료\s*(있|돼|되|다\s*있|충분)|뭐\s*(필요|없|모자|더\s*사))/.test(t)) return 'recipe-can';
@@ -1136,6 +1136,10 @@
       if (/(레시피|요리법)\s*(추가|쓰기|쓸래|적을래|적기|만들기|새로)/.test(t) || /(새\s*레시피|레시피\s*쓸)/.test(t)) return 'recipe-new';
       if (inRecipes.length && /(시간|몇\s*분|오래\s*걸|얼마나\s*걸|걸려)/.test(t)) return 'recipe';
       if (/(식단|메뉴)/.test(t) && /(장보기|장\s*볼|살\s*거|사야|필요한|모자란)/.test(t) && !/(보여|열어|화면)/.test(t)) return 'plan-shop';
+      // '아침도 식단에 넣어줘', '점심은 빼줘': 식단에 짤 끼니를 켜고 꺼요.
+      if (/(아침|점심|저녁)\s*(도|은|는|을|를)?\s*(식단|끼니)?\s*(에|에서)?\s*(넣어|추가|포함|짜|빼|제외|없애)/.test(t) && !inItems.length && !inPresets.length) return 'plan-meals';
+      if (/(식단|메뉴)/.test(t) && /(지워|비워|없애|삭제|취소)/.test(t)) return 'plan-empty';
+      if (/(아침|점심|저녁)/.test(t) && /(다른\s*(거|걸|메뉴|요리)|딴\s*거)/.test(t) && /(바꿔|해\s*줘|줘|먹)/.test(t)) return 'plan-swap';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|없어서|담아)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
       }
@@ -1197,6 +1201,19 @@
             else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(t)) extra.little = true;
           }
           return out(intent, Object.assign(extra, { names: names }));
+        case 'plan-meals':
+          return out('plan-meals', Object.assign(extra, {
+            meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : 'dinner',
+            on: !/(빼|제외|없애)/.test(t)
+          }));
+        case 'plan-empty': {
+          var whole = !/(오늘|내일|모레|주말|요일|아침|점심|저녁)/.test(t);
+          return out('plan-empty', Object.assign(extra, {
+            whole: whole,
+            day: whole ? null : voiceDay(t, ctx.today),
+            meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : /저녁/.test(t) ? 'dinner' : null
+          }));
+        }
         case 'plan-swap': case 'plan-what': case 'plan-cooked':
           return out(intent, Object.assign(extra, {
             day: voiceDay(t, ctx.today),
@@ -1273,7 +1290,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|spend-top|theme|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|spend-top|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
