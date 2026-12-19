@@ -1364,3 +1364,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
   .toolbar #sort { max-width: 92px; }
 }
 .spend-cats { margin-top: 12px; } .spend-cats .name { min-width: 7em; }
+.more-settings { border-top: 1px solid var(--line); padding-top: 10px; }
+.more-settings > summary { cursor: pointer; font-weight: 700; color: var(--ink-soft, inherit); padding: 6px 0; }
+.more-settings[open] > summary { margin-bottom: 10px; }
+.more-settings > .stack { margin-bottom: 14px; }

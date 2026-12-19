@@ -2547,6 +2547,8 @@
       '<output aria-live="polite">' + soonDays() + '일</output>' +
       '<button class="step" data-action="soon-step" data-dir="1" aria-label="하루 늘리기"' + (soonDays() >= 7 ? ' disabled' : '') + '>+</button></div></div>';
 
+    // 자주 안 쓰는 것(책갈피·백업·처음부터)은 '더 보기'에 접어 둬요.
+    html += '<details class="more-settings"' + (s && s.moreOpen ? ' open' : '') + '><summary>더 보기 · 책갈피, 백업, 처음부터</summary>';
     html += '<div class="stack"><h3>주문목록에서 바로 열기' + infoTip('쇼핑몰 웹사이트 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
       (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 앱에서는 공유 → 냉장고지기를 쓰세요.') + '</h3>' +
       '<div class="row"><button class="btn btn-sm" data-action="copy-bookmarklet">책갈피 주소 복사</button>' +
@@ -2578,6 +2580,7 @@
       armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
+    html += '</details>';
     html += '<p class="hint"><button class="link-btn" data-action="news-open">냉장고지기 ' + APP_VERSION + '</button> ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
@@ -3931,6 +3934,12 @@
       reader.readAsText(t.files[0]);
     }
   });
+
+  // 설정 '더 보기'를 펼친 채로 두기(백업 버튼 등으로 창을 다시 그려도)
+  document.addEventListener('toggle', function (e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains('more-settings') && ui.sheet && ui.sheet.type === 'settings') ui.sheet.moreOpen = t.open;
+  }, true);
 
   document.addEventListener('submit', function (e) {
     e.preventDefault();
