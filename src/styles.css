@@ -1499,3 +1499,8 @@ html.big-text .brand-date { white-space: nowrap; }
 .sets-fold > summary.suggest-title { padding: 8px 14px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 8px; }
 .sets-fold > summary.suggest-title::before { color: var(--muted); font-size: 11px; }
 .sets-fold > summary .hint { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
+
+/* 다음 배지 줄: 바탕에 묻히던 진행 막대를 흰 카드 안에 넣어 남은 만큼 보이게 */
+.next-medal { background: var(--surface); border-radius: 16px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.next-medal .next-bar { flex-basis: 100%; background: var(--surface-2); }
+details.medals > summary .hint { margin-left: 4px; }
