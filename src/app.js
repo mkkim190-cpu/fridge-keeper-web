@@ -72,12 +72,13 @@
   function renderFridgeSwitch() {
     var cur = currentFridge();
     var many = state.fridges.length > 1;
+    // 냉장고가 하나면 고를 게 없으니 숨겨요(추가는 설정 → 내 냉장고).
+    if (!many) return '';
     var html = '<div class="fridge-switch" role="group" aria-label="냉장고 고르기">';
     if (many) html += '<button class="chip" data-action="pick-fridge" data-value="all" aria-pressed="' + (cur === 'all') + '">전체</button>';
     html += state.fridges.map(function (f) {
       return '<button class="chip" data-action="pick-fridge" data-value="' + esc(f.id) + '" aria-pressed="' + (cur === f.id) + '">🧊 ' + esc(f.name) + '</button>';
     }).join('');
-    if (state.fridges.length < 10) html += '<button class="chip chip-add" data-action="add-fridge">＋ 냉장고 추가</button>';
     return html + '</div>';
   }
 
@@ -1077,9 +1078,12 @@
     html += renderNewsBanner();
     html += todaysPick();
 
-    html += '<button class="entry" data-action="open-import">' + icon('receipt') +
-      '<span class="entry-txt"><strong>구매내역·영수증 가져오기</strong>' +
-      '<span>쇼핑몰 주문목록, 마트 영수증 사진으로 한 번에</span></span>' + icon('right') + '</button>';
+    // 처음(재료 없음)에만 큰 카드로, 그 뒤엔 검색줄 옆 작은 버튼으로 둬요.
+    if (!items.length) {
+      html += '<button class="entry" data-action="open-import">' + icon('receipt') +
+        '<span class="entry-txt"><strong>구매내역·영수증 가져오기</strong>' +
+        '<span>쇼핑몰 주문목록, 마트 영수증 사진으로 한 번에</span></span>' + icon('right') + '</button>';
+    }
 
     html += '<div class="seg" role="group" aria-label="보관 위치">' +
       segBtn('all', '전체', sum.total) +
@@ -1088,11 +1092,12 @@
 
     html += '<div class="toolbar">' +
       '<label class="search">' + icon('search') + '<span class="sr-only">재료 검색</span>' +
-      '<input id="q" type="search" placeholder="재료 검색 (초성도 돼요: ㄷㅍ)" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
+      '<input id="q" type="search" placeholder="재료 검색 · ㄷㅍ도 OK" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
       '<label class="sr-only" for="sort">정렬</label>' +
       '<select id="sort" class="select" data-bind="sort">' +
       opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
-      '</select></div>';
+      '</select>' +
+      (items.length ? '<button class="btn btn-sm import-mini" data-action="open-import" aria-label="구매내역·영수증 가져오기" title="구매내역·영수증 가져오기"><span aria-hidden="true">🧾</span><span class="mini-txt"> 가져오기</span></button>' : '') + '</div>';
     if (ui.status !== 'all') {
       html += '<div class="filter-on"><button class="chip" data-action="status" data-value="all" aria-pressed="true">' +
         (ui.status === 'expired' ? '기한 지난 것만' : '곧 먹을 것만') + ' 보는 중 ✕</button></div>';

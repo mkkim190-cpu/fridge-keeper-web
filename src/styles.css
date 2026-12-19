@@ -1357,3 +1357,9 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .ledger-empty { margin: 6px 0 14px; }
 .shop-est { margin: 0 0 4px; }
 .bad-txt { color: #e05555; font-weight: 700; }
+.import-mini { white-space: nowrap; flex: none; }
+@media (max-width: 480px) {
+  .import-mini .mini-txt { display: none; }
+  .import-mini { padding: 0 10px; font-size: 18px; }
+  .toolbar #sort { max-width: 92px; }
+}
