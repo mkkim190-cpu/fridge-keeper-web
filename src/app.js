@@ -3438,6 +3438,20 @@
         voiceSay('answer', '🐷 ' + esc(topLine), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: topLine });
         return true;
       }
+      case 'waste-ask': {
+        var wFrom = cmd.period === 'week' ? C.addDays(today, -6) : today.slice(0, 8) + '01';
+        var wl = state.history.filter(function (h) { return h.action === 'wasted' && typeof h.at === 'string' && h.at >= wFrom && h.at <= today; });
+        var wWhen = cmd.period === 'week' ? '이번 주' : '이번 달';
+        if (!wl.length) { voiceSay('answer', '🌱 ' + wWhen + '에는 버린 재료가 없어요. 잘하고 있어요!', { say: wWhen + '에는 버린 재료가 없어요.' }); return true; }
+        var wc = {};
+        wl.forEach(function (h) { wc[h.name] = (wc[h.name] || 0) + 1; });
+        var top = Object.keys(wc).sort(function (a, b) { return wc[b] - wc[a]; }).slice(0, 3);
+        var wMoney = wl.reduce(function (a, h) { return a + (h.price || 0); }, 0);
+        var wList = top.map(function (n) { return n + (wc[n] > 1 ? ' ' + wc[n] + '번' : ''); }).join(', ');
+        var wMsg = wWhen + ' ' + wl.length + '번 버렸어요. 자주 버린 건 ' + wList + C.josa(wList, '이에요', '예요') + '.' + (wMoney ? ' 약 ' + won(wMoney) + '어치예요.' : '');
+        voiceSay('answer', '🗑️ ' + esc(wMsg), { buttons: [['voice-nav', '기록 보기', 'stats']], say: wMsg, next: ['곧 상하는 거 뭐야', '이번 주 어땠어'] });
+        return true;
+      }
       case 'summary': {
         var from = cmd.period === 'month' ? today.slice(0, 8) + '01' : C.addDays(today, -6);
         var inP = function (d) { return typeof d === 'string' && d >= from && d <= today; };
