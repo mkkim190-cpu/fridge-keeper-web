@@ -812,7 +812,7 @@
    */
   function parseWon(text) {
     // '만들어', '만큼', '말이 만들' 같은 낱말의 '만'은 금액이 아니에요.
-    var t = String(text || '').replace(/,/g, '').replace(/만(?=(들|드|든|큼|나|날|족|약|두|져|지|점|화))/g, ' ');
+    var t = String(text || '').replace(/,/g, '').replace(/만(?=(들|드|든|큼|나|날|족|약|두|져|지|점|화|둥))/g, ' ');
     var m = t.match(/([0-9.]+|[영공일이삼사오육칠팔구십백천만]+)(?:[\s0-9.영공일이삼사오육칠팔구십백천만]*)(원|만|천)/);
     if (!m) return null;
     var start = t.indexOf(m[0]);
@@ -967,7 +967,7 @@
     ['fridge', /(냉장고|재료\s*목록|내\s*재료|홈|처음\s*화면)/]
   ];
 
-  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자/], ['편의점', /편의점/], ['외식', /외식|식당|점심|저녁\s*밥|아침\s*밥|김밥|분식|국밥|백반|회식/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼/]];
+  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자|배민|요기요|쿠팡이츠/], ['편의점', /편의점/], ['외식', /외식|식당|점심|저녁\s*밥|아침\s*밥|김밥|분식|국밥|백반|회식/], ['간식·카페', /카페|커피|간식/], ['간식·카페', /빵집/], ['온라인 장보기', /쿠팡|컬리|ssg|쓱/i], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼|코스트코|트레이더스|홈플러스|정육점/]];
 
   /** 요리 맛 분류(말로 '매운 거', '국물', '가벼운 거', '달달한 거', '고기 요리' 고를 때) */
   function recipeTastes(r) {
@@ -1061,7 +1061,8 @@
     var inShop = mentionedNames(t, shopNames);
     if (!inShop.length) { var fs = fuzzyNames(t, shopNames); if (fs.names.length) { inShop = fs.names; t = fs.text; } }
     var amount = parseWon(t);
-    var hasWon = /원/.test(t) || (/(만|천)/.test(t) && amount >= 1000);
+    // '원' 없이 '2만', '삼천'만 말하면, 그 뒤가 끝이거나 '썼어·들었어·짜리' 같을 때만 금액이에요('이천 쌀', '오만둥이'는 아님).
+    var hasWon = /원/.test(t) || (/[0-9영공일이삼사오육칠팔구십백천만]\s*(만|천)\s*(썼|들|나갔|결제|냈|줬|짜리|어치|정도|$)/.test(t) && amount >= 1000);
 
     var namesFor = function () {
       var list = voiceItemsText(t);
@@ -1108,7 +1109,7 @@
       if (!amount && /(얼마|몇\s*원|금액|지출|식비|예산|가계부)/.test(t) && /(썼|씀|나갔|남았|남은|얼마|지출|알려|어때)/.test(t) && !/(정해|바꿔|설정|열어|보여|화면|내보내|엑셀|표|기한|유통|상하|상할|시간|걸려|걸리)/.test(t)) return 'spend-ask';
       if (/(식비|예산)/.test(t) && amount >= 10000 && (/(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t) || !/(썼|씀|결제|지출|냈|나갔)/.test(t))) return 'budget';
       if (amount && hasWon && /(썼|씀|결제|지출|냈|나갔|들었|샀|시켜|시켰|먹었)/.test(t)) return 'spend';
-      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자|점심|식당|김밥|분식|국밥|백반|회식)/.test(t)) return 'spend';
+      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자|점심|식당|김밥|분식|국밥|백반|회식|쿠팡|컬리|이마트|홈플러스|롯데마트|코스트코|트레이더스|ssg|배민|요기요|쿠팡이츠|시장|빵집|정육점)/.test(t)) return 'spend';
       if (amount && hasWon && inPresets.length && !/(예산|얼마|남았|남은|넣어|추가|장보기에)/.test(t)) return 'spend';
       if (/^(다시|한\s*번\s*더)\s*(말해|얘기해|알려)|^뭐라고(요|\?)?$|^(잘\s*)?못\s*들었/.test(t)) return 'repeat';
       if (inItems.length && /이름/.test(t) && /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경)/.test(t)) return 'rename';
