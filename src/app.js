@@ -2909,7 +2909,7 @@
   var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
-    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['recommend', '🍳 요리 추천'],
+    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['summary', '📊 요약 듣기'], ['recommend', '🍳 요리 추천'],
     ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
 
@@ -3288,6 +3288,20 @@
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
         return true;
       }
+      case 'summary': {
+        var from = cmd.period === 'month' ? today.slice(0, 8) + '01' : C.addDays(today, -6);
+        var inP = function (d) { return typeof d === 'string' && d >= from && d <= today; };
+        var ate = state.history.filter(function (h) { return h.action === 'consumed' && inP(h.at); }).length;
+        var threw = state.history.filter(function (h) { return h.action === 'wasted' && inP(h.at); }).length;
+        var cookedN = state.cooked.filter(function (c) { return inP(c.at); }).length;
+        var spentN = state.purchases.reduce(function (a, p) { return p && p.price > 0 && inP(p.at) ? a + p.price : a; }, 0);
+        var lbl = cmd.period === 'month' ? '이번 달' : '최근 일주일';
+        var mood = !ate && !threw ? '🐣' : threw === 0 ? '🌟' : threw <= ate / 4 ? '😊' : '🥲';
+        var line = lbl + ' 동안 재료 ' + ate + '개를 먹고 ' + threw + '개를 버렸어요. 요리 ' + cookedN + '번, 식비 ' + won(spentN) + '.' +
+          (threw === 0 && ate ? ' 하나도 안 버렸어요, 최고예요!' : threw > ate / 4 ? ' 기한 알림을 자주 보면 덜 버릴 수 있어요.' : '');
+        voiceSay('answer', mood + ' ' + esc(line), { buttons: [['voice-nav', '기록 보기', 'stats']], say: line });
+        return true;
+      }
       case 'shop-clear': {
         var left = state.shopping.length;
         if (!left) { voiceSay('answer', '장보기 목록이 이미 비어 있어요.'); return true; }
@@ -3345,7 +3359,7 @@
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {
-        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '이번 달 얼마 썼어', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
+        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '이번 달 얼마 썼어', '이번 주 어땠어', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
           return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
         }).join('') + '</div>';
       } else if (r.html) body += '<div>' + r.html + '</div>';
