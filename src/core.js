@@ -1212,7 +1212,10 @@
       mk('cleanweek', '✨', '버린 것 없는 한 주', '최근 7일 동안 3번 넘게 먹고 하나도 안 버리기', weekWaste ? 0 : weekEat, 3),
       mk('budget', '🐷', '예산 지킴이', '한 달 식비를 정하고 지난달을 예산 안에서 끝내기', b && prevSpent > 0 && prevSpent <= b ? 1 : 0, 1),
       mk('check', '🔍', '냉장고 점검', '냉장고 점검 한 번 끝내기', st.settings && st.settings.lastCheck ? 1 : 0, 1),
-      mk('voice10', '🎙️', '말로 척척', '말로 하기 10번 성공', voiceOk, 10)
+      mk('voice10', '🎙️', '말로 척척', '말로 하기 10번 성공', voiceOk, 10),
+      mk('import1', '🧾', '영수증 박사', '구매내역이나 영수증으로 재료 한 번에 넣기', (st.imports || []).length, 1),
+      mk('plan1', '📅', '식단 계획러', '일주일 식단 짜기', st.plan && st.plan.days && st.plan.days.length ? 1 : 0, 1),
+      mk('myrecipe1', '📝', '나만의 레시피', '내 레시피 하나 적어 두기', (st.myRecipes || []).length, 1)
     ];
   }
 
