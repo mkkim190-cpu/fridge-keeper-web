@@ -90,6 +90,7 @@
     query: '',
     sort: 'expiry',
     recipeFilter: 'all',
+    recipeTaste: null,
     recipeQuery: '',
     recipeFocus: null,
     chef: { wish: '', busy: false, error: '', results: [], ctl: null },
@@ -1673,6 +1674,8 @@
     return C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS);
   }
 
+  var TASTES = [['spicy', '🌶️', '매콤'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기']];
+
   function passesRecipeFilter(m, key) {
     if (key === 'urgent') return m.urgentCount > 0;
     if (key === 'ready') return !m.missing.length;
@@ -1697,6 +1700,9 @@
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
         esc(f.label) + ' <span class="sub">' + n + '</span></button>';
     }).join('') + '</div>';
+    html += '<div class="chips taste-chips" role="group" aria-label="맛으로 거르기">' + TASTES.map(function (tz) {
+      return '<button class="chip chip-sm" data-action="recipe-taste" data-value="' + tz[0] + '" aria-pressed="' + (ui.recipeTaste === tz[0]) + '">' + tz[1] + ' ' + esc(tz[2]) + '</button>';
+    }).join('') + '</div>';
 
     html += '<div id="recipe-results">' + renderRecipeResults() + '</div>';
     return html;
@@ -1706,6 +1712,7 @@
     var q = C.normalize(ui.recipeQuery);
     var list = recipeMatches().filter(function (m) {
       if (!passesRecipeFilter(m, ui.recipeFilter)) return false;
+      if (ui.recipeTaste && C.recipeTastes(m.recipe).indexOf(ui.recipeTaste) < 0) return false;
       if (!q) return true;
       return C.textMatches(m.recipe.name, q) || m.recipe.ingredients.some(function (i) { return C.textMatches(i, q); });
     });
@@ -4539,6 +4546,7 @@
       var n = state.shopping.filter(function (s) { return s.done; }).length;
       commit(function () { state.shopping = state.shopping.filter(function (s) { return !s.done; }); }, { msg: '산 것 ' + n + '개를 지웠어요.' });
     },
+    'recipe-taste': function (el) { ui.recipeTaste = ui.recipeTaste === el.dataset.value ? null : el.dataset.value; ui.recipeFocus = null; render(); },
     'recipe-filter': function (el) { ui.recipeFilter = el.dataset.value; ui.recipeFocus = null; render(); },
     'recipe-shop': function (el) {
       var r = findRecipe(el.dataset.key);
