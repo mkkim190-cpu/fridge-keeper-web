@@ -936,6 +936,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛡️', title: '물어보면 먼저 확인해요', text: '"두부 버려야 돼?"는 기한을 보고 대답, "다 버릴까?"는 "응·아니"로 확인한 뒤에 해요', action: 'voice-open' },
     { emoji: '🗣️', title: '말로 메뉴 고르기', text: '"감자로 뭐 해먹지" → "다른 거" → "좋아"라고 하면 한 단계씩 같이 만들어요', action: 'voice-open' },
     { emoji: '👩‍🍳', title: '말로 요리하기', text: '"김치찌개 만드는 법 읽어줘" → "다음", "이전", "다시"로 한 단계씩', action: 'voice-open' },
     { emoji: '⏰', title: '요리 타이머', text: '만드는 법의 ⏰ 5분을 누르거나 "타이머 10분"이라고 말해 보세요', action: 'voice-open' },
