@@ -935,6 +935,9 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '☀️', title: '말로 오늘 브리핑·점검', text: '"굿모닝", "냉장고 점검하자", "기한 지난 거 다 버려", "고기 뭐 있어"', action: 'voice-open' },
+    { emoji: '📌', title: '말로 메뉴 정하기', text: '"내일 저녁 김치찌개로 해줘", "10분 안에 만들 수 있는 거", "다 샀어"', action: 'voice-open' },
+    { emoji: '🗑️', title: '기한 지난 재료는 버림 버튼', text: '목록에서 바로 정리하고, 잘못 눌렀으면 되돌리기', view: 'fridge' },
     { emoji: '🏅', title: '귀여운 배지 모으기', text: '버리지 않고 먹기, 요리하기, 예산 지키기로 배지가 모여요. 기록 화면에서 보세요', view: 'stats' },
     { emoji: '📅', title: '말로 기한·식단·쓴 돈', text: '"두부 유통기한 내일까지", "내일 식단 뭐야", "이번 달 얼마 썼어"', action: 'voice-open' },
     { emoji: '🎙️', title: '말 한마디로 다 해요', text: '위쪽 🎙️을 누르고 "두부 다 먹었어", "배달 18000원 썼어", "오늘 뭐 먹지"처럼 말해 보세요', action: 'voice-open' },
@@ -956,8 +959,10 @@
     { emoji: '▥', title: '바코드로 넣기', text: '재료 넣기 → 바코드', action: 'add-item' }
   ];
 
-  function newsUnseen() { return keyGet(NEWS_KEY) !== APP_VERSION; }
-  function markNewsSeen() { keySet(NEWS_KEY, APP_VERSION); }
+  // 새 기능을 더하면(목록 길이가 바뀌면) 한 번 더 알려 줘요.
+  function newsRev() { return APP_VERSION + '#' + WHATS_NEW.length; }
+  function newsUnseen() { return keyGet(NEWS_KEY) !== newsRev(); }
+  function markNewsSeen() { keySet(NEWS_KEY, newsRev()); }
 
   function renderNewsBanner() {
     // 처음 쓰는 사람(예시 화면)에게는 보이지 않고 바로 본 것으로 둡니다.
