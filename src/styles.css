@@ -1450,3 +1450,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 /* 파먹기 맛 고르기: 작은 칩 한 줄 */
 .taste-chips { margin-top: 6px; }
 .taste-chips .chip-sm { padding: 4px 10px; font-size: 13px; min-height: 30px; }
+
+/* 글씨 크게(설정·말로): 화면 전체를 조금 키워요 */
+html.big-text body { zoom: 1.12; }
+html.big-text .brand-date { white-space: nowrap; }

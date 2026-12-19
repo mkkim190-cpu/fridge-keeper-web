@@ -2054,6 +2054,14 @@
   }
 
   var SERVINGS_KEY = 'fridge-keeper/servings';
+  // 글씨 크게: 이 기기에서만 기억해요(가족 기기마다 다를 수 있어서).
+  var BIG_TEXT_KEY = 'fridge-keeper/big-text';
+  function bigTextOn() { try { return localStorage.getItem(BIG_TEXT_KEY) === '1'; } catch (e) { return false; } }
+  function setBigText(on) {
+    try { if (on) localStorage.setItem(BIG_TEXT_KEY, '1'); else localStorage.removeItem(BIG_TEXT_KEY); } catch (e) { /* 무시 */ }
+    document.documentElement.classList.toggle('big-text', !!on);
+  }
+  if (typeof document !== 'undefined') document.documentElement.classList.toggle('big-text', bigTextOn());
   function servings() {
     var n = Number(localStorage.getItem(SERVINGS_KEY));
     return n >= 1 && n <= 4 ? n : 2;
@@ -2696,6 +2704,8 @@
           '<button class="step" data-action="notify-hour" data-dir="1" aria-label="한 시간 늦추기"' + (nt.hour >= 22 ? ' disabled' : '') + '>+</button></div></div>';
       }
     }
+    html += '<div class="setting"><div><h3>글씨 크게' + infoTip('글씨와 버튼을 조금 크게 보여 줘요. 이 기기에만 적용돼요. 말로 "글씨 크게 해줘"라고 해도 돼요.') + '</h3></div>' +
+      '<button class="switch" role="switch" aria-checked="' + bigTextOn() + '" data-action="big-text-toggle" aria-label="글씨 크게"><span></span></button></div>';
     html += '<div class="setting"><div><h3>임박 기준' + infoTip('유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.') + '</h3></div>' +
       '<div class="stepper"><button class="step" data-action="soon-step" data-dir="-1" aria-label="하루 줄이기"' + (soonDays() <= 1 ? ' disabled' : '') + '>−</button>' +
       '<output aria-live="polite">' + soonDays() + '일</output>' +
@@ -3496,6 +3506,12 @@
         if (!la) { voiceSay('answer', '아직 드린 대답이 없어요. 무엇이든 물어봐 주세요.', { say: '아직 드린 대답이 없어요.' }); return true; }
         ui.voiceIntent = la.intent;
         voiceSay('answer', la.html, la.extra);
+        return true;
+      }
+      case 'text-big': case 'text-normal': {
+        var big = cmd.intent === 'text-big';
+        setBigText(big);
+        voiceSay('answer', big ? '🔎 글씨를 크게 했어요. 원래대로 하려면 "글씨 작게 해줘"라고 하세요.' : '글씨를 원래 크기로 했어요.', { say: big ? '글씨를 크게 했어요.' : '글씨를 원래 크기로 했어요.' });
         return true;
       }
       case 'speak-on': case 'speak-off': {
@@ -4605,6 +4621,7 @@
       ACTIONS['show-recipe'](el);
     },
     'cook-open': function (el) { openCookSheet(el.dataset.key); },
+    'big-text-toggle': function () { setBigText(!bigTextOn()); renderSheet(); showToast(bigTextOn() ? '글씨를 크게 했어요.' : '글씨를 원래 크기로 했어요.'); },
     'notify-toggle': function () { setReminders(!state.settings.notify.enabled); },
     'notify-hour': function (el) {
       var h = Math.min(22, Math.max(5, state.settings.notify.hour + Number(el.dataset.dir)));
