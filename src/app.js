@@ -918,10 +918,14 @@
 
   /* ---------- 새로 생긴 기능 ---------- */
 
-  var APP_VERSION = '0.25';
+  var APP_VERSION = '0.26';
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧾', title: '식비 가계부', text: '기록 → 일별·주별·월별 지출, 마트에서 쓴 돈도 바로 적기', view: 'stats' },
+    { emoji: '🐷', title: '한 달 식비 예산', text: '남은 돈·하루 쓸 돈을 보고, 식단은 더 살 게 적은 요리부터', view: 'stats' },
+    { emoji: '🔔', title: '기한 알림은 종 아이콘에', text: '위쪽 🔔을 누를 때만 펼쳐져서 첫 화면이 가벼워졌어요', view: 'fridge' },
+    { emoji: '🍳', title: '이 재료로 만들 요리', text: '재료를 누르면 그 재료가 들어가는 요리 3개', view: 'fridge' },
     { emoji: '🎤', title: '말로 재료 넣기', text: '구매내역 가져오기 → 🎤 "대파 두 단, 두부 한 모, 우유"', action: 'open-import' },
     { emoji: '📅', title: '유통기한 사진으로 읽기', text: '재료 넣기 → 유통기한 옆 📷 사진. 제조일 말고 기한 날짜를 골라요', action: 'add-item' },
     { emoji: '🔎', title: '초성 검색', text: 'ㄷㅍ → 대파, ㄱㅊㅉㄱ → 김치찌개', view: 'fridge' },
@@ -1061,31 +1065,17 @@
   function renderFridge() {
     var items = fridgeItems();
     var sum = C.summarize(items, today, soonDays());
-    var html = '<p class="hello">' + esc(state.settings.nickname) + '님의 냉장고</p>' + renderFridgeSwitch();
+    var html = renderFridgeSwitch();
 
     if (state.sample) {
       html += '<div class="banner"><p>지금 보이는 재료와 기록은 <strong>예시</strong>예요. 둘러본 뒤 비우고 내 냉장고를 채워 보세요.</p>' +
         '<button class="btn btn-sm" data-action="clear-sample">예시 비우고 시작</button></div>';
     }
 
-    var attention = sum.today + sum.soon;
-    // 냉장고 문: 얼굴이 말을 걸고, 상태 숫자는 자석, 오늘 추천은 자석으로 붙인 쪽지
-    var say = heroSay(sum, items);
-    html += '<section class="hero" aria-label="오늘의 냉장고">' +
-      '<div class="hero-text"><h2 class="hero-say">' + say.title + '</h2><p class="hero-sub">' + esc(say.sub) + '</p></div>' +
-      '<span class="hero-face" aria-hidden="true">' + faceSvg(faceMood(sum, attention)) + '</span></section>';
-    html += '<div class="stats3" role="group" aria-label="상태로 거르기">' +
-      tile('expired', sum.expired, '기한 지남', 'm-bad') +
-      tile('attention', attention, soonDays() + '일 안에 먹기', 'm-warn') +
-      tile('all', sum.total, '전체 재료', 'm-all') +
-      '</div>';
+    // 기한 알림은 위쪽 🔔을 눌렀을 때만 펼쳐요.
+    if (ui.alertsOpen) html += renderAlertsPanel(sum, items);
     html += renderNewsBanner();
     html += todaysPick();
-
-    if (!state.sample && C.checkDue(items, state.settings.lastCheck, today)) {
-      html += '<button class="entry entry-check" data-action="check-start"><span class="entry-ico" aria-hidden="true">🧹</span>' +
-        '<span class="entry-txt"><strong>냉장고 점검할 때예요</strong><span>' + items.length + '개를 하나씩 ‘있어요·먹었어요·버렸어요’로 1분 정리</span></span>' + icon('right') + '</button>';
-    }
 
     html += '<button class="entry" data-action="open-import">' + icon('receipt') +
       '<span class="entry-txt"><strong>구매내역·영수증 가져오기</strong>' +
@@ -1102,13 +1092,18 @@
       '<label class="sr-only" for="sort">정렬</label>' +
       '<select id="sort" class="select" data-bind="sort">' +
       opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
-      '</select>' + (items.length ? '<button class="btn btn-sm check-btn" data-action="check-start" title="냉장고 점검">🧹 점검</button>' : '') + '</div>';
+      '</select></div>';
+    if (ui.status !== 'all') {
+      html += '<div class="filter-on"><button class="chip" data-action="status" data-value="all" aria-pressed="true">' +
+        (ui.status === 'expired' ? '기한 지난 것만' : '곧 먹을 것만') + ' 보는 중 ✕</button></div>';
+    }
 
     var inLocation = items.filter(function (it) { return ui.location === 'all' || it.location === ui.location; });
     var cats = D.CATEGORIES.filter(function (c) {
       return c.name === ui.category || inLocation.some(function (it) { return it.category === c.name; });
     });
-    if (cats.length > 1 || ui.category !== 'all') {
+    // 재료가 적을 땐 종류 칩을 숨겨 화면을 가볍게 둬요.
+    if ((cats.length > 1 && inLocation.length >= 12) || ui.category !== 'all') {
       html += '<div class="chips" role="group" aria-label="종류">' +
         '<button class="chip" data-action="category" data-value="all" aria-pressed="' + (ui.category === 'all') + '">전체</button>' +
         cats.map(function (c) {
@@ -1118,6 +1113,40 @@
 
     html += '<div id="fridge-results" class="group">' + renderFridgeResults() + '</div>';
     return html;
+  }
+
+  /** 🔔 패널: 냉장고 얼굴 인사, 상태 자석(누르면 거르기), 점검 */
+  function renderAlertsPanel(sum, items) {
+    var attention = sum.today + sum.soon;
+    var say = heroSay(sum, items);
+    var html = '<section class="alerts-panel" id="alerts-panel" aria-label="기한 알림">' +
+      '<button class="icon-btn alerts-x" data-action="alerts-toggle" aria-label="알림 닫기">✕</button>' +
+      '<div class="hero"><div class="hero-text"><h2 class="hero-say">' + say.title + '</h2><p class="hero-sub">' + esc(say.sub) + '</p></div>' +
+      '<span class="hero-face" aria-hidden="true">' + faceSvg(faceMood(sum, attention)) + '</span></div>' +
+      '<div class="stats3" role="group" aria-label="상태로 거르기">' +
+      tile('expired', sum.expired, '기한 지남', 'm-bad') +
+      tile('attention', attention, soonDays() + '일 안에 먹기', 'm-warn') +
+      tile('all', sum.total, '전체 재료', 'm-all') +
+      '</div>';
+    if (items.length) {
+      var due = !state.sample && C.checkDue(items, state.settings.lastCheck, today);
+      html += '<button class="btn btn-sm check-btn" data-action="check-start">🧹 ' + (due ? '점검할 때예요 · 1분 정리' : '냉장고 점검') + '</button>';
+    }
+    return html + '</section>';
+  }
+
+  function updateBell() {
+    var b = $('bell');
+    if (!b) return;
+    var sum = C.summarize(fridgeItems(), today, soonDays());
+    var n = sum.expired + sum.today + sum.soon;
+    var badge = $('bell-badge');
+    badge.hidden = !n;
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.className = 'bell-badge' + (sum.expired ? ' is-bad' : '');
+    b.setAttribute('aria-expanded', String(!!ui.alertsOpen && ui.view === 'fridge'));
+    b.setAttribute('aria-label', n ? '기한 알림 ' + n + '개' : '기한 알림');
+    b.classList.toggle('is-open', !!ui.alertsOpen && ui.view === 'fridge');
   }
 
   // 냉장고 얼굴: 기한 지난 재료가 있으면 걱정, 급한 게 있으면 보통, 다 싱싱하면 활짝.
@@ -1268,6 +1297,12 @@
     }
 
     if (todo.length) {
+      var est = todo.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases); return a + (g || 0); }, 0);
+      var bs = budgetNow();
+      if (est) {
+        html += '<p class="shop-est">예상 <strong>약 ' + won(est) + '</strong>' + (bs ? ' · 이번 달 남은 식비 ' + won(bs.left) + (bs.left < est ? ' <span class="bad-txt">모자라요</span>' : '') : '') +
+          infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. 값을 모르는 건 빼고 더했어요.', '예상 금액 안내') + '</p>';
+      }
       html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
         (todo.length >= 3 ? '<button class="btn btn-ghost btn-sm" data-action="shop-group" aria-pressed="' + (state.settings.shopGroup !== false) + '">🛒 코너별</button>' : '') +
         '<button class="btn btn-ghost btn-sm" data-action="shop-share">' + icon('share') + '목록 보내기</button></div>' +
@@ -1390,7 +1425,7 @@
     }
     var meals = planMealsSetting();
     for (var i = 0; i < n; i++) meals.forEach(function (m) { skip[C.slotKey(C.addDays(today, i), m)] = done; });
-    var res = C.planMeals({ recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today, days: n, meals: meals, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fixed, skip: skip });
+    var res = C.planMeals({ recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today, days: n, meals: meals, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fixed, skip: skip, costOf: planCostOf() });
     state.plan = {
       start: today,
       days: res.days.map(function (d) {
@@ -1413,7 +1448,7 @@
     var res = C.planMeals({
       recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today,
       days: C.daysBetween(today, p.days[p.days.length - 1].date) + 1, meals: meals,
-      soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip
+      soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip, costOf: planCostOf()
     });
     var hit = res.days.filter(function (d) { return planKey(d) === key; })[0];
     return hit ? hit.recipeId : null;
@@ -1427,8 +1462,7 @@
   function renderPlan() {
     var n = state.settings.planDays || 7;
     var plan = activePlan();
-    var html = '<h1 class="view-title">식단</h1>' +
-      '<p class="view-lede">냉장고 재료로 메뉴를 짜요. 기한이 가까운 재료부터 쓰고, 같은 요리는 겹치지 않아요.</p>';
+    var html = '<h1 class="view-title row-tip">식단' + infoTip('냉장고 재료로 메뉴를 짜요. 기한이 가까운 재료부터 쓰고, 같은 요리는 겹치지 않아요.' + (budget() ? ' 식비 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골라요.' : ''), '식단 안내') + '</h1>';
 
     html += '<div class="plan-controls"><div class="seg" role="group" aria-label="식단 기간">' +
       [3, 5, 7].map(function (k) {
@@ -1455,7 +1489,11 @@
     var unused = C.unusedUrgentItems(state.items, sim.usedItems, today, remaining, soonDays());
 
     if (shop.length) {
-      html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개</h3>' +
+      var shopCost = shop.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases); return a + (g === null ? 3000 : g); }, 0);
+      var bn = budgetNow();
+      html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개 <span class="hint">· 약 ' + won(shopCost) + '</span>' +
+        infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
+        (bn ? '<p class="hint">이번 달 남은 식비 ' + (bn.over ? '<strong class="bad-txt">' + won(bn.left) + '</strong>' : won(bn.left)) + '</p>' : '') +
         '<ul class="ings">' + shop.map(function (x) {
           var inList = inShoppingList(x.name);
           return '<li class="ing ' + (inList ? 'have' : 'miss') + '" title="' + esc(x.dishes.join(', ')) + '">' + esc(x.name) + (inList ? ' · 목록에 있음' : '') + '</li>';
@@ -1898,6 +1936,92 @@
 
   /* ---------- 화면: 기록 ---------- */
 
+  /* ---------- 식비 가계부 · 한 달 예산 ---------- */
+
+  function budget() { return state.settings.budget || 0; }
+  function budgetNow() { return budget() ? C.budgetStatus(state.purchases, budget(), today) : null; }
+  function shortWon(n) {
+    n = Math.round(n);
+    if (Math.abs(n) >= 10000) return (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '만';
+    return n.toLocaleString('ko-KR');
+  }
+  function mmdd(date) { var p = date.split('-'); return Number(p[1]) + '.' + Number(p[2]); }
+
+  function renderBudgetCard() {
+    var thisMonth = ui.month === today.slice(0, 7);
+    if (ui.budgetEdit) {
+      return '<form class="panel budget-form" id="budget-form" autocomplete="off"><label for="budget-input"><strong>한 달 식비</strong></label>' +
+        '<div class="add-row"><input class="input" id="budget-input" inputmode="numeric" placeholder="예: 400000" value="' + (budget() || '') + '">' +
+        '<button class="btn btn-primary" type="submit">정하기</button>' +
+        (budget() ? '<button class="btn" type="button" data-action="budget-clear">없애기</button>' : '') + '</div></form>';
+    }
+    if (!budget()) {
+      return '<button class="entry" data-action="budget-edit"><span class="entry-ico" aria-hidden="true">🐷</span><span class="entry-txt"><strong>한 달 식비 정하기</strong>' +
+        '<span>정해 두면 남은 돈 안에서 식단과 장보기를 맞춰 드려요</span></span>' + icon('right') + '</button>';
+    }
+    if (!thisMonth) return '';
+    var b = budgetNow();
+    var bar = Math.min(100, b.pct);
+    var msg = b.over ? '예산을 <strong>' + won(-b.left) + '</strong> 넘었어요'
+      : '남은 돈 <strong>' + won(b.left) + '</strong> · 하루 ' + won(b.perDay) + '씩';
+    return '<section class="panel budget-card' + (b.over ? ' is-over' : b.tight ? ' is-tight' : '') + '">' +
+      '<div class="budget-top"><span class="budget-pig" aria-hidden="true">' + (b.over ? '😵' : b.tight ? '🐷💦' : '🐷') + '</span>' +
+      '<div><p class="budget-num">' + won(b.spent) + ' <span class="hint">/ ' + won(b.budget) + '</span></p><p class="hint">' + msg + '</p></div>' +
+      '<button class="btn btn-ghost btn-sm" data-action="budget-edit">바꾸기</button></div>' +
+      '<div class="budget-bar"><span style="width:' + bar + '%"></span></div>' +
+      (b.tight && !b.over ? '<p class="hint">지금 속도면 달말에 약 ' + won(b.pace) + '이에요. 식단을 짜면 있는 재료로 되는 요리를 먼저 골라요.' + '</p>' : '') +
+      (b.over ? '<p class="hint">식단은 있는 재료로 되는 요리를 먼저 골라요.</p>' : '') +
+      '</section>';
+  }
+
+  function renderLedger() {
+    var period = ui.ledger || 'day';
+    var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
+    html += renderBudgetCard();
+    html += '<div class="ledger-head"><div class="seg" role="group" aria-label="가계부 보기">' +
+      [['day', '일별'], ['week', '주별'], ['month', '월별']].map(function (x) {
+        return '<button data-action="ledger-period" data-value="' + x[0] + '" aria-pressed="' + (period === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div>' +
+      '<button class="btn btn-sm" data-action="ledger-add-open">＋ 지출 적기</button></div>';
+    if (ui.ledgerAdd) {
+      html += '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
+        '<div class="row2"><div class="field"><label for="lg-name">무엇</label><input class="input" id="lg-name" maxlength="40" placeholder="예: 마트 장보기"></div>' +
+        '<div class="field"><label for="lg-price">얼마</label><input class="input" id="lg-price" inputmode="numeric" placeholder="원"></div></div>' +
+        '<div class="row2"><div class="field"><label for="lg-date">날짜</label><input class="input" type="date" id="lg-date" value="' + today + '" max="' + today + '"></div>' +
+        '<div class="field ledger-btns"><button class="btn" type="button" data-action="ledger-add-close">취소</button><button class="btn btn-primary" type="submit">적기</button></div></div></form>';
+    }
+    var rows = C.spendingBy(state.purchases, period, ui.month);
+    var total = C.spendingBy(state.purchases, 'week', ui.month).reduce(function (a, w) { return a + w.total; }, 0);
+    if (period === 'day') {
+      if (!rows.length) return html + '<p class="hint ledger-empty">' + esc(C.formatMonth(ui.month)) + '에 적힌 지출이 없어요.</p>';
+      html += '<p class="ledger-total">' + esc(C.formatMonth(ui.month)) + ' 합계 <strong>' + won(total) + '</strong></p><ul class="ledger-days">' + rows.map(function (d) {
+        var one = d.rows.length === 1 ? d.rows[0] : null;
+        return '<li><div class="ledger-day"><span>' + mmdd(d.date) + ' (' + C.weekday(d.date) + ')' + (one ? ' <span class="hint">' + esc(one.name) + '</span>' : '') + '</span><strong>' + won(d.total) + '</strong>' +
+          (one ? '<button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(one.id) + '" aria-label="' + esc(one.name) + ' 지출 지우기">✕</button>' : '') + '</div>' +
+          (one ? '' : '<ul class="ledger-rows">' + d.rows.map(function (r) {
+            return '<li><span>' + esc(r.name) + '</span><span>' + won(r.price) + '</span><button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 지출 지우기">✕</button></li>';
+          }).join('') + '</ul>') + '</li>';
+      }).join('') + '</ul>';
+      return html;
+    }
+    var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([period === 'month' && budget() ? budget() : 1]));
+    html += '<p class="ledger-total">' + (period === 'week' ? esc(C.formatMonth(ui.month)) + ' 합계 ' : '최근 6달 평균 ') + '<strong>' +
+      won(period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0) + '</strong></p>';
+    html += '<ul class="bars ledger-bars">' + rows.map(function (r) {
+      var label = period === 'week' ? mmdd(r.start) + '~' + mmdd(r.end) : Number(r.month.slice(5)) + '월';
+      var over = period === 'month' && budget() && r.total > budget();
+      return '<li class="bar-row"><span class="name">' + label + '</span><span class="bar-track"><span class="bar-fill' + (over ? ' over' : '') + '" style="width:' + Math.round(r.total / max * 100) + '%; display:block"></span></span><span class="n">' + (r.total ? shortWon(r.total) : '–') + '</span></li>';
+    }).join('') + '</ul>';
+    if (period === 'month' && budget()) html += '<p class="hint">예산 ' + won(budget()) + ' 넘은 달은 빨갛게 보여요.</p>';
+    return html;
+  }
+
+  /** 알뜰 식단: 예산을 정했으면 더 살 재료 값이 적은 요리를 먼저 골라요. */
+  function planCostOf() {
+    if (!budget()) return null;
+    return function (m) { return C.missingCost(m, state.purchases); };
+  }
+
   function renderStats() {
     var thisMonth = today.slice(0, 7);
     var st = C.monthlyStats(state.history, ui.month);
@@ -1907,8 +2031,10 @@
       '<button class="icon-btn" data-action="month" data-step="1" aria-label="다음 달"' + (ui.month >= thisMonth ? ' disabled' : '') + '>' + icon('right') + '</button>' +
       '</div>';
 
+    html += renderLedger();
+
     var pct = Math.round(st.wasteRate * 100);
-    html += '<div class="stats-tiles">' +
+    html += '<h2 class="section-title">먹은 것·버린 것</h2><div class="stats-tiles">' +
       '<div class="stat ok"><span class="num">' + st.consumed + '</span><span class="lbl">다 먹은 재료</span></div>' +
       '<div class="stat bad"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
       '<div class="stat"><span class="num">' + (st.total ? pct + '%' : '–') + '</span><span class="lbl">버린 비율</span></div>' +
@@ -1921,7 +2047,6 @@
     var cookedRows = state.cooked.filter(function (c) { return c.at.slice(0, 7) === ui.month; });
     if (spent || wastedValue || cookedRows.length) {
       html += '<div class="stats-tiles">' +
-        '<div class="stat"><span class="num sm">' + (spent ? won(spent) : '–') + '</span><span class="lbl">장본 금액' + infoTip('금액은 가져온 구매내역과 재료를 넣을 때 적은 가격으로 계산해요.') + '</span></div>' +
         '<div class="stat bad"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
         '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' +
         '</div>';
@@ -2044,6 +2169,19 @@
     }, 30);
   }
 
+  /** 이 재료가 들어가는 요리 3개(지금 냉장고로 많이 채워지는 순). */
+  function itemRecipeChips(item) {
+    var top = recipeMatches().filter(function (m) {
+      return m.have.some(function (h) { return h.item && h.item.id === item.id; });
+    }).slice(0, 3);
+    if (!top.length) return '';
+    return '<div class="item-recipes"><p class="suggest-title">' + esc(item.name) + (/[가-힣]$/.test(item.name) && (item.name.charCodeAt(item.name.length - 1) - 0xac00) % 28 === 8 ? '로' : C.josa(item.name, '으로', '로')) + ' 만들 요리</p><div class="chips wrap">' +
+      top.map(function (m) {
+        var miss = m.missing.length ? ' <span class="hint">+' + m.missing.length + '</span>' : ' <span class="hint">✓</span>';
+        return '<button class="chip" data-action="item-recipe" data-key="' + esc(m.recipe.id) + '">' + '🍳 ' + esc(m.recipe.name) + miss + '</button>';
+      }).join('') + '</div></div>';
+  }
+
   function renderItemSheet() {
     var s = ui.sheet;
     var d = s.draft;
@@ -2070,6 +2208,7 @@
         '</div>';
       var tip = D.storageTip(original.name, C);
       if (tip) html += '<div class="keep-tip"><span class="keep-tip-ic" aria-hidden="true">💡</span><div><strong>보관 꿀팁</strong><p>' + esc(tip) + '</p></div></div>';
+      html += itemRecipeChips(original);
     }
 
     if (!editing && !s.shoppingId) {
@@ -3137,6 +3276,7 @@
     view.innerHTML = RENDERERS[ui.view]();
     $('fab').hidden = ui.view !== 'fridge';
     renderTabs();
+    updateBell();
 
     if (focusId) {
       var el = $(focusId);
@@ -3261,6 +3401,25 @@
       $('exp-hint').textContent = expiryHint(d.expiresAt);
     },
     'open-settings': function () { openSettings(); },
+    'budget-edit': function () { ui.budgetEdit = true; render(); focusLater('budget-input'); },
+    'budget-clear': function () {
+      ui.budgetEdit = false;
+      commit(function () { delete state.settings.budget; }, { msg: '식비 예산을 없앴어요.' });
+    },
+    'ledger-period': function (el) { ui.ledger = el.dataset.value; render(); },
+    'ledger-add-open': function () { ui.ledgerAdd = true; render(); focusLater('lg-name'); },
+    'ledger-add-close': function () { ui.ledgerAdd = false; render(); },
+    'ledger-del': function (el) {
+      var r = state.purchases.filter(function (p) { return p.id === el.dataset.id; })[0];
+      if (!r) return;
+      commit(function () { state.purchases = state.purchases.filter(function (p) { return p.id !== r.id; }); }, { msg: r.name + ' ' + won(r.price) + ' 지출을 지웠어요.' });
+    },
+    'alerts-toggle': function () {
+      if (ui.view !== 'fridge') { ui.alertsOpen = true; setView('fridge'); return; }
+      ui.alertsOpen = !ui.alertsOpen;
+      render();
+      if (ui.alertsOpen) window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
     'soon-step': function (el) {
       var next = Math.min(7, Math.max(1, soonDays() + Number(el.dataset.dir)));
       state.settings.soonDays = next;
@@ -3390,6 +3549,10 @@
       ui.recipeFilter = 'all';
       ui.recipeQuery = '';
       setView('recipes');
+    },
+    'item-recipe': function (el) {
+      closeSheet(true);
+      ACTIONS['show-recipe'](el);
     },
     'cook-open': function (el) { openCookSheet(el.dataset.key); },
     'notify-toggle': function () { setReminders(!state.settings.notify.enabled); },
@@ -3713,6 +3876,26 @@
     if (e.target.id === 'item-form') saveItemSheet();
     if (e.target.id === 'chef-form') askChef();
     if (e.target.id === 'recipe-form') { saveRecipeForm(); return; }
+    if (e.target.id === 'budget-form') {
+      e.preventDefault();
+      var bv = Math.round(Number(String(($('budget-input') || {}).value || '').replace(/[^\d]/g, '')));
+      if (!(bv >= 10000 && bv <= 100000000)) { showToast('1만 원 넘는 금액으로 적어 주세요.'); return; }
+      ui.budgetEdit = false;
+      commit(function () { state.settings.budget = bv; }, { msg: '🐷 한 달 식비를 ' + won(bv) + '으로 정했어요.' });
+      return;
+    }
+    if (e.target.id === 'ledger-form') {
+      e.preventDefault();
+      var ln = String(($('lg-name') || {}).value || '').trim() || '장보기';
+      var lp = Math.round(Number(String(($('lg-price') || {}).value || '').replace(/[^\d]/g, '')));
+      var ld = ($('lg-date') || {}).value;
+      if (!(lp > 0)) { showToast('금액을 적어 주세요.'); focusLater('lg-price'); return; }
+      if (!C.isISODate(ld) || ld > today) ld = today;
+      ui.ledgerAdd = false;
+      ui.month = ld.slice(0, 7);
+      commit(function () { state.purchases.push({ id: C.uid(), name: ln.slice(0, 40), price: lp, at: ld, source: '직접' }); }, { msg: '🧾 ' + ln + ' ' + won(lp) + '을 적었어요.' });
+      return;
+    }
     if (e.target.id === 'family-join') { var fc = $('family-code'); joinHousehold(fc && fc.value); return; }
     if (e.target.id === 'avoid-form') { var ai0 = $('avoid-input'); addAvoid(ai0 && ai0.value); return; }
     if (e.target.id === 'shop-form') {

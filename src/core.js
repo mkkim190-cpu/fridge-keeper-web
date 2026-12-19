@@ -353,12 +353,14 @@
   }
 
   /** 그날 해 먹기 좋은 순서로 요리를 줄 세웁니다. exclude: 뺄 레시피 id */
-  function rankForDay(recipes, pool, date, soonDays, synonyms, exclude) {
+  function rankForDay(recipes, pool, date, soonDays, synonyms, exclude, costOf) {
     var ex = exclude || [];
     return matchRecipes(recipes.filter(function (r) { return ex.indexOf(r.id) < 0; }), pool, date, soonDays, synonyms)
-      .map(function (m) { return { match: m, score: planScore(m, date) }; })
+      // 알뜰 모드(costOf): 더 사야 할 재료 값 2,000원마다 1점씩(최대 4점) 뒤로 보내 있는 재료로 되는 요리를 앞에 둬요.
+      // score(그날 해 먹을 만한지)는 그대로 두고, 줄 세울 때만 값(최대 4점)을 깎아요. 그래서 빈 끼니가 생기지 않아요.
+      .map(function (m) { var sc = planScore(m, date); return { match: m, score: sc, rank: sc - (costOf ? Math.min(4, costOf(m) / 2000) : 0) }; })
       .sort(function (a, b) {
-        return b.score - a.score || a.match.missing.length - b.match.missing.length || a.match.recipe.name.localeCompare(b.match.recipe.name, 'ko');
+        return (b.score > 0) - (a.score > 0) || b.rank - a.rank || a.match.missing.length - b.match.missing.length || a.match.recipe.name.localeCompare(b.match.recipe.name, 'ko');
       });
   }
 
@@ -449,6 +451,101 @@
     return found[0].iso;
   }
 
+  /* ---------- 식비 가계부 ---------- */
+
+  function monthOf(date) { return String(date).slice(0, 7); }
+  function lastDayOfMonth(month) {
+    var p = month.split('-').map(Number);
+    return month + '-' + pad(new Date(Date.UTC(p[0], p[1], 0)).getUTCDate());
+  }
+  /** 그 주 월요일 */
+  function weekStart(date) {
+    var p = date.split('-').map(Number);
+    var dow = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
+    return addDays(date, -((dow + 6) % 7));
+  }
+  function spendRows(purchases) { return (purchases || []).filter(function (p) { return p && p.price > 0 && isISODate(p.at); }); }
+
+  /**
+   * 가계부 묶음. period: 'day' | 'week' | 'month'.
+   * day: 그 달의 날짜별(최근 날 먼저) {date, total, rows}
+   * week: 그 달에 걸친 주(월~일)별 {start, end, total}
+   * month: 그 달까지 최근 6달 {month, total}
+   */
+  function spendingBy(purchases, period, month) {
+    var rows = spendRows(purchases);
+    if (period === 'month') {
+      var out = [];
+      var p = month.split('-').map(Number);
+      for (var i = 5; i >= 0; i--) {
+        var d = new Date(Date.UTC(p[0], p[1] - 1 - i, 1));
+        var m = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1);
+        out.push({ month: m, total: rows.filter(function (r) { return monthOf(r.at) === m; }).reduce(function (a, r) { return a + r.price; }, 0) });
+      }
+      return out;
+    }
+    var inMonth = rows.filter(function (r) { return monthOf(r.at) === month; });
+    if (period === 'week') {
+      var first = month + '-01';
+      var last = lastDayOfMonth(month);
+      var weeks = [];
+      for (var ws = weekStart(first); ws <= last; ws = addDays(ws, 7)) {
+        var we = addDays(ws, 6);
+        weeks.push({ start: ws, end: we, total: inMonth.filter(function (r) { return r.at >= ws && r.at <= we; }).reduce(function (a, r) { return a + r.price; }, 0) });
+      }
+      return weeks;
+    }
+    var byDay = {};
+    inMonth.forEach(function (r) { (byDay[r.at] = byDay[r.at] || []).push(r); });
+    return Object.keys(byDay).sort().reverse().map(function (date) {
+      return { date: date, total: byDay[date].reduce(function (a, r) { return a + r.price; }, 0), rows: byDay[date] };
+    });
+  }
+
+  /** 한 달 식비 예산 상태: 쓴 돈, 남은 돈, 남은 날(오늘 포함), 하루에 쓸 수 있는 돈 */
+  function budgetStatus(purchases, budget, today) {
+    var month = monthOf(today);
+    var spent = spendRows(purchases).filter(function (r) { return monthOf(r.at) === month; }).reduce(function (a, r) { return a + r.price; }, 0);
+    var daysLeft = daysBetween(today, lastDayOfMonth(month)) + 1;
+    var dayOfMonth = Number(today.slice(8, 10));
+    var daysInMonth = Number(lastDayOfMonth(month).slice(8, 10));
+    var left = budget - spent;
+    // 지금 쓰는 속도로 가면 달말에 얼마일지
+    var pace = dayOfMonth ? Math.round(spent / dayOfMonth * daysInMonth) : spent;
+    return {
+      budget: budget, spent: spent, left: left, daysLeft: daysLeft,
+      perDay: left > 0 ? Math.floor(left / daysLeft / 100) * 100 : 0,
+      pct: budget ? Math.min(999, Math.round(spent / budget * 100)) : 0,
+      over: left < 0, pace: pace, tight: left <= 0 || pace > budget
+    };
+  }
+
+  // 흔한 재료의 대략적인 값(원). 내 구매 기록이 있으면 그 평균을 먼저 써요.
+  var PRICE_GUESS = {
+    '대파': 2500, '양파': 1500, '감자': 1500, '당근': 1200, '애호박': 1500, '오이': 1000, '배추': 4000, '무': 2000, '양배추': 3000,
+    '시금치': 2500, '콩나물': 1200, '숙주': 1500, '버섯': 2500, '팽이버섯': 1000, '표고버섯': 3500, '마늘': 3000, '고추': 1500,
+    '파프리카': 1500, '브로콜리': 2500, '상추': 2500, '깻잎': 1500, '토마토': 4000, '두부': 1800, '계란': 6000, '우유': 3000,
+    '치즈': 4000, '요거트': 3000, '버터': 5000, '돼지고기': 9000, '소고기': 15000, '닭고기': 8000, '베이컨': 5000, '햄': 4000,
+    '소시지': 4000, '참치캔': 2500, '어묵': 3000, '김치': 8000, '만두': 7000, '떡': 3000, '라면': 4500, '국수': 3000,
+    '밥': 1500, '쌀': 30000, '식빵': 3500, '고등어': 5000, '새우': 9000, '오징어': 7000, '사과': 5000, '바나나': 4000,
+    '귤': 6000, '레몬': 1500, '김': 3000, '미역': 3000, '스팸': 5000, '맛살': 2500, '부침가루': 3000, '카레가루': 3000
+  };
+
+  /** 재료 하나 값 짐작: 내 구매 평균 → 흔한 값 → null */
+  function priceGuess(name, purchases) {
+    var n = normalize(name);
+    var mine = spendRows(purchases).filter(function (r) { return normalize(r.name) === n; }).slice(-6);
+    if (mine.length) return Math.round(mine.reduce(function (a, r) { return a + r.price; }, 0) / mine.length / 100) * 100;
+    if (PRICE_GUESS[name]) return PRICE_GUESS[name];
+    var key = Object.keys(PRICE_GUESS).filter(function (k) { return n.indexOf(normalize(k)) >= 0; })[0];
+    return key ? PRICE_GUESS[key] : null;
+  }
+
+  /** 요리에 더 사야 할 재료 값(모르는 재료는 3,000원으로 봐요) */
+  function missingCost(match, purchases) {
+    return (match.missing || []).reduce(function (a, name) { var g = priceGuess(name, purchases); return a + (g === null ? 3000 : g); }, 0);
+  }
+
   /** 마트를 도는 순서(입구 채소 → 정육 → 냉장 → 냉동 → 기타)대로 장보기 목록을 묶습니다. */
   var AISLE_ORDER = ['채소', '과일', '육류', '해산물', '달걀·두부', '유제품', '반찬·김치', '곡물·빵·면', '소스·양념', '간편식', '냉동식품', '간식', '음료', '기타'];
   function groupShopping(list, presets) {
@@ -497,8 +594,8 @@
           var ex = used.concat(skip[key] || []);
           var cap = MEAL_MAX_MINUTES[meal];
           var best = null;
-          if (cap) best = rankForDay(from.filter(function (r) { return r.minutes <= cap; }), pool, date, opts.soonDays, opts.synonyms, ex)[0];
-          if (!best || best.score <= 0) best = rankForDay(from, pool, date, opts.soonDays, opts.synonyms, ex)[0];
+          if (cap) best = rankForDay(from.filter(function (r) { return r.minutes <= cap; }), pool, date, opts.soonDays, opts.synonyms, ex, opts.costOf)[0];
+          if (!best || best.score <= 0) best = rankForDay(from, pool, date, opts.soonDays, opts.synonyms, ex, opts.costOf)[0];
           if (best && best.score > 0) { rid = best.match.recipe.id; match = best.match; }
         }
         if (rid) used.push(rid);
@@ -1483,6 +1580,7 @@
     s.settings.meals = normalizeMeals(raw.settings && raw.settings.meals);
     if (raw.settings && isISODate(raw.settings.lastCheck)) s.settings.lastCheck = raw.settings.lastCheck;
     if (raw.settings && raw.settings.shopGroup === false) s.settings.shopGroup = false;
+    if (raw.settings && Number(raw.settings.budget) >= 10000 && Number(raw.settings.budget) <= 100000000) s.settings.budget = Math.round(Number(raw.settings.budget));
     var nt = raw.settings && raw.settings.notify;
     var hr = nt ? Math.round(Number(nt.hour)) : 9;
     s.settings.notify = { enabled: !!(nt && nt.enabled), hour: hr >= 5 && hr <= 22 ? hr : 9 };
@@ -1743,6 +1841,11 @@
     parsePurchaseText: parsePurchaseText,
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
+    spendingBy: spendingBy,
+    budgetStatus: budgetStatus,
+    priceGuess: priceGuess,
+    missingCost: missingCost,
+    weekStart: weekStart,
     spokenToList: spokenToList,
     findExpiryDate: findExpiryDate,
     textMatches: textMatches,

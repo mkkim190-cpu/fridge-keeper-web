@@ -1317,3 +1317,43 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .exp-photo { cursor: pointer; } .exp-photo.is-busy { opacity: .6; pointer-events: none; }
 .cand-pending { color: var(--accent); font-weight: 600; }
 .is-listening { background: var(--accent-soft); animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .55; } }
+.item-recipes { margin-top: 12px; } .item-recipes .suggest-title { margin: 0 0 6px; }
+
+/* 🔔 기한 알림 */
+.top-actions { display: flex; align-items: center; gap: 4px; }
+.bell { position: relative; }
+.bell.is-open { background: var(--accent-soft); }
+.bell-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--butter, #f5c84c); color: var(--ink); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; border: 2px solid var(--bg, #fff); }
+.bell-badge.is-bad { background: #ef6b6b; color: #fff; }
+.alerts-panel { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg, 20px); padding: 14px; display: flex; flex-direction: column; gap: 12px; animation: drop .18s ease-out; }
+.alerts-panel .hero { margin: 0; }
+.alerts-panel .check-btn { align-self: flex-start; }
+.alerts-x { position: absolute; top: 6px; right: 6px; z-index: 1; }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.filter-on { margin: -4px 0 2px; }
+
+/* 식비 가계부 · 예산 */
+.budget-card { display: flex; flex-direction: column; gap: 8px; }
+.budget-top { display: flex; align-items: center; gap: 10px; }
+.budget-top > div { flex: 1; min-width: 0; }
+.budget-top p { margin: 0; }
+.budget-pig { font-size: 30px; }
+.budget-num { font-size: 20px; font-weight: 800; }
+.budget-bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.budget-bar span { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.budget-card.is-tight .budget-bar span { background: var(--butter, #f5c84c); }
+.budget-card.is-over .budget-bar span { background: #ef6b6b; }
+.ledger-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; }
+.ledger-total { margin: 4px 0 8px; }
+.ledger-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ledger-days > li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 14px); padding: 10px 12px; }
+.ledger-day { display: flex; align-items: center; gap: 8px; font-weight: 700; } .ledger-day > span { flex: 1; min-width: 0; }
+.ledger-rows { list-style: none; margin: 6px 0 0; padding: 0; }
+.ledger-rows li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm, 14px); color: var(--ink-soft, inherit); }
+.ledger-rows li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-del { width: 28px; height: 28px; min-height: 0; font-size: 12px; opacity: .6; }
+.ledger-btns { display: flex; align-items: flex-end; gap: 6px; justify-content: flex-end; }
+.ledger-bars .bar-fill.over { background: #ef6b6b; }
+.ledger-empty { margin: 6px 0 14px; }
+.shop-est { margin: 0 0 4px; }
+.bad-txt { color: #e05555; font-weight: 700; }
