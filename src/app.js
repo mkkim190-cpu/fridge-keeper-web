@@ -3204,6 +3204,7 @@
       }
       case 'expiry': {
         var it = names.length ? itemsByName(names[0])[0] : null;
+        if (it && cmd.extendDays) cmd.date = C.addDays(it.expiresAt && it.expiresAt > today ? it.expiresAt : today, cmd.extendDays);
         if (!it || !cmd.date) { voiceSay('unknown', '어느 재료의 기한을 언제로 할지 말해 주세요. 예: "두부 유통기한 내일까지"'); return false; }
         closeSheet(true);
         commit(function () {
@@ -3232,6 +3233,17 @@
         var f = names.map(function (n) { return itemsByName(n).filter(canFreeze)[0]; }).filter(Boolean)[0];
         if (!f) { voiceSay('unknown', '얼릴 수 있는 그 재료가 없어요.'); return false; }
         freezeItem(f.id);
+        return true;
+      }
+      case 'price-ask': {
+        var priced = names.map(function (n) {
+          var mine = state.purchases.some(function (p) { return p && p.price > 0 && C.normalize(p.name || '') === C.normalize(n); });
+          return { name: n, price: C.priceGuess(n, state.purchases), mine: mine };
+        });
+        var known = priced.filter(function (x) { return x.price; });
+        if (!known.length) { voiceSay('answer', '💸 ' + esc(names.join(', ')) + ' 값은 아직 몰라요. 영수증을 찍거나 산 값을 적으면 기억해 둘게요.', { say: '아직 값을 몰라요.' }); return true; }
+        var ps = known.map(function (x) { return x.name + C.josa(x.name, '은', '는') + ' 약 ' + won(x.price) + (x.mine ? '(내가 산 값)' : '(흔한 값)'); }).join(', ');
+        voiceSay('answer', '💸 ' + esc(ps) + '이에요.', { say: ps.replace(/\([^)]*\)/g, '') + '이에요.', next: ['이번 달 얼마 썼어', '장보기 뭐 있어'] });
         return true;
       }
       case 'search': {
