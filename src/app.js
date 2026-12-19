@@ -2934,7 +2934,7 @@
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['summary', '📊 요약 듣기'], ['today', '☀️ 오늘 브리핑'], ['list-ask', '📋 목록 듣기'], ['recommend', '🍳 요리 추천'],
-    ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
+    ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['plan-set', '📌 메뉴 정하기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
 
   var SPEAK_KEY = 'fridge-keeper/voice-speak';
@@ -3152,8 +3152,10 @@
         }
         var action = cmd.intent === 'eat' ? 'consumed' : 'wasted';
         // 일부만 먹었으면 그만큼만 줄여요.
-        if ((cmd.amount || cmd.half) && picked.length === 1) {
+        if ((cmd.amount || cmd.half || cmd.little) && picked.length === 1) {
           var one = picked[0];
+          // '조금 썼어': 여러 개면 하나, 하나뿐이면 반만 줄여요.
+          if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
           var use = cmd.half ? Number(one.qty) / 2 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
@@ -3365,6 +3367,27 @@
         var line = lbl + ' 동안 재료 ' + ate + '개를 먹고 ' + threw + '개를 버렸어요. 요리 ' + cookedN + '번, 식비 ' + won(spentN) + '.' +
           (threw === 0 && ate ? ' 하나도 안 버렸어요, 최고예요!' : threw > ate / 4 ? ' 기한 알림을 자주 보면 덜 버릴 수 있어요.' : '');
         voiceSay('answer', mood + ' ' + esc(line), { buttons: [['voice-nav', '기록 보기', 'stats']], say: line });
+        return true;
+      }
+      case 'speak-on': case 'speak-off': {
+        var want = cmd.intent === 'speak-on';
+        if (speakOn() !== want) ACTIONS['voice-speak-toggle']();
+        voiceSay('answer', want ? '🔊 소리로 대답할게요.' : '🔇 소리 대답을 껐어요. 글로만 보여 드려요.', { say: want ? '소리로 대답할게요.' : '' });
+        return true;
+      }
+      case 'plan-set': {
+        var plan = activePlan();
+        var date = C.addDays(today, cmd.day || 0);
+        var idx = -1;
+        if (plan) plan.days.forEach(function (d, i) { if (idx < 0 && d.date === date && !d.done && (!cmd.meal || (d.meal || 'dinner') === cmd.meal)) idx = i; });
+        if (idx < 0) {
+          voiceSay('answer', esc(dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '')) + ' 칸이 식단에 없어요. 식단을 먼저 짜 주세요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] });
+          return true;
+        }
+        closeSheet(true);
+        commit(function () {
+          state.plan.days = state.plan.days.map(function (d, i) { return i === idx ? Object.assign({}, d, { recipeId: cmd.recipeId, locked: true }) : d; });
+        }, { msg: '🎙️ ' + dayWord(cmd.day) + (mealLabel(state.plan.days[idx]) ? ' ' + mealLabel(state.plan.days[idx]) : '') + ' 메뉴를 ' + cmd.name + C.josa(cmd.name, '으로', '로') + ' 정했어요. 📌 고정' });
         return true;
       }
       case 'shop-clear': {
