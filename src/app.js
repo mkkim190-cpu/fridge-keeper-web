@@ -866,11 +866,12 @@
    */
   function commit(mutator, toast) {
     var before = JSON.stringify(state);
+    ui.lastBefore = before;
     mutator();
     persist();
     render();
     if (toast) {
-      var actions = [{ label: '되돌리기', run: function () { state = JSON.parse(before); persist(); render(); showToast('되돌렸어요.'); } }];
+      var actions = [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }];
       showToast(toast.msg, actions.concat(toast.extra || []));
     }
   }
@@ -925,10 +926,12 @@
 
   /* ---------- 새로 생긴 기능 ---------- */
 
-  var APP_VERSION = '0.27';
+  var APP_VERSION = '0.28';
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎙️', title: '말 한마디로 다 해요', text: '위쪽 🎙️을 누르고 "두부 다 먹었어", "배달 18000원 썼어", "오늘 뭐 먹지"처럼 말해 보세요', action: 'voice-open' },
+    { emoji: '🌱', title: '아낀 돈', text: '기한 다 된 재료를 먹으면 가계부에 아낀 돈이 쌓여요', view: 'stats' },
     { emoji: '🐷', title: '이것만 사면 요리가 늘어요', text: '장보기 → 하나만 더 사면 되는 요리를 많이 여는 재료를 이번 주 쓸 돈 안에서', view: 'shopping' },
     { emoji: '🧾', title: '식비 가계부', text: '기록 → 일별·주별·월별 지출, 마트에서 쓴 돈도 바로 적기', view: 'stats' },
     { emoji: '🐷', title: '한 달 식비 예산', text: '남은 돈·하루 쓸 돈을 보고, 식단은 더 살 게 적은 요리부터', view: 'stats' },
@@ -1030,7 +1033,7 @@
     persist();
     render();
     var gone = s.eat + s.waste;
-    showToast(gone ? '점검하면서 ' + gone + '개를 정리했어요.' : '모두 그대로 있어요. 점검 끝!', gone ? [{ label: '되돌리기', run: function () { state = JSON.parse(before); persist(); render(); showToast('되돌렸어요.'); } }] : []);
+    showToast(gone ? '점검하면서 ' + gone + '개를 정리했어요.' : '모두 그대로 있어요. 점검 끝!', gone ? [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }] : []);
   }
 
   function finishItem(id, action) {
@@ -2598,7 +2601,13 @@
       '<button class="step" data-action="soon-step" data-dir="1" aria-label="하루 늘리기"' + (soonDays() >= 7 ? ' disabled' : '') + '>+</button></div></div>';
 
     // 자주 안 쓰는 것(책갈피·백업·처음부터)은 '더 보기'에 접어 둬요.
-    html += '<details class="more-settings"' + (s && s.moreOpen ? ' open' : '') + '><summary>더 보기 · 책갈피, 백업, 처음부터</summary>';
+    html += '<details class="more-settings"' + (s && s.moreOpen ? ' open' : '') + '><summary>더 보기 · 음성, 책갈피, 백업, 처음부터</summary>';
+    var vd = voiceData();
+    var vok = vd.log.filter(function (x) { return x.ok; }).length;
+    html += '<section class="setting"><h3 class="row-tip">🎙️ 말로 하기 기록' + infoTip('알아들은 말과 못 알아들은 말을 이 기기에만 최근 100개까지 남겨요. 복사해서 보내 주면 더 잘 알아듣게 고쳐요.') + '</h3>' +
+      '<p class="hint">최근 ' + vd.log.length + '번 중 ' + vok + '번 알아들었어요 · 가르친 말 ' + Object.keys(vd.learned).length + '개</p>' +
+      '<div class="row-wrap"><button class="btn btn-sm" data-action="voice-copy-log"' + (vd.log.length ? '' : ' disabled') + '>기록 복사</button>' +
+      '<button class="btn btn-sm btn-ghost" data-action="voice-forget"' + (vd.log.length || Object.keys(vd.learned).length ? '' : ' disabled') + '>지우기</button></div></section>';
     html += '<div class="stack"><h3>주문목록에서 바로 열기' + infoTip('쇼핑몰 웹사이트 주문목록에서 이 책갈피를 누르면 화면 글을 가져와 ' +
       (nativeApp ? '이 앱의' : '앱(없으면 웹)의') + ' 구매내역 가져오기를 바로 열어요. 쇼핑 앱에서는 공유 → 냉장고지기를 쓰세요.') + '</h3>' +
       '<div class="row"><button class="btn btn-sm" data-action="copy-bookmarklet">책갈피 주소 복사</button>' +
@@ -2837,6 +2846,310 @@
     renderSheet();
     var body = $('sheet-body');
     if (body) body.scrollTop = 0;
+  }
+
+  /* ---------- 음성 명령: 마이크 하나로 모든 기능 ---------- */
+
+  var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었어', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
+  var VOICE_TEACH = [
+    ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'],
+    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['recommend', '🍳 요리 추천'],
+    ['plan-make', '📅 식단 짜기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
+  ];
+
+  function voiceData() {
+    if (!state.voice) state.voice = { learned: {}, log: [] };
+    return state.voice;
+  }
+
+  function voiceCtx() {
+    return {
+      presets: D.PRESETS, nonFood: D.NON_FOOD,
+      items: state.items.map(function (x) { return { id: x.id, name: x.name }; }),
+      recipes: okRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
+      shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
+      learned: voiceData().learned
+    };
+  }
+
+  function logVoice(text, intent, ok) {
+    var v = voiceData();
+    v.log.push({ text: String(text).slice(0, 120), intent: intent, ok: !!ok, ts: Date.now() });
+    if (v.log.length > 100) v.log = v.log.slice(-100);
+    persist();
+  }
+
+  function openVoice() {
+    ui.sheet = { type: 'voice', heard: '', interim: '', result: null, listening: false, returnFocus: document.activeElement };
+    renderSheet();
+    if (speechCtor()) startVoiceListen();
+    else focusLater('voice-text');
+  }
+
+  function startVoiceListen() {
+    var s = ui.sheet;
+    if (!s || s.type !== 'voice') return;
+    if (s.rec) { try { s.rec.stop(); } catch (e) { /* 무시 */ } return; }
+    var Ctor = speechCtor();
+    if (!Ctor) { focusLater('voice-text'); return; }
+    var rec = new Ctor();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 3;
+    var finalText = '';
+    var alts = [];
+    rec.onresult = function (ev) {
+      var interim = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (r.isFinal) {
+          finalText += r[0].transcript;
+          for (var j = 1; j < r.length; j++) alts.push(r[j].transcript);
+        } else interim += r[0].transcript;
+      }
+      if (ui.sheet !== s) return;
+      s.interim = finalText + interim;
+      var live = $('voice-live');
+      if (live) live.textContent = s.interim;
+    };
+    rec.onerror = function (ev) {
+      if (ui.sheet !== s) return;
+      if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) s.result = { kind: 'error', text: '마이크를 쓸 수 있게 허용해 주세요. 아래 칸에 적어도 돼요.' };
+      else if (ev && ev.error === 'no-speech') s.result = { kind: 'error', text: '잘 들리지 않았어요. 🎙️을 눌러 다시 말해 주세요.' };
+    };
+    rec.onend = function () {
+      if (ui.sheet !== s) return;
+      s.rec = null; s.listening = false;
+      var text = finalText.trim();
+      if (text) { runVoice(text, alts); return; }
+      renderSheet();
+    };
+    s.rec = rec; s.listening = true; s.interim = ''; s.result = null;
+    renderSheet();
+    try { rec.start(); } catch (e) { s.rec = null; s.listening = false; renderSheet(); }
+  }
+
+  /** 이름으로 재료 찾기(같은 이름이 여럿이면 기한이 급한 것 먼저) */
+  function itemsByName(name) {
+    var key = C.canonical(name, D.SYNONYMS);
+    return state.items.filter(function (x) { return C.canonical(x.name, D.SYNONYMS) === key || C.normalize(x.name) === C.normalize(name); })
+      .sort(function (a, b) {
+        var da = C.daysLeft(a, today), db = C.daysLeft(b, today);
+        return (da === null ? 9999 : da) - (db === null ? 9999 : db);
+      });
+  }
+
+  /** 들은 말(그리고 다른 후보들)을 기능으로 실행해요. */
+  function runVoice(text, alts) {
+    var ctx = voiceCtx();
+    var cmd = C.parseVoiceCommand(text, ctx);
+    // 첫 후보를 못 알아들으면 다른 후보로 다시 시도
+    if (cmd.intent === 'unknown' && alts && alts.length) {
+      for (var i = 0; i < alts.length; i++) {
+        var c2 = C.parseVoiceCommand(alts[i], ctx);
+        if (c2.intent !== 'unknown') { cmd = c2; text = alts[i]; break; }
+      }
+    }
+    var s = ui.sheet && ui.sheet.type === 'voice' ? ui.sheet : null;
+    if (s) { s.heard = text; s.interim = ''; }
+    var done = doVoice(cmd);
+    logVoice(text, cmd.intent, done !== false);
+  }
+
+  function voiceSay(kind, html, extra) {
+    if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
+    ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
+    renderSheet();
+  }
+
+  function openVoiceQuiet() {
+    ui.sheet = { type: 'voice', heard: '', interim: '', result: null, listening: false, returnFocus: document.activeElement };
+  }
+
+  function doVoice(cmd) {
+    var names = cmd.names || [];
+    switch (cmd.intent) {
+      case 'add': {
+        var parsed = C.parseAnyText(cmd.lines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
+        var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
+        var list = res.items.filter(function (c) { return String(c.name || '').trim(); });
+        if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
+        closeSheet(true);
+        commit(function () {
+          list.forEach(function (c) {
+            var loc = cmd.location || c.location;
+            var exp = c.expiresAt;
+            if (loc === 'freezer' && c.location !== 'freezer') {
+              var pr = C.findPreset(c.name, D.PRESETS);
+              exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
+            }
+            state.items.push(C.normalizeItem({
+              name: c.name, emoji: c.emoji, category: c.category, location: loc, qty: c.qty, unit: c.unit,
+              boughtAt: today, expiresAt: exp, memo: '', fridgeId: targetFridge(), addedAt: Date.now()
+            }));
+          });
+          state.shopping = state.shopping.filter(function (sh) {
+            return sh.done || !list.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); });
+          });
+        }, { msg: '🎙️ ' + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' });
+        return true;
+      }
+      case 'eat': case 'waste': {
+        var picked = [];
+        var missing = [];
+        names.forEach(function (n) { var f = itemsByName(n)[0]; if (f && picked.indexOf(f) < 0) picked.push(f); else if (!f) missing.push(n); });
+        if (!picked.length) {
+          voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '어떤 재료인지 말해 주세요. 예: "두부 다 먹었어"');
+          return false;
+        }
+        var action = cmd.intent === 'eat' ? 'consumed' : 'wasted';
+        closeSheet(true);
+        commit(function () {
+          var ids = picked.map(function (x) { return x.id; });
+          state.items = state.items.filter(function (x) { return ids.indexOf(x.id) < 0; });
+          picked.forEach(function (x) { state.history.push(historyEntry(x, action)); });
+        }, {
+          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : ' 다 먹었어요.') + (missing.length ? ' (' + missing.join(', ') + ' 없음)' : ''),
+          extra: picked.length === 1 ? addToShoppingAction(picked[0].name) : []
+        });
+        return true;
+      }
+      case 'freeze': {
+        var f = names.map(function (n) { return itemsByName(n).filter(canFreeze)[0]; }).filter(Boolean)[0];
+        if (!f) { voiceSay('unknown', '얼릴 수 있는 그 재료가 없어요.'); return false; }
+        freezeItem(f.id);
+        return true;
+      }
+      case 'search': {
+        var rows = [];
+        names.forEach(function (n) { itemsByName(n).forEach(function (x) { if (rows.indexOf(x) < 0) rows.push(x); }); });
+        if (!rows.length) {
+          var nm = names[0] || '';
+          voiceSay('answer', nm ? esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요.' : '어떤 재료를 찾을까요?', nm && !inShoppingList(nm) ? { buttons: [['voice-shop', '🛒 장보기에 담기', nm]] } : null);
+          return true;
+        }
+        voiceSay('answer', '<ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
+          var left = C.daysLeft(x, today);
+          return '<li>' + esc(emojiFor(x) + ' ' + x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
+            (left !== null ? ' <strong class="' + (left < 0 ? 'bad' : left <= 2 ? 'warn' : '') + '">' + esc(C.dday(left)) + '</strong>' : '') + '</li>';
+        }).join('') + '</ul>');
+        return true;
+      }
+      case 'shop-add': {
+        var add = names.map(function (n) { return String(n).trim(); }).filter(function (n) { return n && !inShoppingList(n); });
+        if (!add.length) { voiceSay('answer', names.length ? '이미 장보기 목록에 있어요.' : '무엇을 담을까요? 예: "장보기에 대파 추가"'); return names.length > 0; }
+        closeSheet(true);
+        commit(function () {
+          add.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n.slice(0, 40), done: false, addedAt: Date.now() }); });
+        }, { msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' });
+        return true;
+      }
+      case 'shop-remove': case 'shop-done': {
+        var keys = names.map(function (n) { return C.canonical(n, D.SYNONYMS); });
+        var hit = state.shopping.filter(function (sh) { return !sh.done && keys.indexOf(C.canonical(sh.name, D.SYNONYMS)) >= 0; });
+        if (!hit.length) { voiceSay('unknown', '장보기 목록에서 찾지 못했어요.'); return false; }
+        closeSheet(true);
+        commit(function () {
+          var ids = hit.map(function (x) { return x.id; });
+          if (cmd.intent === 'shop-remove') state.shopping = state.shopping.filter(function (x) { return ids.indexOf(x.id) < 0; });
+          else state.shopping = state.shopping.map(function (x) { return ids.indexOf(x.id) >= 0 ? Object.assign({}, x, { done: true }) : x; });
+        }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
+        return true;
+      }
+      case 'shop-share': closeSheet(true); setView('shopping'); ACTIONS['shop-share'](); return true;
+      case 'spend': {
+        if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
+        closeSheet(true);
+        commit(function () {
+          state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: today, source: '직접' });
+        }, { msg: '🎙️ ' + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' });
+        return true;
+      }
+      case 'budget': {
+        if (!(cmd.amount >= 10000)) { voiceSay('unknown', '한 달 식비를 금액으로 말해 주세요. 예: "식비 40만원으로 해줘"'); return false; }
+        closeSheet(true);
+        commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
+        return true;
+      }
+      case 'recommend': {
+        var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
+          .filter(function (x) { return x.have.length; })
+          .sort(function (a, b) { return b.urgentCount - a.urgentCount || a.missing.length - b.missing.length; })[0];
+        if (!m) { closeSheet(true); setView('recipes'); return true; }
+        var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
+        voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
+          '<p class="hint">' + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
+          { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']] });
+        return true;
+      }
+      case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make'](); return true;
+      case 'recipe': case 'cook': {
+        if (!cmd.recipeId) { closeSheet(true); setView('recipes'); return true; }
+        closeSheet(true);
+        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId);
+        else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
+        return true;
+      }
+      case 'alerts': closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0); return true;
+      case 'settings': closeSheet(true); openSettings(); return true;
+      case 'nav': closeSheet(true); setView(cmd.view); return true;
+      case 'import': closeSheet(true); openImport(); return true;
+      case 'barcode': closeSheet(true); openItemSheet(null); setTimeout(function () { if (ACTIONS['scan-barcode']) ACTIONS['scan-barcode'](); }, 50); return true;
+      case 'add-open': closeSheet(true); openItemSheet(null); return true;
+      case 'ledger-export': closeSheet(true); setView('stats'); ACTIONS['ledger-export'](); return true;
+      case 'undo': {
+        if (!ui.lastBefore) { voiceSay('answer', '되돌릴 일이 없어요.'); return true; }
+        var b = ui.lastBefore;
+        ui.lastBefore = null;
+        closeSheet(true);
+        var kv = state.voice; state = JSON.parse(b); state.voice = kv; persist(); render(); showToast('🎙️ 방금 한 일을 되돌렸어요.');
+        return true;
+      }
+      case 'help':
+        voiceSay('help', '이렇게 말해 보세요');
+        return true;
+      default:
+        voiceSay('unknown', '무슨 뜻인지 몰랐어요. 아래에서 골라 주면 다음부터 알아들어요.', { teach: true });
+        return false;
+    }
+  }
+
+  function renderVoiceSheet() {
+    var s = ui.sheet;
+    var can = !!speechCtor();
+    var r = s.result;
+    var body = '<div class="voice-wrap">' +
+      '<button type="button" class="voice-mic' + (s.listening ? ' is-listening' : '') + '" data-action="voice-listen" aria-label="' + (s.listening ? '그만 듣기' : '말하기') + '"' + (can ? '' : ' disabled') + '>🎙️</button>' +
+      '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + s.heard + '”' : (can ? '🎙️을 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
+      '</div>';
+    if (r) {
+      body += '<div class="voice-result is-' + esc(r.kind) + '">';
+      if (r.kind === 'help') {
+        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
+          return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
+        }).join('') + '</div>';
+      } else if (r.html) body += '<div>' + r.html + '</div>';
+      else if (r.text) body += '<p>' + esc(r.text) + '</p>';
+      if (r.buttons) body += '<div class="row-wrap">' + r.buttons.map(function (b) {
+        return '<button class="btn btn-sm" data-action="' + b[0] + '" data-value="' + esc(b[2]) + '">' + esc(b[1]) + '</button>';
+      }).join('') + '</div>';
+      if (r.teach && s.heard) {
+        body += '<div class="chips wrap voice-teach" role="group" aria-label="이 말은 무엇이었나요">' + VOICE_TEACH.map(function (t) {
+          return '<button class="chip" data-action="voice-teach" data-value="' + t[0] + '">' + esc(t[1]) + '</button>';
+        }).join('') + '</div>';
+      }
+      body += '</div>';
+    } else if (!s.listening && !s.heard) {
+      body += '<div class="chips wrap voice-ex">' + VOICE_EXAMPLES.slice(0, 4).map(function (x) {
+        return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
+      }).join('') + '</div>';
+    }
+    body += '<form class="add-row voice-form" id="voice-form" autocomplete="off"><input class="input" id="voice-text" placeholder="말 대신 적어도 돼요" maxlength="120" enterkeyhint="send">' +
+      '<button class="btn btn-primary" type="submit">하기</button></form>';
+    var tip = '<p class="hint row-tip voice-tip">무엇이든 말해 보세요' + infoTip('재료 넣기·다 먹음·버림·얼리기, 장보기 담기·빼기, 지출·식비 적기, 요리 추천, 식단 짜기, 화면 이동, 취소까지 말 한마디로 해요. 못 알아들은 말은 뜻을 골라 주면 다음부터 알아들어요. 들은 말은 이 기기에만 남고, 설정 › 더 보기에서 지울 수 있어요.', '말로 하기 안내') + '</p>';
+    body = body.replace('</div>', tip + '</div>');
+    return sheetFrame('🎙️ 말로 하기', body, '<button class="btn btn-ghost btn-sm" data-action="voice-try" data-value="뭐라고 말하면 돼">도움말</button><span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
   }
 
   /* ---------- 말로 넣기 ---------- */
@@ -3288,7 +3601,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : renderSettingsSheet();
+    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet();
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -3496,6 +3809,32 @@
       $('exp-hint').textContent = expiryHint(d.expiresAt);
     },
     'open-settings': function () { openSettings(); },
+    'voice-open': function () { openVoice(); },
+    'voice-listen': function () { startVoiceListen(); },
+    'voice-try': function (el) { runVoice(el.dataset.value); },
+    'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
+    'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
+    'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
+    'voice-teach': function (el) {
+      var s = ui.sheet;
+      if (!s || !s.heard) return;
+      var key = C.voiceLearnKey(s.heard, voiceCtx());
+      if (!key) return;
+      voiceData().learned[key] = el.dataset.value;
+      persist();
+      showToast('“' + key + '”의 뜻을 배웠어요.');
+      runVoice(s.heard);
+    },
+    'voice-forget': function () {
+      commit(function () { state.voice = { learned: {}, log: [] }; }, { msg: '음성 기록과 가르친 말을 지웠어요.' });
+      renderSheet();
+    },
+    'voice-copy-log': function () {
+      var v = voiceData();
+      var text = v.log.map(function (x) { return (x.ok ? '✓ ' : '✗ ') + x.text + ' → ' + x.intent; }).join('\n') +
+        '\n\n[가르친 말]\n' + Object.keys(v.learned).map(function (k) { return k + ' → ' + v.learned[k]; }).join('\n');
+      copyText(text).then(function (r) { showToast(r === 'copied' ? '음성 기록을 복사했어요. 개발자에게 보내 주면 더 잘 알아듣게 고칠게요.' : '복사가 막혀 있어요.'); });
+    },
     'plan-more': function (el) { ui.planMore = Number(el.dataset.index); render(); },
     'budget-edit': function () { ui.budgetEdit = true; render(); focusLater('budget-input'); },
     'budget-clear': function () {
@@ -4003,6 +4342,12 @@
   document.addEventListener('submit', function (e) {
     e.preventDefault();
     if (e.target.id === 'item-form') saveItemSheet();
+    if (e.target.id === 'voice-form') {
+      var vt = $('voice-text');
+      var said = vt ? vt.value.trim() : '';
+      if (said) runVoice(said);
+      return;
+    }
     if (e.target.id === 'chef-form') askChef();
     if (e.target.id === 'recipe-form') { saveRecipeForm(); return; }
     if (e.target.id === 'budget-form') {

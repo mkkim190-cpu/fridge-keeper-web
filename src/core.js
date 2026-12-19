@@ -794,6 +794,218 @@
     return { amount: Math.round(amount), count: count };
   }
 
+  /* ---------- 음성 명령 ---------- */
+
+  var SINO = { '영': 0, '공': 0, '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '칠': 7, '팔': 8, '구': 9 };
+  var SINO_UNIT = { '십': 10, '백': 100, '천': 1000 };
+
+  /**
+   * 말로 한 금액을 숫자로: '2만 3천원' → 23000, '만 오천 원' → 15000, '18,000원' → 18000.
+   * 금액이 없으면 null.
+   */
+  function parseWon(text) {
+    var t = String(text || '').replace(/,/g, '');
+    var m = t.match(/([0-9.]+|[영공일이삼사오육칠팔구십백천만]+)(?:[\s0-9.영공일이삼사오육칠팔구십백천만]*)(원|만|천)/);
+    if (!m) return null;
+    var start = t.indexOf(m[0]);
+    var seg = t.slice(start).match(/^[\s0-9.영공일이삼사오육칠팔구십백천만]+/);
+    if (!seg) return null;
+    var s = seg[0].replace(/\s+/g, '');
+    // '이천' 같은 말 앞의 '이'가 아닌 낱말('이거')을 피하려고, 숫자 낱말만 있는 묶음만 받아요.
+    var total = 0, section = 0, num = null, seen = false;
+    var i = 0;
+    while (i < s.length) {
+      var ch = s[i];
+      if (/[0-9.]/.test(ch)) {
+        var d = s.slice(i).match(/^[0-9.]+/)[0];
+        num = parseFloat(d); i += d.length; seen = true; continue;
+      }
+      if (Object.prototype.hasOwnProperty.call(SINO, ch)) { num = SINO[ch]; seen = true; i++; continue; }
+      if (SINO_UNIT[ch]) { section += (num === null ? 1 : num) * SINO_UNIT[ch]; num = null; seen = true; i++; continue; }
+      if (ch === '만') { total += (section + (num === null ? (section ? 0 : 1) : num)) * 10000; section = 0; num = null; seen = true; i++; continue; }
+      i++;
+    }
+    var v = Math.round(total + section + (num || 0));
+    return seen && v > 0 ? v : null;
+  }
+
+  /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
+  function mentionedNames(text, names) {
+    var n = normalize(text);
+    var used = [];
+    var out = [];
+    names.filter(Boolean).map(String).sort(function (a, b) { return normalize(b).length - normalize(a).length; }).forEach(function (name) {
+      var k = normalize(name);
+      if (!k) return;
+      var at = n.indexOf(k);
+      while (at >= 0) {
+        var clash = used.some(function (r) { return at < r[1] && at + k.length > r[0]; });
+        if (!clash) { used.push([at, at + k.length]); if (out.indexOf(name) < 0) out.push(name); break; }
+        at = n.indexOf(k, at + 1);
+      }
+    });
+    return out;
+  }
+
+  var VOICE_FILLER = /(^|\s)(냉장고지기야|냉장고지기|헤이|저기요|저기|있잖아|음+|어+|아+)(?=\s|$)/g;
+  // 명령 말(동사)들. 재료 이름을 뽑을 때 지워요.
+  var VOICE_VERBS = /(냉장고에|냉장고|냉장실에|냉장실|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔어|사왔어|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어졌어|떨어졌어|떨어졌다|떨어짐|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
+
+  /** 재료 이름만 남기기 */
+  function voiceItemsText(text) {
+    return String(text || '').replace(VOICE_FILLER, '$1').replace(VOICE_VERBS, ' ').replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /** 가르친 말을 찾을 때 쓰는 열쇠: 이름·숫자·꾸밈말을 뺀 나머지 */
+  function voiceKey(text, names) {
+    var t = String(text || '').replace(VOICE_FILLER, '$1');
+    (names || []).slice().sort(function (a, b) { return b.length - a.length; }).forEach(function (nm) {
+      if (nm) t = t.split(nm).join(' ');
+    });
+    return t.replace(/[0-9.,]+\s*(원|개|모|단|봉지|팩|병|캔|kg|g)?/g, ' ').replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  var VIEW_WORDS = [
+    ['shopping', /(장보기|장\s*볼|쇼핑\s*목록|살\s*거|살\s*것)/],
+    ['stats', /(가계부|식비|지출|기록|통계)/],
+    ['plan', /(식단|일주일\s*메뉴|주간\s*메뉴)/],
+    ['recipes', /(파먹기|레시피|요리\s*목록|요리\s*추천)/],
+    ['fridge', /(냉장고|재료\s*목록|내\s*재료|홈|처음\s*화면)/]
+  ];
+
+  var KIND_WORDS = [['배달', /배달/], ['외식', /외식|식당/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장보기|시장|슈퍼/]];
+
+  /**
+   * 말 한마디를 앱 기능으로 바꿔요.
+   * ctx: { presets, nonFood, items:[{id,name}], recipes:[{id,name}], shopping:[name], learned:{key:intent} }
+   * 돌려주는 값: { intent, ...인자 }  intent 가 'unknown' 이면 못 알아들은 것.
+   */
+  function parseVoiceCommand(text, ctx) {
+    ctx = ctx || {};
+    var raw = String(text || '').trim();
+    var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim();
+    var out = function (intent, extra) { return Object.assign({ intent: intent, text: raw }, extra || {}); };
+    if (!t) return out('unknown');
+    var itemNames = (ctx.items || []).map(function (x) { return x.name; });
+    var recipeNames = (ctx.recipes || []).map(function (x) { return x.name; });
+    var shopNames = ctx.shopping || [];
+    var presetNames = [];
+    (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
+    var inItems = mentionedNames(t, itemNames);
+    var inRecipes = mentionedNames(t, recipeNames);
+    var inShop = mentionedNames(t, shopNames);
+    var amount = parseWon(t);
+    var hasWon = /원/.test(t) || (/(만|천)/.test(t) && amount >= 1000);
+
+    var namesFor = function () {
+      var list = voiceItemsText(t);
+      var lines = list ? spokenToList(list, ctx.presets || [], ctx.nonFood || []) : null;
+      if (lines) return lines.split('\n').filter(Boolean);
+      return list ? list.split(' ').filter(function (w) { return w.length >= 1 && !/^[0-9]+$/.test(w); }) : [];
+    };
+
+    // 0) 내가 가르친 말
+    var key = voiceKey(t, inItems.concat(inRecipes, inShop, mentionedNames(t, presetNames)));
+    var learned = ctx.learned || {};
+    var lk = Object.keys(learned).filter(function (k) { return k && (k === key || (k.length >= 2 && key.indexOf(k) >= 0)); })
+      .sort(function (a, b) { return b.length - a.length; })[0];
+    if (lk) {
+      var li = learned[lk];
+      return buildIntent(li, true);
+    }
+    return buildIntent(detect(), false);
+
+    function detect() {
+      if (/^(취소|되돌려|되돌리기|방금\s*(거|것)\s*취소|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
+      if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|명령어)/.test(t)) return 'help';
+      if (/(식비|예산)/.test(t) && amount && /(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t)) return 'budget';
+      if (amount && hasWon && /(썼|씀|결제|지출|냈|나갔|들었|샀|시켜|시켰|먹었)/.test(t)) return 'spend';
+      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤)/.test(t)) return 'spend';
+      if (/(보내\s*줘|공유|보내)/.test(t) && /(장보기|목록|살\s*거)/.test(t)) return 'shop-share';
+      if (/(표|엑셀|csv|내보내)/i.test(t) && /(가계부|식비|지출)/.test(t)) return 'ledger-export';
+      if (/(영수증|주문\s*(목록|내역)|구매\s*내역|캡처|캡쳐)/.test(t)) return 'import';
+      if (/(바코드)/.test(t)) return 'barcode';
+      if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(빼|지워|삭제|없애)/.test(t)) return 'shop-remove';
+      if (/(체크|장보기에서|목록에서)/.test(t) && /(샀|체크|했)/.test(t) && inShop.length) return 'shop-done';
+      if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|없어서|담아)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
+        if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
+      }
+      if (/(식단|메뉴|끼니)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) return 'plan-make';
+      if (/(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐)/.test(t)) return 'recommend';
+      if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었)/.test(t)) return 'cook';
+      if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
+      if (/(버렸|버림|버려|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
+      if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
+      if (/(다\s*먹|먹었|먹음|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t)) return 'eat';
+      if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || mentionedNames(t, presetNames).length)) return 'search';
+      if (/(기한|유통기한|상할|임박|알림|뭐\s*상해|곧\s*상)/.test(t)) return 'alerts';
+      if (/(설정)/.test(t)) return 'settings';
+      if (/(넣어|넣었|넣을|추가|샀어|사왔|사\s*왔|들어왔|채워|받았|도착)/.test(t)) return 'add';
+      if (/(재료\s*넣기|재료\s*추가)/.test(t)) return 'add-open';
+      for (var i = 0; i < VIEW_WORDS.length; i++) if (VIEW_WORDS[i][1].test(t)) return 'nav:' + VIEW_WORDS[i][0];
+      // 이름만 말하면: 냉장고에 있으면 찾아 주고, 재료 이름이면 넣기
+      if (inItems.length && !key) return 'search';
+      if (inRecipes.length) return 'recipe';
+      return 'unknown';
+    }
+
+    function buildIntent(intent, fromLearned) {
+      var extra = fromLearned ? { learned: true } : {};
+      if (intent && intent.indexOf('nav:') === 0) return out('nav', Object.assign(extra, { view: intent.slice(4) }));
+      switch (intent) {
+        case 'add':
+          var loc = /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
+          var lines = namesFor();
+          if (!lines.length) return out('add-open', extra);
+          return out('add', Object.assign(extra, { lines: lines, location: loc }));
+        case 'eat': case 'waste': case 'freeze': case 'search':
+          var names = inItems.length ? inItems : namesFor();
+          if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
+          return out(intent, Object.assign(extra, { names: names }));
+        case 'shop-add':
+          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+[0-9.]+\S*$/, ''); }) }));
+        case 'shop-remove': case 'shop-done':
+          return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
+        case 'spend':
+          var kind = KIND_WORDS.filter(function (k) { return k[1].test(t); })[0];
+          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : '지출' }));
+        case 'budget':
+          return out('budget', Object.assign(extra, { amount: amount }));
+        case 'recipe': case 'cook':
+          var r = (ctx.recipes || []).filter(function (x) { return x.name === inRecipes[0]; })[0];
+          return out(intent, Object.assign(extra, { recipeId: r ? r.id : null, name: inRecipes[0] || '' }));
+        default:
+          return out(intent || 'unknown', extra);
+      }
+    }
+  }
+
+  /** 음성: 가르친 말(최대 200개)과 최근 기록(최대 100개) */
+  function normalizeVoice(raw) {
+    var v = { learned: {}, log: [] };
+    if (!raw || typeof raw !== 'object') return v;
+    var INTENTS = /^(add|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
+      var it = raw.learned[k];
+      if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
+    });
+    if (Array.isArray(raw.log)) v.log = raw.log.filter(function (x) { return x && typeof x.text === 'string'; }).slice(-100).map(function (x) {
+      return { text: x.text.slice(0, 120), intent: str(x.intent, 30), ok: !!x.ok, ts: Number(x.ts) || 0 };
+    });
+    return v;
+  }
+
+  /** 못 알아들은 말을 '가르치기'할 때 저장할 열쇠 */
+  function voiceLearnKey(text, ctx) {
+    ctx = ctx || {};
+    var names = []
+      .concat((ctx.items || []).map(function (x) { return x.name; }))
+      .concat((ctx.recipes || []).map(function (x) { return x.name; }))
+      .concat(ctx.shopping || [])
+      .concat((ctx.presets || []).map(function (p) { return p.name; }));
+    return voiceKey(String(text || '').trim(), mentionedNames(text, names));
+  }
+
   /** 최근 다 먹었는데 냉장고에도, 장보기 목록에도 없는 재료 */
   function shoppingSuggestions(history, items, shopping, today, windowDays, synonyms) {
     var since = addDays(today, -(windowDays || 14));
@@ -1649,7 +1861,7 @@
       s.history = raw.history.filter(function (h) {
         return h && typeof h.name === 'string' && (h.action === 'consumed' || h.action === 'wasted') && isISODate(h.at);
       }).map(function (h) {
-        return { id: typeof h.id === 'string' && h.id ? h.id : uid(), name: h.name.slice(0, 40), emoji: str(h.emoji, 8), category: str(h.category, 20), action: h.action, at: h.at, ts: Number(h.ts) || 0, price: Number(h.price) > 0 ? Math.round(Number(h.price)) : null };
+        return { id: typeof h.id === 'string' && h.id ? h.id : uid(), name: h.name.slice(0, 40), emoji: str(h.emoji, 8), category: str(h.category, 20), action: h.action, at: h.at, ts: Number(h.ts) || 0, price: Number(h.price) > 0 ? Math.round(Number(h.price)) : null, rescued: h.rescued === true || undefined };
       });
     }
     if (Array.isArray(raw.purchases)) {
@@ -1679,6 +1891,7 @@
     s.fridges = normalizeFridges(raw.fridges);
     s.sets = normalizeSets(raw.sets);
     s.barcodes = normalizeBarcodes(raw.barcodes);
+    s.voice = normalizeVoice(raw.voice);
     var fids = {};
     s.fridges.forEach(function (f) { fids[f.id] = 1; });
     s.items.forEach(function (it) { if (!fids[it.fridgeId]) it.fridgeId = s.fridges[0].id; });
@@ -1766,6 +1979,7 @@
     var imp = {};
     out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
     out.barcodes = Object.assign({}, older.barcodes || {}, newer.barcodes || {});
+    out.voice = normalizeVoice({ learned: Object.assign({}, (older.voice || {}).learned, (newer.voice || {}).learned), log: (newer.voice || {}).log || (older.voice || {}).log });
     out.sample = false;
     out.savedAt = Math.max(Number(a.savedAt) || 0, Number(b.savedAt) || 0);
     return normalizeState(out);
@@ -1936,6 +2150,11 @@
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,
+    parseWon: parseWon,
+    parseVoiceCommand: parseVoiceCommand,
+    voiceLearnKey: voiceLearnKey,
+    normalizeVoice: normalizeVoice,
+    mentionedNames: mentionedNames,
     priceGuess: priceGuess,
     missingCost: missingCost,
     bestBuys: bestBuys,

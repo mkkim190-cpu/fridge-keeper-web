@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="src/styles.css?v=0.27.11">
+  <link rel="stylesheet" href="src/styles.css?v=0.28.0">
 </head>
 <body>
 <!-- shell:start -->
@@ -44,6 +44,9 @@
         </div>
       </div>
       <span class="top-actions">
+      <button class="icon-btn mic-btn" id="mic" data-action="voice-open" aria-label="말로 하기">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
       <button class="icon-btn bell" id="bell" data-action="alerts-toggle" aria-label="기한 알림" aria-expanded="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
         <span class="bell-badge" id="bell-badge" hidden></span>
@@ -64,9 +67,9 @@
   <noscript><p style="padding:16px">냉장고지기는 자바스크립트가 켜져 있어야 동작해요.</p></noscript>
 </div>
 <!-- shell:end -->
-<script src="src/core.js?v=0.27.11"></script>
-<script src="src/data.js?v=0.27.11"></script>
-<script src="src/app.js?v=0.27.11"></script>
+<script src="src/core.js?v=0.28.0"></script>
+<script src="src/data.js?v=0.28.0"></script>
+<script src="src/app.js?v=0.28.0"></script>
 <!-- local-only:start -->
 <script>
   // 오프라인 사용(홈 화면 앱). http(s)로 열었을 때만 동작합니다.
