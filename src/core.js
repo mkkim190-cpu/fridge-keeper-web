@@ -502,6 +502,18 @@
     });
   }
 
+  /** 그 달 지출을 종류별로 묶어요. catOf(이름) → 종류 이름(모르면 null → '기타'). 큰 순서. */
+  function spendingByCategory(purchases, month, catOf) {
+    var by = {};
+    spendRows(purchases).filter(function (r) { return monthOf(r.at) === month; }).forEach(function (r) {
+      var c = (catOf && catOf(r)) || '기타';
+      by[c] = (by[c] || 0) + r.price;
+    });
+    var total = Object.keys(by).reduce(function (a, k) { return a + by[k]; }, 0);
+    return Object.keys(by).map(function (k) { return { category: k, total: by[k], share: total ? by[k] / total : 0 }; })
+      .sort(function (a, b) { return b.total - a.total || a.category.localeCompare(b.category, 'ko'); });
+  }
+
   /** 한 달 식비 예산 상태: 쓴 돈, 남은 돈, 남은 날(오늘 포함), 하루에 쓸 수 있는 돈 */
   function budgetStatus(purchases, budget, today) {
     var month = monthOf(today);
@@ -1881,6 +1893,7 @@
     priceGuess: priceGuess,
     missingCost: missingCost,
     bestBuys: bestBuys,
+    spendingByCategory: spendingByCategory,
     weekStart: weekStart,
     spokenToList: spokenToList,
     findExpiryDate: findExpiryDate,

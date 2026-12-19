@@ -2027,7 +2027,7 @@
             return '<li><span>' + esc(r.name) + '</span><span>' + won(r.price) + '</span><button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 지출 지우기">✕</button></li>';
           }).join('') + '</ul>') + '</li>';
       }).join('') + '</ul>';
-      return html;
+      return html + renderSpendByCategory();
     }
     var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([period === 'month' && budget() ? budget() : 1]));
     html += '<p class="ledger-total">' + (period === 'week' ? esc(C.formatMonth(ui.month)) + ' 합계 ' : '최근 6달 평균 ') + '<strong>' +
@@ -2038,7 +2038,23 @@
       return '<li class="bar-row"><span class="name">' + label + '</span><span class="bar-track"><span class="bar-fill' + (over ? ' over' : '') + '" style="width:' + Math.round(r.total / max * 100) + '%; display:block"></span></span><span class="n">' + (r.total ? shortWon(r.total) : '–') + '</span></li>';
     }).join('') + '</ul>';
     if (period === 'month' && budget()) html += '<p class="hint">예산 ' + won(budget()) + ' 넘은 달은 빨갛게 보여요.</p>';
-    return html;
+    return html + (period === 'week' ? renderSpendByCategory() : '');
+  }
+
+  function renderSpendByCategory() {
+    var rows = C.spendingByCategory(state.purchases, ui.month, function (r) {
+      if (r.source === '직접') return '직접 적음';
+      var pr = C.matchProduct(r.name, D.PRESETS, D.NON_FOOD);
+      return pr ? pr.category : null;
+    });
+    if (rows.length < 2) return '';
+    var emo = {};
+    D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
+    return '<div class="panel spend-cats"><h3>어디에 많이 썼나</h3><ul class="bars">' + rows.slice(0, 6).map(function (r) {
+      return '<li class="bar-row"><span class="name">' + esc((emo[r.category] ? emo[r.category] + ' ' : r.category === '직접 적음' ? '🧾 ' : '') + r.category) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + Math.max(4, Math.round(r.share * 100)) + '%; display:block"></span></span>' +
+        '<span class="n">' + Math.round(r.share * 100) + '%</span></li>';
+    }).join('') + '</ul></div>';
   }
 
   /** 알뜰 식단: 예산을 정했으면 더 살 재료 값이 적은 요리를 먼저 골라요. */

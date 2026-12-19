@@ -1363,3 +1363,4 @@ h3 .info, h2 + .info { vertical-align: 3px; }
   .import-mini { padding: 0 10px; font-size: 18px; }
   .toolbar #sort { max-width: 92px; }
 }
+.spend-cats { margin-top: 12px; } .spend-cats .name { min-width: 7em; }
