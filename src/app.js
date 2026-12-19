@@ -2085,6 +2085,7 @@
         if (/배달/.test(r.name)) return '배달';
         if (/외식|식당/.test(r.name)) return '외식';
         if (/간식|카페|커피/.test(r.name)) return '간식·카페';
+        if (/편의점/.test(r.name)) return '편의점';
         if (/마트|장보기|시장|슈퍼/.test(r.name)) return '마트 장보기';
         return '직접 적음';
       }
@@ -2095,7 +2096,7 @@
     var emo = {};
     D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
     return '<div class="panel spend-cats"><h3>어디에 많이 썼나</h3><ul class="bars">' + rows.slice(0, 6).map(function (r) {
-      var extra = { '직접 적음': '🧾', '마트 장보기': '🛒', '배달': '🍱', '외식': '🍽️', '간식·카페': '☕' }[r.category];
+      var extra = { '직접 적음': '🧾', '마트 장보기': '🛒', '배달': '🍱', '편의점': '🏪', '외식': '🍽️', '간식·카페': '☕' }[r.category];
       return '<li class="bar-row"><span class="name">' + esc((emo[r.category] ? emo[r.category] + ' ' : extra ? extra + ' ' : '') + r.category) + '</span>' +
         '<span class="bar-track"><span class="bar-fill" style="width:' + Math.max(4, Math.round(r.share * 100)) + '%; display:block"></span></span>' +
         '<span class="n">' + Math.round(r.share * 100) + '%</span></li>';

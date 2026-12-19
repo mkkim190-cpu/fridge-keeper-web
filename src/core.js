@@ -849,7 +849,7 @@
 
   var VOICE_FILLER = /(^|\s)(냉장고지기야|냉장고지기|헤이|저기요|저기|있잖아|음+|어+|아+)(?=\s|$)/g;
   // 명령 말(동사)들. 재료 이름을 뽑을 때 지워요.
-  var VOICE_VERBS = /(냉장고에|냉장고|냉장실에|냉장실|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔어|사왔어|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어졌어|떨어졌어|떨어졌다|떨어짐|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
+  var VOICE_VERBS = /(냉장고에|냉장고|냉장실에|냉장실|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔어|사왔어|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어\S*|떨어\S*|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
 
   /** 재료 이름만 남기기 */
   function voiceItemsText(text) {
@@ -873,7 +873,7 @@
     ['fridge', /(냉장고|재료\s*목록|내\s*재료|홈|처음\s*화면)/]
   ];
 
-  var KIND_WORDS = [['배달', /배달/], ['외식', /외식|식당/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장보기|시장|슈퍼/]];
+  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자/], ['편의점', /편의점/], ['외식', /외식|식당/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼/]];
 
   /**
    * 말 한마디를 앱 기능으로 바꿔요.
@@ -892,6 +892,13 @@
     var presetNames = [];
     (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
     var inItems = mentionedNames(t, itemNames);
+    // '고기 얼려줘'처럼 이름 일부만 말해도 냉장고 재료를 찾아요.
+    if (!inItems.length) {
+      var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
+      inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0; }); }).slice(0, 3);
+    }
+    var inPresets = mentionedNames(t, (ctx.presets || []).map(function (p) { return p.name; }));
+    var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);
     var inShop = mentionedNames(t, shopNames);
     var amount = parseWon(t);
@@ -917,10 +924,10 @@
 
     function detect() {
       if (/^(취소|되돌려|되돌리기|방금\s*(거|것)\s*취소|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
-      if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|명령어)/.test(t)) return 'help';
-      if (/(식비|예산)/.test(t) && amount && /(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t)) return 'budget';
+      if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t)) return 'help';
+      if (/(식비|예산)/.test(t) && amount >= 10000 && (/(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t) || !/(썼|씀|결제|지출|냈|나갔)/.test(t))) return 'budget';
       if (amount && hasWon && /(썼|씀|결제|지출|냈|나갔|들었|샀|시켜|시켰|먹었)/.test(t)) return 'spend';
-      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤)/.test(t)) return 'spend';
+      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자)/.test(t)) return 'spend';
       if (/(보내\s*줘|공유|보내)/.test(t) && /(장보기|목록|살\s*거)/.test(t)) return 'shop-share';
       if (/(표|엑셀|csv|내보내)/i.test(t) && /(가계부|식비|지출)/.test(t)) return 'ledger-export';
       if (/(영수증|주문\s*(목록|내역)|구매\s*내역|캡처|캡쳐)/.test(t)) return 'import';
@@ -930,18 +937,20 @@
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|없어서|담아)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
       }
-      if (/(식단|메뉴|끼니)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) return 'plan-make';
-      if (/(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐)/.test(t)) return 'recommend';
+      if ((/(식단)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) || (/(메뉴|끼니)/.test(t) && /(일주일|주간|며칠)/.test(t) && /(짜|만들|세워)/.test(t))) return 'plan-make';
+      if (/(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐|할\s*만한|먹을\s*만한|파먹기\s*할|뭐\s*할까)/.test(t)) return 'recommend';
       if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었)/.test(t)) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
       if (/(버렸|버림|버려|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
-      if (/(다\s*먹|먹었|먹음|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t)) return 'eat';
-      if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || mentionedNames(t, presetNames).length)) return 'search';
+      if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t)) return 'eat';
+      if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디|언제까지|며칠)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || inPresets.length)) return 'search';
       if (/(기한|유통기한|상할|임박|알림|뭐\s*상해|곧\s*상)/.test(t)) return 'alerts';
       if (/(설정)/.test(t)) return 'settings';
       if (/(넣어|넣었|넣을|추가|샀어|사왔|사\s*왔|들어왔|채워|받았|도착)/.test(t)) return 'add';
       if (/(재료\s*넣기|재료\s*추가)/.test(t)) return 'add-open';
+      // 동사 없이 '냉장고에 사과 다섯 개', '고등어 두 마리 냉동'
+      if (inPresets.length && (hasCount || /(냉장고에|냉장실|냉동|실온)/.test(t))) return 'add';
       for (var i = 0; i < VIEW_WORDS.length; i++) if (VIEW_WORDS[i][1].test(t)) return 'nav:' + VIEW_WORDS[i][0];
       // 이름만 말하면: 냉장고에 있으면 찾아 주고, 재료 이름이면 넣기
       if (inItems.length && !key) return 'search';
@@ -1343,7 +1352,9 @@
    */
   function spokenToList(text, presets, nonFood) {
     var t = String(text || '')
-      .replace(/그리고|하고|이랑|랑|또|와\s|과\s/g, ' ')
+      // '사과', '오이와' 처럼 '와·과'로 끝나는 재료 이름은 지키고, 이음말만 지워요.
+      .replace(/(\S+?)(와|과)(?=\s|$)/g, function (m, w) { return (presets || []).some(function (p) { return [p.name].concat(p.aliases || []).some(function (k) { return normalize(k) === normalize(m); }); }) ? m : w; })
+      .replace(/그리고|하고|이랑|랑|또/g, ' ')
       .replace(/(한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구|알|덩이|판|줄|kg|킬로|그램)/g, function (_, n, u) {
         return KO_NUM[n] + (u === '킬로' ? 'kg' : u === '그램' ? 'g' : u);
       })
