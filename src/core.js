@@ -1113,6 +1113,11 @@
     }
 
     function detect() {
+      // 재료 하나 다루기: '우유 정보 보여줘'(창 열기), '우유 잘못 넣었어'(지우기), '우유 냉장실로'(옮기기), '우유 개수 3개'.
+      if (inItems.length && /(수정|정보|자세히|편집|고칠래|열어\s*(줘|봐)?$|보여\s*줘$)/.test(t) && !/(바꿔|으로|로\s|\d|먹|버렸|샀|넣어|얼려|장보기|만드는|레시피)/.test(t) && t.length < 16) return 'item-open';
+      if (inItems.length && /잘못\s*(넣었|넣음|들어갔|추가)/.test(t)) return 'item-remove';
+      if (inItems.length && /(실온|상온|냉장실)\s*(으로|로)(\s*(옮겨|가|둬|넣어).*)?$/.test(t) && !/(샀|사서|사\s*왔|추가)/.test(t)) return 'move';
+      if (inItems.length && /(개수|수량)\s*\S*\s*(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|장|알|줄)?/.test(t) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       // 화면 다루기: '닫아줘', '냉동실 보여줘', '채소만 보여줘', '이름순으로 정렬'.
       if (/^(창\s*|화면\s*|이거\s*)?(닫아|닫기|닫을래|뒤로\s*(가|가기|가줘))/.test(t) && t.length < 12) return 'close';
       if (/^(냉동실|냉장실|실온|냉동|냉장)\s*(칸|재료|에\s*있는\s*(거|것))?\s*(만)?\s*(보여|열어|볼래|보자)/.test(t)) return 'nav:fridge';
@@ -1280,6 +1285,7 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
+      if (intent === 'item-open') return out('item-open', Object.assign(extra, { names: inItems.slice(0, 1) }));
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
@@ -1420,7 +1426,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|close|sort|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

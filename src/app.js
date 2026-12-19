@@ -3597,6 +3597,12 @@
         }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
         return true;
       }
+      case 'item-open': {
+        var io = itemsByName((cmd.names || [])[0] || '')[0];
+        if (!io) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        closeSheet(true); openItemSheet(io.id);
+        return true;
+      }
       case 'item-remove': {
         var ir = itemsByName((cmd.names || [])[0] || '')[0];
         if (!ir) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
