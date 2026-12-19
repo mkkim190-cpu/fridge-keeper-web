@@ -1012,6 +1012,8 @@
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
         else if (/(간단|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
+      }
+      if (intent === 'recommend' || (intent === 'nav' && o.view === 'recipes')) {
         var tw = String(raw || '');
         var taste = /(매운|매콤|칼칼|얼큰)/.test(tw) ? 'spicy' : /(국물|뜨끈|따뜻한|시원한\s*국)/.test(tw) ? 'soup' :
           /(가벼운|가볍게|다이어트|담백|건강|살\s*안\s*찌)/.test(tw) ? 'light' : /(달달|달콤|단\s*거|디저트)/.test(tw) ? 'sweet' :
@@ -1154,6 +1156,7 @@
       // 동사 없이 '냉장고에 사과 다섯 개', '고등어 두 마리 냉동'
       if (inPresets.length && (hasCount || /(냉장고에|냉장실|냉동|실온)/.test(t))) return 'add';
       if (/[0-9]+\s*(g|그램|kg|키로|ml|개|봉지|팩|병|마리|모|단)/.test(t) && /(냉장고에|냉장실에|냉동실에|냉동|실온에)\s*$/.test(t)) return 'add';
+      if (/(매운|매콤|칼칼|얼큰|국물|뜨끈|가벼운|담백|다이어트|달달|달콤|고기)\s*\S*\s*(요리|메뉴|레시피)/.test(t) && /(보여|목록|찾아|골라|모아|있어)/.test(t)) return 'nav:recipes';
       for (var i = 0; i < VIEW_WORDS.length; i++) if (VIEW_WORDS[i][1].test(t)) return 'nav:' + VIEW_WORDS[i][0];
       // 이름만 말하면: 냉장고에 있으면 찾아 주고, 재료 이름이면 넣기
       if (inItems.length && !key) return 'search';

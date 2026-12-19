@@ -3377,6 +3377,7 @@
           .filter(function (x) { return want.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); }); })
           .sort(function (a, b) { return b.urgentCount - a.urgentCount || a.missing.length - b.missing.length; })[0];
         var TASTE_WORD = { spicy: '매콤한', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
+        if (cmd.taste) ui.recipeTaste = cmd.taste; // '다른 요리'를 누르면 같은 맛으로 골라 둔 파먹기로 가요
         if (!m && cmd.taste) { voiceSay('answer', '지금 재료로 만들 ' + TASTE_WORD[cmd.taste] + ' 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m && cmd.maxMinutes) { voiceSay('answer', cmd.maxMinutes + '분 안에 만들 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m && want.length) { voiceSay('answer', esc(want.join(', ')) + C.josa(want[want.length - 1], '이', '가') + ' 다 들어가는 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
@@ -3576,7 +3577,10 @@
         if (/(배지|뱃지|메달)/.test(cmd.text || '')) {
           ui.badgesOpen = true; setView('stats');
           setTimeout(function () { var m = document.querySelector('details.medals'); if (m) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
-        } else setView(cmd.view);
+        } else {
+          if (cmd.view === 'recipes') { ui.recipeTaste = cmd.taste || null; ui.recipeFocus = null; }
+          setView(cmd.view);
+        }
         return true;
       case 'import': closeSheet(true); openImport(); return true;
       case 'barcode': closeSheet(true); openItemSheet(null); setTimeout(function () { if (ACTIONS['scan-barcode']) ACTIONS['scan-barcode'](); }, 50); return true;
