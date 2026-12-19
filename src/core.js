@@ -947,7 +947,7 @@
 
   /** 재료 이름만 남기기 */
   // 재료 이름에 섞여 들어오던 말: 때·곳('오늘', '마트에서'), 꾸밈('많이', '거의', '새로'), 끝말('줄래', '있음', '선물 받았어').
-  var VOICE_NOISE = /(^|\s)(오늘|어제|그제|그저께|방금|아까|지금|이번에|새로|또|좀|많이|거의|조금|깜빡하고|안|엄마가|아빠가|남편이|아내가|친구가|\S+에서|산|사\s*온|사온|받은|선물|선물로|줄래|줄래요|주라|있음|받았어|받았다|받았어요|줬어|줬다|왔어|왔다|왔어요|하고|얼린\s*거|얼린\s*것|남은\s*거|가야지|가야겠다|사러|사다|같아|것\s*같아|거\s*같아)(?=\s|$)/g;
+  var VOICE_NOISE = /(^|\s)(오늘|어제|그제|그저께|방금|아까|지금|이번에|새로|또|좀|많이|거의|조금|깜빡하고|안|엄마가|아빠가|남편이|아내가|친구가|\S+에서|산|사\s*온|사온|받은|선물|선물로|줄래|줄래요|주라|있음|받았어|받았다|받았어요|줬어|줬다|왔어|왔다|왔어요|하고|얼린\s*거|얼린\s*것|남은\s*거|가야지|가야겠다|사러|사다|이미|벌써|같아|것\s*같아|거\s*같아)(?=\s|$)/g;
   function voiceItemsText(text) {
     var s = String(text || '').replace(VOICE_FILLER, '$1').replace(VOICE_VERBS, ' ').replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.replace(/(^|\s)반만(?=\s|$)/g, '$1').replace(/(하나|둘|셋)만(?=\s|$)/g, '$1').replace(/(^|\s)하나(?=\s|$)/g, '$1 1개').replace(/([가-힣]{2,})(를|을)(?=\s|$)/g, '$1');
@@ -1111,6 +1111,8 @@
       if (/^(장보기|쇼핑\s*목록|살\s*거)\s*(목록)?\s*(을|를)?\s*(다|전부|모두|싹)?\s*(지워|지울|지우|삭제|비워|비울|없애)/.test(t)) return 'shop-clear';
       if (/(카메라|사진)\s*(으로|로)?\s*(추가|넣|찍|등록|담)/.test(t) || /^(사진|카메라)\s*(찍을래|찍기|켜)/.test(t)) return 'import';
       if (/^(예시|샘플|보기\s*데이터)\s*(재료|데이터)?\s*(는|을|를)?\s*(다\s*)?(지워|비워|없애|삭제|치워)/.test(t)) return 'sample-clear';
+      // 이미 있는 재료를 '냉동실에 넣어'라고 하면(새로 샀다는 말 없이) 냉동실로 옮겨요.
+      if (inItems.length && /(냉동실에|냉동실로|냉동)\s*(넣어|넣을|둬|보관)/.test(t) && !/(샀|사\s*왔|사서|새로|(^|\s)더(\s|$)|추가|[0-9]|(한|두|세|하나)\s*(개|모|팩|봉|병|통)?\s*더)/.test(t) && !/(^|\s)(한|두|세|네)\s*(개|모|팩|봉|병|통)/.test(t)) return 'freeze';
       // '두부 버려야 돼?', '우유 상했나?', '계란 얼려도 돼?' 는 물어보는 말이라 바로 버리거나 얼리지 않고 대답만 해요.
       if (inItems.length && !/(버리지|먹지|지우지|빼지|얼리지)\s*마/.test(t) && (/(버려야|버릴까|버려도|상했나|상했을까|상한\s*거\s*(야|아니|같)|언제\s*버려|먹어도\s*(돼|되|될)|먹을\s*수\s*있|괜찮(아|을까|나)|얼려도|얼릴\s*수|얼려야|빼야\s*(돼|되|하)|다\s*먹었나|먹을까)/.test(t))) return 'item-ask';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
@@ -1139,7 +1141,7 @@
       if (amount && hasWon && inPresets.length && !/(예산|얼마|남았|남은|넣어|추가|장보기에)/.test(t)) return 'spend';
       if (/^(다시|한\s*번\s*더)\s*(말해|얘기해|알려)|^뭐라고(요|\?)?$|^(잘\s*)?못\s*들었/.test(t)) return 'repeat';
       if (inItems.length && /이름/.test(t) && /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경)/.test(t)) return 'rename';
-      if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
+      if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있|이제\s*\S*\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       if (/^(오래된|오래\s*된|묵은)\s*(거|것|재료)/.test(t)) return 'alerts';
       if (inRecipes.length && /(재료\s*(는|가|가\s*)?\s*(뭐|뭔|알려|말해|목록)|뭐\s*들어가|들어가는\s*(거|재료))/.test(t) && !/(장보기|담아|넣어\s*줘)/.test(t)) return 'recipe';
       if (!inRecipes.length && (inItems.length || inPresets.length) && /^\S+\s*(요리|반찬|레시피)$/.test(t)) return 'recommend-with';
@@ -1209,10 +1211,12 @@
       if (inItems.length && /(유통기한|기한|소비기한)/.test(t) && /(늘려|연장|미뤄|더\s*(줘|해))/.test(t)) return 'expiry';
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
       if (/(버렸|버림|버려|버릴|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
+      if (inItems.length && /(쏟았|쏟아\s*버|엎었|떨어뜨려서)/.test(t)) return 'waste';
       if (inItems.length && (/(해동)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t) || (!hasWon && inItems.length && /(썼어|썼다|썼네|씀)/.test(t))) return 'eat';
       if (inItems.length && /(반만|절반만?)\s*남/.test(t)) return 'eat';
+      if (inItems.length && /(으로|로)\s*\S*\s*(끓였|만들었|해\s*먹었|볶았|구웠|부쳤|무쳤)/.test(t)) return 'eat';
       if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디|언제|며칠)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || inPresets.length)) return 'search';
       if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀)?\s*(있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
       if (/(기한|유통기한|상할|임박|알림|뭐\s*상해|곧\s*상|먹어야\s*(되|돼|할|하는|하)\S*\s*(거|것|게))/.test(t)) return 'alerts';
