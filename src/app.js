@@ -2065,7 +2065,14 @@
       '<ul class="medal-grid">' + list.map(function (b) {
         return '<li class="medal' + (b.got ? ' is-got' : '') + '" title="' + esc(b.desc) + '"><span class="medal-emoji" aria-hidden="true">' + (b.got ? b.emoji : '🔒') + '</span>' +
           '<strong>' + esc(b.name) + '</strong><span class="hint">' + (b.got ? '받았어요' : b.n + '/' + b.goal) + '</span></li>';
-      }).join('') + '</ul></details>';
+      }).join('') + '</ul></details>' + nextBadgeLine(list);
+  }
+  function nextBadgeLine(list) {
+    var nb = C.nextBadge(list);
+    if (!nb) return '';
+    var pct = Math.round(nb.n / nb.goal * 100);
+    return '<p class="next-medal"><span aria-hidden="true">' + nb.emoji + '</span> <strong>' + esc(nb.name) + '</strong>까지 ' + (nb.goal - nb.n) + '번 남았어요' +
+      '<span class="next-bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></span></p>';
   }
 
   var BADGE_KEY = 'fridge-keeper/badges-seen';
@@ -3359,6 +3366,9 @@
       '<button type="button" class="voice-mic' + (s.listening ? ' is-listening' : '') + '" data-action="voice-listen" aria-label="' + (s.listening ? '그만 듣기' : '말하기') + '"' + (can ? '' : ' disabled') + '>🎙️</button>' +
       '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + s.heard + '”' : (can ? '🎙️을 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
       '</div>';
+    var topic = ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : null;
+    if (topic) body += '<p class="voice-topic row-tip"><span class="pill">💬 ' + esc(topic.join(', ')) + ' 이야기 중</span>' +
+      infoTip('2분 안에는 재료 이름 없이 "두 개 먹었어", "그거 얼려줘"처럼 말해도 알아들어요.', '이어 말하기') + '</p>';
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {

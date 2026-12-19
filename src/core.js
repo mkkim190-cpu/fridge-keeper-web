@@ -1175,6 +1175,13 @@
     ];
   }
 
+  /** 받을락 말락 한 배지(남은 비율이 가장 작은 것). 없으면 null */
+  function nextBadge(list) {
+    var left = (list || []).filter(function (b) { return !b.got && b.goal > 1 && b.n > 0; });
+    left.sort(function (a, b) { return (a.goal - a.n) / a.goal - (b.goal - b.n) / b.goal; });
+    return left[0] || null;
+  }
+
   /** 최근 다 먹었는데 냉장고에도, 장보기 목록에도 없는 재료 */
   function shoppingSuggestions(history, items, shopping, today, windowDays, synonyms) {
     var since = addDays(today, -(windowDays || 14));
@@ -2326,6 +2333,7 @@
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,
     badges: badges,
+    nextBadge: nextBadge,
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
