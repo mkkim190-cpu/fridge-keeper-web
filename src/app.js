@@ -3405,6 +3405,24 @@
         }, { msg: '🎙️ ' + it.name + ' 유통기한을 ' + C.formatDate(cmd.date) + '로 바꿨어요.' });
         return true;
       }
+      case 'qty-set': {
+        var qi = names.length ? itemsByName(names[0])[0] : null;
+        if (!qi) { voiceSay('unknown', '어느 재료인지 못 찾았어요.'); return false; }
+        closeSheet(true);
+        commit(function () {
+          state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: cmd.qty, unit: cmd.unit || x.unit }) : x; });
+        }, { msg: '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
+        return true;
+      }
+      case 'rename': {
+        var ri = names.length ? itemsByName(names[0])[0] : null;
+        if (!ri || !cmd.newName) { voiceSay('unknown', '예: "두부 이름 순두부로 바꿔"처럼 말해 주세요.'); return false; }
+        closeSheet(true);
+        commit(function () {
+          state.items = state.items.map(function (x) { return x.id === ri.id ? Object.assign({}, x, { name: cmd.newName }) : x; });
+        }, { msg: '🎙️ ' + ri.name + ' 이름을 ' + cmd.newName + C.josa(cmd.newName, '으로', '로') + ' 바꿨어요.' });
+        return true;
+      }
       case 'move': {
         var mv = names.map(function (n) { return itemsByName(n)[0]; }).filter(Boolean);
         if (!mv.length) { voiceSay('unknown', '옮길 재료를 찾지 못했어요.'); return false; }
@@ -3699,6 +3717,7 @@
       case 'chat': {
         var hi = cmd.kind === 'hello' ? '안녕하세요! 냉장고 지킴이예요. 무엇을 도와 드릴까요?' :
           cmd.kind === 'who' ? '저는 냉장고지기예요. 재료 기한을 챙기고, 있는 재료로 뭘 해 먹을지 같이 골라요.' :
+          cmd.kind === 'bye' ? '푹 쉬세요! 내일도 냉장고는 제가 지킬게요.' :
           '천만에요! 언제든 불러 주세요.';
         voiceSay('answer', '🧊 ' + esc(hi), { say: hi, next: ['오늘 뭐 먹지', '오늘 뭐 해야 돼'] });
         return true;
