@@ -464,6 +464,25 @@
     var dow = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
     return addDays(date, -((dow + 6) % 7));
   }
+  /**
+   * 지난달 같은 날까지 쓴 돈과 견줘요. 지난달 기록이 없으면 null.
+   * {now, before, diff}  diff>0 이면 더 씀
+   */
+  function vsLastMonth(purchases, today) {
+    var p = today.split('-').map(Number);
+    var prev = p[1] === 1 ? (p[0] - 1) + '-12' : p[0] + '-' + pad(p[1] - 1);
+    var prevEnd = lastDayOfMonth(prev);
+    var cut = prev + '-' + pad(p[2]);
+    if (cut > prevEnd) cut = prevEnd;
+    var rows = spendRows(purchases);
+    var had = rows.some(function (r) { return r.at.slice(0, 7) === prev; });
+    if (!had) return null;
+    var sum = function (from, to) { return rows.reduce(function (a, r) { return r.at >= from && r.at <= to ? a + r.price : a; }, 0); };
+    var now = sum(today.slice(0, 7) + '-01', today);
+    var before = sum(prev + '-01', cut);
+    return { now: now, before: before, diff: now - before };
+  }
+
   function spendRows(purchases) { return (purchases || []).filter(function (p) { return p && p.price > 0 && isISODate(p.at); }); }
 
   /**
@@ -1900,6 +1919,7 @@
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
     budgetStatus: budgetStatus,
+    vsLastMonth: vsLastMonth,
     priceGuess: priceGuess,
     missingCost: missingCost,
     bestBuys: bestBuys,

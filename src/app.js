@@ -2003,9 +2003,18 @@
       '<div><p class="budget-num">' + won(b.spent) + ' <span class="hint">/ ' + won(b.budget) + '</span></p><p class="hint">' + msg + '</p></div>' +
       '<button class="btn btn-ghost btn-sm" data-action="budget-edit">바꾸기</button></div>' +
       '<div class="budget-bar"><span style="width:' + bar + '%"></span></div>' +
+      vsLastLine() +
       (b.tight && !b.over ? '<p class="hint">지금 속도면 달말에 약 ' + won(b.pace) + '이에요. 식단을 짜면 있는 재료로 되는 요리를 먼저 골라요.' + '</p>' : '') +
       (b.over ? '<p class="hint">식단은 있는 재료로 되는 요리를 먼저 골라요.</p>' : '') +
       '</section>';
+  }
+
+  function vsLastLine() {
+    var v = C.vsLastMonth(state.purchases, today);
+    if (!v || Math.abs(v.diff) < 1000) return '';
+    return '<p class="hint budget-vs">' + (v.diff < 0
+      ? '👍 지난달 이맘때보다 <strong>' + won(-v.diff) + '</strong> 덜 썼어요'
+      : '지난달 이맘때보다 ' + won(v.diff) + ' 더 썼어요') + '</p>';
   }
 
   function renderLedger() {
