@@ -3257,6 +3257,15 @@
         }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
         return true;
       }
+      case 'shop-done-all': {
+        var left = state.shopping.filter(function (x) { return !x.done; });
+        if (!left.length) { voiceSay('answer', '🛒 장보기 목록에 남은 게 없어요.'); return true; }
+        closeSheet(true); setView('shopping');
+        commit(function () { state.shopping = state.shopping.map(function (x) { return Object.assign({}, x, { done: true }); }); },
+          { msg: '🎙️ 장보기 ' + left.length + '개를 모두 샀어요로 표시했어요. 산 것은 냉장고에 넣어 주세요.' });
+        return true;
+      }
+      case 'recipe-new': closeSheet(true); setView('recipes'); ACTIONS['my-recipe-new'](); return true;
       case 'shop-share': closeSheet(true); setView('shopping'); ACTIONS['shop-share'](); return true;
       case 'spend': {
         if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
@@ -3439,6 +3448,15 @@
       case 'recipe': case 'cook': {
         if (cmd.servings) { try { localStorage.setItem(SERVINGS_KEY, String(cmd.servings)); } catch (e) { /* 무시 */ } }
         if (!cmd.recipeId) { closeSheet(true); setView('recipes'); return true; }
+        // '김치찌개 몇 분 걸려' → 시간만 말로 대답
+        if (cmd.intent === 'recipe' && /(시간|몇\s*분|걸려|걸리)/.test(cmd.text || '')) {
+          var rt = allRecipes().filter(function (r) { return r.id === cmd.recipeId; })[0];
+          if (rt) {
+            var tl = rt.name + C.josa(rt.name, '은', '는') + ' ' + rt.minutes + '분쯤 걸려요.';
+            voiceSay('answer', C.dishEmoji(rt.name) + ' ' + esc(tl), { buttons: [['voice-recipe', '레시피 보기', rt.id]], say: tl });
+            return true;
+          }
+        }
         closeSheet(true);
         if (cmd.intent === 'cook') openCookSheet(cmd.recipeId);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
