@@ -2282,9 +2282,8 @@
         return '<button type="button" data-action="draft-loc" data-value="' + l.key + '" aria-pressed="' + (d.location === l.key) + '">' + esc(l.label) + '</button>';
       }).join('') + '</div></div>';
 
+    // 꼭 필요한 것(이름·위치·수량·유통기한)만 먼저, 나머지는 '더 적기'에 접어 둬요.
     html += '<div class="row2">' +
-      '<div class="field"><label for="f-category">종류</label><select class="input select" id="f-category" data-field="category">' +
-      D.CATEGORIES.map(function (c) { return opt(c.name, c.emoji + ' ' + c.name, d.category); }).join('') + '</select></div>' +
       '<div class="field"><label for="f-qty">수량</label><div class="qty">' +
       '<button type="button" class="step" data-action="qty-step" data-dir="-1" aria-label="수량 줄이기">−</button>' +
       '<input class="input' + (e.qty ? ' is-invalid' : '') + '" id="f-qty" type="number" inputmode="decimal" min="0" step="any" data-field="qty" value="' + esc(d.qty) + '">' +
@@ -2292,25 +2291,30 @@
       unitOptions(d.unit) + '</select>' +
       '<button type="button" class="step" data-action="qty-step" data-dir="1" aria-label="수량 늘리기">+</button>' +
       '</div>' + (e.qty ? '<p class="err">' + esc(e.qty) + '</p>' : '') + '</div>' +
-      '</div>';
-
-    html += '<div class="row2">' +
-      '<div class="field"><label for="f-bought">산 날</label><input class="input" type="date" id="f-bought" data-field="boughtAt" value="' + esc(d.boughtAt) + '"></div>' +
       '<div class="field"><div class="label-row"><label for="f-expires">유통기한</label>' +
       '<label class="btn btn-sm scan-btn exp-photo' + (s.expBusy ? ' is-busy' : '') + '" title="포장지 날짜를 찍어서 채우기">' + (s.expBusy ? '읽는 중…' : '📷 사진') +
       '<input id="expiry-photo" type="file" accept="image/*" capture="environment" hidden' + (s.expBusy ? ' disabled' : '') + '></label></div>' +
       '<input class="input' + (e.expiresAt ? ' is-invalid' : '') + '" type="date" id="f-expires" data-field="expiresAt" value="' + esc(d.expiresAt) + '"></div>' +
       '</div>';
 
+
     var quick = [[3, '+3일'], [7, '+1주'], [14, '+2주'], ['1m', '+1달'], ['3m', '+3달'], ['none', '기한 없음']];
     html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
       quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
       '</div><p class="hint" id="exp-hint">' + esc(expiryHint(d.expiresAt)) + '</p></div>';
 
+    var moreOpen = s.moreOpen !== undefined ? s.moreOpen : !!(editing && (d.price || d.memo));
+    html += '<details class="more-fields"' + (moreOpen ? ' open' : '') + '><summary>더 적기 · 종류, 산 날, 가격, 메모</summary><div class="more-fields-body">' +
+      '<div class="row2">' +
+      '<div class="field"><label for="f-category">종류</label><select class="input select" id="f-category" data-field="category">' +
+      D.CATEGORIES.map(function (c) { return opt(c.name, c.emoji + ' ' + c.name, d.category); }).join('') + '</select></div>' +
+      '<div class="field"><label for="f-bought">산 날</label><input class="input" type="date" id="f-bought" data-field="boughtAt" value="' + esc(d.boughtAt) + '"></div>' +
+      '</div>';
     html += '<div class="field"><label for="f-price">산 가격 <span class="hint">(선택 · 지금 수량 전체)</span></label>' +
       '<input class="input" id="f-price" type="number" inputmode="numeric" min="0" step="10" data-field="price" placeholder="예: 5980" value="' + esc(d.price) + '"></div>';
 
     html += '<div class="field"><label for="f-memo">메모</label><textarea class="input" id="f-memo" rows="2" maxlength="200" data-field="memo" placeholder="예: 반 남음, 찌개용">' + esc(d.memo) + '</textarea></div>';
+    html += '</div></details>';
     html += '</form>';
 
     var foot = (editing ? '<button class="btn btn-ghost btn-danger" data-action="delete-item" data-id="' + esc(s.id) + '">기록 없이 삭제</button>' : '') +
@@ -2481,6 +2485,11 @@
       renderSheet();
       focusLater(s.errors.name ? 'f-name' : s.errors.qty ? 'f-qty' : 'f-expires');
       return;
+    }
+    // 이름만 쳐서 넣어도 종류는 이름으로 채워요('더 적기'를 안 열어도).
+    if (!s.id && d.category === '기타') {
+      var guess = C.findPreset(d.name, D.PRESETS) || C.matchProduct(d.name, D.PRESETS, D.NON_FOOD);
+      if (guess) d.category = guess.category;
     }
     if (!d.emoji) {
       var preset = C.findPreset(d.name, D.PRESETS);
@@ -3939,6 +3948,7 @@
   document.addEventListener('toggle', function (e) {
     var t = e.target;
     if (t && t.classList && t.classList.contains('more-settings') && ui.sheet && ui.sheet.type === 'settings') ui.sheet.moreOpen = t.open;
+    if (t && t.classList && t.classList.contains('more-fields') && ui.sheet && ui.sheet.type === 'item') ui.sheet.moreOpen = t.open;
   }, true);
 
   document.addEventListener('submit', function (e) {

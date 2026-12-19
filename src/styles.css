@@ -1368,3 +1368,5 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .more-settings > summary { cursor: pointer; font-weight: 700; color: var(--ink-soft, inherit); padding: 6px 0; }
 .more-settings[open] > summary { margin-bottom: 10px; }
 .more-settings > .stack { margin-bottom: 14px; }
+.more-fields > summary { cursor: pointer; font-weight: 700; color: var(--ink-soft, inherit); padding: 4px 0; }
+.more-fields-body { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
