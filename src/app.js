@@ -936,6 +936,8 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🌙', title: '다크 모드·글씨 크게', text: '설정에서 고르거나 "다크 모드 켜줘", "글씨 크게 해줘"라고 말해 보세요', action: 'open-settings' },
+    { emoji: '🌶️', title: '맛으로 요리 고르기', text: '파먹기의 매콤·국물·가볍게·달달·고기 칩, "매운 거 먹고 싶어"', view: 'recipes' },
     { emoji: '💬', title: '말로 하기가 더 다정해졌어요', text: '대답 아래 \'이어서\' 칩, "다시 말해줘", "주말 메뉴 뭐야", "식단 재료 장보기에 넣어"', action: 'voice-open' },
     { emoji: '☀️', title: '말로 오늘 브리핑·점검', text: '"굿모닝", "냉장고 점검하자", "기한 지난 거 다 버려", "고기 뭐 있어"', action: 'voice-open' },
     { emoji: '📌', title: '말로 메뉴 정하기', text: '"내일 저녁 김치찌개로 해줘", "10분 안에 만들 수 있는 거", "다 샀어"', action: 'voice-open' },
