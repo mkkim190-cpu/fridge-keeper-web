@@ -1444,3 +1444,5 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .nowrap { white-space: nowrap; }
 .item-use.is-waste { color: var(--bad, #d9534f); }
 .item-use.is-waste:hover { background: var(--bad-soft, #fdecea); color: var(--bad, #d9534f); }
+.voice-next { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.voice-next .chip { font-size: var(--fs-sm); background: var(--accent-soft); color: var(--accent); border-color: transparent; }

@@ -3121,6 +3121,7 @@
     speakOut(extra && extra.say ? extra.say : kind === 'help' ? '이렇게 말해 보세요' : html);
     if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
     ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
+    if (kind === 'answer' && !ui.sheet.result.next) ui.sheet.result.next = VOICE_NEXT[ui.voiceIntent] || null;
     renderSheet();
   }
 
@@ -3128,8 +3129,21 @@
     ui.sheet = { type: 'voice', heard: '', interim: '', result: null, listening: false, returnFocus: document.activeElement };
   }
 
+  // 대답 아래에 '이어서 말해 보기' 칩(누르면 바로 실행). 기능을 몰라도 찾아갈 수 있게요.
+  var VOICE_NEXT = {
+    'list-ask': ['급한 거로 뭐 해먹지', '기한 지난 거 다 버려'],
+    search: ['그거 얼려줘', '두 개 먹었어'],
+    'spend-ask': ['어디에 제일 많이 썼어', '지난주 얼마 썼어'],
+    'spend-top': ['이번 달 얼마 썼어', '식비 얼마 남았어'],
+    recommend: ['10분 안에 만들 수 있는 거', '식단 짜줘'],
+    'plan-what': ['내일 메뉴 바꿔줘', '식단대로 해 먹었어'],
+    today: ['고기 뭐 있어', '오늘 뭐 먹지'],
+    summary: ['어디에 제일 많이 썼어', '배지 몇 개야']
+  };
+
   function doVoice(cmd) {
     var names = cmd.names || [];
+    ui.voiceIntent = cmd.intent;
     if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) ui.voiceLast = { names: names.slice(0, 3), at: Date.now() };
     switch (cmd.intent) {
       case 'add': {
@@ -3542,6 +3556,9 @@
       else if (r.text) body += '<p>' + esc(r.text) + '</p>';
       if (r.buttons) body += '<div class="row-wrap">' + r.buttons.map(function (b) {
         return '<button class="btn btn-sm" data-action="' + b[0] + '" data-value="' + esc(b[2]) + '">' + esc(b[1]) + '</button>';
+      }).join('') + '</div>';
+      if (r.next && r.next.length) body += '<div class="voice-next" role="group" aria-label="이어서 말해 보기"><span class="hint">💬 이어서</span>' + r.next.map(function (x) {
+        return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">“' + esc(x) + '”</button>';
       }).join('') + '</div>';
       if (r.teach && s.heard) {
         body += '<div class="chips wrap voice-teach" role="group" aria-label="이 말은 무엇이었나요">' + VOICE_TEACH.map(function (t) {
