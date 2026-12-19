@@ -1571,9 +1571,13 @@
       html += '<div class="day-actions">' +
         (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">요리했어요</button>' : '') +
         '<button class="btn btn-sm" data-action="plan-swap" data-index="' + i + '">바꾸기</button>' +
-        '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button>' +
-        '<button class="btn btn-sm btn-ghost" data-action="plan-lock" data-index="' + i + '" aria-pressed="' + d.locked + '">' + (d.locked ? '고정 풀기' : '고정') + '</button>' +
-        '<button class="btn btn-sm btn-ghost" data-action="plan-clear" data-index="' + i + '">비우기</button>' +
+        // 자주 안 쓰는 버튼은 ⋯ 를 눌러야 보여요.
+        (ui.planMore === i
+          ? '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button>' +
+            '<button class="btn btn-sm btn-ghost" data-action="plan-lock" data-index="' + i + '" aria-pressed="' + d.locked + '">' + (d.locked ? '고정 풀기' : '고정') + '</button>' +
+            '<button class="btn btn-sm btn-ghost" data-action="plan-clear" data-index="' + i + '">비우기</button>'
+          : '<button class="btn btn-sm btn-ghost plan-more" data-action="plan-more" data-index="' + i + '" aria-label="다른 버튼 더 보기">⋯</button>') +
+        (d.locked && ui.planMore !== i ? '<span class="pill lock-pill" title="다시 짜도 그대로 둬요">📌 고정</span>' : '') +
         '</div>';
     } else if (d.done && !past) {
       html += '<div class="day-actions"><button class="btn btn-sm btn-ghost" data-action="plan-undone" data-index="' + i + '">해 먹음 취소</button></div>';
@@ -3457,6 +3461,7 @@
       $('exp-hint').textContent = expiryHint(d.expiresAt);
     },
     'open-settings': function () { openSettings(); },
+    'plan-more': function (el) { ui.planMore = Number(el.dataset.index); render(); },
     'budget-edit': function () { ui.budgetEdit = true; render(); focusLater('budget-input'); },
     'budget-clear': function () {
       ui.budgetEdit = false;
