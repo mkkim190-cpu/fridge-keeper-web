@@ -1421,6 +1421,7 @@
       .replace(/(\S*?)(었고|았고|했고|렸고|웠고|셨고)(\s+|,\s*)(그리고\s+)?/g, function (m, a, b) { return a + b.slice(0, -1) + '\n'; })
       .replace(/(\S+고)(\s+|,\s*)(?!(싶|있|말|나서|보니))(그리고\s+)?/g, function (m, w) { return CLAUSE_END[w] ? CLAUSE_END[w] + '\n' : m; })
       .replace(/\s*(그리고\s*나서|그\s*다음에|그다음에|다음에|그리고\s*또)\s+/g, '\n')
+      .replace(/(어|요|줘|다|해|봐)[.,!]?\s+그리고\s+/g, '$1\n')
       .replace(/[.。]\s+/g, '\n')
       .replace(/(먹어서|먹었으니까|써서|썼으니까|마셔서|마셨으니까|떨어져서|떨어졌으니까|샀으니까|사\s*왔으니까)(\s+|,\s*)/g, function (m, w) { return (CLAUSE_SO[w.replace(/\s+/g, '')] || w) + '\n'; });
     var parts = marked.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
@@ -1444,6 +1445,11 @@
       var nx = parsed[i + 1];
       return !(nx && nx.r.intent === parsed[i].r.intent && /^(add|shop-add)$/.test(nx.r.intent) && nx.nm && parsed[i].nm &&
         parsed[i].nm.every(function (n) { return nx.nm.some(function (m) { return canonical(m) === canonical(n); }); }));
+    }).filter(function (p) {
+      // '대파 샀으니까 장보기에서 지워줘': 넣으면 장보기에서 저절로 빠지니까 뒤의 지우기는 빼요.
+      var i = parts.indexOf(p), pv = parsed[i - 1];
+      return !(pv && pv.r.intent === 'add' && /^(shop-remove|shop-done)$/.test(parsed[i].r.intent) && pv.nm && parsed[i].nm &&
+        parsed[i].nm.every(function (n) { return pv.nm.some(function (m) { return canonical(m) === canonical(n); }); }));
     });
     return keep.length > 1 ? keep : [keep[0] || t];
   }

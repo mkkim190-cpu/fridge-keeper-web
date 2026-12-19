@@ -3323,6 +3323,8 @@
   function runVoice(text, alts) {
     var parts = C.splitVoice(text, voiceCtx());
     if (parts.length > 1) { runVoiceBatch(text, parts); return; }
+    // 나눈 뒤 하나만 남으면(겹치는 일을 뺀 경우) 남은 말로 해요.
+    if (parts.length === 1 && parts[0] && parts[0] !== String(text || '').trim()) { runVoiceOne(parts[0]); return; }
     runVoiceOne(text, alts);
   }
 
