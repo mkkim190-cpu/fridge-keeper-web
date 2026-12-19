@@ -936,6 +936,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🗣️', title: '말로 메뉴 고르기', text: '"감자로 뭐 해먹지" → "다른 거" → "좋아"라고 하면 한 단계씩 같이 만들어요', action: 'voice-open' },
     { emoji: '👩‍🍳', title: '말로 요리하기', text: '"김치찌개 만드는 법 읽어줘" → "다음", "이전", "다시"로 한 단계씩', action: 'voice-open' },
     { emoji: '⏰', title: '요리 타이머', text: '만드는 법의 ⏰ 5분을 누르거나 "타이머 10분"이라고 말해 보세요', action: 'voice-open' },
     { emoji: '🌙', title: '다크 모드·글씨 크게', text: '설정에서 고르거나 "다크 모드 켜줘", "글씨 크게 해줘"라고 말해 보세요', action: 'open-settings' },
@@ -3183,7 +3184,8 @@
     }
     var head = (i === 0 ? r.name + ', 시작할게요. ' + (missNote ? missNote + ' ' : '') : '') + (i + 1) + '단계. ';
     var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
-    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b>' + (missNote ? '<p class="hint">🛒 ' + esc(missNote) + '</p>' : '') + '<span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
+    var dots = '<span class="step-dots" aria-hidden="true">' + r.steps.map(function (_, k) { return '<i class="' + (k < i ? 'done' : k === i ? 'now' : '') + '"></i>'; }).join('') + '</span>';
+    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b>' + dots + (missNote ? '<p class="hint">🛒 ' + esc(missNote) + '</p>' : '') + '<span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
       { buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
   function timerStart(sec, label, spoken, endAt) {

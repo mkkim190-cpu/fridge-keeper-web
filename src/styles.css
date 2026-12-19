@@ -1469,3 +1469,7 @@ html.big-text .brand-date { white-space: nowrap; }
 .step-timer { display: inline; border: 0; padding: 1px 7px; margin: 0 1px; border-radius: 999px; background: var(--accent-soft, rgba(44,207,195,.16)); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .step-start { margin-top: 8px; }
 .step-big { display: block; margin-top: 6px; font-size: 20px; line-height: 1.5; font-weight: 600; }
+.step-dots { display: inline-flex; gap: 5px; margin-left: 8px; vertical-align: middle; }
+.step-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.step-dots i.done { background: var(--accent); opacity: .45; }
+.step-dots i.now { background: var(--accent); width: 16px; border-radius: 4px; }
