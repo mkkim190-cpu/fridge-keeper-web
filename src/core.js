@@ -929,7 +929,7 @@
 
   var VIEW_WORDS = [
     ['shopping', /(장보기|장\s*볼|쇼핑\s*목록|살\s*거|살\s*것)/],
-    ['stats', /(가계부|식비|지출|기록|통계)/],
+    ['stats', /(가계부|식비|지출|기록|통계|배지|뱃지|메달)/],
     ['plan', /(식단|일주일\s*메뉴|주간\s*메뉴)/],
     ['recipes', /(파먹기|레시피|요리\s*목록|요리\s*추천)/],
     ['fridge', /(냉장고|재료\s*목록|내\s*재료|홈|처음\s*화면)/]
@@ -946,7 +946,13 @@
     ctx = ctx || {};
     var raw = String(text || '').trim();
     var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim();
-    var out = function (intent, extra) { return Object.assign({ intent: intent, text: raw }, extra || {}); };
+    var servM = String(raw || '').match(/([1-4]|한|두|세|네)\s*인분/);
+    var serv = servM ? (/^[1-4]$/.test(servM[1]) ? Number(servM[1]) : { '한': 1, '두': 2, '세': 3, '네': 4 }[servM[1]]) : 0;
+    var out = function (intent, extra) {
+      var o = Object.assign({ intent: intent, text: raw }, extra || {});
+      if (serv && /^(recipe|cook|recommend|plan-what)$/.test(intent)) o.servings = serv;
+      return o;
+    };
     if (!t) return out('unknown');
     var itemNames = (ctx.items || []).map(function (x) { return x.name; });
     var recipeNames = (ctx.recipes || []).map(function (x) { return x.name; });

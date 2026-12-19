@@ -3257,6 +3257,7 @@
       }
       case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make'](); return true;
       case 'recipe': case 'cook': {
+        if (cmd.servings) { try { localStorage.setItem(SERVINGS_KEY, String(cmd.servings)); } catch (e) { /* 무시 */ } }
         if (!cmd.recipeId) { closeSheet(true); setView('recipes'); return true; }
         closeSheet(true);
         if (cmd.intent === 'cook') openCookSheet(cmd.recipeId);
@@ -3265,7 +3266,13 @@
       }
       case 'alerts': closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0); return true;
       case 'settings': closeSheet(true); openSettings(); return true;
-      case 'nav': closeSheet(true); setView(cmd.view); return true;
+      case 'nav':
+        closeSheet(true);
+        if (/(배지|뱃지|메달)/.test(cmd.text || '')) {
+          ui.badgesOpen = true; setView('stats');
+          setTimeout(function () { var m = document.querySelector('details.medals'); if (m) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+        } else setView(cmd.view);
+        return true;
       case 'import': closeSheet(true); openImport(); return true;
       case 'barcode': closeSheet(true); openItemSheet(null); setTimeout(function () { if (ACTIONS['scan-barcode']) ACTIONS['scan-barcode'](); }, 50); return true;
       case 'add-open': closeSheet(true); openItemSheet(null); return true;
