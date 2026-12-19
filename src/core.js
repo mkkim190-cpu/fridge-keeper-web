@@ -1057,7 +1057,7 @@
 
     function detect() {
       if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
-      if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t)) return 'help';
+      if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t) && !inRecipes.length) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
       if (/(제일|가장|많이)\s*(많이\s*)?(쓴|나간|썼)/.test(t) || /(어디에|어디서|뭐에)\s*(제일|가장|많이)?\s*(썼|쓰|나갔)/.test(t)) return 'spend-top';
       if ((inItems.length || inShop.length) && /(얼마(였|야|예요|지|더라|에\s*샀|주고|해)|값|가격)/.test(t) && !/(썼|남았|남은|식비|예산|원\s*(어치)?\s*(샀|썼))/.test(t)) return 'price-ask';
@@ -1075,6 +1075,10 @@
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
       if (inRecipes.length && (/(식단에|식단으로)/.test(t) || (/(내일|모레|오늘)/.test(t) && /(아침|점심|저녁)/.test(t))) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
       if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀|류)?\s*(뭐\s*있|뭐\s*남|있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
+      if (inRecipes.length && /재료/.test(t) && /(장보기|사야|담아|넣어|주문)/.test(t)) return 'recipe-shop';
+      if (inRecipes.length && /(할\s*수\s*있|만들\s*수\s*있|해\s*먹을\s*수|재료\s*(있|돼|되|다\s*있|충분)|뭐\s*(필요|없|모자|더\s*사))/.test(t)) return 'recipe-can';
+      if (/뭐\s*(사야|살|사\s*와|사\s*올)/.test(t) && !inItems.length && !inShop.length) return 'list-ask:shopping';
+      if (!inRecipes.length && /(먹고\s*싶|땡겨|땡긴다|당긴다|반찬\s*뭐|뭐\s*하지|뭐\s*해\s*줄까)/.test(t)) return 'recommend';
       // 목록 읽어 주기: '장보기 뭐 있어', '살 거 뭐야', '냉장고에 뭐 있어', '배지 몇 개야'
       if (/(뭐\s*있|뭐야|뭐\s*남|무엇|읽어|말해\s*줘|알려\s*줘|몇\s*개)/.test(t) && !inItems.length && !inShop.length) {
         if (/(장보기|살\s*거|살\s*것|쇼핑)/.test(t)) return 'list-ask:shopping';
@@ -1216,6 +1220,9 @@
           return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : '지출', daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
           return out('budget', Object.assign(extra, { amount: amount }));
+        case 'recipe-shop': case 'recipe-can':
+          var rr = (ctx.recipes || []).filter(function (x) { return x.name === inRecipes[0]; })[0];
+          return out(intent, Object.assign(extra, { recipeId: rr ? rr.id : null, name: inRecipes[0] }));
         case 'recipe': case 'cook':
           var r = (ctx.recipes || []).filter(function (x) { return x.name === inRecipes[0]; })[0];
           return out(intent, Object.assign(extra, { recipeId: r ? r.id : null, name: inRecipes[0] || '' }));
@@ -1229,7 +1236,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|spend-top|plan-shop|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|spend-top|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

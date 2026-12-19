@@ -3524,6 +3524,24 @@
         closeSheet(true); setView('shopping');
         return true;
       }
+      case 'recipe-shop': case 'recipe-can': {
+        var rc = findRecipe(cmd.recipeId);
+        if (!rc) { voiceSay('unknown', '어떤 요리인지 못 찾았어요.'); return false; }
+        var mc = C.matchRecipes([rc], state.items, today, soonDays(), D.SYNONYMS)[0];
+        var miss = mc ? mc.missing : rc.ingredients.slice();
+        var toBuy = miss.filter(function (x) { return !inShoppingList(x); });
+        if (cmd.intent === 'recipe-shop') {
+          if (!toBuy.length) { voiceSay('answer', '🛒 ' + esc(rc.name) + ' 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: rc.name + ' 재료는 이미 다 있어요.' }); return true; }
+          closeSheet(true); ACTIONS['recipe-shop']({ dataset: { key: rc.id } }); return true;
+        }
+        var have = rc.ingredients.length - miss.length;
+        var msg = !miss.length ? rc.name + C.josa(rc.name, '은', '는') + ' 지금 재료로 바로 만들 수 있어요!' :
+          rc.name + ' 재료 ' + rc.ingredients.length + '개 중 ' + have + '개 있어요. ' + miss.join(', ') + C.josa(miss[miss.length - 1], '이', '가') + ' 없어요.';
+        var bt = [['voice-recipe', '레시피 보기', rc.id]];
+        if (toBuy.length) bt.push(['voice-recipe-shop', '🛒 ' + toBuy.length + '개 담기', rc.id]);
+        voiceSay('answer', C.dishEmoji(rc.name) + ' ' + esc(msg), { buttons: bt, say: msg });
+        return true;
+      }
       case 'recipe': case 'cook': {
         if (cmd.servings) { try { localStorage.setItem(SERVINGS_KEY, String(cmd.servings)); } catch (e) { /* 무시 */ } }
         if (!cmd.recipeId) { closeSheet(true); setView('recipes'); return true; }
@@ -4324,6 +4342,7 @@
     'voice-try': function (el) { runVoice(el.dataset.value); },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
+    'voice-recipe-shop': function (el) { closeSheet(true); ACTIONS['recipe-shop']({ dataset: { key: el.dataset.value } }); },
     servings: function (el) {
       try { localStorage.setItem(SERVINGS_KEY, el.dataset.value); } catch (e) { /* 무시 */ }
       var openIds = [].slice.call(document.querySelectorAll('article.recipe details[open]')).map(function (d) { return d.closest('article').id; });
