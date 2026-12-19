@@ -871,6 +871,8 @@
     persist();
     render();
     if (toast && ui.voiceBatch) { ui.voiceBatch.push(toast.msg.replace(/^🎙️\s*/, '')); return; }
+    var nb = checkBadges();
+    if (nb) toast = { msg: (toast ? toast.msg + ' ' : '') + '🏅 새 배지: ' + nb.emoji + ' ' + nb.name + '!', extra: toast && toast.extra };
     if (toast) speakOut(toast.msg);
     if (toast) {
       var actions = [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }];
@@ -928,10 +930,12 @@
 
   /* ---------- 새로 생긴 기능 ---------- */
 
-  var APP_VERSION = '0.28';
+  var APP_VERSION = '0.29';
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🏅', title: '귀여운 배지 모으기', text: '버리지 않고 먹기, 요리하기, 예산 지키기로 배지가 모여요. 기록 화면에서 보세요', view: 'stats' },
+    { emoji: '📅', title: '말로 기한·식단·쓴 돈', text: '"두부 유통기한 내일까지", "내일 식단 뭐야", "이번 달 얼마 썼어"', action: 'voice-open' },
     { emoji: '🎙️', title: '말 한마디로 다 해요', text: '위쪽 🎙️을 누르고 "두부 다 먹었어", "배달 18000원 썼어", "오늘 뭐 먹지"처럼 말해 보세요', action: 'voice-open' },
     { emoji: '🌱', title: '아낀 돈', text: '기한 다 된 재료를 먹으면 가계부에 아낀 돈이 쌓여요', view: 'stats' },
     { emoji: '🐷', title: '이것만 사면 요리가 늘어요', text: '장보기 → 하나만 더 사면 되는 요리를 많이 여는 재료를 이번 주 쓸 돈 안에서', view: 'shopping' },
@@ -2028,6 +2032,29 @@
       : '지난달 이맘때보다 ' + won(v.diff) + ' 더 썼어요') + '</p>';
   }
 
+  function renderBadges() {
+    var list = C.badges(state, today);
+    var got = list.filter(function (b) { return b.got; }).length;
+    return '<details class="medals"' + (ui.badgesOpen ? ' open' : '') + '><summary class="section-title row-tip">🏅 배지 <span class="hint">' + got + '/' + list.length + '</span>' +
+      infoTip('냉장고 재료를 버리지 않고 먹거나, 요리하거나, 예산을 지키면 배지가 모여요. 사는 것과는 상관없어요.', '배지 안내') + '</summary>' +
+      '<ul class="medal-grid">' + list.map(function (b) {
+        return '<li class="medal' + (b.got ? ' is-got' : '') + '" title="' + esc(b.desc) + '"><span class="medal-emoji" aria-hidden="true">' + (b.got ? b.emoji : '🔒') + '</span>' +
+          '<strong>' + esc(b.name) + '</strong><span class="hint">' + (b.got ? '받았어요' : b.n + '/' + b.goal) + '</span></li>';
+      }).join('') + '</ul></details>';
+  }
+
+  var BADGE_KEY = 'fridge-keeper/badges-seen';
+  /** 새로 받은 배지가 있으면 한 번만 알려 줘요. */
+  function checkBadges() {
+    if (state.sample) return null;
+    var seen = [];
+    try { seen = JSON.parse(localStorage.getItem(BADGE_KEY) || '[]'); } catch (e) { seen = []; }
+    var fresh = C.badges(state, today).filter(function (b) { return b.got && seen.indexOf(b.id) < 0; });
+    if (!fresh.length) return null;
+    try { localStorage.setItem(BADGE_KEY, JSON.stringify(seen.concat(fresh.map(function (b) { return b.id; })))); } catch (e) { /* 무시 */ }
+    return fresh[0];
+  }
+
   function renderLedger() {
     var period = ui.ledger || 'day';
     var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
@@ -2121,6 +2148,7 @@
       '</div>';
 
     html += renderLedger();
+    html += renderBadges();
 
     var pct = Math.round(st.wasteRate * 100);
     html += '<h2 class="section-title">먹은 것·버린 것</h2><div class="stats-tiles">' +
@@ -4515,6 +4543,7 @@
     if (t && t.classList && t.classList.contains('more-settings') && ui.sheet && ui.sheet.type === 'settings') ui.sheet.moreOpen = t.open;
     if (t && t.classList && t.classList.contains('more-fields') && ui.sheet && ui.sheet.type === 'item') ui.sheet.moreOpen = t.open;
     if (t && t.classList && t.classList.contains('sets-fold')) ui.setsOpen = t.open;
+    if (t && t.classList && t.classList.contains('medals')) ui.badgesOpen = t.open;
   }, true);
 
   document.addEventListener('submit', function (e) {

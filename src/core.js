@@ -1092,6 +1092,38 @@
     return voiceKey(String(text || '').trim(), mentionedNames(text, names));
   }
 
+  /**
+   * 🏅 배지: 구매와 상관없이 앱을 잘 쓰면 모여요.
+   * 돌려주는 값: [{id, emoji, name, desc, got, n, goal}]
+   */
+  function badges(st, today) {
+    st = st || {};
+    var hist = st.history || [];
+    var consumed = hist.filter(function (h) { return h.action === 'consumed'; });
+    var rescued = consumed.filter(function (h) { return h.rescued; }).length;
+    var cooked = (st.cooked || []).length;
+    var weekAgo = addDays(today, -6);
+    var week = hist.filter(function (h) { return h.at >= weekAgo && h.at <= today; });
+    var weekEat = week.filter(function (h) { return h.action === 'consumed'; }).length;
+    var weekWaste = week.filter(function (h) { return h.action === 'wasted'; }).length;
+    var voiceOk = ((st.voice || {}).log || []).filter(function (x) { return x.ok; }).length;
+    var b = st.settings && st.settings.budget;
+    var prev = addDays(today.slice(0, 7) + '-01', -1).slice(0, 7);
+    var prevSpent = (st.purchases || []).reduce(function (a, p) { return p && p.price > 0 && typeof p.at === 'string' && p.at.slice(0, 7) === prev ? a + p.price : a; }, 0);
+    var mk = function (id, emoji, name, desc, n, goal) { return { id: id, emoji: emoji, name: name, desc: desc, n: Math.min(n, goal), goal: goal, got: n >= goal }; };
+    return [
+      mk('rescue1', '🌱', '첫 구조', '기한 3일 안쪽 재료를 버리지 않고 먹기', rescued, 1),
+      mk('rescue10', '🦸', '구조 대장', '기한 다 된 재료 10번 구하기', rescued, 10),
+      mk('cook1', '🍳', '첫 요리', '냉장고 재료로 요리하고 \'요리했어요\' 누르기', cooked, 1),
+      mk('cook10', '👩‍🍳', '파먹기 요리왕', '냉장고 재료로 10번 요리하기', cooked, 10),
+      mk('eat30', '😋', '알뜰 먹보', '재료 30번 다 먹기', consumed.length, 30),
+      mk('cleanweek', '✨', '버린 것 없는 한 주', '최근 7일 동안 3번 넘게 먹고 하나도 안 버리기', weekWaste ? 0 : weekEat, 3),
+      mk('budget', '🐷', '예산 지킴이', '한 달 식비를 정하고 지난달을 예산 안에서 끝내기', b && prevSpent > 0 && prevSpent <= b ? 1 : 0, 1),
+      mk('check', '🔍', '냉장고 점검', '냉장고 점검 한 번 끝내기', st.settings && st.settings.lastCheck ? 1 : 0, 1),
+      mk('voice10', '🎙️', '말로 척척', '말로 하기 10번 성공', voiceOk, 10)
+    ];
+  }
+
   /** 최근 다 먹었는데 냉장고에도, 장보기 목록에도 없는 재료 */
   function shoppingSuggestions(history, items, shopping, today, windowDays, synonyms) {
     var since = addDays(today, -(windowDays || 14));
@@ -2238,6 +2270,7 @@
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,
+    badges: badges,
     parseWon: parseWon,
     parseSpokenDate: parseSpokenDate,
     parseVoiceCommand: parseVoiceCommand,

@@ -1408,3 +1408,14 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .mic-btn .ic rect, .mic-btn .ic path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 @media (prefers-reduced-motion: reduce) { .voice-mic.is-listening { animation: none; } }
 .voice-tip { margin: 0; justify-content: center; }
+/* 🏅 배지 */
+.medals > summary { cursor: pointer; list-style: none; }
+.medals > summary::-webkit-details-marker { display: none; }
+.medal-grid { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.medal { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; border-radius: 18px; background: var(--surface-2); text-align: center; opacity: .6; }
+.medal.is-got { background: var(--butter-soft, var(--accent-soft)); opacity: 1; }
+.medal-emoji { font-size: 30px; line-height: 1.2; }
+.medal.is-got .medal-emoji { animation: badgePop .5s ease-out; }
+.medal strong { font-size: var(--fs-sm); }
+@keyframes badgePop { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .medal.is-got .medal-emoji { animation: none; } }
