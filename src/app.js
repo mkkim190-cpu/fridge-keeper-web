@@ -3063,7 +3063,10 @@
     });
     return idx;
   }
-  function dayWord(day) { return day === 2 ? '모레' : day === 1 ? '내일' : '오늘'; }
+  function dayWord(day) {
+    if (day > 2) return '이번 ' + '일월화수목금토'.charAt(new Date(C.addDays(today, day) + 'T00:00:00').getDay()) + '요일';
+    return day === 2 ? '모레' : day === 1 ? '내일' : '오늘';
+  }
 
   /** 이름으로 재료 찾기(같은 이름이 여럿이면 기한이 급한 것 먼저) */
   function itemsByName(name) {
@@ -3333,8 +3336,11 @@
         var when = dayWord(cmd.day) + (mealLabel(pd) ? ' ' + mealLabel(pd) : '');
         if (cmd.intent === 'plan-swap') { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: String(pi) } }); return true; }
         if (cmd.intent === 'plan-cooked') { closeSheet(true); ACTIONS['plan-cook']({ dataset: { index: String(pi) } }); return true; }
-        voiceSay('answer', C.dishEmoji(pr ? pr.name : '') + ' ' + esc(when) + '은 <strong>' + esc(pr ? pr.name : '?') + '</strong>예요.',
-          { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + '은 ' + (pr ? pr.name : '') + '예요.' });
+        var dish = pr ? pr.name : '?';
+        var tail = C.josa(when, '은', '는') + ' ';
+        var end = C.josa(dish, '이에요', '예요');
+        voiceSay('answer', C.dishEmoji(pr ? pr.name : '') + ' ' + esc(when) + tail + '<strong>' + esc(dish) + '</strong>' + end + '.',
+          { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + tail + dish + end + '.' });
         return true;
       }
       case 'recommend': {
@@ -3476,6 +3482,20 @@
         return true;
       }
       case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make'](); return true;
+      case 'plan-shop': {
+        if (!activePlan()) {
+          voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']], say: '아직 식단이 없어요. 식단 짜줘 라고 말해 보세요.' });
+          return true;
+        }
+        var before = state.shopping.length;
+        ACTIONS['plan-shop']();
+        if (state.shopping.length === before) {
+          voiceSay('answer', '🛒 식단에 필요한 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: '식단 재료는 이미 다 있어요.' });
+          return true;
+        }
+        closeSheet(true); setView('shopping');
+        return true;
+      }
       case 'recipe': case 'cook': {
         if (cmd.servings) { try { localStorage.setItem(SERVINGS_KEY, String(cmd.servings)); } catch (e) { /* 무시 */ } }
         if (!cmd.recipeId) { closeSheet(true); setView('recipes'); return true; }
