@@ -1419,3 +1419,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .medal strong { font-size: var(--fs-sm); }
 @keyframes badgePop { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .medal.is-got .medal-emoji { animation: none; } }
+/* 인분 */
+.servings { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 8px; }
+.servings .chip { padding: 4px 12px; min-height: 32px; }
+.recipe .servings .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); }

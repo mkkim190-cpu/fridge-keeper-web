@@ -1745,8 +1745,9 @@
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
       // 양념은 '만드는 법' 안에 넣어 카드를 짧게 둬요.
       (r.steps.length || r.seasonings.length ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary>' +
+        (r.steps.length ? servingsRow() : '') +
         (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
-        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
+        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + esc(C.scaleStepText(s, servings() / 2)) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
       '</article>';
   }
@@ -2030,6 +2031,18 @@
     return '<p class="hint budget-vs">' + (v.diff < 0
       ? '👍 지난달 이맘때보다 <strong>' + won(-v.diff) + '</strong> 덜 썼어요'
       : '지난달 이맘때보다 ' + won(v.diff) + ' 더 썼어요') + '</p>';
+  }
+
+  var SERVINGS_KEY = 'fridge-keeper/servings';
+  function servings() {
+    var n = Number(localStorage.getItem(SERVINGS_KEY));
+    return n >= 1 && n <= 4 ? n : 2;
+  }
+  function servingsRow() {
+    var cur = servings();
+    return '<div class="servings row-tip" role="group" aria-label="인분">' + [1, 2, 3, 4].map(function (n) {
+      return '<button type="button" class="chip" data-action="servings" data-value="' + n + '" aria-pressed="' + (n === cur) + '">' + n + '인분</button>';
+    }).join('') + infoTip('기본 레시피는 2인분이에요. 고르면 만드는 법의 양(컵·큰술·개·g)을 맞춰 바꿔 보여 줘요.', '인분 안내') + '</div>';
   }
 
   function renderBadges() {
@@ -4018,6 +4031,12 @@
     'voice-try': function (el) { runVoice(el.dataset.value); },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
+    servings: function (el) {
+      try { localStorage.setItem(SERVINGS_KEY, el.dataset.value); } catch (e) { /* 무시 */ }
+      var openIds = [].slice.call(document.querySelectorAll('article.recipe details[open]')).map(function (d) { return d.closest('article').id; });
+      render();
+      openIds.forEach(function (id) { var a = document.getElementById(id); var d = a && a.querySelector('details'); if (d) d.open = true; });
+    },
     'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
     'voice-plan-make': function () { closeSheet(true); setView('plan'); ACTIONS['plan-make'](); },
     'voice-plan-swap': function (el) { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: el.dataset.value } }); },

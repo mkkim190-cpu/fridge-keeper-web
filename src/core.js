@@ -866,6 +866,31 @@
     return null;
   }
 
+  /**
+   * 인분 조절: 만드는 법 글의 양(물 2컵, 된장 1큰술, 계란 3개)을 factor배로 바꿔요.
+   * 시간(분)·불 세기·순서는 그대로 둬요.
+   */
+  var SCALE_UNIT = '(컵|큰술|작은술|숟가락|스푼|개|g|kg|ml|L|장|줌|쪽|모|봉지|팩|줄|알|덩이|T|t)';
+  function fmtAmount(n) {
+    var r = Math.round(n * 2) / 2;
+    if (r <= 0) r = 0.5;
+    var whole = Math.floor(r);
+    return r === whole ? String(whole) : (whole ? whole + '.5' : '0.5');
+  }
+  function scaleStepText(text, factor) {
+    if (!factor || factor === 1) return String(text || '');
+    var re = new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + SCALE_UNIT + '(?![a-zA-Z])', 'g');
+    var out = String(text || '').replace(re, function (all, num, unit) {
+      var n = Number(num) * factor;
+      if (unit === 'g' || unit === 'ml') return String(Math.round(n / 10) * 10 || Math.round(n)) + unit;
+      if (/^(개|장|모|알|봉지|팩|줄|쪽|덩이)$/.test(unit)) return Math.max(1, Math.ceil(n - 0.01)) + unit;
+      return fmtAmount(n) + unit;
+    });
+    // '고추장 2, 간장 1, 설탕 1큰술'처럼 단위가 뒤에 한 번만 붙은 양념 목록
+    out = out.replace(/([가-힣]+)\s(\d+(?:\.\d+)?)(?=,\s*[가-힣]+\s\d)/g, function (all, name, num) { return name + ' ' + fmtAmount(Number(num) * factor); });
+    return out;
+  }
+
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   function mentionedNames(text, names) {
     var n = normalize(text);
@@ -2276,6 +2301,7 @@
     rescuedSavings: rescuedSavings,
     badges: badges,
     parseWon: parseWon,
+    scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
     parseVoiceCommand: parseVoiceCommand,
     voiceLearnKey: voiceLearnKey,
