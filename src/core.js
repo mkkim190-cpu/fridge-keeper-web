@@ -1051,7 +1051,12 @@
     var inPresets = mentionedNames(t, (ctx.presets || []).map(function (p) { return p.name; }));
     var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);
-    if (!inRecipes.length) { var fr = fuzzyNames(t, recipeNames); if (fr.names.length) { inRecipes = fr.names; t = fr.text; } }
+    if (!inRecipes.length) {
+      // '감자로 뭐 해먹지'의 '감자로'를 '감자전'으로 고쳐 듣지 않게: 말한 재료 이름으로 시작하는 요리는 오타 맞추기에서 빼요.
+      var said = inItems.concat(inPresets);
+      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return m.length >= 2 && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }));
+      if (fr.names.length) { inRecipes = fr.names; t = fr.text; }
+    }
     var inShop = mentionedNames(t, shopNames);
     if (!inShop.length) { var fs = fuzzyNames(t, shopNames); if (fs.names.length) { inShop = fs.names; t = fs.text; } }
     var amount = parseWon(t);
@@ -1113,6 +1118,7 @@
       if (inRecipes.length && /재료/.test(t) && /(장보기|사야|담아|넣어|주문)/.test(t)) return 'recipe-shop';
       if (inRecipes.length && /(할\s*수\s*있|만들\s*수\s*있|해\s*먹을\s*수|재료\s*(있|돼|되|다\s*있|충분)|뭐\s*(필요|없|모자|더\s*사))/.test(t)) return 'recipe-can';
       if (/뭐\s*(사야|살|사\s*와|사\s*올)/.test(t) && !inItems.length && !inShop.length) return 'list-ask:shopping';
+      if (!inRecipes.length && (inItems.length || inPresets.length) && /(요리|반찬|음식|메뉴)/.test(t) && /(알려|뭐|추천|있어|있나|들어간|넣은|넣는|쓰는|활용)/.test(t) && !/(얼마|몇|언제|기한|장보기)/.test(t)) return 'recommend-with';
       if (!inRecipes.length && /(먹고\s*싶|땡겨|땡긴다|당긴다|반찬\s*뭐|뭐\s*하지|뭐\s*해\s*줄까)/.test(t)) return 'recommend';
       // 목록 읽어 주기: '장보기 뭐 있어', '살 거 뭐야', '냉장고에 뭐 있어', '배지 몇 개야'
       if (/(뭐\s*있|뭐야|뭐\s*남|무엇|읽어|말해\s*줘|알려\s*줘|몇\s*개)/.test(t) && !inItems.length && !inShop.length) {
