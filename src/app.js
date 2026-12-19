@@ -2074,12 +2074,27 @@
       if (!m.dataset.orig) m.dataset.orig = m.getAttribute('content');
       m.setAttribute('content', v === 'dark' ? '#17171C' : v === 'light' ? '#F2F4F6' : m.dataset.orig);
     });
+    syncSystemBars();
+  }
+  /** 안드로이드 앱: 상태 표시줄 색을 지금 화면(밝게·어둡게)에 맞춰요. */
+  function syncSystemBars() {
+    var sb = typeof plugin === 'function' ? plugin('SystemBars') : null;
+    if (!sb || !sb.set) return;
+    var v = themeNow();
+    var dark = v === 'dark' || (v === 'auto' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    try { sb.set({ dark: dark, color: dark ? '#17171C' : '#F2F4F6' }).catch(function () { /* 옛 앱은 무시 */ }); } catch (e) { /* 무시 */ }
   }
   function setTheme(v) {
     try { if (v === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, v); } catch (e) { /* 무시 */ }
     applyTheme(v);
   }
-  if (typeof document !== 'undefined') applyTheme(themeNow());
+  if (typeof document !== 'undefined') {
+    applyTheme(themeNow());
+    if (window.matchMedia) {
+      var darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (darkMq.addEventListener) darkMq.addEventListener('change', function () { if (themeNow() === 'auto') syncSystemBars(); });
+    }
+  }
   function servings() {
     var n = Number(localStorage.getItem(SERVINGS_KEY));
     return n >= 1 && n <= 4 ? n : 2;
