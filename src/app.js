@@ -2017,7 +2017,7 @@
     var b = budgetNow();
     var bar = Math.min(100, b.pct);
     var msg = b.over ? '예산을 <strong>' + won(-b.left) + '</strong> 넘었어요'
-      : '남은 돈 <strong>' + won(b.left) + '</strong> · 하루 ' + won(b.perDay) + '씩';
+      : '남은 돈 <strong>' + won(b.left) + '</strong> · <span class="nowrap">하루 ' + won(b.perDay) + '씩</span>';
     return '<section class="panel budget-card' + (b.over ? ' is-over' : b.tight ? ' is-tight' : '') + '">' +
       '<div class="budget-top"><span class="budget-pig" aria-hidden="true">' + (b.over ? '😵' : b.tight ? '🐷💦' : '🐷') + '</span>' +
       '<div><p class="budget-num">' + won(b.spent) + ' <span class="hint">/ ' + won(b.budget) + '</span></p><p class="hint">' + msg + '</p></div>' +
@@ -2111,8 +2111,9 @@
     html += renderBudgetCard();
     var sv = C.rescuedSavings(state.history, ui.month, state.purchases);
     if (sv.count) {
-      html += '<p class="saved-line row-tip">🌱 기한 다 된 재료 <strong>' + sv.count + '개</strong>를 버리지 않고 먹었어요' +
-        (sv.amount ? ' · 약 <strong>' + won(sv.amount) + '</strong> 아낌' : '') +
+      // 글을 한 덩어리(span)로 묶어야 flex 줄에서 낱말마다 칸이 갈라지지 않아요.
+      html += '<p class="saved-line row-tip"><span>🌱 기한 다 된 재료 <strong>' + sv.count + '개</strong>를 버리지 않고 먹었어요' +
+        (sv.amount ? ' · 약 <strong>' + won(sv.amount) + '</strong> 아낌' : '') + '</span>' +
         infoTip('유통기한이 3일 안쪽으로 남았던 재료를 \'다 먹음\'이나 요리로 쓰면 그 재료 값을 아낀 돈으로 셈해요. 값은 넣을 때 적은 가격, 없으면 내가 산 평균값이나 흔한 값으로 어림해요.', '아낀 돈 안내') + '</p>';
     }
     html += '<div class="ledger-head"><div class="seg" role="group" aria-label="가계부 보기">' +
