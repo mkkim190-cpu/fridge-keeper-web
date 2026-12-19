@@ -3860,6 +3860,12 @@
           var lr = findRecipe(ui.cookStep.id);
           if (lr && ui.cookStep.i >= lr.steps.length - 1) { ACTIONS['voice-cook']({ dataset: { value: lr.id } }); return true; }
         }
+        if (cmd.op === 'stop') {
+          ui.cookStep = null;
+          try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+          voiceSay('answer', '읽기를 멈췄어요. 다시 듣고 싶으면 "만드는 법 읽어줘"라고 해 주세요.', { say: '알겠어요.' });
+          return true;
+        }
         if (!ui.cookStep) {
           voiceSay('answer', '먼저 "된장찌개 만드는 법 읽어줘"처럼 말해 주세요. 한 단계씩 읽어 드릴게요.');
           return true;

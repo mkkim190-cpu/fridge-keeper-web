@@ -948,6 +948,12 @@
   /** 재료 이름만 남기기 */
   // 재료 이름에 섞여 들어오던 말: 때·곳('오늘', '마트에서'), 꾸밈('많이', '거의', '새로'), 끝말('줄래', '있음', '선물 받았어').
   var VOICE_NOISE = /(^|\s)(오늘|어제|그제|그저께|방금|아까|지금|이번에|새로|또|좀|많이|거의|조금|깜빡하고|안|엄마가|아빠가|남편이|아내가|친구가|\S+에서|산|사\s*온|사온|받은|선물|선물로|줄래|줄래요|주라|있음|받았어|받았다|받았어요|줬어|줬다|왔어|왔다|왔어요|하고|얼린\s*거|얼린\s*것|남은\s*거|가야지|가야겠다|사러|사다|이미|벌써|있었나|있었던가|있던가|떨어졌나|남았나|있을까|사자|올게|와야|와야지|야|돼|할|될|메모해\s*줘|메모해|메모|기억해\s*줘|기억해|적어\s*줘|적어|사|내일|모레|다음에|나중에|먹을|못|만들어|사오라고|사\s*오라고|사는\s*거|잊지\s*마|필요해|필요할|필요하다|가면|마트|없네|없어|없다|같아|것\s*같아|거\s*같아)(?=\s|$)/g;
+  // 요리 이름만 말해도 맞춰 주는 타이머('라면 타이머', '계란 반숙 시간 재줘').
+  var FOOD_TIMERS = [
+    [/컵\s*라면/, 180, '컵라면'], [/라면/, 240, '라면'], [/반숙/, 420, '반숙 계란'], [/(완숙|계란\s*삶|달걀\s*삶|삶은\s*계란)/, 600, '삶은 계란'],
+    [/(파스타|스파게티)/, 540, '파스타'], [/(소면|국수)/, 240, '국수'], [/만두/, 420, '만두'], [/(고구마|옥수수)/, 1800, '찐 고구마·옥수수'], [/감자\s*(삶|찌)/, 1500, '삶은 감자'], [/(밥\s*뜸|뜸\s*들)/, 600, '밥 뜸']
+  ];
+  var FOOD_TIMER_RE = /(라면|반숙|완숙|계란\s*삶|달걀\s*삶|삶은\s*계란|파스타|스파게티|소면|국수|만두|고구마|옥수수|감자\s*(삶|찌)|밥\s*뜸|뜸\s*들)/;
   function voiceItemsText(text) {
     var s = String(text || '').replace(VOICE_FILLER, '$1').replace(VOICE_VERBS, ' ').replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.replace(/(^|\s)반만(?=\s|$)/g, '$1').replace(/(하나|둘|셋)만(?=\s|$)/g, '$1').replace(/(^|\s)하나(?=\s|$)/g, '$1 1개').replace(/([가-힣]{2,})(를|을)(?=\s|$)/g, '$1');
@@ -1108,7 +1114,7 @@
 
     function detect() {
       if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
-      if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t)) return 'step';
+      if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t) || /^처음부터\s*(다시)?\s*(읽어|알려|말해)/.test(t) || /^(그만|이제\s*그만)\s*(읽어|말해|읽기)/.test(t) || /^(읽기|읽는\s*거)\s*(그만|멈춰|꺼)/.test(t)) return 'step';
       if (t.length <= 12 && /^(아니|아뇨|아니요|아니야|아냐|안\s*해|됐어|싫어|그냥\s*(둬|놔\s*둬|놔)|괜찮아|안\s*할래)(요)?(\s*(고마워|됐어|괜찮아))?[\s!.~,]*$/.test(t)) return 'decline';
       if (/^(해\s*줘|해\s*주세요|해\s*주라|그렇게\s*해(\s*줘)?)(요)?[\s!.~]*$/.test(t)) return 'accept';
       if ((/^(좋아|좋네|좋다|그걸로|그거로|그거\s*(해\s*먹|할래|하자|먹을래)|오케이)/.test(t) || /^(콜|그래|응|네|예|ㅇㅋ)(요)?([\s!.~,]|$)/.test(t)) && t.length <= 16 && !inItems.length && !inRecipes.length) return 'accept';
@@ -1120,6 +1126,7 @@
       if (inItems.length && /(냉동실에|냉동실로|냉동)\s*(넣어|넣을|둬|보관)/.test(t) && !/(샀|사\s*왔|사서|새로|(^|\s)더(\s|$)|추가|[0-9]|(한|두|세|하나)\s*(개|모|팩|봉|병|통)?\s*더)/.test(t) && !/(^|\s)(한|두|세|네)\s*(개|모|팩|봉|병|통)/.test(t)) return 'freeze';
       // '두부 버려야 돼?', '우유 상했나?', '계란 얼려도 돼?' 는 물어보는 말이라 바로 버리거나 얼리지 않고 대답만 해요.
       if (inItems.length && !/(버리지|먹지|지우지|빼지|얼리지)\s*마/.test(t) && (/(버려야|버릴까|버려도|상했나|상했을까|상한\s*거\s*(야|아니|같)|언제\s*버려|먹어도\s*(돼|되|될)|먹을\s*수\s*있|괜찮(아|을까|나)|얼려도|얼릴\s*수|얼려야|빼야\s*(돼|되|하)|다\s*먹었나|먹을까)/.test(t))) return 'item-ask';
+      if (FOOD_TIMER_RE.test(t) && /(시간\s*재|재\s*줘|타이머|알려\s*줘|맞춰)/.test(t) && !/(몇\s*분|얼마나)\s*(걸려|삶아|끓여)/.test(t)) return 'timer';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
       if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t) && !inRecipes.length) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
@@ -1166,6 +1173,7 @@
       if (inRecipes.length && (/(식단에|식단으로)/.test(t) || /(내일|모레|오늘|주말|요일|아침에|점심에|저녁에|아침으로|점심으로|저녁으로)/.test(t)) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
       if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀|류)?\s*(뭐\s*있|뭐\s*남|있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
       if (inRecipes.length && /재료/.test(t) && /(장보기|사야|담아|넣어|주문)/.test(t)) return 'recipe-shop';
+      if (inRecipes.length && /(하려면|만들려면|해\s*먹으려면|끓이려면)/.test(t) && /(뭐|뭘|무엇|무슨)\s*(사야|필요|있어야|더)/.test(t)) return 'recipe-can';
       if (inRecipes.length && /(할\s*수\s*있|만들\s*수\s*있|해\s*먹을\s*수|재료\s*(있|돼|되|다\s*있|충분)|뭐\s*(필요|없|모자|더\s*사))/.test(t)) return 'recipe-can';
       if (/뭐\s*(사야|살|사\s*와|사\s*올)/.test(t) && !inItems.length && !inShop.length) return 'list-ask:shopping';
       if (!inRecipes.length && (inItems.length || inPresets.length) && /(요리|반찬|음식|메뉴)/.test(t) && /(알려|뭐|추천|있어|있나|들어간|넣은|넣는|쓰는|활용)/.test(t) && !/(얼마|몇|언제|기한|장보기)/.test(t)) return 'recommend-with';
@@ -1201,6 +1209,7 @@
       // '아침도 식단에 넣어줘', '점심은 빼줘': 식단에 짤 끼니를 켜고 꺼요.
       if (/(아침|점심|저녁)\s*(도|은|는|을|를)?\s*(식단|끼니)?\s*(에|에서)?\s*(넣어|추가|포함|짜|빼|제외|없애)/.test(t) && !inItems.length && !inPresets.length) return 'plan-meals';
       if (/(식단|메뉴)/.test(t) && /(지워|비워|없애|삭제|취소)/.test(t)) return 'plan-empty';
+      if (/(아침|점심|저녁)/.test(t) && /(외식|건너뛸|건너\s*뛸|건너뛰|스킵|안\s*먹어|안\s*먹을|굶을|약속\s*있|배달\s*시켜\s*먹을)/.test(t) && !inRecipes.length) return 'plan-empty';
       if (/(아침|점심|저녁)/.test(t) && /(다른\s*(거|걸|메뉴|요리)|딴\s*거)/.test(t) && /(바꿔|해\s*줘|줘|먹)/.test(t)) return 'plan-swap';
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
       if (!inItems.length && (inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
@@ -1329,7 +1338,9 @@
           };
           var secs = num('시간') * 3600 + num('분') * 60 + num('초') + (/(분|시간)\s*반/.test(t) ? (/시간\s*반/.test(t) ? 1800 : 30) : 0);
           if (!secs && /반\s*시간/.test(t)) secs = 1800;
-          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || null }));
+          var foodLabel = null;
+          if (!secs) { for (var fi = 0; fi < FOOD_TIMERS.length; fi++) { if (FOOD_TIMERS[fi][0].test(t)) { secs = FOOD_TIMERS[fi][1]; foodLabel = FOOD_TIMERS[fi][2]; break; } } }
+          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || foodLabel || null }));
         }
         case 'theme':
           return out('theme', Object.assign(extra, { theme: /(자동|원래|휴대폰\s*(설정)?\s*(대로|따라))/.test(t) ? 'auto' : /((다크|야간)\s*모드|어둡|어두운)/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));
@@ -1375,7 +1386,7 @@
           return out(intent, Object.assign(extra, { recipeId: r ? r.id : null, name: inRecipes[0] || '',
             read: intent === 'recipe' && /(읽어|하나씩|차례로|단계별|순서대로|요리\s*시작|시작하자|시작할게|같이\s*하자)/.test(t) }));
         case 'step':
-          return out('step', Object.assign(extra, { op: /(이전|앞|전\s*단계|뒤로)/.test(t) ? 'prev' : /(처음|첫)/.test(t) ? 'first' : /(다시|뭐라고|한\s*번\s*더)/.test(t) ? 'repeat' : 'next' }));
+          return out('step', Object.assign(extra, { op: /(그만|멈춰|꺼)/.test(t) ? 'stop' : /(이전|앞|전\s*단계|뒤로)/.test(t) ? 'prev' : /(처음|첫)/.test(t) ? 'first' : /(다시|뭐라고|한\s*번\s*더)/.test(t) ? 'repeat' : 'next' }));
         default:
           return out(intent || 'unknown', extra);
       }
