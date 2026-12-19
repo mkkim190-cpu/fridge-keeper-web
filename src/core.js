@@ -1379,18 +1379,40 @@
    * '두부 다 먹었고 대파 장보기에 넣어줘'처럼 한 번에 말한 여러 일을 나눠요.
    * 나눈 조각이 모두 알아들을 수 있는 말일 때만 나누고, 아니면 통째로 하나.
    */
-  var CLAUSE_END = { '샀고': '샀어', '썼고': '썼어', '넣고': '넣어', '담고': '담아', '빼고': '빼', '얼리고': '얼려', '지우고': '지워', '버리고': '버려' };
+  var CLAUSE_END = { '샀고': '샀어', '썼고': '썼어', '넣고': '넣어', '담고': '담아', '빼고': '빼', '얼리고': '얼려', '지우고': '지워', '버리고': '버려', '먹고': '먹었어', '마시고': '마셨어' };
+  // '우유 다 먹어서 장보기에 넣어줘', '대파 샀으니까 냉장고에 넣어줘': 앞은 끝난 말로 바꿔 나눠요.
+  var CLAUSE_SO = { '먹어서': '먹었어', '먹었으니까': '먹었어', '써서': '썼어', '썼으니까': '썼어', '마셔서': '마셨어', '마셨으니까': '마셨어', '떨어져서': '떨어졌어', '떨어졌으니까': '떨어졌어', '샀으니까': '샀어', '사왔으니까': '샀어', '사\u0020왔으니까': '샀어' };
   function splitVoice(text, ctx) {
     var t = String(text || '').trim();
     var marked = t
       .replace(/(\S*?)(었고|았고|했고|렸고|웠고|셨고)(\s+|,\s*)(그리고\s+)?/g, function (m, a, b) { return a + b.slice(0, -1) + '\n'; })
-      .replace(/(\S+고)(\s+|,\s*)(그리고\s+)?/g, function (m, w) { return CLAUSE_END[w] ? CLAUSE_END[w] + '\n' : m; })
+      .replace(/(\S+고)(\s+|,\s*)(?!(싶|있|말|나서|보니))(그리고\s+)?/g, function (m, w) { return CLAUSE_END[w] ? CLAUSE_END[w] + '\n' : m; })
       .replace(/\s*(그리고\s*나서|그\s*다음에|그다음에|다음에|그리고\s*또)\s+/g, '\n')
-      .replace(/[.。]\s+/g, '\n');
+      .replace(/[.。]\s+/g, '\n')
+      .replace(/(먹어서|먹었으니까|써서|썼으니까|마셔서|마셨으니까|떨어져서|떨어졌으니까|샀으니까|사\s*왔으니까)(\s+|,\s*)/g, function (m, w) { return (CLAUSE_SO[w.replace(/\s+/g, '')] || w) + '\n'; });
     var parts = marked.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
     if (parts.length < 2) return [t];
-    var ok = parts.every(function (p) { var r = parseVoiceCommand(p, ctx); return r.intent !== 'unknown' && r.intent !== 'nav'; });
-    return ok ? parts : [t];
+    // 뒤 조각에 재료 이름이 없으면 앞 조각의 이름을 이어 붙여요('두부 버리고 장보기에 추가해' → '두부 장보기에 추가해').
+    var parsed = [];
+    for (var pi = 0; pi < parts.length; pi++) {
+      var r = parseVoiceCommand(parts[pi], ctx);
+      var nm = (r.names && r.names.length ? r.names : r.lines && r.lines.length ? r.lines : null);
+      if (pi > 0 && !nm && !r.name && !r.amount && parsed[pi - 1] && parsed[pi - 1].nm) {
+        var withName = parsed[pi - 1].nm.join(' ') + ' ' + parts[pi];
+        var r2 = parseVoiceCommand(withName, ctx);
+        if (/^(shop-add|add|eat|waste|freeze|move|item-remove|shop-remove)$/.test(r2.intent)) { parts[pi] = withName; r = r2; nm = parsed[pi - 1].nm; }
+      }
+      parsed.push({ r: r, nm: nm ? nm.map(function (x) { return String(x).replace(/\s+(다|도|좀)$/, ''); }) : null });
+    }
+    var ok = parsed.every(function (x) { return x.r.intent !== 'unknown' && x.r.intent !== 'nav'; });
+    if (!ok) return [t];
+    // 같은 일을 두 번 하지 않게: 같은 종류(넣기·담기)가 이어지면 뒤의 자세한 말만 남겨요.
+    var keep = parts.filter(function (p, i) {
+      var nx = parsed[i + 1];
+      return !(nx && nx.r.intent === parsed[i].r.intent && /^(add|shop-add)$/.test(nx.r.intent) && nx.nm && parsed[i].nm &&
+        parsed[i].nm.every(function (n) { return nx.nm.some(function (m) { return canonical(m) === canonical(n); }); }));
+    });
+    return keep.length > 1 ? keep : [keep[0] || t];
   }
 
   /** 못 알아들은 말을 '가르치기'할 때 저장할 열쇠 */
