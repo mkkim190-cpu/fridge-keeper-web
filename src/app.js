@@ -1629,8 +1629,7 @@
   }
 
   function renderRecipes() {
-    var html = '<h1 class="view-title">냉장고 파먹기</h1>' +
-      '<p class="view-lede">지금 있는 재료로 만들 수 있는 요리예요. 기한이 가까운 재료를 쓰는 요리가 위에 와요.</p>';
+    var html = '<h1 class="view-title row-tip">냉장고 파먹기' + infoTip('지금 있는 재료로 만들 수 있는 요리예요. 기한이 가까운 재료를 쓰는 요리가 위에 와요.', '파먹기 안내') + '</h1>';
 
     html += renderChef();
 
@@ -1701,8 +1700,10 @@
       '<span class="match' + (m.missing.length ? '' : ' full') + '" title="있는 재료 / 필요한 재료">' + m.have.length + '/' + total + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
-      (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
-      (r.steps.length ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary><ol>' + r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></details>' : '') +
+      // 양념은 '만드는 법' 안에 넣어 카드를 짧게 둬요.
+      (r.steps.length || r.seasonings.length ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary>' +
+        (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
+        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
       '</article>';
   }
