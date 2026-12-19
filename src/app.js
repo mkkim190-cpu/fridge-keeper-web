@@ -3811,7 +3811,22 @@
         voiceSay('answer', mood + ' ' + esc(line), { buttons: [['voice-nav', '기록 보기', 'stats']], say: line });
         return true;
       }
+      case 'confirm': {
+        var cc = cmd.cmd || {};
+        var cn = (cc.names || cc.lines || (cc.name ? [cc.name] : [])).join(', ');
+        var cq = {
+          waste: cn + ' 버린 걸로 적을까요?', eat: cn + ' 먹은 걸로 할까요?', 'item-remove': cn + ' 냉장고에서 뺄까요?', freeze: cn + ' 냉동실로 옮길까요?',
+          move: cn + ' 옮길까요?', 'shop-remove': '장보기에서 ' + cn + ' 뺄까요?', 'shop-done': cn + ' 산 걸로 표시할까요?', 'shop-done-all': '장보기를 모두 산 걸로 표시할까요?',
+          'shop-clear': '장보기 목록을 비울까요?', 'plan-empty': '식단을 지울까요?', 'plan-clear': '식단을 지울까요?', cook: cn + ' 요리한 걸로 적을까요?',
+          undo: '방금 한 걸 되돌릴까요?', add: '냉장고에 ' + cn + ' 넣을까요?', 'shop-add': '장보기에 ' + cn + ' 담을까요?', 'waste-expired': '기한 지난 재료를 모두 버린 걸로 적을까요?',
+          timer: '타이머를 끌까요?', 'qty-set': cn + ' 개수를 고칠까요?', rename: cn + ' 이름을 바꿀까요?', expiry: cn + ' 기한을 바꿀까요?'
+        }[cc.intent] || '그렇게 할까요?';
+        ui.pendingCmd = cc;
+        voiceSay('answer', '<p class="voice-head">🤔 ' + esc(cq.replace(/^\s+/, '')) + '</p>', { buttons: [['voice-confirm', '✅ 네, 해 주세요', '']], say: cq });
+        return true;
+      }
       case 'chat': {
+        if (cmd.kind === 'nevermind') { voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' }); return true; }
         var hi = cmd.kind === 'hello' ? '안녕하세요! 냉장고 지킴이예요. 무엇을 도와 드릴까요?' :
           cmd.kind === 'who' ? '저는 냉장고지기예요. 재료 기한을 챙기고, 있는 재료로 뭘 해 먹을지 같이 골라요.' :
           cmd.kind === 'bye' ? '푹 쉬세요! 내일도 냉장고는 제가 지킬게요.' :
@@ -4762,6 +4777,7 @@
       renderSheet();
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
+    'voice-confirm': function () { var pc = ui.pendingCmd; ui.pendingCmd = null; if (pc) { ui.voiceIntent = pc.intent; doVoice(pc); } },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-cook': function (el) {
       // 오늘 식단의 그 요리면 식단에도 '해 먹음'으로 표시돼요.
