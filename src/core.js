@@ -1099,6 +1099,8 @@
     function detect() {
       if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
       if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t)) return 'step';
+      if (t.length <= 12 && /^(아니|아뇨|아니요|아니야|아냐|안\s*해|됐어|싫어|그냥\s*(둬|놔\s*둬|놔)|괜찮아|안\s*할래)(요)?(\s*(고마워|됐어|괜찮아))?[\s!.~,]*$/.test(t)) return 'decline';
+      if (/^(해\s*줘|해\s*주세요|해\s*주라|그렇게\s*해(\s*줘)?)(요)?[\s!.~]*$/.test(t)) return 'accept';
       if ((/^(좋아|좋네|좋다|그걸로|그거로|그거\s*(해\s*먹|할래|하자|먹을래)|오케이)/.test(t) || /^(콜|그래|응|네|예|ㅇㅋ)(요)?([\s!.~,]|$)/.test(t)) && t.length <= 16 && !inItems.length && !inRecipes.length) return 'accept';
       if (/^(다른\s*(거|걸|건|요리|메뉴)|딴\s*(거|걸)|그거\s*말고|그건\s*말고|별로|또\s*뭐|그\s*다음\s*추천)/.test(t) && !inItems.length && !inRecipes.length && !/(식단|장보기|냉장고)/.test(t)) return 'another';
       if (/^(장보기|쇼핑\s*목록|살\s*거)\s*(목록)?\s*(을|를)?\s*(다|전부|모두|싹)?\s*(지워|지울|지우|삭제|비워|비울|없애)/.test(t)) return 'shop-clear';
@@ -1362,7 +1364,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|item-ask|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|item-ask|decline|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

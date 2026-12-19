@@ -3683,8 +3683,14 @@
           { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + tail + dish + end + '.' });
         return true;
       }
+      case 'decline': {
+        ui.pendingCmd = null;
+        voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' });
+        return true;
+      }
       case 'accept': {
         // '좋아', '그걸로 할게': 방금 추천한 요리를 한 단계씩 같이 만들어요.
+        if (ui.pendingCmd && ui.lastVoiceAnswer && ui.lastVoiceAnswer.intent === 'confirm') { ACTIONS['voice-confirm'](); return true; }
         var lastRec = ui.lastVoiceAnswer && ui.lastVoiceAnswer.intent === 'recommend' && ui.recSeen && ui.recSeen.length ? ui.recSeen[ui.recSeen.length - 1] : null;
         if (!lastRec) { voiceSay('answer', '좋아요! 무엇을 도와 드릴까요?', { next: ['오늘 뭐 먹지', '오늘 뭐 해야 돼'] }); return true; }
         ui.cookStep = { id: lastRec, i: 0 };
