@@ -1113,6 +1113,9 @@
     }
 
     function detect() {
+      // '두부 반 남았어'·'우유 반병 남았어' → 반 먹은 걸로, '양파 하나 남았어' → 1개로.
+      if (inItems.length && /(^|\s)(반|절반)\s*(개|모|병|팩|통|봉지)?\s*(만|정도|쯤)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'eat';
+      if (inItems.length && /(^|\s)(하나|한\s*개)\s*(만|밖에)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'qty-set';
       // 재료 하나 다루기: '우유 정보 보여줘'(창 열기), '우유 잘못 넣었어'(지우기), '우유 냉장실로'(옮기기), '우유 개수 3개'.
       if (inItems.length && /(수정|정보|자세히|편집|고칠래|열어\s*(줘|봐)?$|보여\s*줘$)/.test(t) && !/(바꿔|으로|로\s|\d|먹|버렸|샀|넣어|얼려|장보기|만드는|레시피)/.test(t) && t.length < 16) return 'item-open';
       if (inItems.length && /잘못\s*(넣었|넣음|들어갔|추가)/.test(t)) return 'item-remove';
@@ -1302,7 +1305,7 @@
           if (intent === 'eat' || intent === 'waste') {
             var cm = t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|g|그램|ml)/);
             if (cm) extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]];
-            else if (/(반\s*(개|모|병|팩|통)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남)/.test(t)) extra.half = true;
+            else if (/(반\s*(개|모|병|팩|통)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
             else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(t)) extra.little = true;
           }
@@ -1386,6 +1389,11 @@
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);
+          if (!qm) {
+            var qn = t.match(/(\d+(?:\.\d+)?|하나|한|두|세|네|다섯)/);
+            if (!qn) return out('unknown', extra);
+            qm = [qn[0], qn[1] === '하나' ? '한' : qn[1], null];
+          }
           return out('qty-set', Object.assign(extra, { names: inItems.slice(0, 1), qty: KQ[qm[1]] || Number(qm[1]), unit: qm[2] === '그램' ? 'g' : qm[2] }));
         }
         case 'plan-set':
