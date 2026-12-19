@@ -1377,3 +1377,16 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .sets-tip { margin: 4px 0 8px; }
 .plan-more { min-width: 36px; font-weight: 800; letter-spacing: 1px; } .lock-pill { align-self: center; }
 .ledger-kinds { margin-bottom: 10px; }
+/* 0.28: 오늘 요리 카드를 한 줄로 작게 */
+.pick { padding: 12px 14px; gap: 10px 12px; flex-wrap: nowrap; }
+.pick-dish { width: 46px; height: 46px; border-radius: 15px; font-size: 26px; }
+.pick-txt { flex: 1 1 auto; }
+.pick-txt strong { font-size: 1.05rem; }
+.pick-txt .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick .row-wrap, .pick > .btn { flex: none; flex-basis: auto; flex-wrap: nowrap; }
+.pick .row-wrap .btn, .pick > .btn { flex: none; }
+@media (max-width: 480px) {
+  .pick { flex-wrap: wrap; }
+  .pick .row-wrap { flex-basis: 100%; }
+  .pick .row-wrap .btn { flex: 1; }
+}
