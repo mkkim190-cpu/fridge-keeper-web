@@ -1391,7 +1391,7 @@
     };
     // 세트는 접어 두고 필요할 때 펼쳐요.
     var html = '<details class="sets sets-fold"' + (ui.setsOpen ? ' open' : '') + '><summary class="suggest-title">🧺 장보기 세트 <span class="hint">' + (mine.length || STARTER_SETS.length) + '</span></summary>' +
-      '<p class="hint sets-tip">자주 같이 사는 재료 묶음이에요. 누르면 한 번에 담겨요. 숫자는 아직 목록에 없는 재료 수예요.</p><div class="chips wrap">';
+      '<p class="hint row-tip sets-tip">누르면 한 번에 담겨요' + infoTip('자주 같이 사는 재료 묶음이에요. 옆 숫자는 아직 장보기 목록에 없는 재료 수예요. ✓는 모두 목록에 있다는 뜻이에요.', '장보기 세트 안내') + '</p><div class="chips wrap">';
     html += mine.map(function (st) {
       return '<span class="set-wrap">' + chip(st, 'data-action="set-use" data-id="' + esc(st.id) + '"') +
         '<button class="set-del" data-action="set-delete" data-id="' + esc(st.id) + '" aria-label="' + esc(st.name) + ' 세트 지우기">✕</button></span>';
