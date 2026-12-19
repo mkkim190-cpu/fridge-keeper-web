@@ -964,6 +964,15 @@
       var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
       inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0; }); }).slice(0, 3);
     }
+    // 앞에서 말한 재료를 이어서: '계란 있어?' 다음에 '그거 다 먹었어', '두 개 먹었어'
+    var usedLast = false;
+    if (!inItems.length && ctx.lastNames && ctx.lastNames.length) {
+      var rest = voiceItemsText(t).replace(/(그거|그것|그건|걔|이거|이것|저거|그|것)/g, '').replace(/([0-9]+|한|두|세|네|다섯|반)\s*(개|모|팩|병|봉지|마리|알|쪽)?/g, '').trim();
+      if (!rest || /^(그거|그것|그건|걔|이거|이것|저거)/.test(t.trim())) {
+        inItems = ctx.lastNames.filter(function (n) { return itemNames.indexOf(n) >= 0; }).slice(0, 3);
+        usedLast = inItems.length > 0;
+      }
+    }
     var inPresets = mentionedNames(t, (ctx.presets || []).map(function (p) { return p.name; }));
     var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);

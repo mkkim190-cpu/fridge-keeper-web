@@ -2946,7 +2946,9 @@
       recipes: okRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
       learned: voiceData().learned,
-      today: today
+      today: today,
+      // 2분 안에 이어 말하면 앞에서 말한 재료로 알아들어요('그거 다 먹었어').
+      lastNames: ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : []
     };
   }
 
@@ -3089,6 +3091,7 @@
 
   function doVoice(cmd) {
     var names = cmd.names || [];
+    if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) ui.voiceLast = { names: names.slice(0, 3), at: Date.now() };
     switch (cmd.intent) {
       case 'add': {
         var parsed = C.parseAnyText(cmd.lines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
