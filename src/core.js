@@ -1069,6 +1069,7 @@
       if (/(식비|예산)/.test(t) && amount >= 10000 && (/(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t) || !/(썼|씀|결제|지출|냈|나갔)/.test(t))) return 'budget';
       if (amount && hasWon && /(썼|씀|결제|지출|냈|나갔|들었|샀|시켜|시켰|먹었)/.test(t)) return 'spend';
       if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자|점심|식당|김밥|분식|국밥|백반|회식)/.test(t)) return 'spend';
+      if (amount && hasWon && inPresets.length && !/(예산|얼마|남았|남은|넣어|추가|장보기에)/.test(t)) return 'spend';
       if (/^(다시|한\s*번\s*더)\s*(말해|얘기해|알려)|^뭐라고(요|\?)?$|^(잘\s*)?못\s*들었/.test(t)) return 'repeat';
       if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
@@ -1211,7 +1212,8 @@
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
           var kind = KIND_WORDS.filter(function (k) { return k[1].test(t); })[0];
-          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : '지출', daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+          var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
+          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : '지출', daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
           return out('budget', Object.assign(extra, { amount: amount }));
         case 'recipe': case 'cook':
