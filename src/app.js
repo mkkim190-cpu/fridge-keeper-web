@@ -3443,6 +3443,30 @@
         }, { msg: '🎙️ ' + it.name + ' 유통기한을 ' + C.formatDate(cmd.date) + '로 바꿨어요.' });
         return true;
       }
+      case 'item-ask': {
+        var ai = names.length ? itemsByName(names[0]).slice().sort(function (a2, b2) { return (a2.expiresAt || '9') < (b2.expiresAt || '9') ? -1 : 1; })[0] : null;
+        if (!ai) { voiceSay('unknown', esc(names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.'); return true; }
+        var al = C.daysLeft(ai, today), an = ai.name, aj = C.josa(an, '은', '는');
+        var ah, abtn = [];
+        if (cmd.ask === 'freeze') {
+          if (ai.location === 'freezer') ah = an + aj + ' 이미 냉동실에 있어요.';
+          else if (canFreeze(ai)) { ah = an + aj + ' 얼려 두면 더 오래 먹을 수 있어요.'; abtn.push(['voice-try', '🧊 얼리기', an + ' 얼려줘']); }
+          else ah = an + aj + ' 얼리면 맛이나 식감이 변해요. 냉장으로 두고 빨리 먹는 게 좋아요.';
+        } else if (al === null) {
+          ah = an + aj + ' 기한이 적혀 있지 않아요. 냄새와 색을 보고 판단해 주세요.';
+        } else if (al < 0) {
+          ah = an + aj + ' 기한이 ' + (-al) + '일 지났어요. 냄새·색·끈적임을 먼저 확인하고, 이상하면 버려 주세요.';
+          abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
+        } else if (al <= 1) {
+          ah = an + aj + ' ' + (al === 0 ? '오늘' : '내일') + '까지예요. 오늘 먹는 게 좋아요.';
+        } else {
+          ah = an + aj + ' 아직 ' + al + '일 남았어요. 괜찮아요.';
+        }
+        if (cmd.ask !== 'freeze' && al !== null && al <= 2) abtn.push(['voice-try', '🍳 ' + an + ' 요리', an + ' 요리']);
+        if (cmd.ask !== 'freeze' && al !== null && al >= 0) abtn.push(['voice-try', '😋 다 먹었어요', an + ' 다 먹었어']);
+        voiceSay('answer', '<p class="voice-head">' + esc(ah) + '</p>', { buttons: abtn, say: ah });
+        return true;
+      }
       case 'qty-set': {
         var qi = names.length ? itemsByName(names[0])[0] : null;
         if (!qi) { voiceSay('unknown', '어느 재료인지 못 찾았어요.'); return false; }
