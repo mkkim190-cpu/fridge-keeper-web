@@ -947,7 +947,7 @@
 
   /** 재료 이름만 남기기 */
   // 재료 이름에 섞여 들어오던 말: 때·곳('오늘', '마트에서'), 꾸밈('많이', '거의', '새로'), 끝말('줄래', '있음', '선물 받았어').
-  var VOICE_NOISE = /(^|\s)(오늘|어제|그제|그저께|방금|아까|지금|이번에|새로|또|좀|많이|거의|조금|깜빡하고|안|엄마가|아빠가|남편이|아내가|친구가|\S+에서|산|사\s*온|사온|받은|선물|선물로|줄래|줄래요|주라|있음|받았어|받았다|받았어요|줬어|줬다|왔어|왔다|왔어요|하고|얼린\s*거|얼린\s*것|남은\s*거|가야지|가야겠다|사러|사다|이미|벌써|같아|것\s*같아|거\s*같아)(?=\s|$)/g;
+  var VOICE_NOISE = /(^|\s)(오늘|어제|그제|그저께|방금|아까|지금|이번에|새로|또|좀|많이|거의|조금|깜빡하고|안|엄마가|아빠가|남편이|아내가|친구가|\S+에서|산|사\s*온|사온|받은|선물|선물로|줄래|줄래요|주라|있음|받았어|받았다|받았어요|줬어|줬다|왔어|왔다|왔어요|하고|얼린\s*거|얼린\s*것|남은\s*거|가야지|가야겠다|사러|사다|이미|벌써|사자|올게|와야|와야지|야|돼|할|될|메모해\s*줘|메모해|메모|기억해\s*줘|기억해|적어\s*줘|적어|사|내일|모레|다음에|나중에|먹을|못|만들어|사오라고|사\s*오라고|사는\s*거|잊지\s*마|필요해|필요할|필요하다|가면|마트|없네|없어|없다|같아|것\s*같아|거\s*같아)(?=\s|$)/g;
   function voiceItemsText(text) {
     var s = String(text || '').replace(VOICE_FILLER, '$1').replace(VOICE_VERBS, ' ').replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.replace(/(^|\s)반만(?=\s|$)/g, '$1').replace(/(하나|둘|셋)만(?=\s|$)/g, '$1').replace(/(^|\s)하나(?=\s|$)/g, '$1 1개').replace(/([가-힣]{2,})(를|을)(?=\s|$)/g, '$1');
@@ -1069,10 +1069,15 @@
     // '원' 없이 '2만', '삼천'만 말하면, 그 뒤가 끝이거나 '썼어·들었어·짜리' 같을 때만 금액이에요('이천 쌀', '오만둥이'는 아님).
     var hasWon = /원/.test(t) || (/[0-9영공일이삼사오육칠팔구십백천만]\s*(만|천)\s*(썼|들|나갔|결제|냈|줬|짜리|어치|정도|$)/.test(t) && amount >= 1000);
 
+    // '양파도', '감자가'처럼 뒤에 붙은 조사는 아는 재료 이름일 때만 떼요('포도'는 그대로).
+    var knownName = function (n) { return (ctx.presets || []).some(function (p) { return p.name === n; }) || (ctx.items || []).some(function (x) { return x.name === n; }); };
+    var dropJosa = function (line) {
+      return String(line).replace(/^(\S+?)(도|가|이|는|은|랑|이랑)(?=\s|$)/, function (m, base) { return knownName(base) ? base : m; });
+    };
     var namesFor = function () {
       var list = voiceItemsText(t);
       var lines = list ? spokenToList(list, ctx.presets || [], ctx.nonFood || []) : null;
-      if (lines) return lines.split('\n').filter(Boolean);
+      if (lines) return lines.split('\n').filter(Boolean).map(dropJosa);
       return list ? list.split(' ').filter(function (w) { return w.length >= 1 && !/^[0-9]+$/.test(w); }) : [];
     };
 
@@ -1090,7 +1095,7 @@
     // 바꾸는 말이라도 '~지 마'면 아무것도 안 하고, '~할까?', '~해야 돼?'처럼 물으면 먼저 물어봐요.
     function guardIntent(r) {
       if (!r || r.intent === 'chat' || r.intent === 'help') return r;
-      if (/(지|하지|치우지)\s*(마|말아|말고)(요|세요|줘|라)?\s*[.!~]*$/.test(t) || /(안\s*해도|않아도)\s*(돼|되)(요)?\s*[.!~]*$/.test(t)) {
+      if (!/잊지\s*(마|말아)/.test(t) && /(지|하지|치우지)\s*(마|말아|말고)(요|세요|줘|라)?\s*[.!~]*$/.test(t) || /(안\s*해도|않아도)\s*(돼|되)(요)?\s*[.!~]*$/.test(t)) {
         return { intent: 'chat', kind: 'nevermind', text: raw };
       }
       var change = /^(shop-clear|shop-remove|shop-done-all|shop-done|waste|waste-expired|eat|item-remove|freeze|move|plan-empty|plan-clear|cook|undo|add|shop-add|qty-set|rename|expiry)$/.test(r.intent) || (r.intent === 'timer' && r.op === 'cancel');
@@ -1193,7 +1198,9 @@
       if (/(아침|점심|저녁)\s*(도|은|는|을|를)?\s*(식단|끼니)?\s*(에|에서)?\s*(넣어|추가|포함|짜|빼|제외|없애)/.test(t) && !inItems.length && !inPresets.length) return 'plan-meals';
       if (/(식단|메뉴)/.test(t) && /(지워|비워|없애|삭제|취소)/.test(t)) return 'plan-empty';
       if (/(아침|점심|저녁)/.test(t) && /(다른\s*(거|걸|메뉴|요리)|딴\s*거)/.test(t) && /(바꿔|해\s*줘|줘|먹)/.test(t)) return 'plan-swap';
-      if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주))/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
+      if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
+      if (!inItems.length && (inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
+      if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주)|사자|사\s*올게|사\s*오라|메모|기억해|잊지\s*마|필요해|필요할|마트\s*가면)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
       }
       if (/(식단|메뉴)/.test(t) && /(바꿔|다른\s*(거|걸|메뉴|요리)|딴\s*거)/.test(t) && !/(전부|다시\s*짜|새로\s*짜)/.test(t)) return 'plan-swap';
