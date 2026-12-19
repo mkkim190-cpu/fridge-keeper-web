@@ -877,7 +877,13 @@
 
   function historyEntry(item, action) {
     var price = item.unitPrice ? Math.round(item.unitPrice * Number(item.qty || 0)) : null;
-    return { id: C.uid(), name: item.name, emoji: emojiFor(item), category: item.category, action: action, at: today, ts: Date.now(), price: price || null };
+    var e = { id: C.uid(), name: item.name, emoji: emojiFor(item), category: item.category, action: action, at: today, ts: Date.now(), price: price || null };
+    // 기한 3일 안쪽 재료를 먹었으면 '구한 재료'로 적어 둬요(아낀 돈 셈).
+    if (action === 'consumed' && item.expiresAt) {
+      var left = C.daysLeft(item, today);
+      if (left !== null && left <= 3) e.rescued = true;
+    }
+    return e;
   }
 
   function canFreeze(item) {
@@ -2021,6 +2027,12 @@
     var period = ui.ledger || 'day';
     var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
     html += renderBudgetCard();
+    var sv = C.rescuedSavings(state.history, ui.month, state.purchases);
+    if (sv.count) {
+      html += '<p class="saved-line row-tip">🌱 기한 다 된 재료 <strong>' + sv.count + '개</strong>를 버리지 않고 먹었어요' +
+        (sv.amount ? ' · 약 <strong>' + won(sv.amount) + '</strong> 아낌' : '') +
+        infoTip('유통기한이 3일 안쪽으로 남았던 재료를 \'다 먹음\'이나 요리로 쓰면 그 재료 값을 아낀 돈으로 셈해요. 값은 넣을 때 적은 가격, 없으면 내가 산 평균값이나 흔한 값으로 어림해요.', '아낀 돈 안내') + '</p>';
+    }
     html += '<div class="ledger-head"><div class="seg" role="group" aria-label="가계부 보기">' +
       [['day', '일별'], ['week', '주별'], ['month', '월별']].map(function (x) {
         return '<button data-action="ledger-period" data-value="' + x[0] + '" aria-pressed="' + (period === x[0]) + '">' + x[1] + '</button>';

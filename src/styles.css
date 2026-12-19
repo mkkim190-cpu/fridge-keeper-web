@@ -1390,3 +1390,4 @@ h3 .info, h2 + .info { vertical-align: 3px; }
   .pick .row-wrap { flex-basis: 100%; }
   .pick .row-wrap .btn { flex: 1; }
 }
+.saved-line { margin: 10px 2px 4px; padding: 10px 14px; border-radius: 16px; background: var(--accent-soft); font-size: var(--fs-sm); }

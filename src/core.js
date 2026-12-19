@@ -779,6 +779,21 @@
     };
   }
 
+  /**
+   * 그 달에 기한이 가까운(rescued) 재료를 버리지 않고 먹어서 아낀 돈.
+   * 값은 기록된 값 → 내가 산 평균값 → 흔한 값 순서. 값을 모르면 셈에서 빼요.
+   */
+  function rescuedSavings(history, month, purchases) {
+    var amount = 0, count = 0;
+    (history || []).forEach(function (h) {
+      if (!h || h.action !== 'consumed' || !h.rescued || typeof h.at !== 'string' || h.at.slice(0, 7) !== month) return;
+      count += 1;
+      var v = h.price > 0 ? h.price : priceGuess(h.name, purchases);
+      if (v > 0) amount += v;
+    });
+    return { amount: Math.round(amount), count: count };
+  }
+
   /** 최근 다 먹었는데 냉장고에도, 장보기 목록에도 없는 재료 */
   function shoppingSuggestions(history, items, shopping, today, windowDays, synonyms) {
     var since = addDays(today, -(windowDays || 14));
@@ -1920,6 +1935,7 @@
     spendingBy: spendingBy,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
+    rescuedSavings: rescuedSavings,
     priceGuess: priceGuess,
     missingCost: missingCost,
     bestBuys: bestBuys,
