@@ -2468,7 +2468,7 @@
         '</div>' +
         '</div>';
       var tip = D.storageTip(original.name, C);
-      if (tip) html += '<div class="keep-tip"><span class="keep-tip-ic" aria-hidden="true">💡</span><div><strong>보관 꿀팁</strong><p>' + esc(tip) + '</p></div></div>';
+      if (tip) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관 꿀팁</strong></summary><p>' + esc(tip) + '</p></details>';
       html += itemRecipeChips(original);
     }
 

@@ -1125,10 +1125,14 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .sheet-foot .spacer { display: none; }
 
 /* 보관 꿀팁 */
-.keep-tip { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: var(--butter-soft); }
-.keep-tip-ic { flex: none; font-size: 22px; line-height: 1.2; }
-.keep-tip strong { display: block; font-size: var(--fs-sm); color: var(--ink); }
-.keep-tip p { margin: 2px 0 0; color: var(--ink); opacity: 0.85; line-height: 1.5; word-break: keep-all; }
+.keep-tip { padding: 10px 14px; border-radius: 16px; background: var(--butter-soft); }
+.keep-tip summary { display: flex; gap: 8px; align-items: center; cursor: pointer; list-style: none; }
+.keep-tip summary::-webkit-details-marker { display: none; }
+.keep-tip summary::after { content: '⌄'; margin-left: auto; color: var(--muted); font-size: 18px; line-height: 1; transition: transform .15s; }
+.keep-tip[open] summary::after { transform: rotate(180deg); }
+.keep-tip-ic { flex: none; font-size: 18px; line-height: 1.2; }
+.keep-tip strong { font-size: var(--fs-sm); color: var(--ink); }
+.keep-tip p { margin: 8px 0 2px; color: var(--ink); opacity: 0.85; line-height: 1.5; word-break: keep-all; font-size: var(--fs-sm); }
 
 /* 식단: 기간 고르기를 넓게, 오늘 칸은 테두리 대신 연한 민트 */
 .plan-controls { display: flex; gap: 8px; align-items: stretch; }
