@@ -968,6 +968,19 @@
 
   var KIND_WORDS = [['배달', /배달|시켜|치킨|피자/], ['편의점', /편의점/], ['외식', /외식|식당|점심|저녁\s*밥|아침\s*밥|김밥|분식|국밥|백반|회식/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼/]];
 
+  /** 요리 맛 분류(말로 '매운 거', '국물', '가벼운 거', '달달한 거', '고기 요리' 고를 때) */
+  function recipeTastes(r) {
+    var all = (r.ingredients || []).concat(r.seasonings || []).join(' ');
+    var name = r.name || '';
+    var t = [];
+    if (/(고춧가루|고추장|청양|고추)/.test(all) || /(떡볶이|제육|닭볶음탕|부대찌개|김치찌개|오징어볶음|비빔|순두부|육개장|짬뽕)/.test(name)) t.push('spicy');
+    if (/(국|찌개|탕|전골)$/.test(name) || /(잔치국수|칼국수|물냉면|만둣국|떡국)/.test(name)) t.push('soup');
+    if (/(샐러드|나물|무침|찜|쌈|요거트|두부|스무디)/.test(name)) t.push('light');
+    if (/(토스트|요거트|스무디|바나나|과일|단호박|호떡|팬케이크)/.test(name)) t.push('sweet');
+    if (/(돼지고기|소고기|닭고기|닭|삼겹살|베이컨|오리|불고기|햄|소시지)/.test(all + ' ' + name)) t.push('meat');
+    return t;
+  }
+
   /** 말 속의 날을 오늘부터 며칠 뒤인지로: 모레 2, 내일 1, 주말·토요일은 다가오는 토요일, 일요일은 다가오는 일요일 */
   function voiceDay(t, today) {
     if (/모레/.test(t)) return 2;
@@ -999,6 +1012,11 @@
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
         else if (/(간단|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
+        var tw = String(raw || '');
+        var taste = /(매운|매콤|칼칼|얼큰)/.test(tw) ? 'spicy' : /(국물|뜨끈|따뜻한|시원한\s*국)/.test(tw) ? 'soup' :
+          /(가벼운|가볍게|다이어트|담백|건강|살\s*안\s*찌)/.test(tw) ? 'light' : /(달달|달콤|단\s*거|디저트)/.test(tw) ? 'sweet' :
+          /(고기\s*(요리|반찬|먹|땡|당)|고기가)/.test(tw) ? 'meat' : null;
+        if (taste) o.taste = taste;
       }
       return o;
     };
@@ -2479,6 +2497,7 @@
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
     priceGuess: priceGuess,
+    recipeTastes: recipeTastes,
     missingCost: missingCost,
     bestBuys: bestBuys,
     spendingByCategory: spendingByCategory,
