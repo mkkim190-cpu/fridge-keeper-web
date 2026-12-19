@@ -910,7 +910,7 @@
 
   var VOICE_FILLER = /(^|\s)(냉장고지기야|냉장고지기|헤이|저기요|저기|있잖아|음+|어+|아+)(?=\s|$)/g;
   // 명령 말(동사)들. 재료 이름을 뽑을 때 지워요.
-  var VOICE_VERBS = /(냉장고에|냉장고|냉장실에|냉장실|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔어|사왔어|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어\S*|떨어\S*|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
+  var VOICE_VERBS = /(냉장고에|냉장고|냉장실에|냉장실|냉장|상온|끓여|구워|볶아|삶아|데워|부쳐|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔어|사왔어|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어\S*|떨어\S*|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
 
   /** 재료 이름만 남기기 */
   function voiceItemsText(text) {
@@ -1001,6 +1001,7 @@
       if (/(표|엑셀|csv|내보내)/i.test(t) && /(가계부|식비|지출)/.test(t)) return 'ledger-export';
       if (/(영수증|주문\s*(목록|내역)|구매\s*내역|캡처|캡쳐)/.test(t)) return 'import';
       if (/(바코드)/.test(t)) return 'barcode';
+      if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(다|전부|모두|싹)\s*(지워|삭제|비워|없애)|비워/.test(t)) return 'shop-clear';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(빼|지워|삭제|없애)/.test(t)) return 'shop-remove';
       if (/(체크|장보기에서|목록에서)/.test(t) && /(샀|체크|했)/.test(t) && inShop.length) return 'shop-done';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|없어서|담아)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
@@ -1011,6 +1012,7 @@
       if (/(오늘|이번)\s*(아침|점심|저녁)?\s*(식단|메뉴)/.test(t) && /(뭐|알려|어때|보여)/.test(t)) return 'plan-what';
       if (!inRecipes.length && /(요리했|해\s*먹었|만들어\s*먹었|식단\s*(대로|먹었)|다\s*해\s*먹)/.test(t) && /(오늘|식단|저녁|점심|아침|요리)/.test(t)) return 'plan-cooked';
       if ((/(식단)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) || (/(메뉴|끼니)/.test(t) && /(일주일|주간|며칠)/.test(t) && /(짜|만들|세워)/.test(t))) return 'plan-make';
+      if ((inItems.length || inPresets.length) && /(으로|로|랑|하고|넣고)/.test(t) && /(뭐|만들|해\s*먹|요리|레시피|할\s*수)/.test(t) && !inRecipes.length) return 'recommend-with';
       if (/(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐|할\s*만한|먹을\s*만한|파먹기\s*할|뭐\s*할까)/.test(t)) return 'recommend';
       if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었)/.test(t)) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
@@ -1018,7 +1020,7 @@
       if (/(버렸|버림|버려|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (inItems.length && (/(해동)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
-      if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t)) return 'eat';
+      if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t) || (!hasWon && inItems.length && /(썼어|썼다|썼네|씀)/.test(t))) return 'eat';
       if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디|언제까지|며칠)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || inPresets.length)) return 'search';
       if (/(기한|유통기한|상할|임박|알림|뭐\s*상해|곧\s*상)/.test(t)) return 'alerts';
       if (/(설정)/.test(t)) return 'settings';
@@ -1061,6 +1063,10 @@
           return out('spend-ask', Object.assign(extra, { period: /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은)/.test(t) }));
         case 'move':
           return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동/.test(t) }));
+        case 'recommend-with':
+          return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
+        case 'shop-clear':
+          return out('shop-clear', extra);
         case 'expiry':
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
@@ -1085,7 +1091,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

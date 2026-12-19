@@ -3272,16 +3272,27 @@
       case 'recommend': {
         // 오늘 식단이 있으면 그걸 먼저 알려 줘요.
         var tp = voicePlanIndex(0, null);
-        if (tp >= 0 && !cmd.learned) return doVoice({ intent: 'plan-what', day: 0, meal: null });
+        var want = cmd.names || [];
+        if (tp >= 0 && !cmd.learned && !want.length) return doVoice({ intent: 'plan-what', day: 0, meal: null });
         var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
           .filter(function (x) { return x.have.length; })
+          // '김치로 뭐 해먹지': 말한 재료가 다 들어가는 요리만
+          .filter(function (x) { return want.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); }); })
           .sort(function (a, b) { return b.urgentCount - a.urgentCount || a.missing.length - b.missing.length; })[0];
+        if (!m && want.length) { voiceSay('answer', esc(want.join(', ')) + C.josa(want[want.length - 1], '이', '가') + ' 다 들어가는 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m) { closeSheet(true); setView('recipes'); return true; }
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
           '<p class="hint">' + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
           { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
+        return true;
+      }
+      case 'shop-clear': {
+        var left = state.shopping.length;
+        if (!left) { voiceSay('answer', '장보기 목록이 이미 비어 있어요.'); return true; }
+        closeSheet(true);
+        commit(function () { state.shopping = []; }, { msg: '🎙️ 장보기 목록 ' + left + '개를 모두 지웠어요.' });
         return true;
       }
       case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make'](); return true;
