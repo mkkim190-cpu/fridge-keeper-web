@@ -984,6 +984,12 @@
     var out = function (intent, extra) {
       var o = Object.assign({ intent: intent, text: raw }, extra || {});
       if (serv && /^(recipe|cook|recommend|plan-what)$/.test(intent)) o.servings = serv;
+      // '10분 안에', '간단한 거', '빨리' → 짧게 만드는 요리만
+      if (intent === 'recommend') {
+        var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
+        if (mm) o.maxMinutes = Number(mm[1]);
+        else if (/(간단|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
+      }
       return o;
     };
     if (!t) return out('unknown');
@@ -1052,11 +1058,13 @@
       if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자)/.test(t)) return 'spend';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
       if (inRecipes.length && (/(식단에|식단으로)/.test(t) || (/(내일|모레|오늘)/.test(t) && /(아침|점심|저녁)/.test(t))) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
+      if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀|류)?\s*(뭐\s*있|뭐\s*남|있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
       // 목록 읽어 주기: '장보기 뭐 있어', '살 거 뭐야', '냉장고에 뭐 있어', '배지 몇 개야'
       if (/(뭐\s*있|뭐야|뭐\s*남|무엇|읽어|말해\s*줘|알려\s*줘|몇\s*개)/.test(t) && !inItems.length && !inShop.length) {
         if (/(장보기|살\s*거|살\s*것|쇼핑)/.test(t)) return 'list-ask:shopping';
         if (/(배지|뱃지|메달)/.test(t)) return 'list-ask:badges';
         if (/(냉장고|냉동실|냉장실|실온|재료)/.test(t) && !/(상하|기한|임박)/.test(t)) return 'list-ask:fridge';
+        if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/.test(t)) return 'list-ask:fridge';
       }
       if (/(보내\s*줘|공유|보내)/.test(t) && /(장보기|목록|살\s*거)/.test(t)) return 'shop-share';
       if (/(표|엑셀|csv|내보내)/i.test(t) && /(가계부|식비|지출)/.test(t)) return 'ledger-export';
@@ -1079,21 +1087,23 @@
       if (!inRecipes.length && /(요리했|해\s*먹었|만들어\s*먹었|식단\s*(대로|먹었)|다\s*해\s*먹)/.test(t) && /(오늘|식단|저녁|점심|아침|요리)/.test(t)) return 'plan-cooked';
       if ((/(식단)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) || (/(메뉴|끼니)/.test(t) && /(일주일|주간|며칠)/.test(t) && /(짜|만들|세워)/.test(t))) return 'plan-make';
       if ((inItems.length || inPresets.length) && /(으로|로|랑|하고|넣고)/.test(t) && /(뭐|만들|해\s*먹|요리|레시피|할\s*수)/.test(t) && !inRecipes.length) return 'recommend-with';
-      if (/(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐|할\s*만한|먹을\s*만한|파먹기\s*할|뭐\s*할까)/.test(t)) return 'recommend';
+      if (/[0-9]+\s*분\s*(안|이내|만에)/.test(t) && /(만들|해\s*먹|요리|먹을|거)/.test(t) || /(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐|할\s*만한|먹을\s*만한|파먹기\s*할|뭐\s*할까)/.test(t)) return 'recommend';
       if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었)/.test(t)) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
-      if (/(버렸|버림|버려|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
+      if (/(버렸|버림|버려|버릴|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (inItems.length && (/(해동)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t) || (!hasWon && inItems.length && /(썼어|썼다|썼네|씀)/.test(t))) return 'eat';
       if (/(있어|있나|있니|남았|얼마나|몇\s*개|찾아|어디|언제|며칠)/.test(t) && !/(뭐\s*있)/.test(t) && (inItems.length || inPresets.length)) return 'search';
+      if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀)?\s*(있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
       if (/(기한|유통기한|상할|임박|알림|뭐\s*상해|곧\s*상)/.test(t)) return 'alerts';
       if (/(설정)/.test(t)) return 'settings';
       if (/(넣어|넣었|넣을|추가|샀어|사왔|사\s*왔|들어왔|채워|받았|도착)/.test(t)) return 'add';
       if (/(재료\s*넣기|재료\s*추가)/.test(t)) return 'add-open';
       // 동사 없이 '냉장고에 사과 다섯 개', '고등어 두 마리 냉동'
       if (inPresets.length && (hasCount || /(냉장고에|냉장실|냉동|실온)/.test(t))) return 'add';
+      if (/[0-9]+\s*(g|그램|kg|키로|ml|개|봉지|팩|병|마리|모|단)/.test(t) && /(냉장고에|냉장실에|냉동실에|냉동|실온에)\s*$/.test(t)) return 'add';
       for (var i = 0; i < VIEW_WORDS.length; i++) if (VIEW_WORDS[i][1].test(t)) return 'nav:' + VIEW_WORDS[i][0];
       // 이름만 말하면: 냉장고에 있으면 찾아 주고, 재료 이름이면 넣기
       if (inItems.length && !key) return 'search';
@@ -1104,7 +1114,7 @@
     function buildIntent(intent, fromLearned) {
       var extra = fromLearned ? { learned: true } : {};
       if (intent && intent.indexOf('nav:') === 0) return out('nav', Object.assign(extra, { view: intent.slice(4) }));
-      if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
+      if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
           var loc = /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
@@ -1129,7 +1139,7 @@
             meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : /저녁/.test(t) ? 'dinner' : null
           }));
         case 'spend-ask':
-          return out('spend-ask', Object.assign(extra, { period: /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은)/.test(t) }));
+          return out('spend-ask', Object.assign(extra, { period: /어제/.test(t) ? 'yesterday' : /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은)/.test(t) }));
         case 'move':
           return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동/.test(t) }));
         case 'recommend-with':

@@ -3280,6 +3280,7 @@
         var spent, label;
         if (cmd.period === 'day') { label = '오늘'; spent = sumF(function (d) { return d === today; }); }
         else if (cmd.period === 'week') { var ws = C.weekStart(today); label = '이번 주'; spent = sumF(function (d) { return d >= ws && d <= today; }); }
+        else if (cmd.period === 'yesterday') { var yd = C.addDays(today, -1); label = '어제'; spent = sumF(function (d) { return d === yd; }); }
         else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
         else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
         var line = spent ? label + ' 식비로 ' + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
@@ -3309,12 +3310,14 @@
         // 오늘 식단이 있으면 그걸 먼저 알려 줘요.
         var tp = voicePlanIndex(0, null);
         var want = cmd.names || [];
-        if (tp >= 0 && !cmd.learned && !want.length) return doVoice({ intent: 'plan-what', day: 0, meal: null });
+        if (tp >= 0 && !cmd.learned && !want.length && !cmd.maxMinutes) return doVoice({ intent: 'plan-what', day: 0, meal: null });
         var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
           .filter(function (x) { return x.have.length; })
+          .filter(function (x) { return !cmd.maxMinutes || x.recipe.minutes <= cmd.maxMinutes; })
           // '김치로 뭐 해먹지': 말한 재료가 다 들어가는 요리만
           .filter(function (x) { return want.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); }); })
           .sort(function (a, b) { return b.urgentCount - a.urgentCount || a.missing.length - b.missing.length; })[0];
+        if (!m && cmd.maxMinutes) { voiceSay('answer', cmd.maxMinutes + '분 안에 만들 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m && want.length) { voiceSay('answer', esc(want.join(', ')) + C.josa(want[want.length - 1], '이', '가') + ' 다 들어가는 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m) { closeSheet(true); setView('recipes'); return true; }
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
@@ -3336,10 +3339,12 @@
           listLine = '배지를 ' + bl.length + '개 중 ' + bg.length + '개 모았어요' + (bg.length ? ': ' + bg.map(function (b) { return b.name; }).join(', ') : '') + '.' + (nb ? ' ' + nb.name + '까지 ' + (nb.goal - nb.n) + '번 남았어요.' : '');
           listBtn = ['voice-nav', '배지 보기', 'stats'];
         } else {
-          var its = fridgeItems().filter(function (x) { return !cmd.location || x.location === cmd.location; })
+          var its = fridgeItems().filter(function (x) { return (!cmd.location || x.location === cmd.location) && (!cmd.category || x.category === cmd.category); })
             .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
-          var where = cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
-          listLine = its.length ? where + ' ' + its.length + '가지 있어요. 급한 것부터 ' + its.slice(0, 6).map(function (x) { return x.name; }).join(', ') + (its.length > 6 ? ' 외 ' + (its.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
+          var where = cmd.category ? cmd.category + C.josa(cmd.category, '은', '는') : cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
+          // 같은 재료가 여러 개면 이름은 한 번만
+          var nm = its.map(function (x) { return x.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; });
+          listLine = nm.length ? where + ' ' + nm.length + '가지 있어요. 급한 것부터 ' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외 ' + (nm.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
           listBtn = ['voice-nav', '냉장고 보기', 'fridge'];
         }
         voiceSay('answer', esc(listLine), { buttons: [listBtn], say: listLine });
