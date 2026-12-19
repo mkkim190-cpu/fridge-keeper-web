@@ -1580,9 +1580,12 @@
         '</section>';
     }
     if (unused.length) {
-      html += '<p class="tip">식단에 못 넣은 임박 재료: <strong>' + esc(unused.map(function (it) {
-        return it.name + '(' + C.dday(C.daysLeft(it, today)) + ')';
-      }).join(', ')) + '</strong>. 먼저 먹거나 냉동실로 옮겨 보세요.</p>';
+      html += '<div class="tip plan-unused"><p class="row-tip"><span>⏰ 식단에 없는 임박 재료</span>' + infoTip('식단에 넣지 못한, 기한이 가까운 재료예요. 먼저 먹거나 냉동실로 옮기면 버리지 않아요.', '임박 재료') + '</p>' +
+        '<div class="chips wrap">' + unused.slice(0, 4).map(function (it) {
+          var fz = canFreeze(it);
+          return '<span class="chip">' + esc(it.name) + ' · ' + esc(C.dday(C.daysLeft(it, today))) + '</span>' +
+            (fz ? '<button class="btn btn-sm" data-action="voice-try" data-value="' + esc(it.name + ' 얼려줘') + '">🧊 얼리기</button>' : '');
+        }).join('') + '</div></div>';
     }
 
     html += '<ol class="days">' + plan.days.map(function (d, i) { return planDayCard(d, i, sim.days[i], i > 0 && plan.days[i - 1].date === d.date); }).join('') + '</ol>';

@@ -1478,3 +1478,7 @@ html.big-text .brand-date { white-space: nowrap; }
 
 /* 회색 바탕 위에 바로 놓인 버튼은 흰 카드로(바탕과 같은 색이라 버튼처럼 안 보이던 것) */
 .write-recipe, .ledger-head .btn:not(.btn-primary):not(.btn-ghost) { background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.plan-unused .row-tip { margin: 0 0 8px; display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.plan-unused .chips { gap: 6px; align-items: center; }
+.plan-unused .chip { background: var(--surface); }
+.plan-unused .btn-sm { background: var(--surface); padding: 6px 10px; }
