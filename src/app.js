@@ -3497,6 +3497,30 @@
         }, { msg: '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
         return true;
       }
+      case 'memo-set': {
+        var mi = names.length ? itemsByName(names[0])[0] : null;
+        if (!mi || !cmd.memo) { voiceSay('unknown', '예: "두부 메모 국거리용"처럼 말해 주세요.'); return false; }
+        closeSheet(true);
+        commit(function () {
+          state.items = state.items.map(function (x) { return x.id === mi.id ? Object.assign({}, x, { memo: cmd.memo }) : x; });
+        }, { msg: '🎙️ ' + mi.name + ' 메모: ' + cmd.memo });
+        return true;
+      }
+      case 'item-dup': {
+        // 같은 재료가 두 줄이면 나중에 넣은 줄을 빼고, 한 줄이면 개수를 하나 줄여요.
+        var dups = itemsByName(names[0] || '');
+        if (!dups.length) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        closeSheet(true);
+        if (dups.length > 1) {
+          var last = dups.slice().sort(function (a, b) { return state.items.indexOf(b) - state.items.indexOf(a); })[0];
+          commit(function () { state.items = state.items.filter(function (x) { return x.id !== last.id; }); }, { msg: '🎙️ 겹친 ' + last.name + ' 한 줄을 뺐어요.' });
+        } else {
+          var one = dups[0], nq = Math.max(0, (Number(one.qty) || 1) - 1);
+          if (!nq) { voiceSay('unknown', one.name + C.josa(one.name, '은', '는') + ' 하나뿐이에요.'); return false; }
+          commit(function () { state.items = state.items.map(function (x) { return x.id === one.id ? Object.assign({}, x, { qty: nq }) : x; }); }, { msg: '🎙️ ' + one.name + C.josa(one.name, '을', '를') + ' ' + nq + one.unit + C.josa(one.unit, '으로', '로') + ' 고쳤어요.' });
+        }
+        return true;
+      }
       case 'rename': {
         var ri = names.length ? itemsByName(names[0])[0] : null;
         if (!ri || !cmd.newName) { voiceSay('unknown', '예: "두부 이름 순두부로 바꿔"처럼 말해 주세요.'); return false; }
