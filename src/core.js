@@ -1077,6 +1077,11 @@
       if (/(바코드)/.test(t)) return 'barcode';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(다|전부|모두|싹)\s*(지워|삭제|비워|없애)|비워/.test(t)) return 'shop-clear';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(빼|지워|삭제|없애)/.test(t)) return 'shop-remove';
+      // '양파 빼줘': 냉장고에만 있으면 먹었는지·버렸는지 물어봐요(장보기에만 있으면 장보기에서 빼요).
+      if (/(빼\s*줘|빼|지워|삭제|없애)/.test(t) && !/(장보기|쇼핑|목록)/.test(t)) {
+        if (inItems.length) return 'item-remove';
+        if (inShop.length) return 'shop-remove';
+      }
       if (/(체크|장보기에서|목록에서)/.test(t) && /(샀|체크|했)/.test(t) && inShop.length) return 'shop-done';
       if (/^(다|전부|모두|장\s*다|장보기\s*다)\s*(샀|봤|사\s*왔)/.test(t) || /^장\s*(다\s*)?봤/.test(t)) return 'shop-done-all';
       if (/(레시피|요리법)\s*(추가|쓰기|쓸래|적을래|적기|만들기|새로)/.test(t) || /(새\s*레시피|레시피\s*쓸)/.test(t)) return 'recipe-new';
@@ -1126,6 +1131,8 @@
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : namesFor();
+          // '이거 버려'처럼 가리키는 말만 있으면 이름이 없는 것으로 봐요.
+          names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
           // '계란 두 개 먹었어', '우유 반 마셨어' → 그만큼만 줄여요.
           if (intent === 'eat' || intent === 'waste') {
@@ -1147,6 +1154,8 @@
           return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
+        case 'item-remove':
+          return out('item-remove', Object.assign(extra, { names: inItems }));
         case 'shop-done-all': case 'recipe-new':
           return out(intent, extra);
         case 'fridge-switch':
@@ -1189,7 +1198,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

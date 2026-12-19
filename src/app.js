@@ -3262,6 +3262,14 @@
         }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
         return true;
       }
+      case 'item-remove': {
+        var ir = itemsByName((cmd.names || [])[0] || '')[0];
+        if (!ir) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        voiceSay('answer', esc(ir.name) + C.josa(ir.name, '을', '를') + ' 어떻게 뺄까요?', {
+          buttons: [['voice-item-do', '😋 다 먹음', 'consumed:' + ir.id], ['voice-item-do', '🗑️ 버림', 'wasted:' + ir.id], ['voice-item-do', '✕ 그냥 지우기', 'delete:' + ir.id]],
+          say: ir.name + C.josa(ir.name, '을', '를') + ' 먹었어요, 버렸어요?' });
+        return true;
+      }
       case 'shop-done-all': {
         var left = state.shopping.filter(function (x) { return !x.done; });
         if (!left.length) { voiceSay('answer', '🛒 장보기 목록에 남은 게 없어요.'); return true; }
@@ -4254,6 +4262,11 @@
       openIds.forEach(function (id) { var a = document.getElementById(id); var d = a && a.querySelector('details'); if (d) d.open = true; });
     },
     'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
+    'voice-item-do': function (el) {
+      var p = String(el.dataset.value || '').split(':');
+      if (p[0] === 'delete') ACTIONS['delete-item']({ dataset: { id: p[1] } });
+      else { closeSheet(true); finishItem(p[1], p[0]); }
+    },
     'voice-settings': function () { closeSheet(true); openSettings(); },
     'voice-plan-make': function () { closeSheet(true); setView('plan'); ACTIONS['plan-make'](); },
     'voice-plan-swap': function (el) { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: el.dataset.value } }); },
