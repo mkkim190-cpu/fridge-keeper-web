@@ -966,7 +966,7 @@
     ['fridge', /(냉장고|재료\s*목록|내\s*재료|홈|처음\s*화면)/]
   ];
 
-  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자/], ['편의점', /편의점/], ['외식', /외식|식당/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼/]];
+  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자/], ['편의점', /편의점/], ['외식', /외식|식당|점심|저녁\s*밥|아침\s*밥|김밥|분식|국밥|백반|회식/], ['간식·카페', /카페|커피|간식/], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼/]];
 
   /**
    * 말 한마디를 앱 기능으로 바꿔요.
@@ -1046,16 +1046,18 @@
     return buildIntent(detect(), false);
 
     function detect() {
-      if (/^(취소|되돌려|되돌리기|방금\s*(거|것)\s*취소|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
+      if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
       if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t)) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
+      if (/(제일|가장|많이)\s*(많이\s*)?(쓴|나간|썼)/.test(t) || /(어디에|어디서|뭐에)\s*(제일|가장|많이)?\s*(썼|쓰|나갔)/.test(t)) return 'spend-top';
+      if (/(오늘|어제)\s*(뭐|뭘|무엇)\s*(샀|사)/.test(t)) return 'spend-ask';
       if (/(오늘|하루)/.test(t) && /(뭐\s*해야|할\s*일|브리핑|알려\s*줘|챙길|챙겨|어때)/.test(t) && !/(먹|메뉴|식단|썼|얼마|지출)/.test(t)) return 'today';
       if (/^(브리핑|오늘\s*브리핑|굿모닝|좋은\s*아침)/.test(t)) return 'today';
       // 돈 묻기: '이번 달 얼마 썼어', '식비 얼마 남았어', '오늘 지출'
       if (!amount && /(얼마|몇\s*원|금액|지출|식비|예산|가계부)/.test(t) && /(썼|씀|나갔|남았|남은|얼마|지출|알려|어때)/.test(t) && !/(정해|바꿔|설정|열어|보여|화면|내보내|엑셀|표|기한|유통|상하|상할|시간|걸려|걸리)/.test(t)) return 'spend-ask';
       if (/(식비|예산)/.test(t) && amount >= 10000 && (/(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t) || !/(썼|씀|결제|지출|냈|나갔)/.test(t))) return 'budget';
       if (amount && hasWon && /(썼|씀|결제|지출|냈|나갔|들었|샀|시켜|시켰|먹었)/.test(t)) return 'spend';
-      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자)/.test(t)) return 'spend';
+      if (amount && hasWon && /(배달|외식|카페|커피|간식|마트|장\s*봤|장\s*본|편의점|시켜|치킨|피자|점심|식당|김밥|분식|국밥|백반|회식)/.test(t)) return 'spend';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
       if (inRecipes.length && (/(식단에|식단으로)/.test(t) || (/(내일|모레|오늘)/.test(t) && /(아침|점심|저녁)/.test(t))) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
       if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀|류)?\s*(뭐\s*있|뭐\s*남|있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
@@ -1149,13 +1151,15 @@
             meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : /저녁/.test(t) ? 'dinner' : null
           }));
         case 'spend-ask':
-          return out('spend-ask', Object.assign(extra, { period: /어제/.test(t) ? 'yesterday' : /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은)/.test(t) }));
+          return out('spend-ask', Object.assign(extra, { period: /어제/.test(t) ? 'yesterday' : /지난\s*주/.test(t) ? 'lastweek' : /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은)/.test(t) }));
         case 'move':
           return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
         case 'item-remove':
           return out('item-remove', Object.assign(extra, { names: inItems }));
+        case 'spend-top':
+          return out(intent, extra);
         case 'shop-done-all': case 'recipe-new':
           return out(intent, extra);
         case 'fridge-switch':
@@ -1182,7 +1186,7 @@
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
           var kind = KIND_WORDS.filter(function (k) { return k[1].test(t); })[0];
-          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : '지출' }));
+          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : '지출', daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
           return out('budget', Object.assign(extra, { amount: amount }));
         case 'recipe': case 'cook':
@@ -1198,7 +1202,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|spend-top|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

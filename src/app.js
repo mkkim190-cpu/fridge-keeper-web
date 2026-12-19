@@ -2167,19 +2167,22 @@
     return html + (period === 'week' ? renderSpendByCategory() : '');
   }
 
+  /** 가계부 한 줄의 종류(직접 적은 건 배달·외식…, 나머지는 재료 종류) */
+  function spendKind(r) {
+    if (r.source === '직접') {
+      if (/배달/.test(r.name)) return '배달';
+      if (/외식|식당/.test(r.name)) return '외식';
+      if (/간식|카페|커피/.test(r.name)) return '간식·카페';
+      if (/편의점/.test(r.name)) return '편의점';
+      if (/마트|장보기|시장|슈퍼/.test(r.name)) return '마트 장보기';
+      return '직접 적음';
+    }
+    var pr = C.matchProduct(r.name, D.PRESETS, D.NON_FOOD);
+    return pr ? pr.category : null;
+  }
+
   function renderSpendByCategory() {
-    var rows = C.spendingByCategory(state.purchases, ui.month, function (r) {
-      if (r.source === '직접') {
-        if (/배달/.test(r.name)) return '배달';
-        if (/외식|식당/.test(r.name)) return '외식';
-        if (/간식|카페|커피/.test(r.name)) return '간식·카페';
-        if (/편의점/.test(r.name)) return '편의점';
-        if (/마트|장보기|시장|슈퍼/.test(r.name)) return '마트 장보기';
-        return '직접 적음';
-      }
-      var pr = C.matchProduct(r.name, D.PRESETS, D.NON_FOOD);
-      return pr ? pr.category : null;
-    });
+    var rows = C.spendingByCategory(state.purchases, ui.month, spendKind);
     if (rows.length < 2) return '';
     var emo = {};
     D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
@@ -3284,8 +3287,8 @@
         if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
         closeSheet(true);
         commit(function () {
-          state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: today, source: '직접' });
-        }, { msg: '🎙️ ' + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' });
+          state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: C.addDays(today, -(cmd.daysAgo || 0)), source: '직접' });
+        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' });
         return true;
       }
       case 'budget': {
@@ -3302,6 +3305,7 @@
         var spent, label;
         if (cmd.period === 'day') { label = '오늘'; spent = sumF(function (d) { return d === today; }); }
         else if (cmd.period === 'week') { var ws = C.weekStart(today); label = '이번 주'; spent = sumF(function (d) { return d >= ws && d <= today; }); }
+        else if (cmd.period === 'lastweek') { var lws = C.addDays(C.weekStart(today), -7), lwe = C.addDays(C.weekStart(today), -1); label = '지난주'; spent = sumF(function (d) { return d >= lws && d <= lwe; }); }
         else if (cmd.period === 'yesterday') { var yd = C.addDays(today, -1); label = '어제'; spent = sumF(function (d) { return d === yd; }); }
         else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
         else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
@@ -3387,6 +3391,15 @@
         if (budget()) { var bs = budgetNow(); parts.push(bs.over ? '이번 달 예산을 넘었어요' : '오늘 쓸 돈은 ' + won(bs.perDay)); }
         var line = parts.join('. ') + '.';
         voiceSay('answer', '☀️ ' + esc(line), { buttons: urgentItems.length || soonItems.length ? [['voice-nav', '냉장고 보기', 'fridge']] : [['voice-nav', '요리 보기', 'recipes']], say: line });
+        return true;
+      }
+      case 'spend-top': {
+        var tops = C.spendingByCategory(state.purchases, today.slice(0, 7), spendKind);
+        if (!tops.length) { voiceSay('answer', '🐷 이번 달엔 적힌 식비가 없어요.'); return true; }
+        var t0 = tops[0];
+        var topLine = '이번 달엔 ' + t0.category + '에 제일 많이 썼어요. ' + won(t0.total) + ', 식비의 ' + Math.round(t0.share * 100) + '%예요.' +
+          (tops[1] ? ' 다음은 ' + tops[1].category + ' ' + won(tops[1].total) + '.' : '');
+        voiceSay('answer', '🐷 ' + esc(topLine), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: topLine });
         return true;
       }
       case 'summary': {
