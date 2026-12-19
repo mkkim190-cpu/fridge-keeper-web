@@ -870,12 +870,11 @@
    * 인분 조절: 만드는 법 글의 양(물 2컵, 된장 1큰술, 계란 3개)을 factor배로 바꿔요.
    * 시간(분)·불 세기·순서는 그대로 둬요.
    */
-  var SCALE_UNIT = '(컵|큰술|작은술|숟가락|스푼|개|g|kg|ml|L|장|줌|쪽|모|봉지|팩|줄|알|덩이|T|t)';
+  var SCALE_UNIT = '(컵|큰술|작은술|숟가락|스푼|개|g|kg|ml|L|장|줌|쪽|모|봉지|팩|줄|알|덩이|공기|대|마리|캔|통|포기|인분|T|t)';
   function fmtAmount(n) {
-    var r = Math.round(n * 2) / 2;
-    if (r <= 0) r = 0.5;
-    var whole = Math.floor(r);
-    return r === whole ? String(whole) : (whole ? whole + '.5' : '0.5');
+    var r = n < 1 ? Math.round(n * 4) / 4 : Math.round(n * 2) / 2;
+    if (r <= 0) r = 0.25;
+    return String(r);
   }
   function scaleStepText(text, factor) {
     if (!factor || factor === 1) return String(text || '');
@@ -883,7 +882,7 @@
     var out = String(text || '').replace(re, function (all, num, unit) {
       var n = Number(num) * factor;
       if (unit === 'g' || unit === 'ml') return String(Math.round(n / 10) * 10 || Math.round(n)) + unit;
-      if (/^(개|장|모|알|봉지|팩|줄|쪽|덩이)$/.test(unit)) return Math.max(1, Math.ceil(n - 0.01)) + unit;
+      if (/^(개|장|알|봉지|팩|줄|쪽|덩이|공기|대|마리|캔|포기|인분)$/.test(unit)) return Math.max(1, Math.ceil(n - 0.01)) + unit;
       return fmtAmount(n) + unit;
     });
     // '고추장 2, 간장 1, 설탕 1큰술'처럼 단위가 뒤에 한 번만 붙은 양념 목록

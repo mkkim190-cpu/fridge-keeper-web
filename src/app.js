@@ -1746,6 +1746,7 @@
       // 양념은 '만드는 법' 안에 넣어 카드를 짧게 둬요.
       (r.steps.length || r.seasonings.length ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary>' +
         (r.steps.length ? servingsRow() : '') +
+        (r.steps.length ? ingAmounts(r) : '') +
         (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
         (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + esc(C.scaleStepText(s, servings() / 2)) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
@@ -2037,6 +2038,13 @@
   function servings() {
     var n = Number(localStorage.getItem(SERVINGS_KEY));
     return n >= 1 && n <= 4 ? n : 2;
+  }
+  function ingAmounts(r) {
+    var f = servings() / 2;
+    var rows = r.ingredients.filter(function (i) { return D.AMOUNT_2[i]; }).map(function (i) {
+      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(C.scaleStepText(D.AMOUNT_2[i], f)) + '</span></li>';
+    });
+    return rows.length ? '<ul class="ing-amounts" aria-label="재료 양">' + rows.join('') + '</ul>' : '';
   }
   function servingsRow() {
     var cur = servings();
