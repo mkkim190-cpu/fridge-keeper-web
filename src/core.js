@@ -862,7 +862,7 @@
     }
     m = t.match(/(일주일|하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|보름|한\s*달)/);
     if (m && /(뒤|후|남|더|정도|까지|있)/.test(t)) return addDays(today, m[1] === '일주일' ? 7 : /한\s*달/.test(m[1]) ? 30 : KO_DAYS[m[1]]);
-    m = t.match(/([0-9]{1,2})\s*일\s*까지/);
+    m = t.match(/([0-9]{1,2})\s*일\s*(까지|로|으로)/);
     if (m) {
       var dd = Number(m[1]);
       var cand = today.slice(0, 8) + pad(dd);
@@ -1113,6 +1113,7 @@
       if (inItems.length && /이름/.test(t) && /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경)/.test(t)) return 'rename';
       if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       if (/^(오래된|오래\s*된|묵은)\s*(거|것|재료)/.test(t)) return 'alerts';
+      if (!inItems.length && /(버려야|먹어야|치워야)\s*(할|하는|될|돼|되는)\s*(거|것|게|재료)/.test(t)) return 'alerts';
       if (/^(잘\s*자|굿\s*나잇|좋은\s*밤|잘\s*있어|바이|빠이)/.test(t) && t.length <= 10) return 'chat';
       if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
       if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게)/.test(t)) return 'theme';
