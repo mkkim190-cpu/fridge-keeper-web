@@ -1357,7 +1357,7 @@
         renderShopTodo(todo);
     }
     if (done.length) {
-      html += '<h2 class="section-title">산 것 ' + done.length + ' · 냉장고에 넣으면 목록에서 빠져요</h2><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
+      html += '<h2 class="section-title row-tip">산 것 ' + done.length + infoTip('\'냉장고에 넣기\'를 누르면 재료가 냉장고로 들어가고 이 목록에서 빠져요.', '산 것 안내') + '</h2><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
         '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
     }
     return html;
@@ -2157,13 +2157,13 @@
     }
     var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([period === 'month' && budget() ? budget() : 1]));
     html += '<p class="ledger-total">' + (period === 'week' ? esc(C.formatMonth(ui.month)) + ' 합계 ' : '최근 6달 평균 ') + '<strong>' +
-      won(period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0) + '</strong></p>';
+      won(period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0) + '</strong>' +
+      (period === 'month' && budget() ? infoTip('예산 ' + won(budget()) + '을 넘은 달은 막대가 빨갛게 보여요.', '월별 안내') : '') + '</p>';
     html += '<ul class="bars ledger-bars">' + rows.map(function (r) {
       var label = period === 'week' ? mmdd(r.start) + '~' + mmdd(r.end) : Number(r.month.slice(5)) + '월';
       var over = period === 'month' && budget() && r.total > budget();
       return '<li class="bar-row"><span class="name">' + label + '</span><span class="bar-track"><span class="bar-fill' + (over ? ' over' : '') + '" style="width:' + Math.round(r.total / max * 100) + '%; display:block"></span></span><span class="n">' + (r.total ? shortWon(r.total) : '–') + '</span></li>';
     }).join('') + '</ul>';
-    if (period === 'month' && budget()) html += '<p class="hint">예산 ' + won(budget()) + ' 넘은 달은 빨갛게 보여요.</p>';
     return html + (period === 'week' ? renderSpendByCategory() : '');
   }
 
