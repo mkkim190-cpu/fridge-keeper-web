@@ -1142,6 +1142,10 @@
       if (inItems.length && !/(버리지|먹지|지우지|빼지|얼리지)\s*마/.test(t) && (/(버려야|버릴까|버려도|상했나|상했을까|상한\s*거\s*(야|아니|같)|언제\s*버려|먹어도\s*(돼|되|될)|먹을\s*수\s*있|괜찮(아|을까|나)|얼려도|얼릴\s*수|얼려야|빼야\s*(돼|되|하)|다\s*먹었나|먹을까)/.test(t))) return 'item-ask';
       if (FOOD_TIMER_RE.test(t) && /(시간\s*재|재\s*줘|타이머|알려\s*줘|맞춰)/.test(t) && !/(몇\s*분|얼마나)\s*(걸려|삶아|끓여)/.test(t)) return 'timer';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
+      // '계란으로 할 수 있는 거'·'냉장고 털기'·'간단한 거' → 요리 추천
+      if ((inItems.length || inPresets.length) && /(으로|로)\s*(할|만들|해\s*먹을)\s*수\s*있/.test(t)) return 'recommend-with';
+      if (/(냉장고\s*(털기|파먹기|비우기|정리\s*요리)|있는\s*(걸로|거로|재료로))/.test(t) && !inRecipes.length && !/(보여|열어)/.test(t)) return 'recommend';
+      if (/^(간단한|간단히|쉬운|빨리\s*되는)\s*(거|것|요리|메뉴)?\s*(없어|있어|줘|추천)?\s*\??$/.test(t)) return 'recommend';
       if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t) && !inRecipes.length) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
       if (/(버렸|버린)/.test(t) && /(얼마나|몇|뭐|무엇|제일|많이|자주)/.test(t)) return 'waste-ask';
@@ -1283,7 +1287,7 @@
       if (intent && intent.indexOf('nav:') === 0) {
         var navExtra = { view: intent.slice(4) };
         if (navExtra.view === 'fridge') {
-          var lm = t.match(/^(냉동실|냉장실|실온|냉동|냉장)/);
+          var lm = t.match(/^(냉동실|냉장실|실온|냉동(?!고)|냉장(?!고))/);
           if (lm) navExtra.location = /냉동/.test(lm[1]) ? 'freezer' : /실온/.test(lm[1]) ? 'pantry' : 'fridge';
           var cm2 = t.match(/^(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료|간식|소스|양념)/);
           if (cm2) navExtra.category = { 야채: '채소', 고기: '육류', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식', 소스: '소스·양념', 양념: '소스·양념' }[cm2[1]] || cm2[1];
