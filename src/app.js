@@ -3508,7 +3508,23 @@
           return x.name + C.josa(x.name, '은', '는') + ' ' + D.locationLabel(x.location) + '에 ' + C.formatQty(x.qty, x.unit) + ' 있어요' +
             (left === null ? '.' : left < 0 ? ', 기한이 ' + (-left) + '일 지났어요.' : left === 0 ? ', 오늘까지예요.' : ', ' + left + '일 남았어요.');
         }).join(' ');
-        voiceSay('answer', '<ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
+        // 한 줄 대답: 몇 개(같은 단위면 합계), 언제까지(가장 빠른 기한)
+        var srcT = String(cmd.text || '');
+        var nm0 = rows[0].name, head = '';
+        var sameUnit = rows.every(function (x) { return x.unit === rows[0].unit; });
+        var withDate = rows.filter(function (x) { return x.expiresAt; }).sort(function (a2, b2) { return a2.expiresAt < b2.expiresAt ? -1 : 1; });
+        if (/(언제|기한|며칠|몇\s*일)/.test(srcT) && withDate.length) {
+          var e0 = withDate[0], l0 = C.daysLeft(e0, today);
+          head = (rows.length > 1 ? '제일 빠른 ' + e0.name + C.josa(e0.name, '은', '는') : e0.name + C.josa(e0.name, '은', '는')) + ' ' +
+            (l0 < 0 ? C.formatDate(e0.expiresAt) + '까지였어요. ' + (-l0) + '일 지났어요.' : l0 === 0 ? '오늘까지예요.' : l0 === 1 ? '내일(' + C.formatDate(e0.expiresAt) + ')까지예요.' : C.formatDate(e0.expiresAt) + '까지예요. ' + l0 + '일 남았어요.');
+        } else if (/(몇|얼마|많이)/.test(srcT) && sameUnit) {
+          var tot = rows.reduce(function (sum, x) { return sum + (Number(x.qty) || 0); }, 0);
+          head = nm0 + C.josa(nm0, '은', '는') + ' ' + (rows.length > 1 ? '모두 ' : '') + C.formatQty(tot, rows[0].unit) + ' 있어요.';
+        } else {
+          head = nm0 + ' 있어요' + (rows.length > 1 ? ' · ' + rows.length + '개 묶음' : '') + '.';
+        }
+        if (head && /(언제|기한|며칠|몇|얼마|많이)/.test(srcT)) say = head;
+        voiceSay('answer', '<p class="voice-head">' + esc(head) + '</p><ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
           var left = C.daysLeft(x, today);
           return '<li>' + esc(emojiFor(x) + ' ' + x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
             (left !== null ? ' <strong class="' + (left < 0 ? 'bad' : left <= 2 ? 'warn' : '') + '">' + esc(C.dday(left)) + '</strong>' : '') + '</li>';
