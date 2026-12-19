@@ -1609,7 +1609,7 @@
         var left = C.daysLeft(h.item, today);
         return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
       }).join('') + '</ul>';
-      if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + stepWithTimers(x, r.name) + '</li>'; }).join('') + '</ol></details>';
+      if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + stepWithTimers(x, r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) + '</details>';
       html += '<div class="day-actions">' +
         (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">요리했어요</button>' : '') +
         '<button class="btn btn-sm" data-action="plan-swap" data-index="' + i + '">바꾸기</button>' +
@@ -1781,7 +1781,7 @@
         (r.steps.length ? servingsRow() : '') +
         (r.steps.length ? ingAmounts(r) : '') +
         (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
-        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + stepWithTimers(C.scaleStepText(s, servings() / 2), r.name) + '</li>'; }).join('') + '</ol>' : '') + '</details>' : '') +
+        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + stepWithTimers(C.scaleStepText(s, servings() / 2), r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) : '') + '</details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
       '</article>';
   }
@@ -3057,6 +3057,10 @@
       else localStorage.removeItem(TIMER_KEY);
     } catch (e) { /* 무시 */ }
   }
+  /** 만드는 법을 큰 글씨로 한 단계씩 따라 하기(말로 하기 창을 빌려 써요). */
+  function stepStartBtn(r) {
+    return r.steps.length > 1 ? '<button type="button" class="btn btn-sm step-start" data-action="step-start" data-key="' + esc(r.id) + '">👩‍🍳 한 단계씩 따라 하기</button>' : '';
+  }
   /** 만드는 법 글 속 '5분', '30초'를 누르면 바로 타이머가 맞춰지는 버튼으로 바꿔요. */
   function stepWithTimers(text, label) {
     return esc(text).replace(/(\d+)(?:\s*[~-]\s*(\d+))?\s*(분|초)/g, function (all, a, b, unit) {
@@ -3147,7 +3151,7 @@
     else buttons.push(['voice-cook', '🍽️ 요리했어요', r.id]);
     var head = (i === 0 ? r.name + ', 시작할게요. ' : '') + (i + 1) + '단계. ';
     var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
-    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + (i + 1) + '/' + n + '</b> ' + esc(step) + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
+    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b><span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
       { buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
   function timerStart(sec, label, spoken, endAt) {
@@ -4672,6 +4676,12 @@
       ui.cookStep = null;
       closeSheet(true);
       openCookSheet(el.dataset.value, pd ? planKey(pd) : undefined);
+    },
+    'step-start': function (el) {
+      ui.voiceIntent = 'step';
+      ui.cookStep = { id: el.dataset.key, i: 0 };
+      voiceStep();
+      renderSheet();
     },
     'voice-step': function (el) { doVoice({ intent: 'step', op: el.dataset.value, text: '' }); },
     'voice-step-timer': function (el) {
