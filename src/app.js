@@ -3171,9 +3171,19 @@
     }
     if (!last) buttons.push(['voice-step', '다음 단계', 'next']);
     else buttons.push(['voice-cook', '🍽️ 요리했어요', r.id]);
-    var head = (i === 0 ? r.name + ', 시작할게요. ' : '') + (i + 1) + '단계. ';
+    // 처음 단계에서 없는 재료를 먼저 알려 줘요.
+    var missNote = '';
+    if (i === 0) {
+      var mc0 = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
+      var miss0 = mc0 ? mc0.missing : [];
+      if (miss0.length) {
+        missNote = miss0.join(', ') + C.josa(miss0[miss0.length - 1], '이', '가') + ' 없어요.';
+        if (miss0.some(function (x) { return !inShoppingList(x); })) buttons.unshift(['voice-recipe-shop', '🛒 없는 재료 담기', r.id]);
+      }
+    }
+    var head = (i === 0 ? r.name + ', 시작할게요. ' + (missNote ? missNote + ' ' : '') : '') + (i + 1) + '단계. ';
     var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
-    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b><span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
+    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b>' + (missNote ? '<p class="hint">🛒 ' + esc(missNote) + '</p>' : '') + '<span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
       { buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
   function timerStart(sec, label, spoken, endAt) {
