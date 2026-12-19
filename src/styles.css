@@ -1454,3 +1454,15 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 /* 글씨 크게(설정·말로): 화면 전체를 조금 키워요 */
 html.big-text body { zoom: 1.12; }
 html.big-text .brand-date { white-space: nowrap; }
+
+/* ⏰ 요리 타이머: 탭바 위에 작은 알약 */
+.timer-pill {
+  position: fixed; z-index: 45; left: var(--gutter-l);
+  bottom: calc(var(--tab-h) + 16px + env(safe-area-inset-bottom, 0px));
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 8px 8px 14px; border-radius: 999px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0,0,0,.12); font-size: 15px;
+}
+.timer-pill b { font-variant-numeric: tabular-nums; }
+.timer-pill button { border: 0; background: var(--surface-2); color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 13px; cursor: pointer; }

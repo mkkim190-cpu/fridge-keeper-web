@@ -1077,6 +1077,7 @@
 
     function detect() {
       if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
+      if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
       if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t) && !inRecipes.length) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
       if (/(버렸|버린)/.test(t) && /(얼마나|몇|뭐|무엇|제일|많이|자주)/.test(t)) return 'waste-ask';
@@ -1249,6 +1250,20 @@
           return out('waste-ask', Object.assign(extra, { period: /(이번\s*주|일주일|한\s*주)/.test(t) ? 'week' : 'month' }));
         case 'saved-ask':
           return out('saved-ask', extra);
+        case 'timer': {
+          if (/(꺼|끄|취소|그만|멈춰|중지|없애)/.test(t)) return out('timer', Object.assign(extra, { op: 'cancel' }));
+          if (/(남았|남은|얼마|몇\s*분)/.test(t) && !/\d+\s*(분|초)/.test(t)) return out('timer', Object.assign(extra, { op: 'ask' }));
+          var KN = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10, '십오': 15, '이십': 20, '삼십': 30, '사십': 40 };
+          var num = function (u) {
+            var m = t.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + u));
+            if (m) return Number(m[1]);
+            var w = t.match(new RegExp('(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|십오|이십|삼십|사십)\\s*' + u));
+            return w ? KN[w[1]] : 0;
+          };
+          var secs = num('시간') * 3600 + num('분') * 60 + num('초') + (/(분|시간)\s*반/.test(t) ? (/시간\s*반/.test(t) ? 1800 : 30) : 0);
+          if (!secs && /반\s*시간/.test(t)) secs = 1800;
+          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || null }));
+        }
         case 'theme':
           return out('theme', Object.assign(extra, { theme: /(자동|원래|휴대폰\s*(설정)?\s*(대로|따라))/.test(t) ? 'auto' : /((다크|야간)\s*모드|어둡|어두운)/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));
         case 'speak-on': case 'speak-off': case 'repeat': case 'text-big': case 'text-normal':
@@ -1290,7 +1305,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|spend-top|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|spend-top|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

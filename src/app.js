@@ -173,7 +173,7 @@
     if (!LN) return Promise.resolve();
     var cfg = state.settings.notify || {};
     return LN.getPending().then(function (res) {
-      var ids = ((res && res.notifications) || []).map(function (n) { return { id: n.id }; });
+      var ids = ((res && res.notifications) || []).filter(function (n) { return n.id !== TIMER_NOTE_ID; }).map(function (n) { return { id: n.id }; });
       return ids.length ? LN.cancel({ notifications: ids }) : null;
     }).catch(function () { /* 예약된 알림이 없으면 넘어갑니다 */ }).then(function () {
       if (!cfg.enabled) return null;
@@ -936,6 +936,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⏰', title: '요리 타이머', text: '마이크에 "타이머 10분", "3분 뒤에 알려줘"라고 말해 보세요', action: 'voice-open' },
     { emoji: '🌙', title: '다크 모드·글씨 크게', text: '설정에서 고르거나 "다크 모드 켜줘", "글씨 크게 해줘"라고 말해 보세요', action: 'open-settings' },
     { emoji: '🌶️', title: '맛으로 요리 고르기', text: '파먹기의 매콤·국물·가볍게·달달·고기 칩, "매운 거 먹고 싶어"', view: 'recipes' },
     { emoji: '💬', title: '말로 하기가 더 다정해졌어요', text: '대답 아래 \'이어서\' 칩, "다시 말해줘", "주말 메뉴 뭐야", "식단 재료 장보기에 넣어"', action: 'voice-open' },
@@ -3037,6 +3038,85 @@
     } catch (e) { /* 무시 */ }
   }
 
+  // ⏰ 요리 타이머: "타이머 10분", "3분 뒤에 알려줘". 화면 아래에 남은 시간이 떠요.
+  var TIMER_NOTE_ID = 7777;
+  var cookTimer = null;
+  function timerText(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s);
+  }
+  function timerWords(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60);
+    return [h ? h + '시간' : '', m ? m + '분' : '', s ? s + '초' : ''].filter(Boolean).join(' ') || '0초';
+  }
+  function timerLeft() { return cookTimer ? Math.max(0, (cookTimer.end - Date.now()) / 1000) : 0; }
+  function timerPill() {
+    var el = document.getElementById('timer-pill');
+    if (!cookTimer) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'timer-pill';
+      el.className = 'timer-pill';
+      el.setAttribute('role', 'timer');
+      document.body.appendChild(el);
+    }
+    var label = (cookTimer.label ? cookTimer.label + ' ' : '') + timerText(timerLeft());
+    if (el.dataset.label !== label) {
+      el.dataset.label = label;
+      el.innerHTML = '<span aria-hidden="true">⏰</span><b>' + esc(label) + '</b><button type="button" data-action="timer-cancel" aria-label="타이머 끄기">✕</button>';
+    }
+  }
+  function timerBeep() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ac = new AC();
+      [0, 0.35, 0.7].forEach(function (at) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+        g.gain.setValueAtTime(0.0001, ac.currentTime + at);
+        g.gain.exponentialRampToValueAtTime(0.3, ac.currentTime + at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + at + 0.25);
+        o.start(ac.currentTime + at); o.stop(ac.currentTime + at + 0.3);
+      });
+      setTimeout(function () { try { ac.close(); } catch (e) { /* 무시 */ } }, 1500);
+    } catch (e) { /* 소리를 못 내도 괜찮아요 */ }
+  }
+  function timerStop(silent) {
+    if (!cookTimer) return;
+    clearInterval(cookTimer.tick);
+    var LN = plugin('LocalNotifications');
+    if (LN) { try { LN.cancel({ notifications: [{ id: TIMER_NOTE_ID }] }).catch(function () {}); } catch (e) { /* 무시 */ } }
+    cookTimer = null;
+    timerPill();
+    if (!silent) showToast('타이머를 껐어요.');
+  }
+  function timerDone() {
+    var t = cookTimer;
+    clearInterval(t.tick);
+    cookTimer = null;
+    timerPill();
+    var msg = '⏰ ' + (t.label ? t.label + ' ' : '') + timerWords(t.total) + ' 타이머가 끝났어요!';
+    timerBeep();
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) { /* 무시 */ }
+    showToast(msg);
+    if (t.spoken) { var was = ui.voiceSpeak; ui.voiceSpeak = true; speakOut(msg); ui.voiceSpeak = was; }
+  }
+  function timerStart(sec, label, spoken) {
+    timerStop(true);
+    cookTimer = { end: Date.now() + sec * 1000, total: sec, label: label || null, spoken: !!spoken };
+    cookTimer.tick = setInterval(function () { if (timerLeft() <= 0) timerDone(); else timerPill(); }, 500);
+    timerPill();
+    // 안드로이드 앱: 화면을 꺼도 알림이 오게 예약해 둬요.
+    var LN = plugin('LocalNotifications');
+    if (LN) {
+      try {
+        LN.schedule({ notifications: [{ id: TIMER_NOTE_ID, title: '⏰ 타이머 끝', body: (label ? label + ' ' : '') + timerWords(sec) + '이 지났어요.', schedule: { at: new Date(cookTimer.end), allowWhileIdle: true }, smallIcon: 'ic_stat_fridge' }] }).catch(function () {});
+      } catch (e) { /* 무시 */ }
+    }
+  }
+
   function voiceData() {
     if (!state.voice) state.voice = { learned: {}, log: [] };
     return state.voice;
@@ -3579,6 +3659,23 @@
         if (!la) { voiceSay('answer', '아직 드린 대답이 없어요. 무엇이든 물어봐 주세요.', { say: '아직 드린 대답이 없어요.' }); return true; }
         ui.voiceIntent = la.intent;
         voiceSay('answer', la.html, la.extra);
+        return true;
+      }
+      case 'timer': {
+        if (cmd.op === 'cancel') {
+          if (!cookTimer) { voiceSay('answer', '켜진 타이머가 없어요.'); return true; }
+          timerStop(true);
+          voiceSay('answer', '⏰ 타이머를 껐어요.', { say: '타이머를 껐어요.' });
+          return true;
+        }
+        if (cmd.op === 'ask') {
+          if (cookTimer) { var lw = timerWords(Math.ceil(timerLeft())); voiceSay('answer', '⏰ ' + lw + ' 남았어요.', { say: lw + ' 남았어요.' }); }
+          else voiceSay('answer', '켜진 타이머가 없어요. "타이머 10분"처럼 말해 보세요.', { say: '몇 분으로 맞출까요? 타이머 10분처럼 말해 보세요.' });
+          return true;
+        }
+        timerStart(cmd.seconds, cmd.label, ui.voiceSpeak);
+        var tw = timerWords(cmd.seconds);
+        voiceSay('answer', '⏰ ' + (cmd.label ? esc(cmd.label) + ' ' : '') + tw + ' 타이머를 맞췄어요. 끝나면 알려 드릴게요.', { say: tw + ' 타이머를 맞췄어요.' });
         return true;
       }
       case 'theme': {
@@ -4700,6 +4797,7 @@
       ACTIONS['show-recipe'](el);
     },
     'cook-open': function (el) { openCookSheet(el.dataset.key); },
+    'timer-cancel': function () { timerStop(false); },
     'theme-set': function (el) { setTheme(el.dataset.value); renderSheet(); },
     'big-text-toggle': function () { setBigText(!bigTextOn()); renderSheet(); showToast(bigTextOn() ? '글씨를 크게 했어요.' : '글씨를 원래 크기로 했어요.'); },
     'notify-toggle': function () { setReminders(!state.settings.notify.enabled); },
