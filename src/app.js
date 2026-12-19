@@ -2306,19 +2306,18 @@
       '<div class="stat ok"><span class="num">' + st.consumed + '</span><span class="lbl">다 먹은 재료</span></div>' +
       '<div class="stat bad"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
       '<div class="stat"><span class="num">' + (st.total ? pct + '%' : '–') + '</span><span class="lbl">버린 비율</span></div>' +
-      '</div>';
+      '@@MORE@@</div>';
 
     var spent = state.purchases.filter(function (p) { return p.at.slice(0, 7) === ui.month && p.price; })
       .reduce(function (a, p) { return a + p.price; }, 0);
     var wastedValue = st.rows.filter(function (h) { return h.action === 'wasted' && h.price; })
       .reduce(function (a, h) { return a + h.price; }, 0);
     var cookedRows = state.cooked.filter(function (c) { return c.at.slice(0, 7) === ui.month; });
-    if (spent || wastedValue || cookedRows.length) {
-      html += '<div class="stats-tiles">' +
-        '<div class="stat bad"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
-        '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' +
-        '</div>';
-    }
+    // 한 카드 안에 두 줄로: 다 먹은·버린·비율 / 버린 값·해 먹은 요리
+    var moreTiles = (spent || wastedValue || cookedRows.length) ?
+      '<div class="stat bad wide"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
+      '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' : '';
+    html = html.replace('@@MORE@@', moreTiles);
     if (cookedRows.length) {
       var cookCount = {};
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
