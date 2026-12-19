@@ -2857,7 +2857,7 @@
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['expiry', '📅 기한 바꾸기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['recommend', '🍳 요리 추천'],
-    ['plan-make', '📅 식단 짜기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
+    ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
 
   var SPEAK_KEY = 'fridge-keeper/voice-speak';
@@ -2954,6 +2954,22 @@
     renderSheet();
     try { rec.start(); } catch (e) { s.rec = null; s.listening = false; renderSheet(); }
   }
+
+  /** 말한 날(오늘+day)과 끼니의 식단 칸 번호. 끼니를 안 말하면 아직 안 먹은 첫 칸. */
+  function voicePlanIndex(day, meal) {
+    var plan = activePlan();
+    if (!plan) return -1;
+    var date = C.addDays(today, day || 0);
+    var idx = -1;
+    plan.days.forEach(function (d, i) {
+      if (idx >= 0 || d.date !== date || !d.recipeId) return;
+      if (meal && (d.meal || 'dinner') !== meal) return;
+      if (!meal && d.done) return;
+      idx = i;
+    });
+    return idx;
+  }
+  function dayWord(day) { return day === 2 ? '모레' : day === 1 ? '내일' : '오늘'; }
 
   /** 이름으로 재료 찾기(같은 이름이 여럿이면 기한이 급한 것 먼저) */
   function itemsByName(name) {
@@ -3150,7 +3166,25 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'plan-what': case 'plan-swap': case 'plan-cooked': {
+        var pi = voicePlanIndex(cmd.day, cmd.meal);
+        if (pi < 0) {
+          voiceSay('answer', dayWord(cmd.day) + ' 식단이 아직 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] , say: dayWord(cmd.day) + ' 식단이 아직 없어요. 식단 짜줘 라고 말해 보세요.' });
+          return true;
+        }
+        var pd = state.plan.days[pi];
+        var pr = findRecipe(pd.recipeId);
+        var when = dayWord(cmd.day) + (mealLabel(pd) ? ' ' + mealLabel(pd) : '');
+        if (cmd.intent === 'plan-swap') { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: String(pi) } }); return true; }
+        if (cmd.intent === 'plan-cooked') { closeSheet(true); ACTIONS['plan-cook']({ dataset: { index: String(pi) } }); return true; }
+        voiceSay('answer', C.dishEmoji(pr ? pr.name : '') + ' ' + esc(when) + '은 <strong>' + esc(pr ? pr.name : '?') + '</strong>예요.',
+          { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + '은 ' + (pr ? pr.name : '') + '예요.' });
+        return true;
+      }
       case 'recommend': {
+        // 오늘 식단이 있으면 그걸 먼저 알려 줘요.
+        var tp = voicePlanIndex(0, null);
+        if (tp >= 0 && !cmd.learned) return doVoice({ intent: 'plan-what', day: 0, meal: null });
         var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
           .filter(function (x) { return x.have.length; })
           .sort(function (a, b) { return b.urgentCount - a.urgentCount || a.missing.length - b.missing.length; })[0];
@@ -3205,7 +3239,7 @@
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {
-        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
+        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
           return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
         }).join('') + '</div>';
       } else if (r.html) body += '<div>' + r.html + '</div>';
@@ -3939,6 +3973,8 @@
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
     'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
+    'voice-plan-make': function () { closeSheet(true); setView('plan'); ACTIONS['plan-make'](); },
+    'voice-plan-swap': function (el) { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: el.dataset.value } }); },
     'voice-teach': function (el) {
       var s = ui.sheet;
       if (!s || !s.heard) return;
