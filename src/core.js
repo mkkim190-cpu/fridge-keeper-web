@@ -978,7 +978,7 @@
     ['fridge', /(냉장고|재료\s*목록|내\s*재료|홈|처음\s*화면)/]
   ];
 
-  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자|배민|요기요|쿠팡이츠/], ['편의점', /편의점/], ['외식', /외식|식당|점심|저녁\s*밥|아침\s*밥|김밥|분식|국밥|백반|회식/], ['간식·카페', /카페|커피|간식/], ['간식·카페', /빵집/], ['온라인 장보기', /쿠팡|컬리|ssg|쓱/i], ['마트 장보기', /마트|장\s*봤|장\s*본|장보기|시장|슈퍼|코스트코|트레이더스|홈플러스|정육점/]];
+  var KIND_WORDS = [['배달', /배달|시켜|치킨|피자|배민|요기요|쿠팡이츠/], ['편의점', /편의점/], ['외식', /외식|식당|점심|저녁\s*밥|아침\s*밥|김밥|분식|국밥|백반|회식/], ['간식·카페', /카페|커피|간식/], ['간식·카페', /빵집/], ['온라인 장보기', /쿠팡|컬리|ssg|쓱/i], ['마트 장보기', /마트|장\s*봤|장\s*본|장\s*보(는데|느라|고|러)|장\s*볼\s*때|장보기|시장|슈퍼|코스트코|트레이더스|홈플러스|정육점/]];
 
   /** 요리 맛 분류(말로 '매운 거', '국물', '가벼운 거', '달달한 거', '고기 요리' 고를 때) */
   function recipeTastes(r) {
@@ -1113,7 +1113,7 @@
     }
 
     function detect() {
-      if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
+      if (/^(취소|되돌려|되돌리기|방금\s*(쓴|넣은|한|산|적은)?\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
       if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t) || /^처음부터\s*(다시)?\s*(읽어|알려|말해)/.test(t) || /^(그만|이제\s*그만)\s*(읽어|말해|읽기)/.test(t) || /^(읽기|읽는\s*거)\s*(그만|멈춰|꺼)/.test(t)) return 'step';
       if (t.length <= 12 && /^(아니|아뇨|아니요|아니야|아냐|안\s*해|됐어|싫어|그냥\s*(둬|놔\s*둬|놔)|괜찮아|안\s*할래)(요)?(\s*(고마워|됐어|괜찮아))?[\s!.~,]*$/.test(t)) return 'decline';
       if (/^(해\s*줘|해\s*주세요|해\s*주라|그렇게\s*해(\s*줘)?)(요)?[\s!.~]*$/.test(t)) return 'accept';
@@ -1375,7 +1375,7 @@
         case 'spend':
           var kind = KIND_WORDS.filter(function (k) { return k[1].test(t); })[0];
           var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
-          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : '지출', daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
           return out('budget', Object.assign(extra, { amount: amount }));
         case 'recipe-shop': case 'recipe-can':

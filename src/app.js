@@ -3606,9 +3606,19 @@
       case 'spend': {
         if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
         closeSheet(true);
+        // '우유 2900원에 샀어': 가계부에 적고, 냉장고에도 같이 넣어요(되돌리기 한 번으로 둘 다 취소).
+        var boughtList = [];
+        if (cmd.foods && cmd.foods.length) {
+          var bp = C.parseAnyText(cmd.foods.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
+          boughtList = C.buildImportCandidates(bp.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false }).items.filter(function (c) { return String(c.name || '').trim(); });
+        }
         commit(function () {
           state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: C.addDays(today, -(cmd.daysAgo || 0)), source: '직접' });
-        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' });
+          boughtList.forEach(function (c) {
+            state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', fridgeId: targetFridge(), addedAt: Date.now() }));
+          });
+          if (boughtList.length) state.shopping = state.shopping.filter(function (sh) { return sh.done || !boughtList.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); }); });
+        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (boughtList.length ? ' 냉장고에도 넣었어요.' : '') });
         return true;
       }
       case 'budget': {
