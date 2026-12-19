@@ -1104,6 +1104,8 @@
       if ((/^(좋아|좋네|좋다|그걸로|그거로|그거\s*(해\s*먹|할래|하자|먹을래)|오케이)/.test(t) || /^(콜|그래|응|네|예|ㅇㅋ)(요)?([\s!.~,]|$)/.test(t)) && t.length <= 16 && !inItems.length && !inRecipes.length) return 'accept';
       if (/^(다른\s*(거|걸|건|요리|메뉴)|딴\s*(거|걸)|그거\s*말고|그건\s*말고|별로|또\s*뭐|그\s*다음\s*추천)/.test(t) && !inItems.length && !inRecipes.length && !/(식단|장보기|냉장고)/.test(t)) return 'another';
       if (/^(장보기|쇼핑\s*목록|살\s*거)\s*(목록)?\s*(을|를)?\s*(다|전부|모두|싹)?\s*(지워|지울|지우|삭제|비워|비울|없애)/.test(t)) return 'shop-clear';
+      if (/(카메라|사진)\s*(으로|로)?\s*(추가|넣|찍|등록|담)/.test(t) || /^(사진|카메라)\s*(찍을래|찍기|켜)/.test(t)) return 'import';
+      if (/^(예시|샘플|보기\s*데이터)\s*(재료|데이터)?\s*(는|을|를)?\s*(다\s*)?(지워|비워|없애|삭제|치워)/.test(t)) return 'sample-clear';
       // '두부 버려야 돼?', '우유 상했나?', '계란 얼려도 돼?' 는 물어보는 말이라 바로 버리거나 얼리지 않고 대답만 해요.
       if (inItems.length && !/(버리지|먹지|지우지|빼지|얼리지)\s*마/.test(t) && (/(버려야|버릴까|버려도|상했나|상했을까|상한\s*거\s*(야|아니|같)|언제\s*버려|먹어도\s*(돼|되|될)|먹을\s*수\s*있|괜찮(아|을까|나)|얼려도|얼릴\s*수|얼려야|빼야\s*(돼|되|하)|다\s*먹었나|먹을까)/.test(t))) return 'item-ask';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
@@ -1364,7 +1366,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|item-ask|decline|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

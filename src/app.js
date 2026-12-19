@@ -4019,6 +4019,14 @@
         }
         return true;
       case 'import': closeSheet(true); openImport(); return true;
+      case 'sample-clear': {
+        if (!state.sample) { voiceSay('answer', '🧊 지금은 예시가 아니라 내 냉장고예요. 지우지 않을게요.', { say: '지금은 예시가 아니라 내 냉장고예요. 지우지 않을게요.' }); return true; }
+        ui.pendingCmd = { intent: 'sample-clear-do' };
+        voiceSay('answer', '<p class="voice-head">🤔 예시 재료와 기록을 모두 비우고 시작할까요?</p>', { buttons: [['voice-confirm', '✅ 네, 비워 주세요', '']], say: '예시 재료와 기록을 모두 비우고 시작할까요?' });
+        ui.lastVoiceAnswer && (ui.lastVoiceAnswer.intent = 'confirm');
+        return true;
+      }
+      case 'sample-clear-do': if (state.sample) { closeSheet(true); ACTIONS['clear-sample'](); } return true;
       case 'barcode': closeSheet(true); openItemSheet(null); setTimeout(function () { if (ACTIONS['scan-barcode']) ACTIONS['scan-barcode'](); }, 50); return true;
       case 'add-open': closeSheet(true); openItemSheet(null); return true;
       case 'ledger-export': closeSheet(true); setView('stats'); ACTIONS['ledger-export'](); return true;
