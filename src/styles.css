@@ -1376,3 +1376,4 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .sets-fold > summary::-webkit-details-marker { display: none; }
 .sets-tip { margin: 4px 0 8px; }
 .plan-more { min-width: 36px; font-weight: 800; letter-spacing: 1px; } .lock-pill { align-self: center; }
+.ledger-kinds { margin-bottom: 10px; }

@@ -2017,6 +2017,10 @@
       '<button class="btn btn-sm" data-action="ledger-add-open">＋ 지출 적기</button></span></div>';
     if (ui.ledgerAdd) {
       html += '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
+        '<div class="chips wrap ledger-kinds" role="group" aria-label="빠르게 고르기">' +
+        [['🛒', '마트 장보기'], ['🍱', '배달'], ['🍽️', '외식'], ['☕', '간식·카페']].map(function (k) {
+          return '<button type="button" class="chip" data-action="ledger-kind" data-value="' + esc(k[1]) + '">' + k[0] + ' ' + esc(k[1]) + '</button>';
+        }).join('') + '</div>' +
         '<div class="row2"><div class="field"><label for="lg-name">무엇</label><input class="input" id="lg-name" maxlength="40" placeholder="예: 마트 장보기"></div>' +
         '<div class="field"><label for="lg-price">얼마</label><input class="input" id="lg-price" inputmode="numeric" placeholder="원"></div></div>' +
         '<div class="row2"><div class="field"><label for="lg-date">날짜</label><input class="input" type="date" id="lg-date" value="' + today + '" max="' + today + '"></div>' +
@@ -2050,7 +2054,13 @@
 
   function renderSpendByCategory() {
     var rows = C.spendingByCategory(state.purchases, ui.month, function (r) {
-      if (r.source === '직접') return '직접 적음';
+      if (r.source === '직접') {
+        if (/배달/.test(r.name)) return '배달';
+        if (/외식|식당/.test(r.name)) return '외식';
+        if (/간식|카페|커피/.test(r.name)) return '간식·카페';
+        if (/마트|장보기|시장|슈퍼/.test(r.name)) return '마트 장보기';
+        return '직접 적음';
+      }
       var pr = C.matchProduct(r.name, D.PRESETS, D.NON_FOOD);
       return pr ? pr.category : null;
     });
@@ -2058,7 +2068,8 @@
     var emo = {};
     D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
     return '<div class="panel spend-cats"><h3>어디에 많이 썼나</h3><ul class="bars">' + rows.slice(0, 6).map(function (r) {
-      return '<li class="bar-row"><span class="name">' + esc((emo[r.category] ? emo[r.category] + ' ' : r.category === '직접 적음' ? '🧾 ' : '') + r.category) + '</span>' +
+      var extra = { '직접 적음': '🧾', '마트 장보기': '🛒', '배달': '🍱', '외식': '🍽️', '간식·카페': '☕' }[r.category];
+      return '<li class="bar-row"><span class="name">' + esc((emo[r.category] ? emo[r.category] + ' ' : extra ? extra + ' ' : '') + r.category) + '</span>' +
         '<span class="bar-track"><span class="bar-fill" style="width:' + Math.max(4, Math.round(r.share * 100)) + '%; display:block"></span></span>' +
         '<span class="n">' + Math.round(r.share * 100) + '%</span></li>';
     }).join('') + '</ul></div>';
@@ -3488,6 +3499,12 @@
     },
     'ledger-period': function (el) { ui.ledger = el.dataset.value; render(); },
     'ledger-add-open': function () { ui.ledgerAdd = true; render(); focusLater('lg-name'); },
+    'ledger-kind': function (el) {
+      var inp = $('lg-name');
+      if (inp) inp.value = el.dataset.value;
+      [].forEach.call(document.querySelectorAll('[data-action="ledger-kind"]'), function (b) { b.setAttribute('aria-pressed', String(b === el)); });
+      focusLater('lg-price');
+    },
     'ledger-add-close': function () { ui.ledgerAdd = false; render(); },
     'ledger-del': function (el) {
       var r = state.purchases.filter(function (p) { return p.id === el.dataset.id; })[0];
