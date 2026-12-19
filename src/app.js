@@ -3144,11 +3144,11 @@
       if (sec > 0 && sec <= 4 * 3600) buttons.push(['voice-step-timer', '⏰ ' + tm[0], sec + '|' + r.name]);
     }
     if (!last) buttons.push(['voice-step', '다음 단계', 'next']);
-    else buttons.push(['voice-recipe', '레시피 보기', r.id]);
+    else buttons.push(['voice-cook', '🍽️ 요리했어요', r.id]);
     var head = (i === 0 ? r.name + ', 시작할게요. ' : '') + (i + 1) + '단계. ';
     var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
     voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + (i + 1) + '/' + n + '</b> ' + esc(step) + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
-      { buttons: buttons, say: head + step + tail, next: last ? ['처음으로', '단계 다시'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
+      { buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
   function timerStart(sec, label, spoken, endAt) {
     timerStop(true);
@@ -3711,6 +3711,10 @@
         return true;
       }
       case 'step': {
+        if (ui.cookStep && cmd.op === 'next' && /다\s*했/.test(cmd.text || '')) {
+          var lr = findRecipe(ui.cookStep.id);
+          if (lr && ui.cookStep.i >= lr.steps.length - 1) { ACTIONS['voice-cook']({ dataset: { value: lr.id } }); return true; }
+        }
         if (!ui.cookStep) {
           voiceSay('answer', '먼저 "된장찌개 만드는 법 읽어줘"처럼 말해 주세요. 한 단계씩 읽어 드릴게요.');
           return true;
@@ -4642,6 +4646,14 @@
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
+    'voice-cook': function (el) {
+      // 오늘 식단의 그 요리면 식단에도 '해 먹음'으로 표시돼요.
+      var plan = activePlan();
+      var pd = plan ? plan.days.filter(function (d) { return d.date === today && d.recipeId === el.dataset.value && !d.done; })[0] : null;
+      ui.cookStep = null;
+      closeSheet(true);
+      openCookSheet(el.dataset.value, pd ? planKey(pd) : undefined);
+    },
     'voice-step': function (el) { doVoice({ intent: 'step', op: el.dataset.value, text: '' }); },
     'voice-step-timer': function (el) {
       var parts = el.dataset.value.split('|');
