@@ -2062,6 +2062,22 @@
     document.documentElement.classList.toggle('big-text', !!on);
   }
   if (typeof document !== 'undefined') document.documentElement.classList.toggle('big-text', bigTextOn());
+  // 화면 테마: 자동(휴대폰 설정 따라) · 밝게 · 어둡게. 이 기기에만 기억해요.
+  var THEME_KEY = 'fridge-keeper/theme';
+  function themeNow() { try { var v = localStorage.getItem(THEME_KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch (e) { return 'auto'; } }
+  function applyTheme(v) {
+    var root = document.documentElement;
+    if (v === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', v);
+    [].forEach.call(document.querySelectorAll('meta[name="theme-color"]'), function (m) {
+      if (!m.dataset.orig) m.dataset.orig = m.getAttribute('content');
+      m.setAttribute('content', v === 'dark' ? '#17171C' : v === 'light' ? '#F2F4F6' : m.dataset.orig);
+    });
+  }
+  function setTheme(v) {
+    try { if (v === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, v); } catch (e) { /* 무시 */ }
+    applyTheme(v);
+  }
+  if (typeof document !== 'undefined') applyTheme(themeNow());
   function servings() {
     var n = Number(localStorage.getItem(SERVINGS_KEY));
     return n >= 1 && n <= 4 ? n : 2;
@@ -2704,6 +2720,10 @@
           '<button class="step" data-action="notify-hour" data-dir="1" aria-label="한 시간 늦추기"' + (nt.hour >= 22 ? ' disabled' : '') + '>+</button></div></div>';
       }
     }
+    html += '<div class="setting"><div><h3>화면' + infoTip('자동은 휴대폰의 밝은·어두운 화면 설정을 따라가요. 이 기기에만 적용돼요. 말로 "어둡게 해줘"라고 해도 돼요.') + '</h3></div>' +
+      '<div class="chips" role="group" aria-label="화면 테마">' + [['auto', '자동'], ['light', '☀️ 밝게'], ['dark', '🌙 어둡게']].map(function (o) {
+        return '<button class="chip chip-sm" data-action="theme-set" data-value="' + o[0] + '" aria-pressed="' + (themeNow() === o[0]) + '">' + o[1] + '</button>';
+      }).join('') + '</div></div>';
     html += '<div class="setting"><div><h3>글씨 크게' + infoTip('글씨와 버튼을 조금 크게 보여 줘요. 이 기기에만 적용돼요. 말로 "글씨 크게 해줘"라고 해도 돼요.') + '</h3></div>' +
       '<button class="switch" role="switch" aria-checked="' + bigTextOn() + '" data-action="big-text-toggle" aria-label="글씨 크게"><span></span></button></div>';
     html += '<div class="setting"><div><h3>임박 기준' + infoTip('유통기한이 이 날짜 안으로 남으면 "곧 끝나요"로 표시해요.') + '</h3></div>' +
@@ -3506,6 +3526,12 @@
         if (!la) { voiceSay('answer', '아직 드린 대답이 없어요. 무엇이든 물어봐 주세요.', { say: '아직 드린 대답이 없어요.' }); return true; }
         ui.voiceIntent = la.intent;
         voiceSay('answer', la.html, la.extra);
+        return true;
+      }
+      case 'theme': {
+        setTheme(cmd.theme);
+        var thMsg = cmd.theme === 'dark' ? '🌙 화면을 어둡게 했어요.' : cmd.theme === 'light' ? '☀️ 화면을 밝게 했어요.' : '화면을 휴대폰 설정에 맞췄어요.';
+        voiceSay('answer', thMsg, { say: thMsg.replace(/^\S+\s/, '') });
         return true;
       }
       case 'text-big': case 'text-normal': {
@@ -4621,6 +4647,7 @@
       ACTIONS['show-recipe'](el);
     },
     'cook-open': function (el) { openCookSheet(el.dataset.key); },
+    'theme-set': function (el) { setTheme(el.dataset.value); renderSheet(); },
     'big-text-toggle': function () { setBigText(!bigTextOn()); renderSheet(); showToast(bigTextOn() ? '글씨를 크게 했어요.' : '글씨를 원래 크기로 했어요.'); },
     'notify-toggle': function () { setReminders(!state.settings.notify.enabled); },
     'notify-hour': function (el) {
