@@ -3058,6 +3058,27 @@
     } catch (e) { /* 무시 */ }
   }
   /** 만드는 법을 큰 글씨로 한 단계씩 따라 하기(말로 하기 창을 빌려 써요). */
+  // 따라 하는 동안 화면이 꺼지지 않게 해요(되는 브라우저·앱에서만).
+  var wakeLock = null, wakeWant = false, wakePending = false;
+  function stepWake(on) {
+    wakeWant = !!on;
+    if (!on) {
+      if (wakeLock) { try { wakeLock.release(); } catch (e) { /* 무시 */ } }
+      wakeLock = null;
+      return;
+    }
+    if (wakeLock || wakePending || !navigator.wakeLock || !navigator.wakeLock.request) return;
+    wakePending = true;
+    navigator.wakeLock.request('screen').then(function (l) {
+      wakePending = false;
+      if (!wakeWant) { try { l.release(); } catch (e) { /* 무시 */ } return; }
+      wakeLock = l;
+      l.addEventListener('release', function () { if (wakeLock === l) wakeLock = null; });
+    }).catch(function () { wakePending = false; /* 배터리 절약 모드 등에서는 안 될 수 있어요 */ });
+  }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && ui.cookStep && ui.sheet && ui.sheet.type === 'voice') stepWake(true);
+  });
   function stepStartBtn(r) {
     return r.steps.length > 1 ? '<button type="button" class="btn btn-sm step-start" data-action="step-start" data-key="' + esc(r.id) + '">👩‍🍳 한 단계씩 따라 하기</button>' : '';
   }
@@ -3139,6 +3160,7 @@
     var r = findRecipe(ui.cookStep.id);
     if (!r || !r.steps.length) { voiceSay('answer', '이 요리는 만드는 법이 없어요.'); ui.cookStep = null; return; }
     var i = ui.cookStep.i, n = r.steps.length;
+    stepWake(true);
     var step = C.scaleStepText(r.steps[i], servings() / 2);
     var last = i === n - 1;
     var buttons = [];
@@ -4466,6 +4488,7 @@
 
   function closeSheet(silent) {
     stopScan();
+    stepWake(false);
     if (!ui.sheet) return;
     if (ui.sheet.rec) try { ui.sheet.rec.abort(); } catch (e) { /* 무시 */ }
     var back = ui.sheet.returnFocus;
