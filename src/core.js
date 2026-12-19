@@ -811,7 +811,8 @@
    * 금액이 없으면 null.
    */
   function parseWon(text) {
-    var t = String(text || '').replace(/,/g, '');
+    // '만들어', '만큼', '말이 만들' 같은 낱말의 '만'은 금액이 아니에요.
+    var t = String(text || '').replace(/,/g, '').replace(/만(?=(들|드|든|큼|나|날|족|약|두|져|지|점|화))/g, ' ');
     var m = t.match(/([0-9.]+|[영공일이삼사오육칠팔구십백천만]+)(?:[\s0-9.영공일이삼사오육칠팔구십백천만]*)(원|만|천)/);
     if (!m) return null;
     var start = t.indexOf(m[0]);
@@ -1113,6 +1114,11 @@
       if (inItems.length && /이름/.test(t) && /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경)/.test(t)) return 'rename';
       if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       if (/^(오래된|오래\s*된|묵은)\s*(거|것|재료)/.test(t)) return 'alerts';
+      if (inRecipes.length && /(재료\s*(는|가|가\s*)?\s*(뭐|뭔|알려|말해|목록)|뭐\s*들어가|들어가는\s*(거|재료))/.test(t) && !/(장보기|담아|넣어\s*줘)/.test(t)) return 'recipe';
+      if (!inRecipes.length && (inItems.length || inPresets.length) && /^\S+\s*(요리|반찬|레시피)$/.test(t)) return 'recommend-with';
+      if (/(어제|그제|지난\s*번|최근|요즘)\s*(뭐|뭘)\s*(해\s*)?(먹었|만들었|요리했)/.test(t)) return 'nav:stats';
+      if (/(다이어트|살\s*빼는|건강한)\s*(메뉴|요리|식단|반찬|거)/.test(t)) return 'recommend';
+      if (/장보기\s*(목록)?\s*(만들어|짜\s*줘|채워)/.test(t)) return 'plan-shop';
       if (!inItems.length && /(버려야|먹어야|치워야)\s*(할|하는|될|돼|되는)\s*(거|것|게|재료)/.test(t)) return 'alerts';
       if (/^(잘\s*자|굿\s*나잇|좋은\s*밤|잘\s*있어|바이|빠이)/.test(t) && t.length <= 10) return 'chat';
       if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
