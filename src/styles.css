@@ -1430,3 +1430,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .next-medal { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; font-size: var(--fs-sm); color: var(--ink-2, inherit); }
 .next-bar { flex: 1 0 80px; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 .next-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent, #3182F6); }
+.voice-help { border-radius: 14px; background: var(--surface-2); padding: 6px 10px; margin: 6px 0; }
+.voice-help > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.voice-help .chips { padding: 4px 0 6px; }
+.voice-help .chip { background: var(--surface); }

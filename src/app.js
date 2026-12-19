@@ -2914,6 +2914,13 @@
   /* ---------- 음성 명령: 마이크 하나로 모든 기능 ---------- */
 
   var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
+  var VOICE_HELP = [
+    ['🧊 냉장고', ['우유랑 두부 넣어줘', '계란 두 개 먹었어', '두부 있어?', '냉동실에 뭐 있어', '돼지고기 얼려줘', '두부 실온으로 옮겨', '우유 유통기한 내일까지', '두부 상해서 버렸어']],
+    ['🛒 장보기', ['장보기에 대파 추가', '장보기 뭐 있어', '버섯 샀어', '장보기 보내줘', '장보기 다 지워']],
+    ['🍳 요리·식단', ['오늘 뭐 먹지', '김치로 뭐 해먹지', '김치찌개 4인분 레시피', '식단 짜줘', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '식단대로 해 먹었어']],
+    ['🐷 가계부', ['배달 18000원 썼어', '이번 달 얼마 썼어', '식비 얼마 남았어', '식비 40만원으로 해줘', '이번 주 어땠어']],
+    ['💬 이어 말하기·기타', ['계란 있어?', '두 개 먹었어', '배지 몇 개야', '두부 다 먹었고 대파 장보기에 넣어줘', '취소']]
+  ];
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['summary', '📊 요약 듣기'], ['list-ask', '📋 목록 듣기'], ['recommend', '🍳 요리 추천'],
@@ -3393,9 +3400,12 @@
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {
-        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '이번 달 얼마 썼어', '이번 주 어땠어', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
-          return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
-        }).join('') + '</div>';
+        // 주제별로 접어 둬요. 누르면 펼쳐지고, 예시를 누르면 바로 해 봐요.
+        body += '<p><strong>이렇게 말해 보세요</strong> <span class="hint">· 예시를 누르면 바로 해 봐요</span></p>' + VOICE_HELP.map(function (g, gi) {
+          return '<details class="voice-help"' + (gi === 0 ? ' open' : '') + '><summary>' + g[0] + '</summary><div class="chips wrap">' + g[1].map(function (x) {
+            return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
+          }).join('') + '</div></details>';
+        }).join('');
       } else if (r.html) body += '<div>' + r.html + '</div>';
       else if (r.text) body += '<p>' + esc(r.text) + '</p>';
       if (r.buttons) body += '<div class="row-wrap">' + r.buttons.map(function (b) {
