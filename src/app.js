@@ -1743,8 +1743,8 @@
       actions += '<button class="btn btn-sm btn-primary" data-action="chef-save" data-key="' + key + '">내 레시피에 저장</button>';
     }
     if (m.have.length) actions += '<button class="btn btn-sm" data-action="cook-open" data-key="' + key + '">요리했어요</button>';
-    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '">없는 재료 ' + missingToBuy.length + '개 장보기에 <span class="hint">· 약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases)) + '원</span></button>';
-    actions += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener">만개의레시피에서 보기</a>';
+    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '" aria-label="없는 재료 ' + missingToBuy.length + '개 장보기에 담기">🛒 ' + missingToBuy.length + '개 담기 <span class="hint">· 약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases)) + '원</span></button>';
+    actions += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener" aria-label="만개의레시피에서 보기 (새 창)">만개의레시피 ↗</a>';
     if (r.custom && !opts.ai) actions += '<button class="btn btn-sm btn-ghost" data-action="my-recipe-edit" data-key="' + key + '">고치기</button>' +
       '<button class="btn btn-sm btn-ghost btn-danger" data-action="my-recipe-delete" data-key="' + key + '">삭제</button>';
     return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + (r.photo ? ' has-photo' : '') + '" id="recipe-' + key + '">' +
