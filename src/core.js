@@ -2185,7 +2185,7 @@
     var lines = ['🛒 장보기 목록 · ' + formatShortDate(date)];
     var line = function (s) {
       var p = presets ? findPreset(s.name, presets) : null;
-      return '- ' + (p && p.emoji ? p.emoji + ' ' : '') + s.name;
+      return '- ' + (p && p.emoji ? p.emoji + ' ' : '') + s.name + (s.qty ? ' (' + s.qty + ')' : '');
     };
     // 3개 이상이면 마트 코너 순서로 묶어 보냅니다(받는 사람도 돌기 쉽게).
     if (group && presets && todo.length >= 3) {
