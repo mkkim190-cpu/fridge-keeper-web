@@ -3154,7 +3154,45 @@
 
   /* ---------- 말로 넣기 ---------- */
 
-  function speechCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  /**
+   * 안드로이드 앱 화면은 브라우저 말 듣기가 없어서, 휴대폰의 음성 인식(플러그인)을
+   * 브라우저 SpeechRecognition과 같은 모양으로 감싸 써요.
+   */
+  function nativeSpeechCtor() {
+    var P = plugin('SpeechRecognition');
+    if (!P || typeof P.start !== 'function') return null;
+    return function NativeRec() {
+      var self = this;
+      var ended = false;
+      var finish = function (err) {
+        if (ended) return;
+        ended = true;
+        if (err && self.onerror) self.onerror({ error: err });
+        if (self.onend) self.onend();
+      };
+      this.lang = 'ko-KR';
+      this.start = function () {
+        var ask = typeof P.requestPermissions === 'function' ? P.requestPermissions() : Promise.resolve(null);
+        ask.then(function (perm) {
+          if (perm && perm.speechRecognition && perm.speechRecognition !== 'granted') { finish('not-allowed'); return; }
+          return P.start({ language: self.lang || 'ko-KR', maxResults: 3, partialResults: false, popup: false }).then(function (r) {
+            var m = (r && r.matches) || [];
+            if (!m.length) { finish('no-speech'); return; }
+            var res = [m.map(function (t) { return { transcript: t }; })];
+            res[0].isFinal = true;
+            if (self.onresult) self.onresult({ resultIndex: 0, results: res });
+            finish();
+          });
+        }).catch(function (e) {
+          finish(/permission|denied/i.test(String(e && e.message)) ? 'not-allowed' : 'no-speech');
+        });
+      };
+      this.stop = function () { try { P.stop().catch(function () { /* 무시 */ }); } catch (e) { /* 무시 */ } };
+      this.abort = this.stop;
+    };
+  }
+
+  function speechCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || nativeSpeechCtor(); }
 
   function toggleVoice() {
     var s = ui.sheet;
