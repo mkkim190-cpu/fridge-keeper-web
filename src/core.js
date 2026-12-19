@@ -1114,6 +1114,8 @@
     }
 
     function detect() {
+      // '즐겨찾기에 추가해줘'처럼 요리 이름 없이 즐겨찾기만 말하면 재료로 넣지 않아요.
+      if (/즐겨\s*찾기/.test(t) && !inRecipes.length) return 'unknown';
       // '두부 반 남았어'·'우유 반병 남았어' → 반 먹은 걸로, '양파 하나 남았어' → 1개로.
       if (inItems.length && /(^|\s)(반|절반)\s*(개|모|병|팩|통|봉지)?\s*(만|정도|쯤)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'eat';
       if (inItems.length && /(^|\s)(하나|한\s*개)\s*(만|밖에)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'qty-set';
@@ -1282,6 +1284,8 @@
       // 이름만 말하면: 냉장고에 있으면 찾아 주고, 재료 이름이면 넣기
       if (inItems.length && !key) return 'search';
       if (inRecipes.length) return 'recipe';
+      // '양파 감자 당근'처럼 재료 이름만 두 개 넘게 늘어놓으면 넣기 창을 채워서 열어요.
+      if (inPresets.length >= 2 && t.split(/[\s,]+/).filter(Boolean).every(function (w) { return inPresets.some(function (n) { return normalize(w).indexOf(normalize(n)) === 0; }); })) return 'add';
       return 'unknown';
     }
 
@@ -1314,8 +1318,8 @@
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
-          var loc = /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
-          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').trim(); }).filter(Boolean);
+          var loc = /(냉동|얼린|얼려)/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
+          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
