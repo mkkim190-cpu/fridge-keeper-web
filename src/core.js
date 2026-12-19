@@ -1139,7 +1139,7 @@
       if (/(절약|아낀|아꼈|세이브|구한\s*재료)/.test(t)) return 'saved-ask';
       if (/(몇\s*번|얼마나|몇\s*끼)/.test(t) && /(요리했|해\s*먹었|만들어\s*먹었|집밥)/.test(t)) return 'summary';
       if (/(지난\s*달|저번\s*달)/.test(t) && /(비교|대비|보다|차이)/.test(t)) return 'spend-ask';
-      if (/(알림|알람)/.test(t) && /(꺼|끄|켜|시간|설정|바꿔|며칠\s*전|일\s*전)/.test(t)) return 'settings';
+      if (/(알림|알람)/.test(t) && /(꺼|끄|켜|시간|설정|바꿔|며칠\s*전|일\s*전|\d{1,2}\s*시)/.test(t) && !/(분|초)\s*(뒤|후)/.test(t)) return 'settings';
       if (/냉장고/.test(t) && /(만들|추가|새로|하나\s*더|이름)/.test(t) && !inItems.length && !inPresets.length) return 'settings';
       if (/(백업|로그아웃|내\s*정보)/.test(t)) return 'settings';
       if (/(제일|가장)\s*(비싼|비쌌)/.test(t)) return 'spend-top';
@@ -1270,6 +1270,13 @@
           if (cm2) navExtra.category = { 야채: '채소', 고기: '육류', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식', 소스: '소스·양념', 양념: '소스·양념' }[cm2[1]] || cm2[1];
         }
         return out('nav', Object.assign(extra, navExtra));
+      }
+      if (intent === 'settings' && /(알림|알람)/.test(t)) {
+        var hm = t.match(/(\d{1,2})\s*시/);
+        return out('settings', Object.assign(extra, {
+          notify: /(꺼|끄|끌|그만|없애)/.test(t) ? false : /(켜|켤|받을|보내)/.test(t) ? true : null,
+          hour: hm ? Math.min(22, Math.max(5, Number(hm[1]) + (/(오후|저녁|밤)/.test(t) && Number(hm[1]) < 12 ? 12 : 0))) : null
+        }));
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : 'expiry' }));
       if (intent === 'close') return out('close', extra);

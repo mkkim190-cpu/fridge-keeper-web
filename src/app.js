@@ -4035,7 +4035,16 @@
         return true;
       }
       case 'alerts': closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0); return true;
-      case 'settings': closeSheet(true); openSettings(); return true;
+      case 'settings':
+        closeSheet(true);
+        // 앱(안드로이드)에서는 '알림 켜줘·꺼줘·8시로'를 바로 바꿔요. 웹은 알림이 없어서 설정을 열어요.
+        if ((cmd.notify !== null && cmd.notify !== undefined || cmd.hour) && plugin('LocalNotifications')) {
+          if (cmd.hour) { commit(function () { state.settings.notify.hour = cmd.hour; }); }
+          setReminders(cmd.notify === false ? false : true);
+          if (cmd.notify === false) showToast('🔕 유통기한 알림을 껐어요.');
+          return true;
+        }
+        openSettings(); return true;
       case 'close':
         closeSheet(true);
         return true;
