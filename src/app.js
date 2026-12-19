@@ -2864,9 +2864,15 @@
   function speakOn() { try { return localStorage.getItem(SPEAK_KEY) !== 'off'; } catch (e) { return true; } }
   /** 마이크로 말했을 때만 대답을 소리로 읽어 줘요(손이 바쁠 때). */
   function speakOut(text) {
-    if (!ui.voiceSpeak || !speakOn() || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+    var tts = plugin('TextToSpeech');
+    if (!ui.voiceSpeak || !speakOn() || (!tts && (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined'))) return;
     var t = String(text || '').replace(/<[^>]+>/g, ' ').replace(/🎙️|[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').replace(/\s+/g, ' ').trim();
     if (!t) return;
+    // 안드로이드 앱은 휴대폰 읽어 주기(플러그인)를 써요.
+    if (tts) {
+      try { Promise.resolve(tts.stop()).catch(function () {}).then(function () { return tts.speak({ text: t.slice(0, 200), lang: 'ko-KR', rate: 1.0 }); }).catch(function () { /* 무시 */ }); } catch (e) { /* 무시 */ }
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(t.slice(0, 200));
@@ -3212,7 +3218,7 @@
       '<button class="btn btn-primary" type="submit">하기</button></form>';
     var tip = '<p class="hint row-tip voice-tip">무엇이든 말해 보세요' + infoTip('재료 넣기·다 먹음·버림·얼리기, 장보기 담기·빼기, 지출·식비 적기, 요리 추천, 식단 짜기, 화면 이동, 취소까지 말 한마디로 해요. 못 알아들은 말은 뜻을 골라 주면 다음부터 알아들어요. 들은 말은 이 기기에만 남고, 설정 › 더 보기에서 지울 수 있어요.', '말로 하기 안내') + '</p>';
     body = body.replace('</div>', tip + '</div>');
-    var spk = window.speechSynthesis ? '<button class="btn btn-ghost btn-sm" data-action="voice-speak-toggle" aria-pressed="' + speakOn() + '" title="마이크로 말하면 대답을 소리로 읽어 줘요">' + (speakOn() ? '🔊 소리 대답' : '🔇 소리 끔') + '</button>' : '';
+    var spk = window.speechSynthesis || plugin('TextToSpeech') ? '<button class="btn btn-ghost btn-sm" data-action="voice-speak-toggle" aria-pressed="' + speakOn() + '" title="마이크로 말하면 대답을 소리로 읽어 줘요">' + (speakOn() ? '🔊 소리 대답' : '🔇 소리 끔') + '</button>' : '';
     return sheetFrame('🎙️ 말로 하기', body, spk + '<button class="btn btn-ghost btn-sm" data-action="voice-try" data-value="뭐라고 말하면 돼">도움말</button><span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
   }
 
@@ -3916,6 +3922,7 @@
     'voice-speak-toggle': function () {
       try { localStorage.setItem(SPEAK_KEY, speakOn() ? 'off' : 'on'); } catch (e) { /* 무시 */ }
       if (!speakOn() && window.speechSynthesis) window.speechSynthesis.cancel();
+      if (!speakOn() && plugin('TextToSpeech')) try { plugin('TextToSpeech').stop(); } catch (e) { /* 무시 */ }
       renderSheet();
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
