@@ -936,6 +936,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '👩‍🍳', title: '말로 요리하기', text: '"김치찌개 만드는 법 읽어줘" → "다음", "이전", "다시"로 한 단계씩', action: 'voice-open' },
     { emoji: '⏰', title: '요리 타이머', text: '만드는 법의 ⏰ 5분을 누르거나 "타이머 10분"이라고 말해 보세요', action: 'voice-open' },
     { emoji: '🌙', title: '다크 모드·글씨 크게', text: '설정에서 고르거나 "다크 모드 켜줘", "글씨 크게 해줘"라고 말해 보세요', action: 'open-settings' },
     { emoji: '🌶️', title: '맛으로 요리 고르기', text: '파먹기의 매콤·국물·가볍게·달달·고기 칩, "매운 거 먹고 싶어"', view: 'recipes' },
@@ -3129,6 +3130,26 @@
     showToast(msg);
     if (t.spoken) { var was = ui.voiceSpeak; ui.voiceSpeak = true; speakOut(msg); ui.voiceSpeak = was; }
   }
+  /** 👩‍🍳 말로 요리하기: 만드는 법을 한 단계씩 읽어 줘요. "다음", "이전", "다시". */
+  function voiceStep() {
+    var r = findRecipe(ui.cookStep.id);
+    if (!r || !r.steps.length) { voiceSay('answer', '이 요리는 만드는 법이 없어요.'); ui.cookStep = null; return; }
+    var i = ui.cookStep.i, n = r.steps.length;
+    var step = C.scaleStepText(r.steps[i], servings() / 2);
+    var last = i === n - 1;
+    var buttons = [];
+    var tm = step.match(/(\d+)(?:\s*[~-]\s*(\d+))?\s*(분|초)/);
+    if (tm) {
+      var sec = Number(tm[2] || tm[1]) * (tm[3] === '분' ? 60 : 1);
+      if (sec > 0 && sec <= 4 * 3600) buttons.push(['voice-step-timer', '⏰ ' + tm[0], sec + '|' + r.name]);
+    }
+    if (!last) buttons.push(['voice-step', '다음 단계', 'next']);
+    else buttons.push(['voice-recipe', '레시피 보기', r.id]);
+    var head = (i === 0 ? r.name + ', 시작할게요. ' : '') + (i + 1) + '단계. ';
+    var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
+    voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + (i + 1) + '/' + n + '</b> ' + esc(step) + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
+      { buttons: buttons, say: head + step + tail, next: last ? ['처음으로', '단계 다시'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
+  }
   function timerStart(sec, label, spoken, endAt) {
     timerStop(true);
     cookTimer = { end: endAt || Date.now() + sec * 1000, total: sec, label: label || null, spoken: !!spoken };
@@ -3689,6 +3710,19 @@
         voiceSay('answer', la.html, la.extra);
         return true;
       }
+      case 'step': {
+        if (!ui.cookStep) {
+          voiceSay('answer', '먼저 "된장찌개 만드는 법 읽어줘"처럼 말해 주세요. 한 단계씩 읽어 드릴게요.');
+          return true;
+        }
+        var sr = findRecipe(ui.cookStep.id);
+        var sn = sr ? sr.steps.length : 0;
+        if (cmd.op === 'next') ui.cookStep.i = Math.min(sn - 1, ui.cookStep.i + 1);
+        else if (cmd.op === 'prev') ui.cookStep.i = Math.max(0, ui.cookStep.i - 1);
+        else if (cmd.op === 'first') ui.cookStep.i = 0;
+        voiceStep();
+        return true;
+      }
       case 'timer': {
         if (cmd.op === 'cancel') {
           if (!cookTimer) { voiceSay('answer', '켜진 타이머가 없어요.'); return true; }
@@ -3817,6 +3851,7 @@
             return true;
           }
         }
+        if (cmd.read) { ui.cookStep = { id: cmd.recipeId, i: 0 }; voiceStep(); return true; }
         closeSheet(true);
         if (cmd.intent === 'cook') openCookSheet(cmd.recipeId);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
@@ -4607,6 +4642,12 @@
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
+    'voice-step': function (el) { doVoice({ intent: 'step', op: el.dataset.value, text: '' }); },
+    'voice-step-timer': function (el) {
+      var parts = el.dataset.value.split('|');
+      timerStart(Number(parts[0]), parts[1] || null, true);
+      voiceSay('answer', '⏰ ' + esc(timerWords(Number(parts[0]))) + ' 타이머를 맞췄어요. 끝나면 알려 드릴게요.', { buttons: [['voice-step', '다음 단계', 'next']], say: timerWords(Number(parts[0])) + ' 타이머를 맞췄어요.' });
+    },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
     'voice-recipe-shop': function (el) { closeSheet(true); ACTIONS['recipe-shop']({ dataset: { key: el.dataset.value } }); },
     servings: function (el) {

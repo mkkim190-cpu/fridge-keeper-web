@@ -1077,6 +1077,7 @@
 
     function detect() {
       if (/^(취소|되돌려|되돌리기|방금\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
+      if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t)) return 'step';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
       if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t) && !inRecipes.length) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
@@ -1294,7 +1295,10 @@
           return out(intent, Object.assign(extra, { recipeId: rr ? rr.id : null, name: inRecipes[0] }));
         case 'recipe': case 'cook':
           var r = (ctx.recipes || []).filter(function (x) { return x.name === inRecipes[0]; })[0];
-          return out(intent, Object.assign(extra, { recipeId: r ? r.id : null, name: inRecipes[0] || '' }));
+          return out(intent, Object.assign(extra, { recipeId: r ? r.id : null, name: inRecipes[0] || '',
+            read: intent === 'recipe' && /(읽어|하나씩|차례로|단계별|순서대로|요리\s*시작|시작하자|시작할게|같이\s*하자)/.test(t) }));
+        case 'step':
+          return out('step', Object.assign(extra, { op: /(이전|앞|전\s*단계|뒤로)/.test(t) ? 'prev' : /(처음|첫)/.test(t) ? 'first' : /(다시|뭐라고|한\s*번\s*더)/.test(t) ? 'repeat' : 'next' }));
         default:
           return out(intent || 'unknown', extra);
       }
@@ -1305,7 +1309,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|spend-top|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|spend-top|step|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
