@@ -2071,7 +2071,7 @@
     var nb = C.nextBadge(list);
     if (!nb) return '';
     var pct = Math.round(nb.n / nb.goal * 100);
-    return '<p class="next-medal"><span aria-hidden="true">' + nb.emoji + '</span> <strong>' + esc(nb.name) + '</strong>까지 ' + (nb.goal - nb.n) + '번 남았어요' +
+    return '<p class="next-medal"><span aria-hidden="true">' + nb.emoji + '</span> <span><strong>' + esc(nb.name) + '</strong>까지 ' + (nb.goal - nb.n) + '번 남았어요</span>' +
       '<span class="next-bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></span></p>';
   }
 
