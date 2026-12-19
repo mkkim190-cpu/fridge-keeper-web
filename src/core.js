@@ -890,6 +890,11 @@
     return out;
   }
 
+  function choseong(ch) {
+    var c = String(ch || '').charCodeAt(0) - 0xAC00;
+    return c >= 0 && c < 11172 ? Math.floor(c / 588) : -1;
+  }
+
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   function mentionedNames(text, names) {
     var n = normalize(text);
@@ -963,6 +968,25 @@
     if (!inItems.length) {
       var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
       inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0; }); }).slice(0, 3);
+    }
+    // 말 듣기가 한 글자 잘못 들은 경우: '계랑' → 계란, '돼지고가' → 돼지고기 (냉장고에 있는 재료만)
+    var fuzzyHit = false;
+    if (!inItems.length) {
+      var toks = [];
+      t.split(/\s+/).forEach(function (w) { toks.push(w); var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고)$/, ''); if (st !== w) toks.push(st); });
+      toks.forEach(function (w) {
+        if (w.length < 2) return;
+        itemNames.forEach(function (n) {
+          if (inItems.indexOf(n) >= 0 || fuzzyHit && inItems.length >= 3 || n.length !== w.length || n === w) return;
+          var diff = 0, at = -1;
+          for (var k = 0; k < n.length; k++) if (n[k] !== w[k]) { diff++; at = k; }
+          if (diff !== 1) return;
+          // 두 글자 이름은 틀린 글자의 첫소리가 같을 때만(우유↔우동 같은 엉뚱한 짝 막기)
+          if (n.length === 2 && choseong(n[at]) !== choseong(w[at])) return;
+          inItems.push(n); fuzzyHit = true;
+          t = t.replace(w, n);
+        });
+      });
     }
     // 앞에서 말한 재료를 이어서: '계란 있어?' 다음에 '그거 다 먹었어', '두 개 먹었어'
     var usedLast = false;
