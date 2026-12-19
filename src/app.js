@@ -3130,16 +3130,7 @@
   }
 
   // 대답 아래에 '이어서 말해 보기' 칩(누르면 바로 실행). 기능을 몰라도 찾아갈 수 있게요.
-  var VOICE_NEXT = {
-    'list-ask': ['급한 거로 뭐 해먹지', '기한 지난 거 다 버려'],
-    search: ['그거 얼려줘', '두 개 먹었어'],
-    'spend-ask': ['어디에 제일 많이 썼어', '지난주 얼마 썼어'],
-    'spend-top': ['이번 달 얼마 썼어', '식비 얼마 남았어'],
-    recommend: ['10분 안에 만들 수 있는 거', '식단 짜줘'],
-    'plan-what': ['내일 메뉴 바꿔줘', '식단대로 해 먹었어'],
-    today: ['고기 뭐 있어', '오늘 뭐 먹지'],
-    summary: ['어디에 제일 많이 썼어', '배지 몇 개야']
-  };
+  var VOICE_NEXT = D.VOICE_NEXT;
 
   function doVoice(cmd) {
     var names = cmd.names || [];
@@ -3493,7 +3484,7 @@
           var rt = allRecipes().filter(function (r) { return r.id === cmd.recipeId; })[0];
           if (rt) {
             var tl = rt.name + C.josa(rt.name, '은', '는') + ' ' + rt.minutes + '분쯤 걸려요.';
-            voiceSay('answer', C.dishEmoji(rt.name) + ' ' + esc(tl), { buttons: [['voice-recipe', '레시피 보기', rt.id]], say: tl });
+            voiceSay('answer', C.dishEmoji(rt.name) + ' ' + esc(tl), { buttons: [['voice-recipe', '레시피 보기', rt.id]], say: tl, next: VOICE_NEXT['recipe-time'] });
             return true;
           }
         }
