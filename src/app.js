@@ -873,6 +873,7 @@
     if (toast && ui.voiceBatch) { ui.voiceBatch.push(toast.msg.replace(/^🎙️\s*/, '')); return; }
     var nb = checkBadges();
     if (nb) toast = { msg: (toast ? toast.msg + ' ' : '') + '🏅 새 배지: ' + nb.emoji + ' ' + nb.name + '!', extra: toast && toast.extra };
+    if (nb) celebrate(nb.emoji);
     if (toast) speakOut(toast.msg);
     if (toast) {
       var actions = [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }];
@@ -2073,6 +2074,21 @@
     var pct = Math.round(nb.n / nb.goal * 100);
     return '<p class="next-medal"><span aria-hidden="true">' + nb.emoji + '</span> <span><strong>' + esc(nb.name) + '</strong>까지 ' + (nb.goal - nb.n) + '번 남았어요</span>' +
       '<span class="next-bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></span></p>';
+  }
+
+  /** 새 배지를 받으면 배지 이모지와 반짝이가 톡톡 튀어 올라요(움직임 줄이기 설정이면 안 함). */
+  function celebrate(emoji) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var box = document.createElement('div');
+    box.className = 'burst';
+    box.setAttribute('aria-hidden', 'true');
+    var bits = [emoji, '✨', '💛', '⭐', emoji, '✨', '🎉', '💚', emoji, '⭐'];
+    box.innerHTML = bits.map(function (b, i) {
+      var ang = (i / bits.length) * Math.PI * 2, dist = 90 + (i % 3) * 30;
+      return '<span style="--x:' + Math.round(Math.cos(ang) * dist) + 'px;--y:' + Math.round(Math.sin(ang) * dist - 40) + 'px;--d:' + (i * 30) + 'ms">' + b + '</span>';
+    }).join('') + '<b>' + emoji + '</b>';
+    document.body.appendChild(box);
+    setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 1600);
   }
 
   var BADGE_KEY = 'fridge-keeper/badges-seen';
