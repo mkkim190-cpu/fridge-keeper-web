@@ -546,6 +546,41 @@
     return (match.missing || []).reduce(function (a, name) { var g = priceGuess(name, purchases); return a + (g === null ? 3000 : g); }, 0);
   }
 
+  /**
+   * 예산 안에서 살 재료 추천: 하나만 더 사면(또는 둘) 되는 요리를 많이 여는 재료를 값 대비로 고릅니다.
+   * matches: matchRecipes 결과, have: 이미 장보기 목록에 있는지 확인하는 함수(이름) → true면 뺌
+   * 반환: [{name, price, dishes:[요리 이름]}] (최대 limit개, 합계가 money를 넘지 않게)
+   */
+  function bestBuys(matches, purchases, money, limit, skip) {
+    var gain = {};
+    matches.forEach(function (m) {
+      if (!m.missing.length || m.missing.length > 2 || !m.have.length) return;
+      m.missing.forEach(function (name) {
+        if (skip && skip(name)) return;
+        var g = gain[name] || (gain[name] = { name: name, score: 0, dishes: [] });
+        g.score += m.missing.length === 1 ? 1 : 0.4;
+        if (g.dishes.length < 3 && m.missing.length === 1) g.dishes.push(m.recipe.name);
+      });
+    });
+    var list = Object.keys(gain).map(function (k) {
+      var g = gain[k];
+      var price = priceGuess(g.name, purchases);
+      g.price = price === null ? 3000 : price;
+      g.guessed = price === null;
+      g.value = g.score / Math.max(500, g.price);
+      return g;
+    }).filter(function (g) { return g.dishes.length; })
+      .sort(function (a, b) { return b.value - a.value || b.score - a.score || a.name.localeCompare(b.name, 'ko'); });
+    var out = [];
+    var sum = 0;
+    for (var i = 0; i < list.length && out.length < (limit || 5); i++) {
+      if (money !== null && money !== undefined && sum + list[i].price > money) continue;
+      out.push(list[i]);
+      sum += list[i].price;
+    }
+    return out;
+  }
+
   /** 마트를 도는 순서(입구 채소 → 정육 → 냉장 → 냉동 → 기타)대로 장보기 목록을 묶습니다. */
   var AISLE_ORDER = ['채소', '과일', '육류', '해산물', '달걀·두부', '유제품', '반찬·김치', '곡물·빵·면', '소스·양념', '간편식', '냉동식품', '간식', '음료', '기타'];
   function groupShopping(list, presets) {
@@ -1845,6 +1880,7 @@
     budgetStatus: budgetStatus,
     priceGuess: priceGuess,
     missingCost: missingCost,
+    bestBuys: bestBuys,
     weekStart: weekStart,
     spokenToList: spokenToList,
     findExpiryDate: findExpiryDate,

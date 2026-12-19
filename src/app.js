@@ -919,10 +919,11 @@
 
   /* ---------- 새로 생긴 기능 ---------- */
 
-  var APP_VERSION = '0.26';
+  var APP_VERSION = '0.27';
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🐷', title: '이것만 사면 요리가 늘어요', text: '장보기 → 하나만 더 사면 되는 요리를 많이 여는 재료를 이번 주 쓸 돈 안에서', view: 'shopping' },
     { emoji: '🧾', title: '식비 가계부', text: '기록 → 일별·주별·월별 지출, 마트에서 쓴 돈도 바로 적기', view: 'stats' },
     { emoji: '🐷', title: '한 달 식비 예산', text: '남은 돈·하루 쓸 돈을 보고, 식단은 더 살 게 적은 요리부터', view: 'stats' },
     { emoji: '🔔', title: '기한 알림은 종 아이콘에', text: '위쪽 🔔을 누를 때만 펼쳐져서 첫 화면이 가벼워졌어요', view: 'fridge' },
@@ -1276,6 +1277,23 @@
 
   /* ---------- 화면: 장보기 ---------- */
 
+  /** 🐷 알뜰 장보기: 하나만 더 사면 되는 요리를 많이 여는 재료(예산을 정했으면 이번 주 쓸 돈 안에서) */
+  function renderBestBuys() {
+    var b = budgetNow();
+    var money = b ? Math.max(0, Math.min(b.left, b.perDay * 7)) : null;
+    if (b && !money) return '';
+    var buys = C.bestBuys(recipeMatches(), state.purchases, money, 4, inShoppingList);
+    if (!buys.length) return '';
+    var sum = buys.reduce(function (a, x) { return a + x.price; }, 0);
+    return '<div class="best-buys"><p class="suggest-title row-tip">🐷 이것만 사면 요리가 늘어요' +
+      infoTip('냉장고 재료에 하나만 더하면 되는 요리를 많이 여는 재료를 값 대비로 골랐어요.' + (b ? ' 이번 주 쓸 돈(' + won(money) + ') 안에서 골라요.' : ' 기록 탭에서 한 달 식비를 정하면 예산 안에서 골라 드려요.') + ' 값은 내가 산 값, 없으면 흔한 값이에요.', '알뜰 장보기 안내') +
+      ' <span class="hint">모두 약 ' + won(sum) + '</span></p><div class="chips wrap">' +
+      buys.map(function (x) {
+        return '<button class="chip buy-chip" data-action="shop-add-name" data-name="' + esc(x.name) + '" title="' + esc(x.dishes.join(', ')) + '">' + icon('plus') + esc(x.name) +
+          ' <span class="hint">' + (x.guessed ? '~' : '') + shortWon(x.price) + '원 · ' + esc(x.dishes[0]) + (x.dishes.length > 1 ? ' 외 ' + (x.dishes.length - 1) : '') + '</span></button>';
+      }).join('') + '</div></div>';
+  }
+
   function renderShopping() {
     var html = '<h1 class="view-title">장보기</h1>';
     html += '<form class="add-row" id="shop-form" autocomplete="off">' +
@@ -1284,6 +1302,7 @@
       '<button class="btn btn-primary" type="submit">추가</button></form>';
 
     html += renderSets();
+    html += renderBestBuys();
 
     var sugg = C.shoppingSuggestions(state.history, state.items, state.shopping, today, 14, D.SYNONYMS);
     if (sugg.length) {
