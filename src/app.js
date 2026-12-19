@@ -2916,7 +2916,7 @@
   var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
-    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['summary', '📊 요약 듣기'], ['recommend', '🍳 요리 추천'],
+    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['summary', '📊 요약 듣기'], ['list-ask', '📋 목록 듣기'], ['recommend', '🍳 요리 추천'],
     ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
 
@@ -3296,6 +3296,27 @@
           '<p class="hint">' + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
           { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
+        return true;
+      }
+      case 'list-ask': {
+        var listLine, listBtn;
+        if (cmd.what === 'shopping') {
+          var todo = state.shopping.filter(function (x) { return !x.done; }).map(function (x) { return x.name; });
+          listLine = todo.length ? '장보기에 ' + todo.length + '개 있어요: ' + todo.slice(0, 8).join(', ') + (todo.length > 8 ? ' 외 ' + (todo.length - 8) + '개' : '') + '.' : '장보기 목록이 비어 있어요.';
+          listBtn = ['voice-nav', '장보기 보기', 'shopping'];
+        } else if (cmd.what === 'badges') {
+          var bl = C.badges(state, today), bg = bl.filter(function (b) { return b.got; });
+          var nb = C.nextBadge(bl);
+          listLine = '배지를 ' + bl.length + '개 중 ' + bg.length + '개 모았어요' + (bg.length ? ': ' + bg.map(function (b) { return b.name; }).join(', ') : '') + '.' + (nb ? ' ' + nb.name + '까지 ' + (nb.goal - nb.n) + '번 남았어요.' : '');
+          listBtn = ['voice-nav', '배지 보기', 'stats'];
+        } else {
+          var its = fridgeItems().filter(function (x) { return !cmd.location || x.location === cmd.location; })
+            .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
+          var where = cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
+          listLine = its.length ? where + ' ' + its.length + '가지 있어요. 급한 것부터 ' + its.slice(0, 6).map(function (x) { return x.name; }).join(', ') + (its.length > 6 ? ' 외 ' + (its.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
+          listBtn = ['voice-nav', '냉장고 보기', 'fridge'];
+        }
+        voiceSay('answer', esc(listLine), { buttons: [listBtn], say: listLine });
         return true;
       }
       case 'summary': {
