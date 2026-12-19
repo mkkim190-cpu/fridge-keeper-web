@@ -997,7 +997,8 @@
   function voiceDay(t, today) {
     if (/모레/.test(t)) return 2;
     if (/내일/.test(t)) return 1;
-    var want = /(주말|토요일)/.test(t) ? 6 : /일요일/.test(t) ? 0 : -1;
+    var wm = t.match(/(월|화|수|목|금|토|일)요일/);
+    var want = wm ? '일월화수목금토'.indexOf(wm[1]) : /주말/.test(t) ? 6 : -1;
     if (want < 0 || !today) return 0;
     var wd = new Date(today + 'T00:00:00').getDay();
     return (want - wd + 7) % 7;
@@ -1224,6 +1225,12 @@
       if (/(식단|메뉴)/.test(t) && /(지워|비워|없애|삭제|취소)/.test(t)) return 'plan-empty';
       if (/(아침|점심|저녁)/.test(t) && /(외식|건너뛸|건너\s*뛸|건너뛰|스킵|안\s*먹어|안\s*먹을|굶을|약속\s*있|배달\s*시켜\s*먹을)/.test(t) && !inRecipes.length) return 'plan-empty';
       if (/(아침|점심|저녁)/.test(t) && /(다른\s*(거|걸|메뉴|요리)|딴\s*거)/.test(t) && /(바꿔|해\s*줘|줘|먹)/.test(t)) return 'plan-swap';
+      // '오늘 저녁 바꿔줘'·'오늘 저녁 다른 걸로' → 그 끼니만 다른 요리로, '내일은 비워줘' → 그날 식단 비우기
+      if (!inRecipes.length && !inItems.length && /(오늘|내일|모레|요일)?\s*(아침|점심|저녁)\s*(은|는|도)?\s*(바꿔|바꾸|다른\s*(거|걸)\s*(로|으로)?|딴\s*거)/.test(t)) return 'plan-swap';
+      if (!inItems.length && !inShop.length && /(오늘|내일|모레|요일)\s*(아침|점심|저녁)?\s*(은|는)?\s*(비워|비우|비울)/.test(t)) return 'plan-empty';
+      // '내일 김치찌개 먹을래'·'월요일 저녁은 불고기' → 식단에 넣기
+      if (inRecipes.length && /(내일|모레|요일)/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t)) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야)/.test(t)) return 'plan-set';
+
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
       if (!inItems.length && (inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주)|사자|사\s*올게|사\s*오라|메모|기억해|잊지\s*마|필요해|필요할|마트\s*가면)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
