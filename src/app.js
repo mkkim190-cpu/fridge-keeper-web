@@ -2972,6 +2972,7 @@
       learned: voiceData().learned,
       today: today,
       // 2분 안에 이어 말하면 앞에서 말한 재료로 알아들어요('그거 다 먹었어').
+      fridges: state.fridges.map(function (f) { return f.name; }),
       lastNames: ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : []
     };
   }
@@ -3388,6 +3389,32 @@
         commit(function () {
           state.plan.days = state.plan.days.map(function (d, i) { return i === idx ? Object.assign({}, d, { recipeId: cmd.recipeId, locked: true }) : d; });
         }, { msg: '🎙️ ' + dayWord(cmd.day) + (mealLabel(state.plan.days[idx]) ? ' ' + mealLabel(state.plan.days[idx]) : '') + ' 메뉴를 ' + cmd.name + C.josa(cmd.name, '으로', '로') + ' 정했어요. 📌 고정' });
+        return true;
+      }
+      case 'check': closeSheet(true); setView('fridge'); startCheck(); return true;
+      case 'waste-expired': {
+        var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; });
+        if (!gone.length) { voiceSay('answer', '🌟 기한 지난 재료가 없어요!', { say: '기한 지난 재료가 없어요.' }); return true; }
+        var gids = gone.map(function (x) { return x.id; });
+        closeSheet(true);
+        commit(function () {
+          gone.forEach(function (x) { state.history.push(historyEntry(x, 'wasted')); });
+          state.items = state.items.filter(function (x) { return gids.indexOf(x.id) < 0; });
+        }, { msg: '🎙️ 기한 지난 ' + gone.map(function (x) { return x.name; }).join(', ') + C.josa(gone[gone.length - 1].name, '을', '를') + ' 버린 것으로 정리했어요.' });
+        return true;
+      }
+      case 'fridge-switch': {
+        if (state.fridges.length < 2) { voiceSay('answer', '냉장고가 하나예요. 설정 › 내 냉장고에서 더 만들 수 있어요.', { buttons: [['voice-settings', '설정 열기', '']] }); return true; }
+        var target = cmd.all ? 'all' : null;
+        if (!target && cmd.name) state.fridges.forEach(function (f) { if (f.name === cmd.name) target = f.id; });
+        if (!target) {
+          // 이름을 안 말하면 다음 냉장고로 넘겨요.
+          var curF = currentFridge();
+          var ids = state.fridges.map(function (f) { return f.id; });
+          target = ids[(ids.indexOf(curF) + 1) % ids.length] || ids[0];
+        }
+        closeSheet(true); setView('fridge');
+        ACTIONS['pick-fridge']({ dataset: { value: target } });
         return true;
       }
       case 'shop-clear': {
@@ -4193,6 +4220,7 @@
       openIds.forEach(function (id) { var a = document.getElementById(id); var d = a && a.querySelector('details'); if (d) d.open = true; });
     },
     'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
+    'voice-settings': function () { closeSheet(true); openSettings(); },
     'voice-plan-make': function () { closeSheet(true); setView('plan'); ACTIONS['plan-make'](); },
     'voice-plan-swap': function (el) { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: el.dataset.value } }); },
     'voice-teach': function (el) {
