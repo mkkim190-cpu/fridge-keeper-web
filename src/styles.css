@@ -1027,8 +1027,8 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .seg { padding: 4px; border-radius: 14px; background: var(--line); }
 .seg button { border-radius: 11px; color: var(--muted); font-weight: 600; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-.search, .select, .input { border: 0; border-radius: 14px; background: var(--surface); }
-.sheet .search, .sheet .select, .sheet .input { background: var(--surface-2); }
+.search, .select, .input { border: 0; border-radius: 14px; background-color: var(--surface); }
+.sheet .search, .sheet .select, .sheet .input { background-color: var(--surface-2); }
 .search:focus-within, .input:focus { box-shadow: 0 0 0 2px var(--accent); }
 .chip { border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 500; padding: 8px 14px; }
 .sheet .chip { background: var(--surface-2); }
@@ -1358,10 +1358,10 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .ledger-empty { margin: 6px 0 14px; }
 .shop-est { margin: 0 0 4px; }
 .bad-txt { color: #e05555; font-weight: 700; }
-.import-mini { white-space: nowrap; flex: none; }
+.import-mini { white-space: nowrap; flex: none; background: var(--surface); border: 0; border-radius: 14px; min-height: 44px; }
 @media (max-width: 480px) {
   .import-mini .mini-txt { display: none; }
-  .import-mini { padding: 0 10px; font-size: 18px; }
+  .import-mini { padding: 0; width: 44px; font-size: 20px; }
   .toolbar #sort { max-width: 92px; }
 }
 .spend-cats { margin-top: 12px; } .spend-cats .name { min-width: 7em; }
