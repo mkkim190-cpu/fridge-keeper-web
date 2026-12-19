@@ -1370,3 +1370,8 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .more-settings > .stack { margin-bottom: 14px; }
 .more-fields > summary { cursor: pointer; font-weight: 700; color: var(--ink-soft, inherit); padding: 4px 0; }
 .more-fields-body { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.sets-fold > summary { cursor: pointer; list-style: none; display: inline-flex; gap: 6px; align-items: center; }
+.sets-fold > summary::before { content: '▸'; transition: transform .15s; }
+.sets-fold[open] > summary::before { transform: rotate(90deg); }
+.sets-fold > summary::-webkit-details-marker { display: none; }
+.sets-tip { margin: 4px 0 8px; }

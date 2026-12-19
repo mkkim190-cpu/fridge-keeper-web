@@ -1365,14 +1365,16 @@
       return '<button class="chip set-chip" ' + attrs + ' aria-label="' + esc(st.name + ' 세트 담기: ' + st.items.join(', ')) + '">' +
         '<span aria-hidden="true">' + esc(st.emoji) + '</span>' + esc(st.name) + ' <span class="sub">' + (left || '✓') + '</span></button>';
     };
-    var html = '<div class="sets"><p class="suggest-title row-tip">장보기 세트' + infoTip('자주 같이 사는 재료를 묶어 두면 한 번에 장보기 목록에 담을 수 있어요. 지금 목록을 세트로 저장하거나 추천 세트를 눌러 보세요. 숫자는 아직 목록에 없는 재료 수예요.') + '</p><div class="chips wrap">';
+    // 세트는 접어 두고 필요할 때 펼쳐요.
+    var html = '<details class="sets sets-fold"' + (ui.setsOpen ? ' open' : '') + '><summary class="suggest-title">🧺 장보기 세트 <span class="hint">' + (mine.length || STARTER_SETS.length) + '</span></summary>' +
+      '<p class="hint sets-tip">자주 같이 사는 재료 묶음이에요. 누르면 한 번에 담겨요. 숫자는 아직 목록에 없는 재료 수예요.</p><div class="chips wrap">';
     html += mine.map(function (st) {
       return '<span class="set-wrap">' + chip(st, 'data-action="set-use" data-id="' + esc(st.id) + '"') +
         '<button class="set-del" data-action="set-delete" data-id="' + esc(st.id) + '" aria-label="' + esc(st.name) + ' 세트 지우기">✕</button></span>';
     }).join('');
     if (!mine.length) html += STARTER_SETS.map(function (st, i) { return chip(st, 'data-action="set-use-starter" data-index="' + i + '"'); }).join('');
     if (todo.length >= 2 && mine.length < 20) html += '<button class="chip chip-add" data-action="set-save">＋ 지금 목록 저장</button>';
-    return html + '</div></div>';
+    return html + '</div></details>';
   }
 
   function useSet(st) {
@@ -3949,6 +3951,7 @@
     var t = e.target;
     if (t && t.classList && t.classList.contains('more-settings') && ui.sheet && ui.sheet.type === 'settings') ui.sheet.moreOpen = t.open;
     if (t && t.classList && t.classList.contains('more-fields') && ui.sheet && ui.sheet.type === 'item') ui.sheet.moreOpen = t.open;
+    if (t && t.classList && t.classList.contains('sets-fold')) ui.setsOpen = t.open;
   }, true);
 
   document.addEventListener('submit', function (e) {
