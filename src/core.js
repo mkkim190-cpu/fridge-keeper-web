@@ -890,6 +890,26 @@
     return out;
   }
 
+  /** 이름과 한 글자만 다른 낱말을 찾아 바로잡아요. 돌려주는 값: {names, text} */
+  function fuzzyNames(text, names) {
+    var t = text, found = [];
+    var toks = [];
+    t.split(/\s+/).forEach(function (w) { toks.push(w); var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w) toks.push(st); });
+    toks.forEach(function (w) {
+      if (w.length < 2 || found.length >= 3) return;
+      (names || []).forEach(function (n) {
+        if (found.indexOf(n) >= 0 || n.length !== w.length || n === w) return;
+        var diff = 0, at = -1;
+        for (var k = 0; k < n.length; k++) if (n[k] !== w[k]) { diff++; at = k; }
+        if (diff !== 1) return;
+        // 두 글자 이름은 틀린 글자의 첫소리가 같을 때만(우유↔우동 같은 엉뚱한 짝 막기)
+        if (n.length === 2 && choseong(n[at]) !== choseong(w[at])) return;
+        found.push(n);
+        t = t.replace(w, n);
+      });
+    });
+    return { names: found, text: t };
+  }
   function choseong(ch) {
     var c = String(ch || '').charCodeAt(0) - 0xAC00;
     return c >= 0 && c < 11172 ? Math.floor(c / 588) : -1;
@@ -949,7 +969,9 @@
   function parseVoiceCommand(text, ctx) {
     ctx = ctx || {};
     var raw = String(text || '').trim();
-    var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim();
+    var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim()
+      // 자주 틀리는 맞춤법: 찌게→찌개, 복음→볶음
+      .replace(/찌게/g, '찌개').replace(/복음/g, '볶음');
     var servM = String(raw || '').match(/([1-4]|한|두|세|네)\s*인분/);
     var serv = servM ? (/^[1-4]$/.test(servM[1]) ? Number(servM[1]) : { '한': 1, '두': 2, '세': 3, '네': 4 }[servM[1]]) : 0;
     var out = function (intent, extra) {
@@ -970,23 +992,9 @@
       inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0; }); }).slice(0, 3);
     }
     // 말 듣기가 한 글자 잘못 들은 경우: '계랑' → 계란, '돼지고가' → 돼지고기 (냉장고에 있는 재료만)
-    var fuzzyHit = false;
     if (!inItems.length) {
-      var toks = [];
-      t.split(/\s+/).forEach(function (w) { toks.push(w); var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고)$/, ''); if (st !== w) toks.push(st); });
-      toks.forEach(function (w) {
-        if (w.length < 2) return;
-        itemNames.forEach(function (n) {
-          if (inItems.indexOf(n) >= 0 || fuzzyHit && inItems.length >= 3 || n.length !== w.length || n === w) return;
-          var diff = 0, at = -1;
-          for (var k = 0; k < n.length; k++) if (n[k] !== w[k]) { diff++; at = k; }
-          if (diff !== 1) return;
-          // 두 글자 이름은 틀린 글자의 첫소리가 같을 때만(우유↔우동 같은 엉뚱한 짝 막기)
-          if (n.length === 2 && choseong(n[at]) !== choseong(w[at])) return;
-          inItems.push(n); fuzzyHit = true;
-          t = t.replace(w, n);
-        });
-      });
+      var fz = fuzzyNames(t, itemNames);
+      inItems = fz.names; t = fz.text;
     }
     // 앞에서 말한 재료를 이어서: '계란 있어?' 다음에 '그거 다 먹었어', '두 개 먹었어'
     var usedLast = false;
@@ -1000,7 +1008,9 @@
     var inPresets = mentionedNames(t, (ctx.presets || []).map(function (p) { return p.name; }));
     var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);
+    if (!inRecipes.length) { var fr = fuzzyNames(t, recipeNames); if (fr.names.length) { inRecipes = fr.names; t = fr.text; } }
     var inShop = mentionedNames(t, shopNames);
+    if (!inShop.length) { var fs = fuzzyNames(t, shopNames); if (fs.names.length) { inShop = fs.names; t = fs.text; } }
     var amount = parseWon(t);
     var hasWon = /원/.test(t) || (/(만|천)/.test(t) && amount >= 1000);
 
