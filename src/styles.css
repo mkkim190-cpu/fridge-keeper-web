@@ -1495,3 +1495,7 @@ html.big-text .brand-date { white-space: nowrap; }
 .empty-eg { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px !important; }
 .empty-chips { justify-content: center; margin-top: 4px; }
 .empty-chips .chip { background: var(--surface-2); padding: 8px 14px; }
+/* 장보기 세트 접힌 줄: 작은 회색 글씨 → 누르기 쉬운 알약 버튼 */
+.sets-fold > summary.suggest-title { padding: 8px 14px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 8px; }
+.sets-fold > summary.suggest-title::before { color: var(--muted); font-size: 11px; }
+.sets-fold > summary .hint { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
