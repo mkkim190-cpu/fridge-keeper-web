@@ -1405,7 +1405,7 @@
     var em = preset ? preset.emoji + ' ' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
-      '<span class="shop-name">' + esc(em + s.name) + '</span>' +
+      '<span class="shop-name">' + esc(em + s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
       (s.done ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
       '</li>';
@@ -2038,6 +2038,10 @@
   function servings() {
     var n = Number(localStorage.getItem(SERVINGS_KEY));
     return n >= 1 && n <= 4 ? n : 2;
+  }
+  /** 레시피에서 장보기로 넣을 때 붙이는 대략의 양(고른 인분 기준) */
+  function shopQty(name) {
+    return D.AMOUNT_2[name] ? '약 ' + C.scaleStepText(D.AMOUNT_2[name], servings() / 2) : undefined;
   }
   function ingAmounts(r) {
     var f = servings() / 2;
@@ -4258,7 +4262,7 @@
       var names = (m ? m.missing : r.ingredients).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {
-        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i }); });
+        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n) }); });
       }, { msg: r.name + ' 재료 ' + names.join(', ') + C.josa(names[names.length - 1], '을', '를') + ' 장보기 목록에 넣었어요.' });
     },
     'show-recipe': function (el) {
@@ -4360,7 +4364,7 @@
       var names = C.planShopping(sim.days, D.SYNONYMS).map(function (x) { return x.name; }).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {
-        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i }); });
+        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n) }); });
       }, { msg: '식단 재료 ' + names.length + '개를 장보기 목록에 넣었어요.' });
     },
     'cook-save': function () { saveCook(); },

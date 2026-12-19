@@ -2011,7 +2011,7 @@
     if (Array.isArray(raw.items)) s.items = raw.items.map(normalizeItem).filter(Boolean);
     if (Array.isArray(raw.shopping)) {
       s.shopping = raw.shopping.filter(function (x) { return x && typeof x.name === 'string' && x.name.trim(); }).map(function (x) {
-        return { id: typeof x.id === 'string' && x.id ? x.id : uid(), name: x.name.trim().slice(0, 40), done: !!x.done, addedAt: Number(x.addedAt) || Date.now() };
+        return { id: typeof x.id === 'string' && x.id ? x.id : uid(), name: x.name.trim().slice(0, 40), done: !!x.done, addedAt: Number(x.addedAt) || Date.now(), qty: typeof x.qty === 'string' && x.qty.trim() ? x.qty.trim().slice(0, 20) : undefined };
       });
     }
     if (Array.isArray(raw.history)) {
