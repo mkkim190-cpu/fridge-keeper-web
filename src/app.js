@@ -2856,7 +2856,7 @@
   var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['expiry', '📅 기한 바꾸기'],
-    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['recommend', '🍳 요리 추천'],
+    ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['recommend', '🍳 요리 추천'],
     ['plan-make', '📅 식단 짜기'], ['plan-what', '🍽️ 식단 묻기'], ['alerts', '🔔 기한 알림'], ['nav:shopping', '장보기 화면'], ['nav:stats', '가계부 화면']
   ];
 
@@ -3166,6 +3166,24 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'spend-ask': {
+        var rowsP = state.purchases.filter(function (p) { return p && p.price > 0 && typeof p.at === 'string'; });
+        var sumF = function (f) { return rowsP.reduce(function (a, p) { return f(p.at) ? a + p.price : a; }, 0); };
+        var mon = today.slice(0, 7);
+        var prevMon = C.addDays(mon + '-01', -1).slice(0, 7);
+        var spent, label;
+        if (cmd.period === 'day') { label = '오늘'; spent = sumF(function (d) { return d === today; }); }
+        else if (cmd.period === 'week') { var ws = C.weekStart(today); label = '이번 주'; spent = sumF(function (d) { return d >= ws && d <= today; }); }
+        else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
+        else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
+        var line = spent ? label + ' 식비로 ' + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
+        if (cmd.period === 'month' && budget()) {
+          var bs = budgetNow();
+          line += bs.over ? ' 예산을 ' + won(-bs.left) + ' 넘었어요.' : ' 남은 돈은 ' + won(bs.left) + ', 하루 ' + won(bs.perDay) + '씩 쓰면 돼요.';
+        } else if (cmd.left && !budget()) line += ' 한 달 식비를 정하면 남은 돈도 알려 드려요.';
+        voiceSay('answer', '🐷 ' + esc(line), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: line });
+        return true;
+      }
       case 'plan-what': case 'plan-swap': case 'plan-cooked': {
         var pi = voicePlanIndex(cmd.day, cmd.meal);
         if (pi < 0) {
@@ -3239,7 +3257,7 @@
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {
-        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
+        body += '<p><strong>이렇게 말해 보세요</strong></p><div class="chips wrap">' + VOICE_EXAMPLES.concat(['두부 있어?', '돼지고기 얼려줘', '우유 유통기한 내일까지', '내일 식단 뭐야', '오늘 저녁 메뉴 바꿔줘', '이번 달 얼마 썼어', '식비 40만원으로 해줘', '장보기 보여줘', '취소']).map(function (x) {
           return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
         }).join('') + '</div>';
       } else if (r.html) body += '<div>' + r.html + '</div>';
