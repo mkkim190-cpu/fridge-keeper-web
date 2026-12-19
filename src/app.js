@@ -3620,6 +3620,16 @@
       }
       case 'recipe-new': closeSheet(true); setView('recipes'); ACTIONS['my-recipe-new'](); return true;
       case 'shop-share': closeSheet(true); setView('shopping'); ACTIONS['shop-share'](); return true;
+      case 'spend-remove': {
+        // 가장 최근에 적은 같은 금액 지출을 빼요(되돌리기 가능).
+        var sr = state.purchases.filter(function (p) { return p.price === cmd.amount; })
+          .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); })[0];
+        if (!sr) { voiceSay('unknown', '가계부에서 ' + won(cmd.amount) + ' 지출을 찾지 못했어요.'); return false; }
+        closeSheet(true);
+        commit(function () { state.purchases = state.purchases.filter(function (p) { return p.id !== sr.id; }); },
+          { msg: '🎙️ 가계부에서 ' + C.formatShortDate(sr.at) + ' ' + (sr.name || '지출') + ' ' + won(sr.price) + C.josa(won(sr.price), '을', '를') + ' 뺐어요.' });
+        return true;
+      }
       case 'spend': {
         if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
         closeSheet(true);
