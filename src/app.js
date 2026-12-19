@@ -4036,6 +4036,15 @@
       }
       case 'alerts': closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0); return true;
       case 'settings': closeSheet(true); openSettings(); return true;
+      case 'close':
+        closeSheet(true);
+        return true;
+      case 'sort':
+        closeSheet(true);
+        ui.sort = cmd.sort || 'expiry';
+        setView('fridge'); render();
+        showToast('🎙️ ' + ({ name: '이름순', recent: '최근 넣은 순', expiry: '임박순' }[ui.sort]) + '으로 보여 드려요.');
+        return true;
       case 'nav':
         closeSheet(true);
         if (/(배지|뱃지|메달)/.test(cmd.text || '')) {
@@ -4043,7 +4052,13 @@
           setTimeout(function () { var m = document.querySelector('details.medals'); if (m) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
         } else {
           if (cmd.view === 'recipes') { ui.recipeTaste = cmd.taste || null; ui.recipeFocus = null; }
+          if (cmd.view === 'fridge' && (cmd.location || cmd.category)) {
+            ui.location = cmd.location || 'all';
+            ui.category = cmd.category || 'all';
+            ui.query = '';
+          }
           setView(cmd.view);
+          if (cmd.view === 'fridge' && (cmd.location || cmd.category)) render();
         }
         return true;
       case 'import': closeSheet(true); openImport(); return true;

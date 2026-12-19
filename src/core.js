@@ -1113,6 +1113,11 @@
     }
 
     function detect() {
+      // 화면 다루기: '닫아줘', '냉동실 보여줘', '채소만 보여줘', '이름순으로 정렬'.
+      if (/^(창\s*|화면\s*|이거\s*)?(닫아|닫기|닫을래|뒤로\s*(가|가기|가줘))/.test(t) && t.length < 12) return 'close';
+      if (/^(냉동실|냉장실|실온|냉동|냉장)\s*(칸|재료|에\s*있는\s*(거|것))?\s*(만)?\s*(보여|열어|볼래|보자)/.test(t)) return 'nav:fridge';
+      if (/^(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료|간식|소스|양념)\s*(만|들|재료|종류)?\s*(만)?\s*(보여|볼래|골라|보자)/.test(t)) return 'nav:fridge';
+      if (/(이름\s*순|가나다\s*순|최근\s*(넣은|산)\s*순|임박\s*(한)?\s*(순|순서)|기한\s*(가까운|임박한)?\s*(순|순서))/.test(t) && /(정렬|으로|로|보여|순서|바꿔)/.test(t) && !inItems.length) return 'sort';
       if (/^(취소|되돌려|되돌리기|방금\s*(쓴|넣은|한|산|적은)?\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
       if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t) || /^처음부터\s*(다시)?\s*(읽어|알려|말해)/.test(t) || /^(그만|이제\s*그만)\s*(읽어|말해|읽기)/.test(t) || /^(읽기|읽는\s*거)\s*(그만|멈춰|꺼)/.test(t)) return 'step';
       if (t.length <= 12 && /^(아니|아뇨|아니요|아니야|아냐|안\s*해|됐어|싫어|그냥\s*(둬|놔\s*둬|놔)|괜찮아|안\s*할래)(요)?(\s*(고마워|됐어|괜찮아))?[\s!.~,]*$/.test(t)) return 'decline';
@@ -1256,7 +1261,18 @@
 
     function buildIntent(intent, fromLearned) {
       var extra = fromLearned ? { learned: true } : {};
-      if (intent && intent.indexOf('nav:') === 0) return out('nav', Object.assign(extra, { view: intent.slice(4) }));
+      if (intent && intent.indexOf('nav:') === 0) {
+        var navExtra = { view: intent.slice(4) };
+        if (navExtra.view === 'fridge') {
+          var lm = t.match(/^(냉동실|냉장실|실온|냉동|냉장)/);
+          if (lm) navExtra.location = /냉동/.test(lm[1]) ? 'freezer' : /실온/.test(lm[1]) ? 'pantry' : 'fridge';
+          var cm2 = t.match(/^(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료|간식|소스|양념)/);
+          if (cm2) navExtra.category = { 야채: '채소', 고기: '육류', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식', 소스: '소스·양념', 양념: '소스·양념' }[cm2[1]] || cm2[1];
+        }
+        return out('nav', Object.assign(extra, navExtra));
+      }
+      if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : 'expiry' }));
+      if (intent === 'close') return out('close', extra);
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
@@ -1397,7 +1413,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|close|sort|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
