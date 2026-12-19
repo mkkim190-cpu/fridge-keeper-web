@@ -915,6 +915,11 @@
     var key = C.canonical(name, D.SYNONYMS);
     return state.shopping.some(function (s) { return !s.done && C.canonical(s.name, D.SYNONYMS) === key; });
   }
+  /** 장보기에 있거나 이미 사 둔(산 것) 재료 — 추천에서 빼요. */
+  function onShoppingAtAll(name) {
+    var key = C.canonical(name, D.SYNONYMS);
+    return state.shopping.some(function (s) { return C.canonical(s.name, D.SYNONYMS) === key; });
+  }
 
   function addToShoppingAction(name) {
     if (inShoppingList(name)) return [];
@@ -1314,7 +1319,7 @@
     var b = budgetNow();
     var money = b ? Math.max(0, Math.min(b.left, b.perDay * 7)) : null;
     if (b && !money) return '';
-    var buys = C.bestBuys(recipeMatches(), state.purchases, money, 4, inShoppingList);
+    var buys = C.bestBuys(recipeMatches(), state.purchases, money, 4, onShoppingAtAll);
     if (!buys.length) return '';
     var sum = buys.reduce(function (a, x) { return a + x.price; }, 0);
     return '<div class="best-buys"><p class="suggest-title row-tip">🐷 이것만 사면 요리가 늘어요' +
