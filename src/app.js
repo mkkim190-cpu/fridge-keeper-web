@@ -3631,13 +3631,21 @@
           { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + tail + dish + end + '.' });
         return true;
       }
+      case 'another': {
+        // 방금 추천한 것 말고 다음 후보를 같은 조건으로
+        if (!ui.recLast) return doVoice({ intent: 'recommend', text: cmd.text });
+        return doVoice(Object.assign({}, ui.recLast, { another: true }));
+      }
       case 'recommend': {
+        if (!cmd.another) { ui.recSeen = []; ui.recLast = Object.assign({}, cmd); }
+        var seen = ui.recSeen || [];
         // 오늘 식단이 있으면 그걸 먼저 알려 줘요.
         var tp = voicePlanIndex(0, null);
         var want = cmd.names || [];
-        if (tp >= 0 && !cmd.learned && !want.length && !cmd.maxMinutes && !cmd.taste) return doVoice({ intent: 'plan-what', day: 0, meal: null });
+        if (tp >= 0 && !cmd.another && !cmd.learned && !want.length && !cmd.maxMinutes && !cmd.taste) return doVoice({ intent: 'plan-what', day: 0, meal: null });
         var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
           .filter(function (x) { return x.have.length; })
+          .filter(function (x) { return seen.indexOf(x.recipe.id) < 0; })
           .filter(function (x) { return !cmd.maxMinutes || x.recipe.minutes <= cmd.maxMinutes; })
           .filter(function (x) { return !cmd.taste || C.recipeTastes(x.recipe).indexOf(cmd.taste) >= 0; })
           // '김치로 뭐 해먹지': 말한 재료가 다 들어가는 요리만
@@ -3648,7 +3656,9 @@
         if (!m && cmd.taste) { voiceSay('answer', '지금 재료로 만들 ' + TASTE_WORD[cmd.taste] + ' 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m && cmd.maxMinutes) { voiceSay('answer', cmd.maxMinutes + '분 안에 만들 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m && want.length) { voiceSay('answer', esc(want.join(', ')) + C.josa(want[want.length - 1], '이', '가') + ' 다 들어가는 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
+        if (!m && cmd.another) { voiceSay('answer', '더 추천할 요리가 없어요. 파먹기에서 둘러볼까요?', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m) { closeSheet(true); setView('recipes'); return true; }
+        ui.recSeen = seen.concat([m.recipe.id]);
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
           '<p class="hint">' + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
