@@ -1109,7 +1109,7 @@
 
     html += '<div class="toolbar">' +
       '<label class="search">' + icon('search') + '<span class="sr-only">재료 검색</span>' +
-      '<input id="q" type="search" placeholder="재료 검색 · ㄷㅍ도 OK" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
+      '<input id="q" type="search" placeholder="재료 검색" title="첫소리만 써도 돼요 (ㄷㅍ → 대파)" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
       '<label class="sr-only" for="sort">정렬</label>' +
       '<select id="sort" class="select" data-bind="sort">' +
       opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
@@ -1675,13 +1675,13 @@
   }
 
   function renderRecipes() {
-    var html = '<h1 class="view-title row-tip">냉장고 파먹기' + infoTip('지금 있는 재료로 만들 수 있는 요리예요. 기한이 가까운 재료를 쓰는 요리가 위에 와요.', '파먹기 안내') + '</h1>';
+    var html = '<h1 class="view-title row-tip">냉장고 파먹기' + infoTip('지금 있는 재료로 만들 수 있는 요리예요. 기한이 가까운 재료를 쓰는 요리가 위에 와요. 검색은 첫소리만 써도 돼요(예: ㄱㅊㅉㄱ → 김치찌개).', '파먹기 안내') + '</h1>';
 
     html += renderChef();
 
     var matches = recipeMatches();
     html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
-      '<input id="recipe-q" type="search" placeholder="요리·재료 검색 (ㄱㅊㅉㄱ도 돼요)" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
+      '<input id="recipe-q" type="search" placeholder="요리·재료 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
     html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
