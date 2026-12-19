@@ -3124,6 +3124,7 @@
     speakOut(extra && extra.say ? extra.say : kind === 'help' ? '이렇게 말해 보세요' : html);
     if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
     ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
+    if (kind === 'answer') ui.lastVoiceAnswer = { html: html, extra: extra || {}, intent: ui.voiceIntent };
     if (kind === 'answer' && !ui.sheet.result.next) ui.sheet.result.next = VOICE_NEXT[ui.voiceIntent] || null;
     renderSheet();
   }
@@ -3425,6 +3426,20 @@
         var line = lbl + ' 동안 재료 ' + ate + '개를 먹고 ' + threw + '개를 버렸어요. 요리 ' + cookedN + '번, 식비 ' + won(spentN) + '.' +
           (threw === 0 && ate ? ' 하나도 안 버렸어요, 최고예요!' : threw > ate / 4 ? ' 기한 알림을 자주 보면 덜 버릴 수 있어요.' : '');
         voiceSay('answer', mood + ' ' + esc(line), { buttons: [['voice-nav', '기록 보기', 'stats']], say: line });
+        return true;
+      }
+      case 'chat': {
+        var hi = cmd.kind === 'hello' ? '안녕하세요! 냉장고 지킴이예요. 무엇을 도와 드릴까요?' :
+          cmd.kind === 'who' ? '저는 냉장고지기예요. 재료 기한을 챙기고, 있는 재료로 뭘 해 먹을지 같이 골라요.' :
+          '천만에요! 언제든 불러 주세요.';
+        voiceSay('answer', '🧊 ' + esc(hi), { say: hi, next: ['오늘 뭐 먹지', '오늘 뭐 해야 돼'] });
+        return true;
+      }
+      case 'repeat': {
+        var la = ui.lastVoiceAnswer;
+        if (!la) { voiceSay('answer', '아직 드린 대답이 없어요. 무엇이든 물어봐 주세요.', { say: '아직 드린 대답이 없어요.' }); return true; }
+        ui.voiceIntent = la.intent;
+        voiceSay('answer', la.html, la.extra);
         return true;
       }
       case 'speak-on': case 'speak-off': {
