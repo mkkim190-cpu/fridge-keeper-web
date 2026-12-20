@@ -88,7 +88,7 @@
     category: 'all',
     status: 'all',
     query: '',
-    sort: 'expiry',
+    sort: (function () { try { var v = localStorage.getItem('fridge-keeper/sort'); return /^(expiry|expiry-late|recent|oldest|name|category)$/.test(v || '') ? v : 'expiry'; } catch (e) { return 'expiry'; } })(),
     recipeFilter: 'all',
     recipeTaste: null,
     recipeQuery: '',
@@ -1098,13 +1098,6 @@
 
   /* ---------- 화면: 냉장고 ---------- */
 
-  var STATUS_GROUPS = [
-    { key: 'expired', title: '유통기한 지남' },
-    { key: 'today', title: '오늘까지' },
-    { key: 'soon', title: '곧 끝나요' },
-    { key: 'ok', title: '여유 있어요' },
-    { key: 'none', title: '기한 없음' }
-  ];
 
   function renderFridge() {
     var items = fridgeItems();
@@ -1138,7 +1131,7 @@
       '<input id="q" type="search" placeholder="재료 검색" title="첫소리만 써도 돼요 (ㄷㅍ → 대파)" autocomplete="off" value="' + esc(ui.query) + '" data-bind="query"></label>' +
       '<label class="sr-only" for="sort">정렬</label>' +
       '<select id="sort" class="select" data-bind="sort">' +
-      opt('expiry', '임박순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('name', '이름순', ui.sort) +
+      opt('expiry', '임박순', ui.sort) + opt('expiry-late', '여유순', ui.sort) + opt('recent', '최근 넣은 순', ui.sort) + opt('oldest', '오래 둔 순', ui.sort) + opt('name', '이름순', ui.sort) + opt('category', '종류별', ui.sort) +
       '</select>' +
       (items.length ? '<button class="btn btn-sm import-mini" data-action="open-import" aria-label="구매내역·영수증 가져오기" title="구매내역·영수증 가져오기"><span aria-hidden="true">🧾</span><span class="mini-txt"> 가져오기</span></button>' : '') + '</div>';
     if (ui.status !== 'all') {
@@ -1289,15 +1282,8 @@
         '<button class="btn" data-action="reset-filters">조건 모두 풀기</button></div>';
     }
 
-    if (ui.sort !== 'expiry') return '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
-
-    return STATUS_GROUPS.map(function (g) {
-      var rows = list.filter(function (it) { return itemStatus(it) === g.key; });
-      if (!rows.length) return '';
-      var title = g.key === 'soon' ? g.title + ' (' + soonDays() + '일 이내)' : g.title;
-      return '<section class="group group-' + g.key + '"><h2 class="group-title">' + esc(title) + ' <span class="n">' + rows.length + '</span></h2>' +
-        '<ul class="items">' + rows.map(itemRow).join('') + '</ul></section>';
-    }).join('');
+    // 상태별로 나누지 않고 고른 정렬대로 한 목록으로 보여 줘요. 기한 상태는 오른쪽 D-day 색으로 보여요.
+    return '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
   }
 
   function itemRow(it) {
@@ -3641,11 +3627,14 @@
         return true;
       }
       case 'shop-done-all': {
-        var left = state.shopping.filter(function (x) { return !x.done; });
+        // '대파 빼고 다 샀어'면 말한 것만 남겨요.
+        var keepN = (cmd.except || []).map(function (n) { return C.normalize(n); });
+        var isKept = function (x) { return keepN.some(function (k) { return C.normalize(x.name).indexOf(k) === 0; }); };
+        var left = state.shopping.filter(function (x) { return !x.done && !isKept(x); });
         if (!left.length) { voiceSay('answer', '🛒 장보기 목록에 남은 게 없어요.'); return true; }
         closeSheet(true); setView('shopping');
-        commit(function () { state.shopping = state.shopping.map(function (x) { return Object.assign({}, x, { done: true }); }); },
-          { msg: '🎙️ 장보기 ' + left.length + '개를 모두 샀어요로 표시했어요. 산 것은 냉장고에 넣어 주세요.' });
+        commit(function () { state.shopping = state.shopping.map(function (x) { return isKept(x) ? x : Object.assign({}, x, { done: true }); }); },
+          { msg: '🎙️ 장보기 ' + left.length + '개를 샀어요로 표시했어요' + (keepN.length ? ' (' + cmd.except.join(', ') + C.josa(cmd.except[cmd.except.length - 1], '은', '는') + ' 남겨 뒀어요)' : '') + '. 산 것은 냉장고에 넣어 주세요.' });
         return true;
       }
       case 'recipe-new': closeSheet(true); setView('recipes'); ACTIONS['my-recipe-new'](); return true;
@@ -4103,7 +4092,8 @@
         closeSheet(true);
         ui.sort = cmd.sort || 'expiry';
         setView('fridge'); render();
-        showToast('🎙️ ' + ({ name: '이름순', recent: '최근 넣은 순', expiry: '임박순' }[ui.sort]) + '으로 보여 드려요.');
+        try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {}
+        showToast('🎙️ ' + ({ name: '이름순', recent: '최근 넣은 순', expiry: '임박순', 'expiry-late': '여유순', oldest: '오래 둔 순', category: '종류별' }[ui.sort] || '임박순') + '으로 보여 드려요.');
         return true;
       case 'nav':
         closeSheet(true);
@@ -5419,7 +5409,7 @@
 
   document.addEventListener('change', function (e) {
     var t = e.target;
-    if (t.dataset.bind === 'sort') { ui.sort = t.value; render(); return; }
+    if (t.dataset.bind === 'sort') { ui.sort = t.value; try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {} render(); return; }
     if (t.id === 'expiry-photo' && t.files && t.files[0]) { readExpiryPhoto(t.files[0]); return; }
     if (t.id === 'rf-photo' && t.files && t.files[0]) {
       readRecipeForm();
