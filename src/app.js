@@ -1799,7 +1799,14 @@
     m.have.forEach(function (h) { haveMap[h.ingredient] = h; });
     var chips = r.ingredients.map(function (ing) {
       var h = haveMap[ing];
-      if (!h) return '<li class="ing miss" title="없음">' + esc(ing) + '</li>';
+      if (!h) {
+        // 없는 재료라도 대신 쓸 게 냉장고에 있으면 같이 알려 줘요('대파 → 양파').
+        // 요리 이름에 든 주재료('두부조림'의 두부)는 대신하지 않고, 이미 들어가는 재료는 대신으로 권하지 않아요.
+        var mainKey = ing.replace(/(고기|고기캔)$/, '') || ing;
+        var alt = (r.name.indexOf(ing) >= 0 || (mainKey !== ing && mainKey.length >= 1 && r.name.indexOf(mainKey) >= 0 && /^(닭|오리|돼지)$/.test(mainKey))) ? null : (D.SUBSTITUTES[ing] || []).filter(function (n) { return r.ingredients.indexOf(n) < 0 && itemsByName(n).length; })[0];
+        return alt ? '<li class="ing miss has-alt" title="없음 · ' + esc(alt) + C.josa(alt, '으로', '로') + ' 대신할 수 있어요">' + esc(ing) + ' <span class="alt">→ ' + esc(alt) + '</span></li>'
+          : '<li class="ing miss" title="없음">' + esc(ing) + '</li>';
+      }
       var left = C.daysLeft(h.item, today);
       return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '" title="' + esc(h.item.name + ' · ' + C.leftText(left)) + '">' +
         esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
@@ -3872,6 +3879,18 @@
         var end = C.josa(dish, '이에요', '예요');
         voiceSay('answer', C.dishEmoji(pr ? pr.name : '') + ' ' + esc(when) + tail + '<strong>' + esc(dish) + '</strong>' + end + '.',
           { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + tail + dish + end + '.' });
+        return true;
+      }
+      case 'substitute': {
+        if (!cmd.name) { voiceSay('unknown', '예: "대파 없으면 뭐로 대신해"처럼 말해 주세요.'); return false; }
+        var subKey = Object.keys(D.SUBSTITUTES).filter(function (k) { return C.canonical(k, D.SYNONYMS) === C.canonical(cmd.name, D.SYNONYMS); })[0];
+        var subs = subKey ? D.SUBSTITUTES[subKey] : [];
+        if (!subs.length) { voiceSay('answer', esc(cmd.name) + C.josa(cmd.name, '을', '를') + ' 대신할 재료는 아직 몰라요. 빼고 만들어도 되는지 레시피를 확인해 보세요.'); return true; }
+        var haveSubs = subs.filter(function (n) { return itemsByName(n).length; });
+        var subLine = esc(subs.join(', '));
+        voiceSay('answer', '🔁 ' + esc(cmd.name) + ' 대신 <strong>' + subLine + '</strong>' + C.josa(subs[subs.length - 1], '을', '를') + ' 쓸 수 있어요.' +
+          (haveSubs.length ? '<p class="hint">냉장고에 ' + esc(haveSubs.join(', ')) + C.josa(haveSubs[haveSubs.length - 1], '이', '가') + ' 있어요.</p>' : '<p class="hint">지금 냉장고에는 없어요.</p>'),
+          { say: cmd.name + ' 대신 ' + subs.join(', ') + C.josa(subs[subs.length - 1], '을', '를') + ' 쓸 수 있어요.' + (haveSubs.length ? ' 냉장고에 ' + haveSubs.join(', ') + C.josa(haveSubs[haveSubs.length - 1], '이', '가') + ' 있어요.' : '') });
         return true;
       }
       case 'plan-week': {

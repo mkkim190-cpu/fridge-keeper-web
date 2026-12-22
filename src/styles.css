@@ -1536,3 +1536,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 말로 하기 대답 안의 짧은 목록(이번 주 식단 등) */
 .voice-list { margin: 6px 0 0; padding-left: 1.1em; display: grid; gap: 2px; }
 .voice-list li { line-height: 1.5; }
+
+/* 없는 재료지만 대신 쓸 재료가 있을 때 */
+.ing.has-alt { border-style: dashed; }
+.ing .alt { font-size: 0.85em; opacity: 0.85; color: var(--accent, #2f9e8f); white-space: nowrap; }
