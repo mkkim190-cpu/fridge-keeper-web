@@ -964,6 +964,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔁', title: '없는 재료는 대신 쓸 걸 알려 줘요', text: '레시피 칸에 "무 → 감자"처럼 보여요. "대파 없으면 뭐로 대신해"라고 물어도 돼요', view: 'recipes' },
     { emoji: '♥', title: '요리 즐겨찾기', text: '요리 카드의 ♡를 누르면 "♥ 즐겨찾기"에 모이고, 말로 추천받을 때 먼저 권해요. "김치찌개 즐겨찾기 해줘"도 돼요', view: 'recipes' },
     { emoji: '🛒', title: '장보기에 양도 적어요', text: '"장보기에 라면 스무 개" → 라면 20개. "라면 샀어"라고 하면 그 양으로 냉장고에 넣고 줄도 지워요', action: 'voice-open' },
     { emoji: '🗂️', title: '냉장고 목록이 깔끔해졌어요', text: '칸 나누기 없이 고른 순서대로 한 줄로 보여요. 정렬은 임박순·여유순·최근 넣은 순·오래 둔 순·이름순·종류별 6가지, 고른 건 기억해요', action: 'voice-open' },
@@ -1801,9 +1802,7 @@
       var h = haveMap[ing];
       if (!h) {
         // 없는 재료라도 대신 쓸 게 냉장고에 있으면 같이 알려 줘요('대파 → 양파').
-        // 요리 이름에 든 주재료('두부조림'의 두부)는 대신하지 않고, 이미 들어가는 재료는 대신으로 권하지 않아요.
-        var mainKey = ing.replace(/(고기|고기캔)$/, '') || ing;
-        var alt = (r.name.indexOf(ing) >= 0 || (mainKey !== ing && mainKey.length >= 1 && r.name.indexOf(mainKey) >= 0 && /^(닭|오리|돼지)$/.test(mainKey))) ? null : (D.SUBSTITUTES[ing] || []).filter(function (n) { return r.ingredients.indexOf(n) < 0 && itemsByName(n).length; })[0];
+        var alt = recipeAlt(r, ing);
         return alt ? '<li class="ing miss has-alt" title="없음 · ' + esc(alt) + C.josa(alt, '으로', '로') + ' 대신할 수 있어요">' + esc(ing) + ' <span class="alt">→ ' + esc(alt) + '</span></li>'
           : '<li class="ing miss" title="없음">' + esc(ing) + '</li>';
       }
@@ -3244,6 +3243,8 @@
       var miss0 = mc0 ? mc0.missing : [];
       if (miss0.length) {
         missNote = miss0.join(', ') + C.josa(miss0[miss0.length - 1], '이', '가') + ' 없어요.';
+        var alts0 = miss0.map(function (x) { var al = recipeAlt(r, x); return al ? x + ' 대신 ' + al : ''; }).filter(Boolean);
+        if (alts0.length) missNote += ' ' + alts0.join(', ') + C.josa(alts0[alts0.length - 1].split(' ').pop(), '을', '를') + ' 써도 돼요.';
         if (miss0.some(function (x) { return !inShoppingList(x); })) buttons.unshift(['voice-recipe-shop', '🛒 없는 재료 담기', r.id]);
       }
     }
@@ -3366,6 +3367,15 @@
   }
 
   /** 이름으로 재료 찾기(같은 이름이 여럿이면 기한이 급한 것 먼저) */
+  // 없는 재료 대신 쓸 것 중 냉장고에 있는 첫 번째. 요리 이름에 든 주재료('두부조림'의 두부, '닭볶음탕'의 닭고기)는
+  // 대신하지 않고, 그 요리에 이미 들어가는 재료는 권하지 않아요.
+  function recipeAlt(r, ing) {
+    if (r.name.indexOf(ing) >= 0) return null;
+    var head = ing.replace(/고기$/, '');
+    if (head !== ing && /^(닭|오리|돼지)$/.test(head) && r.name.indexOf(head) >= 0) return null;
+    return (D.SUBSTITUTES[ing] || []).filter(function (n) { return r.ingredients.indexOf(n) < 0 && itemsByName(n).length; })[0] || null;
+  }
+
   function itemsByName(name) {
     var key = C.canonical(name, D.SYNONYMS);
     return state.items.filter(function (x) { return C.canonical(x.name, D.SYNONYMS) === key || C.normalize(x.name) === C.normalize(name); })
