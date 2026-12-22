@@ -3893,6 +3893,18 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'low-stock': {
+        var lsRows = lowStockList();
+        if (!lsRows.length) {
+          voiceSay('answer', Object.keys(state.lowAlerts || {}).length ? '정해 둔 개수보다 넉넉해요. 곧 떨어지는 건 없어요.' : '아직 정해 둔 개수 알림이 없어요. "계란 3개 남으면 알려줘"처럼 말하면 곧 떨어질 때 알려 드려요.',
+            Object.keys(state.lowAlerts || {}).length ? {} : { buttons: [['voice-try', '계란 3개 남으면 알려줘', '계란 3개 남으면 알려줘']] });
+          return true;
+        }
+        if (cmd.add) { closeSheet(true); ACTIONS['low-shop-all'](); return true; }
+        voiceSay('answer', '🔔 ' + lsRows.map(function (r) { return esc(r.name + ' ' + (r.qty > 0 ? C.formatQty(r.qty, r.unit) : '다 먹음')); }).join(', ') + C.josa(lsRows[lsRows.length - 1].name, '이', '가') + ' 곧 떨어져요.',
+          { buttons: [['voice-try', '장보기에 담기', '곧 떨어지는 거 장보기에 담아줘']], say: '곧 떨어지는 재료가 ' + lsRows.length + '개 있어요.' });
+        return true;
+      }
       case 'low-list': {
         var llKeys = Object.keys(state.lowAlerts || {}).sort();
         if (!llKeys.length) { voiceSay('answer', '정해 둔 개수 알림이 없어요. "계란 3개 남으면 알려줘"처럼 말해 보세요.', { buttons: [['voice-try', '계란 3개 남으면 알려줘', '계란 3개 남으면 알려줘']] }); return true; }
