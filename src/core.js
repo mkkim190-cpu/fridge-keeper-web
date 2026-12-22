@@ -144,6 +144,8 @@
     var a = canonical(itemName, synonyms);
     var b = canonical(ingredient, synonyms);
     if (!a || !b) return false;
+    // '맛우유'(바나나우유)는 이름에 '우유'가 들어 있어도 요리용 우유가 아니에요.
+    if (b === '우유' && /맛우유|바나나우유|딸기우유|초코우유|커피우유/.test(a)) return false;
     return a === b || (b.length >= 2 && a.indexOf(b) >= 0);
   }
 
