@@ -1485,6 +1485,8 @@
           var names = inItems.length ? inItems : (intent === 'search' && inPresets.length && /(나|던가|\?)\s*$/.test(t)) ? inPresets.slice() : namesFor();
           // '이거 버려'처럼 가리키는 말만 있으면 이름이 없는 것으로 봐요.
           names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
+          // '다 버려'·'전부 다 먹었어'처럼 재료 이름 없이 '다·전부'만 있으면 이름이 없는 것으로 봐요(무엇인지 되물어요).
+          names = names.filter(function (n) { return !/^(다|전부|모두|싹|몽땅)(\s|$)/.test(n); });
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
           // '계란 두 개 먹었어', '우유 반 마셨어' → 그만큼만 줄여요.
           if (intent === 'eat' || intent === 'waste') {
