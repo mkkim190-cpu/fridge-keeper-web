@@ -2555,6 +2555,12 @@
       if (RECEIPT_FOOT.test(line.replace(/^\d{1,3}\s+/, ''))) { if (started) ended = true; cur = null; return; }
       var cols = splitReceiptColumns(line);
       var name = cleanReceiptName(cols.name);
+      // '(1+1) 증정'·'2+1 행사'처럼 값 없는 덤 줄: 위 상품 수를 덤만큼 늘려요(1+1 → 2배, 2+1 → 1.5배).
+      var bonus = name.match(/^\(?\s*([1-9])\s*\+\s*([1-9])\s*\)?\s*(증정|행사|덤|사은품)?\s*(상품)?$/);
+      if (bonus && !cols.nums.length) {
+        if (last && last.count) last.count = Math.round(last.count * (Number(bonus[1]) + Number(bonus[2])) / Number(bonus[1]));
+        return;
+      }
       if (DISCOUNT.test(name) && cols.nums.length) {
         var off = amountOf(cols.nums[cols.nums.length - 1]);
         if (last && last.price !== null) last.price = Math.max(0, last.price - Math.abs(off));
