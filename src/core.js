@@ -762,6 +762,17 @@
   }
 
   /** 식단에서 모자란 재료를 모읍니다. [{name, dishes: [요리 이름]}] */
+  /** 만드는 법에 '계란 3개'처럼 양이 적혀 있으면 그 양(2인분 기준)을 돌려줘요. 없으면 null. */
+  function stepAmount(steps, ingredient) {
+    var esc = String(ingredient).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var re = new RegExp('(^|[^가-힣])' + esc + '\\s*(\\d+(?:\\.\\d+)?|반|한|두|세|네)\\s*(개|g|kg|ml|컵|큰술|작은술|대|모|줌|장|쪽|봉지|팩|마리|공기|그릇|알|뿌리)');
+    for (var i = 0; i < (steps || []).length; i++) {
+      var m = String(steps[i]).match(re);
+      if (m) return ({ '반': '0.5', '한': '1', '두': '2', '세': '3', '네': '4' }[m[2]] || m[2]) + m[3];
+    }
+    return null;
+  }
+
   function planShopping(simulatedDays, synonyms, items) {
     var map = {};
     var order = [];
@@ -3194,6 +3205,7 @@
     unusedUrgentItems: unusedUrgentItems,
     simulatePlan: simulatePlan,
     planShopping: planShopping,
+    stepAmount: stepAmount,
     reminderPlan: reminderPlan,
     monthlyStats: monthlyStats,
     shoppingSuggestions: shoppingSuggestions,

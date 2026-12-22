@@ -2237,8 +2237,10 @@
   }
   function ingAmounts(r) {
     var f = servings() / 2;
-    var rows = r.ingredients.filter(function (i) { return D.AMOUNT_2[i]; }).map(function (i) {
-      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(C.scaleStepText(D.AMOUNT_2[i], f)) + '</span></li>';
+    // 만드는 법에 양이 적혀 있으면('계란 3개') 그 양을, 없으면 흔한 양을 써요.
+    var amt = function (i) { return C.stepAmount(r.steps, i) || D.AMOUNT_2[i]; };
+    var rows = r.ingredients.filter(function (i) { return amt(i); }).map(function (i) {
+      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(C.scaleStepText(amt(i), f).replace(/^0\.5\s*(컵|큰술|작은술)/, '반 $1')) + '</span></li>';
     });
     return rows.length ? '<ul class="ing-amounts" aria-label="재료 양">' + rows.join('') + '</ul>' : '';
   }
