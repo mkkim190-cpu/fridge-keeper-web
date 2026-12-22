@@ -934,6 +934,13 @@
     }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요. 유통기한을 ' + C.formatDate(exp) + '로 늦췄어요.' });
   }
 
+  // 장볼 이름: '밥'은 그대로 살 수 없으니 '쌀'로 바꿔요(쌀·즉석밥이 있으면 요리에서 이미 '있음'이에요).
+  function buyNames(list) {
+    var out = [];
+    (list || []).forEach(function (x) { var n = x === '밥' ? '쌀' : x; if (out.indexOf(n) < 0) out.push(n); });
+    return out;
+  }
+
   function inShoppingList(name) {
     var key = C.canonical(name, D.SYNONYMS), base = C.canonical(shopBase(name) || name, D.SYNONYMS);
     return state.shopping.some(function (s) { if (s.done) return false; var k = C.canonical(s.name, D.SYNONYMS); return k === key || k === base || C.canonical(shopBase(s.name) || s.name, D.SYNONYMS) === base; });
@@ -1868,7 +1875,7 @@
       return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '" title="' + esc(h.item.name + ' · ' + C.leftText(left)) + '">' +
         esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
     }).join('');
-    var missingToBuy = m.missing.filter(function (x) { return !inShoppingList(x); });
+    var missingToBuy = buyNames(m.missing).filter(function (x) { return !inShoppingList(x); });
     var key = esc(r.id);
     var actions = '';
     if (opts.ai) {
@@ -4533,7 +4540,7 @@
         if (!rc) { voiceSay('unknown', '어떤 요리인지 못 찾았어요.'); return false; }
         var mc = C.matchRecipes([rc], state.items, today, soonDays(), D.SYNONYMS)[0];
         var miss = mc ? mc.missing : rc.ingredients.slice();
-        var toBuy = miss.filter(function (x) { return !inShoppingList(x); });
+        var toBuy = buyNames(miss).filter(function (x) { return !inShoppingList(x); });
         if (cmd.intent === 'recipe-shop') {
           if (!toBuy.length) { voiceSay('answer', '🛒 ' + esc(rc.name) + ' 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: rc.name + ' 재료는 이미 다 있어요.' }); return true; }
           closeSheet(true); ACTIONS['recipe-shop']({ dataset: { key: rc.id } }); return true;
@@ -5634,7 +5641,7 @@
       var r = findRecipe(el.dataset.key);
       if (!r) return;
       var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
-      var names = (m ? m.missing : r.ingredients).filter(function (x) { return !inShoppingList(x); });
+      var names = buyNames(m ? m.missing : r.ingredients).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {
         names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n) }); });
