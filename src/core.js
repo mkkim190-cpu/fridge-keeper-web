@@ -1178,6 +1178,8 @@
     }
 
     function detect() {
+      // '사과 엄마 줬어'·'두부 이웃한테 나눠 줬어' → 냉장고에서 빼기(먹은 것처럼, 버린 건 아님)
+      if (inItems.length && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t) && !/[?？]|(줄까|줘야|줘도)/.test(t)) return 'eat';
       // '몇 개 있어'·'다 해서 몇 개야' → 냉장고 재료 수
       if (!inItems.length && !inShop.length && /^(냉장고\s*)?(다\s*해서|전부|모두|총|다)?\s*몇\s*개\s*(있어|야|남았어|있지|있나|들었어)\s*\??$/.test(t)) return 'list-ask:fridge';
       // '오늘 며칠이야'·'무슨 요일이야'·'오늘 날짜' → 오늘 날짜(기한을 셀 때 편해요)
@@ -1252,7 +1254,7 @@
       if (/(지출|가계부|쓴\s*돈)/.test(t) && /(취소|지워|삭제|빼|잘못)/.test(t) && !/(전부|다\s*지워|모두)/.test(t)) return 'spend-undo';
       // '식빵에 곰팡이 폈어'·'두부 냄새 이상해'·'우유 맛이 이상해' → 상한 것 같다는 말: 버릴지 물어봐요
       if (inItems.length && /(곰팡|냄새|맛이|상해서|쉬어서|쉬었)/.test(t) && /(버렸|버렸어|버림)\s*$/.test(t)) return 'waste';
-      if (inItems.length && /(곰팡이|곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) && !/(버렸|버릴게|버려\s*줘|버리자)/.test(t)) return 'item-ask';
+      if (inItems.length && /(곰팡이|곰팡|시들|시었|쉬었|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) && !/(버렸|버릴게|버려\s*줘|버리자)/.test(t)) return 'item-ask';
       // '계란 몇 분 삶아'·'라면 몇 분 끓여' → 알맞은 시간 알려 주기(타이머 버튼 같이)
       if (/(몇\s*분|몇\s*초|얼마나|얼마\s*동안)\s*(삶|끓|익|돌려|돌리|쪄|찌|데워|데우)/.test(t) && FOOD_TIMER_RE.test(t.replace(/(몇\s*분|몇\s*초|얼마나|얼마\s*동안)\s*/, ''))) return 'cook-time';
       // '장보기 정리해줘'·'산 거 지워줘'·'체크한 거 지워' → 장보기에서 산 것(체크한 줄)만 지우기
@@ -1574,6 +1576,7 @@
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
           // '계란 두 개 먹었어', '우유 반 마셨어' → 그만큼만 줄여요.
           if (intent === 'eat' || intent === 'waste') {
+            if (intent === 'eat' && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t)) extra.gave = true;
             var cm = t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|g|그램|ml)/);
             if (cm) extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]];
             else if (/(^|\s)반\s*판/.test(t)) extra.amount = 0.5;
