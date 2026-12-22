@@ -140,6 +140,15 @@
   }
 
   /** 냉장고 재료 이름이 레시피 재료에 해당하는지 */
+  // 맛우유·차·주스처럼 종류가 여러 가지인 재료는 말한 이름('바나나우유', '유자차')을 그대로 써요.
+  var KEEP_ALIAS = { '맛우유': true, '차': true, '주스': true };
+  function keptName(preset, title) {
+    if (!KEEP_ALIAS[preset.name]) return preset.name;
+    var t = normalize(title), best = '';
+    (preset.aliases || []).forEach(function (al) { if (normalize(al).length > best.length && t.indexOf(normalize(al)) >= 0) best = al; });
+    return best && best.length <= 8 ? best : preset.name;
+  }
+
   function itemMatches(itemName, ingredient, synonyms) {
     var a = canonical(itemName, synonyms);
     var b = canonical(ingredient, synonyms);
@@ -2666,7 +2675,7 @@
       items.push({
         key: key,
         title: title,
-        name: preset.name,
+        name: keptName(preset, title),
         emoji: preset.emoji,
         category: preset.category,
         location: location,
