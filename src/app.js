@@ -4621,6 +4621,8 @@
         openSettings(); return true;
       case 'close':
         closeSheet(true);
+        // '뒤로'·'이전 화면'이면 전에 보던 탭으로 돌아가요.
+        if (/(뒤로|이전|아까)/.test(cmd.text || '') && ui.prevView && ui.prevView !== ui.view) { setView(ui.prevView); render(); }
         return true;
       case 'sort':
         closeSheet(true);
@@ -5305,6 +5307,7 @@
   function setView(v) {
     if (VIEWS.indexOf(v) < 0) v = 'fridge';
     if (ui.view === v) { window.scrollTo(0, 0); return; }
+    ui.prevView = ui.view;
     ui.view = v;
     if (window.location.hash.replace('#', '') !== v) {
       try { window.history.replaceState(null, '', '#' + v); } catch (e) { window.location.hash = v; }
