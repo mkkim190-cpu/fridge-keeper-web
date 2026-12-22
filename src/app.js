@@ -1343,7 +1343,11 @@
     }
 
     // 상태별로 나누지 않고 고른 정렬대로 한 목록으로 보여 줘요. 기한 상태는 오른쪽 D-day 색으로 보여요.
-    return '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
+    // 기한 지난 재료가 2개 이상이면 한 번에 정리하는 칩을 목록 위에 보여 줘요(되돌리기 가능).
+    var expiredN = items.filter(function (x) { return C.daysLeft(x, today) < 0; }).length;
+    var sweep = expiredN >= 2 ? '<div class="sweep-row"><button class="sweep-chip" data-action="sweep-expired">🧹 기한 지난 ' + expiredN + '개 한 번에 정리</button>' +
+      infoTip('기한이 지난 재료를 모두 \'버림\'으로 기록하고 냉장고에서 빼요. 실수했으면 아래 알림의 되돌리기를 누르세요.', '한 번에 정리 안내') + '</div>' : '';
+    return sweep + '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
   }
 
   function itemRow(it) {
@@ -5385,6 +5389,7 @@
       renderSheet();
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
+    'sweep-expired': function () { runVoice('기한 지난 거 다 버려줘'); },
     'voice-confirm': function () { var pc = ui.pendingCmd; ui.pendingCmd = null; if (pc) { ui.voiceIntent = pc.intent; doVoice(pc); } },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-cook': function (el) {

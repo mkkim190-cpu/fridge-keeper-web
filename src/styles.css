@@ -1564,3 +1564,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .banner.low-stock > p > span[aria-hidden] { display: inline-block; transform-origin: 50% 10%; animation: bell-wiggle 2.4s ease-in-out 0.4s 2; }
 @keyframes bell-wiggle { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 20% { transform: rotate(-12deg); } 30% { transform: rotate(8deg); } 40% { transform: rotate(-5deg); } }
 @media (prefers-reduced-motion: reduce) { .banner.low-stock > p > span[aria-hidden] { animation: none; } }
+
+/* 기한 지난 재료 한 번에 정리 칩 */
+.sweep-row { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+.sweep-chip { border: 0; border-radius: 999px; padding: 7px 14px; background: #ffe9e9; color: #c23b3b; font-weight: 700; font-size: 13px; cursor: pointer; }
+.sweep-chip:active { transform: scale(0.97); }
