@@ -195,6 +195,10 @@
     var n = normalize(title);
     if (!n) return null;
     if (nonFood && nonFood.some(function (w) { return n.indexOf(normalize(w)) >= 0; })) return null;
+    // 편의점 상품 앞 분류 표시: '도)'는 도시락, '샌)'은 샌드위치, '김)'·'삼)'은 김밥, '컵)'은 라면
+    var pre = String(title).trim().match(/^(도|샌|김|삼|컵|면)\)/);
+    var hint = pre && { '도': '도시락', '샌': '샌드위치', '김': '김밥', '삼': '김밥', '컵': '라면', '면': '라면' }[pre[1]];
+    if (hint) { var hp = presets.filter(function (p) { return p.name === hint; })[0]; if (hp) return hp; }
     return bestPresetMatch(title, presets);
   }
 
@@ -2442,7 +2446,7 @@
     return '';
   }
 
-  var RECEIPT_WORDS = /합\s*계|부\s*가\s*세|과\s*세\s*(물품)?|면\s*세\s*(물품)?|영\s*수\s*증|받을\s*금액|거스름|카드\s*승인|승인\s*번호|사업자|POS|계산원|판매\s*금액|결제\s*금액|단\s*가|품\s*목/gi;
+  var RECEIPT_WORDS = /합\s*계|부\s*가\s*세|과\s*세\s*(물품)?|면\s*세\s*(물품)?|영\s*수\s*증|받을\s*금액|거스름|카드\s*승인|승인\s*번호|사업자|POS|계산원|판매\s*금액|결제\s*금액|총\s*구매\s*액|단\s*가|품\s*목/gi;
 
   /** 영수증인지 짐작합니다: 영수증에만 나오는 낱말이 둘 이상이면 영수증으로 봅니다. */
   function isReceiptText(text) {
@@ -2568,6 +2572,8 @@
       var line = raw.slice(0, 160);
       if (RECEIPT_FOOT.test(line.replace(/^\d{1,3}\s+/, ''))) { if (started) ended = true; cur = null; return; }
       var cols = splitReceiptColumns(line);
+      // '2 음)코카콜라 4,000'처럼 맨 앞 한두 자리 숫자 뒤에 편의점 분류 표시가 오면 줄 번호가 아니라 수량이에요.
+      var leadQty = /^[1-9]\d?\s+[가-힣A-Za-z]{1,3}\)/.test(cols.name) ? Number(cols.name.match(/^\d+/)[0]) : 0;
       var name = cleanReceiptName(cols.name);
       // '(1+1) 증정'·'2+1 행사'처럼 값 없는 덤 줄: 위 상품 수를 덤만큼 늘려요(1+1 → 2배, 2+1 → 1.5배).
       var bonus = name.match(/^\(?\s*([1-9])\s*\+\s*([1-9])\s*\)?\s*(증정|행사|덤|사은품)?\s*(상품)?$/);
@@ -2595,7 +2601,7 @@
       if (RECEIPT_SKIP.test(name) || NOISE.test(name) || isStoreLine || /\d{1,2}\s*:\s*\d{2}/.test(line) || FULL_DATE.test(line) || parseDateIn(line, today)) { cur = null; return; }
       if (name.length < 2) return;
       var v = readReceiptNumbers(cols.nums);
-      var row = { title: name + (v.weight ? ' ' + v.weight + 'kg' : ''), count: v.count, price: v.price !== null && v.price > 0 ? v.price : null, date: date };
+      var row = { title: name + (v.weight ? ' ' + v.weight + 'kg' : ''), count: v.count || leadQty, price: v.price !== null && v.price > 0 ? v.price : null, date: date };
       rows.push(row);
       started = true;
       last = row;
