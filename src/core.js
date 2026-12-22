@@ -1480,6 +1480,10 @@
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
           var kind = KIND_WORDS.filter(function (k) { return k[1].test(t); })[0];
+          // '김치찌개 사 먹었어 9000원'·'짜장면 시켜 먹었어 8000원' → 재료 장보기가 아니라 외식·배달로 적어요.
+          if (!kind && inRecipes.length && /(사\s*먹|시켜|배달|외식|먹고\s*왔)/.test(t)) {
+            return out('spend', Object.assign(extra, { amount: amount, name: inRecipes[0] + (/(시켜|배달)/.test(t) ? ' 배달' : ' 외식'), foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+          }
           var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
           return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
