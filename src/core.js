@@ -1090,6 +1090,19 @@
     var shopNames = (ctx.shopping || []).map(function (n) {
       return String(n).replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*\S+$/, '').trim() || String(n);
     });
+    // '김치냉장고 보여줘' → 그 냉장고로, '김치냉장고에 두부 넣어줘' → 두부를 그 냉장고에. 냉장고 이름이 재료 이름(김치)보다 먼저예요.
+    var fridgeHit = null;
+    if (ctx.fridges && ctx.fridges.length > 1) {
+      fridgeHit = ctx.fridges.filter(function (f) { return f && String(f).length >= 2 && t.indexOf(f) >= 0; })
+        .sort(function (a, b) { return b.length - a.length; })[0] || null;
+      if (fridgeHit) {
+        var fRest = t.split(fridgeHit).join(' ').replace(/^\s*(에서|에|으로|로|은|는|을|를|이|가)(?=\s|$)/, '').replace(/\s+/g, ' ').trim();
+        if (/^((으로|로)\s*)?(보여\s*줘|보여|봐|볼래|열어\s*줘?|바꿔\s*줘?|가\s*줘|가자|보자|화면|뭐\s*있어\??)?\s*[.!?]?$/.test(fRest)) {
+          return { intent: 'fridge-switch', text: raw, name: fridgeHit, order: null, all: false };
+        }
+        if (/(넣어|넣을|넣었|담아|뒀어|보관)/.test(fRest)) t = fRest; else fridgeHit = null;
+      }
+    }
     var presetNames = [];
     (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
     var inItems = mentionedNames(t, itemNames);
@@ -1457,6 +1470,7 @@
 
     function buildIntent(intent, fromLearned) {
       var extra = fromLearned ? { learned: true } : {};
+      if (fridgeHit && intent === 'add') extra.fridge = fridgeHit;
       if (intent && intent.indexOf('nav:') === 0) {
         var navExtra = { view: intent.slice(4) };
         if (navExtra.view === 'fridge') {
