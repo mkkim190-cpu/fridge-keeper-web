@@ -1569,3 +1569,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .sweep-row { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
 .sweep-chip { border: 0; border-radius: 999px; padding: 7px 14px; background: #ffe9e9; color: #c23b3b; font-weight: 700; font-size: 13px; cursor: pointer; }
 .sweep-chip:active { transform: scale(0.97); }
+/* 어두운 화면: 정리 칩·뜯음 표시를 덜 눈부시게 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sweep-chip { background: rgba(255, 107, 107, 0.16); color: #ff9a9a; }
+  :root:not([data-theme="light"]) .opened-tag { background: rgba(255, 176, 64, 0.18); color: #ffc46b; }
+}
+:root[data-theme="dark"] .sweep-chip { background: rgba(255, 107, 107, 0.16); color: #ff9a9a; }
+:root[data-theme="dark"] .opened-tag { background: rgba(255, 176, 64, 0.18); color: #ffc46b; }
