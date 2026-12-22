@@ -3878,7 +3878,7 @@
           var ids = hit.map(function (x) { return x.id; });
           if (cmd.intent === 'shop-remove') state.shopping = state.shopping.filter(function (x) { return ids.indexOf(x.id) < 0; });
           else state.shopping = state.shopping.map(function (x) { return ids.indexOf(x.id) >= 0 ? Object.assign({}, x, { done: true }) : x; });
-        }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
+        }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? C.josa(hit[hit.length - 1].name, '을', '를') + ' 장보기에서 뺐어요.' : C.josa(hit[hit.length - 1].name, '을', '를') + ' 샀다고 표시했어요.') });
         return true;
       }
       case 'today-ask': {

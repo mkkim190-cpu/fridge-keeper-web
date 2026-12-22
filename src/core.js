@@ -1191,11 +1191,15 @@
       if (!change) return r;
       var strongQ = /\?\s*$/.test(raw) || /까(요)?\s*$/.test(t) || /(었|았|했|였|됐|는|었는|했는)(나|니|냐)(요)?\s*$/.test(t);
       var weakQ = /(야|도)\s*(돼|되|될까|되나|하나|할까)(요)?\s*$/.test(t);
+      // '콩나물 안 사도 돼'는 묻는 말이 아니라 빼라는 말이에요.
+      if (r.intent === 'shop-remove' && /안\s*사도\s*(돼|되)/.test(t) && !strongQ) return r;
       if (strongQ || (weakQ && !/^(add|shop-add)$/.test(r.intent))) return { intent: 'confirm', text: raw, cmd: r };
       return r;
     }
 
     function detect() {
+      // '콩나물 안 사도 돼'·'양파 필요 없어' → 장보기에서 빼기('이미 있어'는 묻는 말일 수도 있어 찾기로 둬요)
+      if (inShop.length && !/[?？]|(사야\s*돼|살까|있나|있어\?)/.test(t) && (/(안\s*사도\s*(돼|되|된다)|안\s*살래|안\s*사기로|사지\s*말자|필요\s*없어|필요\s*없다)/.test(t))) return 'shop-remove';
       // '안 매운 거 뭐 있어'·'애들 먹을 거 추천' → 안 매운 요리 추천
       if (!inItems.length && /(안\s*매운|맵지\s*않은|순한|애들\s*(먹을|먹기|이랑)|아이\s*(먹을|반찬))\s*(거|것|요리|음식|반찬|메뉴)?/.test(t) && !/(샀|넣|버렸|먹었|식단|짜\s*줘|일주일)/.test(t)) return 'recommend';
       // '뜯은 거 뭐 있어'·'개봉한 재료' → 뜯어 둔 재료 목록
@@ -1391,7 +1395,7 @@
       if (/(백업|로그아웃|내\s*정보)/.test(t)) return 'settings';
       if (/(제일|가장)\s*(비싼|비쌌)/.test(t)) return 'spend-top';
       if (/^(오늘|어제|이번\s*주|이번\s*달)\s*(쓴|나간)\s*(돈|거|금액)/.test(t)) return 'spend-ask';
-      if (/(마트|시장|장)\s*(가서|가면|갈\s*건데)/.test(t) && /(뭐|뭘|무엇)/.test(t)) return 'list-ask:shopping';
+      if (/(마트|시장|장|편의점)\s*(가서|가면|갈\s*건데|가는데|왔는데|왔어|가는\s*길)/.test(t) && /(뭐|뭘|무엇|살\s*거)/.test(t)) return 'list-ask:shopping';
       if (/(제일|가장|많이)\s*(많이\s*)?(쓴|나간|썼)/.test(t) || /(어디에|어디서|뭐에)\s*(제일|가장|많이)?\s*(썼|쓰|나갔)/.test(t)) return 'spend-top';
       if ((inItems.length || inShop.length) && /(얼마(였|야|예요|지|더라|에\s*샀|주고|해)|값|가격)/.test(t) && !/(썼|남았|남은|식비|예산|원\s*(어치)?\s*(샀|썼))/.test(t)) return 'price-ask';
       if (/(오늘|어제)\s*(뭐|뭘|무엇)\s*(샀|사)/.test(t)) return 'spend-ask';
