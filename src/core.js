@@ -3060,7 +3060,8 @@
 
   /** 받침에 따라 을/를, 이/가 등을 고릅니다. josa('우유', '을', '를') → '를' */
   function josa(word, withBatchim, without) {
-    var w = String(word || '');
+    // 끝의 괄호·따옴표·마침표는 건너뛰고 읽어요: '1월 22일 (금)' → '금'
+    var w = String(word || '').replace(/[\s)\]'"”’.!?]+$/, '');
     var code = w.charCodeAt(w.length - 1);
     if (code >= 0xac00 && code <= 0xd7a3) {
       var jong = (code - 0xac00) % 28;
