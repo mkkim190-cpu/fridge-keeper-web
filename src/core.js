@@ -2618,6 +2618,8 @@
         qty = count * q.packs * (q.pieces || 1);
         // '감자 1봉지'·'양파 1망'처럼 낱개(개) 재료를 묶음으로 말하면 그 단위 그대로 적어요.
         if (unit === '개' && q.countUnit && /^(봉지|봉|팩|망|박스|통)$/.test(q.countUnit) && !q.pieces) unit = q.countUnit === '봉' ? '봉지' : q.countUnit;
+        // '시금치 한 단'·'마늘 한 통'처럼 묶음 단위를 말하면 재료 기본 단위(봉) 대신 말한 단위로 적어요.
+        else if (q.countUnit && !q.pieces && unit !== q.countUnit && /^(단|통|포기|송이|묶음|망|박스)$/.test(q.countUnit)) unit = q.countUnit;
       }
       var key = normalize(cleanTitle(title)) + '|' + date;
       if (inList[key]) return;
