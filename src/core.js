@@ -969,6 +969,17 @@
     return c >= 0 && c < 11172 ? Math.floor(c / 588) : -1;
   }
 
+  /** 뜯고 나면 며칠 안에 먹는 게 좋은지(대략). 모르면 null — 기한을 바꾸지 않아요. */
+  function openedDays(name) {
+    var n = String(name || '');
+    if (/(우유|두유|생크림|휘핑|주스|요거트|요구르트|떠먹는|어묵)/.test(n)) return 3;
+    if (/(두부|순두부|콩나물|숙주|회|연어|조개|굴|새우)/.test(n)) return 2;
+    if (/(햄|소시지|베이컨|맛살|게살|슬라이스\s*치즈|닭가슴살)/.test(n)) return 4;
+    if (/(치즈|버터|크림치즈)/.test(n)) return 14;
+    if (/(통조림|참치캔|옥수수캔|스팸|캔)/.test(n)) return 2;
+    return null;
+  }
+
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   function mentionedNames(text, names) {
     var n = normalize(text);
@@ -1184,6 +1195,8 @@
     }
 
     function detect() {
+      // '우유 뜯었어'·'김치 개봉했어'·'참치캔 땄어' → 뜯은 날 적고, 빨리 상하는 건 기한 당기기
+      if (inItems.length && /(뜯었|개봉했|개봉함|땄어|땄다|뚜껑\s*(열었|땄))/.test(t) && !/[?？]|(뜯을까|해도|돼\s*$)/.test(t)) return 'opened';
       // '대파 냉동했어'·'고기 냉동시켰어'(주문 아님) → 있는 건 냉동실로 옮기고, 없는 건 냉동실에 넣기
       if (/냉동\s*(했|시켰|해\s*뒀|해\s*놨)/.test(t) && !/[?？]|(할까|해도)/.test(t)) { if (inItems.length) return 'freeze'; if (inPresets.length || /^[가-힣a-zA-Z]{2,10}\s+냉동/.test(t)) return 'add'; }
       // '우유 2500원이었어'·'계란 한 판에 6900원 줬어' → 냉장고에 있는 재료면 그 값으로 적기(가계부가 아니라 가격)
@@ -1571,6 +1584,7 @@
       if (intent === 'spend-remove') return out('spend-remove', Object.assign(extra, { amount: amount }));
       if (intent === 'plan-days') return out('plan-days', Object.assign(extra, { days: /(3|삼)\s*일|사흘/.test(t) ? 3 : /(5|오)\s*일|닷새/.test(t) ? 5 : 7 }));
       if (intent === 'item-open') return out('item-open', Object.assign(extra, { names: inItems.slice(0, 1) }));
+      if (intent === 'opened') return out('opened', Object.assign(extra, { names: inItems.slice(0, 1) }));
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
@@ -1779,7 +1793,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -3151,6 +3165,7 @@
     normalizeItem: normalizeItem,
     normalizeState: normalizeState,
     parseBackup: parseBackup,
+    openedDays: openedDays,
     josa: josa
   };
 });

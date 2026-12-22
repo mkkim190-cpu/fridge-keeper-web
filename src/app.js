@@ -976,6 +976,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🫙', title: '"우유 뜯었어"라고 말해 보세요', text: '뜯은 날을 적고, 우유·두부·햄처럼 뜯으면 빨리 상하는 건 유통기한을 당겨 줘요. "대파 냉동했어"도 알아들어요', action: 'voice-open' },
     { emoji: '🥚', title: '양을 더 정확하게 알아들어요', text: '"계란 반판"(15개), "두부 2모 반", "감자 하나 반 먹었어", "우유 3분의 2 남았어", "고구마 한 봉지", "계란 2개 옆집 줬어". 처음 보는 재료("마카롱 샀어")도 넣어 줘요', action: 'voice-open' },
     { emoji: '💬', title: '이런 말도 알아들어요', text: '"양파 말고 대파"(장보기 바꿔 담기), "짜장면 시켜 먹었어"(냉장고 그대로), "김치냉장고 보여줘", "전부 보여줘", "조용히 해", "오늘 며칠이야"', action: 'voice-open' },
     { emoji: '🗣️', title: '더 많은 말을 알아들어요', text: '"돼지고기 꺼냈어"(해동), "대파 실온에 뒀어"(옮기기), "두부 내일까지야"(기한), "우유 가격 2500원으로 해줘"(가격), "김치 새로 담갔어", "오늘 장 본 거 정리해줘"', action: 'voice-open' },
@@ -2537,7 +2538,7 @@
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
         '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(original)) + '</span>' +
         '<div class="txt"><div class="left">' + esc(C.leftText(left)) + '</div>' +
-        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatDate(original.boughtAt) + ' 산 것' : '')) + '</div></div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatDate(original.boughtAt) + ' 산 것' : '') + (original.openedAt ? ' · ' + C.formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
         '<span class="tape" aria-hidden="true">' + esc(C.dday(left)) + '</span></div>' +
         '<div class="status-actions">' +
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
@@ -3880,6 +3881,20 @@
         commit(function () {
           state.shopping = state.shopping.map(function (x) { return x.id === swHit.id ? Object.assign({}, x, { name: cmd.to }) : x; });
         }, { msg: '🛒 ' + swHit.name + ' 대신 ' + cmd.to + C.josa(cmd.to, '을', '를') + ' 담았어요.' });
+        return true;
+      }
+      case 'opened': {
+        // 뜯는 건 보통 새것: 아직 안 뜯었고 기한이 남은 것 중 기한이 가장 빠른 것
+        var opRank = function (x) { return (x.openedAt ? 2 : 0) + (x.expiresAt && x.expiresAt < today ? 1 : 0); };
+        var op = itemsByName((cmd.names || [])[0] || '').slice().sort(function (a, b) { return opRank(a) - opRank(b) || String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0];
+        if (!op) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        closeSheet(true);
+        var od = C.openedDays(op.name), oexp = od ? C.addDays(today, od) : null;
+        var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
+        commit(function () {
+          var x = state.items.find(function (y) { return y.id === op.id; }); if (!x) return;
+          x.openedAt = today; if (pull) x.expiresAt = oexp;
+        }, { msg: '🫙 ' + op.name + ' 뜯은 날을 적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + C.formatDate(oexp) + '까지로 당겼어요.' : '') });
         return true;
       }
       case 'item-open': {
