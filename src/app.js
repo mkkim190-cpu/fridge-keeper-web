@@ -2641,7 +2641,11 @@
 
 
     var quick = [[3, '+3일'], [7, '+1주'], [14, '+2주'], ['1m', '+1달'], ['3m', '+3달'], ['none', '기한 없음']];
+    // 기한 없이 적어 둔 재료면 산 날(없으면 오늘)부터 보통 기한을 한 번에 넣는 칩을 먼저 보여 줘요.
+    var usualP = editing && !d.expiresAt ? C.findPreset(d.name, D.PRESETS) : null;
+    var usualTo = usualP && usualP.days ? C.addDays(C.isISODate(d.boughtAt) ? d.boughtAt : today, usualP.days) : '';
     html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
+      (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + usualP.days + '일, ' + esc(C.formatDate(usualTo)) + '까지">✨ 보통 ' + usualP.days + '일 · ' + esc(C.formatShortDate(usualTo)) + '</button>' : '') +
       quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
       '</div><p class="hint" id="exp-hint">' + esc(expiryHint(d.expiresAt)) + '</p></div>';
 
@@ -5398,6 +5402,7 @@
       var v = el.dataset.value;
       var d = ui.sheet.draft;
       if (v === 'none') d.expiresAt = '';
+      else if (v.indexOf('to:') === 0) d.expiresAt = v.slice(3);
       else if (v === '1m') d.expiresAt = C.addMonths(today, 1);
       else if (v === '3m') d.expiresAt = C.addMonths(today, 3);
       else d.expiresAt = C.addDays(today, Number(v));

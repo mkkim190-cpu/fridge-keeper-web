@@ -1600,3 +1600,5 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .recipe-head .fav-btn { grid-area: fav; }
   .recipe-head .match { grid-area: match; padding: 2px 6px; }
 }
+/* 재료 고치기: 기한 없는 재료에 '보통 N일' 칩 */
+.chip-usual { background: var(--accent-soft); color: var(--accent); font-weight: 700; border-color: transparent; }
