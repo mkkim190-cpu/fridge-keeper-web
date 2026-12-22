@@ -1230,7 +1230,7 @@
       // '우유 뜯었어'·'김치 개봉했어'·'참치캔 땄어' → 뜯은 날 적고, 빨리 상하는 건 기한 당기기
       if (inItems.length && /(뜯었|개봉했|개봉함|땄어|땄다|뚜껑\s*(열었|땄))/.test(t) && !/[?？]|(뜯을까|해도|돼\s*$)/.test(t)) return 'opened';
       // '대파 냉동했어'·'고기 냉동시켰어'(주문 아님) → 있는 건 냉동실로 옮기고, 없는 건 냉동실에 넣기
-      if (/냉동\s*(했|시켰|해\s*뒀|해\s*놨)/.test(t) && !/[?？]|(할까|해도)/.test(t)) { if (inItems.length) return 'freeze'; if (inPresets.length || /^[가-힣a-zA-Z]{2,10}\s+냉동/.test(t)) return 'add'; }
+      if (/(냉동\s*(했|시켰|해\s*뒀|해\s*놨)|얼렸|얼려\s*(뒀|놨))/.test(t) && !/[?？]|(할까|해도|었나|었던가|나\s*$|던가\s*$)/.test(t)) { if (inItems.length) return 'freeze'; if (inPresets.length || /^[가-힣a-zA-Z]{2,10}\s+냉동/.test(t)) return 'add'; }
       // '우유 2500원이었어'·'계란 한 판에 6900원 줬어' → 냉장고에 있는 재료면 그 값으로 적기(가계부가 아니라 가격)
       if (inItems.length === 1 && hasWon && /원\s*(이었어|였어|이더라|하더라|이야|짜리였어)/.test(t) && !/(썼|나갔|결제|장\s*봤|가계부)/.test(t)) return 'price-set';
       // '계란 얼마 남았어'(돈 아님) → 몇 개 남았는지, '계란 상온에 둬도 돼' → 보관법, '우유 몇 번 샀어' → 산 기록
@@ -1621,7 +1621,7 @@
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
-          var loc = /(냉동|얼린|얼려)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
+          var loc = /(냉동|얼린|얼려|얼렸)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           // '양파 한 망'·'귤 두 박스' → 숫자로, '10키로' → 10kg, 고기 '한 근' → 600g('반 근' 300g)
@@ -1659,7 +1659,7 @@
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
-          var names = inItems.length ? inItems : (intent === 'search' && inPresets.length && /(나|던가|\?)\s*$/.test(t)) ? inPresets.slice() : namesFor();
+          var names = inItems.length ? inItems : (intent === 'search' && inPresets.length && (/(나|던가|\?)\s*$/.test(t) || /몇\s*(개|모|병|팩|봉|단|통|판|알|마리)/.test(t))) ? inPresets.slice() : namesFor();
           // '이거 버려'처럼 가리키는 말만 있으면 이름이 없는 것으로 봐요.
           names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
           // '다 버려'·'전부 다 먹었어'처럼 재료 이름 없이 '다·전부'만 있으면 이름이 없는 것으로 봐요(무엇인지 되물어요).
