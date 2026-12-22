@@ -278,6 +278,13 @@
   function round2(n) { return Math.round(n * 100) / 100; }
 
   /** 한 단위 사용. 다 쓰면 finished:true */
+  // '계란 3개 남으면 알려줘'로 정한 개수(alerts: { 재료 이름: 개수 }) 아래로 이번에 처음 내려갔으면 그 개수, 아니면 0.
+  function lowAlertHit(item, newQty, alerts, synonyms) {
+    if (!item || !alerts) return 0;
+    var th = Number(alerts[canonical(item.name, synonyms)]);
+    return th > 0 && Number(newQty) <= th && Number(item.qty) > th ? th : 0;
+  }
+
   function applyUse(item, amount) {
     var qty = round2((Number(item.qty) || 0) - amount);
     if (qty <= 0) return { item: null, finished: true };
@@ -2986,6 +2993,7 @@
     summarize: summarize,
     isBulkUnit: isBulkUnit,
     applyUse: applyUse,
+    lowAlertHit: lowAlertHit,
     formatQty: formatQty,
     matchRecipes: matchRecipes,
     rankForDay: rankForDay,

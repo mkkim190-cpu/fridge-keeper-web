@@ -1107,10 +1107,7 @@
   }
 
   // '계란 3개 남으면 알려줘'로 정해 둔 개수 아래로 처음 내려갔는지(먹기 버튼·말·요리 기록 모두 같은 기준)
-  function lowAlertHit(item, newQty) {
-    var th = (state.lowAlerts || {})[C.canonical(item.name, D.SYNONYMS)];
-    return th > 0 && Number(newQty) <= th && Number(item.qty) > th ? th : 0;
-  }
+  function lowAlertHit(item, newQty) { return C.lowAlertHit(item, newQty, state.lowAlerts, D.SYNONYMS); }
 
   function useOne(id) {
     var item = findItem(id);
