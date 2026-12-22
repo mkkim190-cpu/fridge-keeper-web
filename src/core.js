@@ -1163,7 +1163,9 @@
       // '곧 떨어지는 거 뭐 있어', '떨어져 가는 거 장보기에 담아줘'(이름 없이) / '계란 곧 떨어져'(이름 있으면 장보기)
       var lowWord = /(곧|거의|슬슬)\s*(떨어지|떨어져|바닥|다\s*떨어)|떨어져\s*가는|떨어질\s*것|바닥\s*나는/;
       if (lowWord.test(t) && !inItems.length && !inPresets.length) return 'low-stock';
-      if (lowWord.test(t) && inItems.length && !/[?？]|(까|나|니|지)\s*$/.test(t)) return 'shop-add';
+      var lowAsk = /[?？]|(까|나|니|지|냐|어\?)\s*$/.test(t);
+      if (lowWord.test(t) && (inItems.length || inPresets.length) && lowAsk) return 'search';
+      if (lowWord.test(t) && (inItems.length || inPresets.length)) return 'shop-add';
       // '개수 알림 뭐 있어', '남으면 알려 주는 거 보여줘', '개수 알림 다 꺼줘'(재료 이름 없이)
       if (!inItems.length && /개수\s*알림|남으면\s*알려\s*주는/.test(t)) return 'low-list';
       // '계란 표시 없애줘'·'계란 기록 지워줘'·'우유 기한 지워줘' → 재료 자체를 지우지 않고 그 재료를 보여 줘요(무엇을 바꿀지 거기서 골라요)
@@ -1632,6 +1634,7 @@
           }
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
+          if (!inItems.length && inPresets.length && /(곧|거의|슬슬)\s*떨어|떨어져\s*가/.test(t)) return out('shop-add', Object.assign(extra, { names: inPresets.slice(), low: true }));
           if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
           if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
