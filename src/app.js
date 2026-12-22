@@ -1373,6 +1373,8 @@
     // 남은 날은 오른쪽 D-day가 보여 주니, 아래 줄은 짧게: "냉장 1봉 · 메모"
     var meta = [(currentFridge() === 'all' && fridgeById(it.fridgeId) ? fridgeById(it.fridgeId).name + ' · ' : '') + (ui.location === 'all' ? D.locationLabel(it.location) + ' ' : '') + C.formatQty(it.qty, it.unit)];
     if (it.memo) meta.push(it.memo);
+    // 같은 이름이 여러 개면(우유 3개) 산 날로 서로 구분해요.
+    else if (C.isISODate(it.boughtAt) && state.items.some(function (o) { return o !== it && o.name === it.name; })) meta.push(C.formatShortDate(it.boughtAt).replace(/\(.\)$/, '') + ' 산');
     var finishes = C.isBulkUnit(it.unit) || Number(it.qty) <= 1;
     var useLabel = finishes ? '다 먹음' : '−1' + it.unit;
     var useAria = finishes ? it.name + ' 다 먹음' : it.name + ' 1' + it.unit + ' 먹음';
