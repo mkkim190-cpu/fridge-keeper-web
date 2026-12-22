@@ -1601,8 +1601,9 @@
       html += '<div class="tip plan-unused"><p class="row-tip"><span>⏰ 식단에 없는 임박 재료</span>' + infoTip('식단에 넣지 못한, 기한이 가까운 재료예요. 먼저 먹거나 냉동실로 옮기면 버리지 않아요.', '임박 재료') + '</p>' +
         '<div class="chips wrap">' + unused.slice(0, 4).map(function (it) {
           var fz = canFreeze(it);
-          return '<span class="chip">' + esc(it.name) + ' · ' + esc(C.dday(C.daysLeft(it, today))) + '</span>' +
-            (fz ? '<button class="btn btn-sm" data-action="voice-try" data-value="' + esc(it.name + ' 얼려줘') + '">🧊 얼리기</button>' : '');
+          // 재료와 얼리기 버튼을 한 덩어리로 묶어 줄이 바뀌어도 떨어지지 않게 해요.
+          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' + esc(it.name) + ' <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
+            (fz ? '<button class="unused-freeze" data-action="voice-try" data-value="' + esc(it.name + ' 얼려줘') + '" aria-label="' + esc(it.name) + ' 얼리기">🧊 얼리기</button>' : '') + '</span>';
         }).join('') + '</div></div>';
     }
 

@@ -1512,3 +1512,11 @@ details.medals > summary .hint { margin-left: 4px; }
 
 /* 설정 회색 칸 안의 칩이 바탕과 같은 색이라 버튼처럼 안 보이던 것 */
 .avoid-sug .chip { background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+
+/* 식단에 없는 임박 재료: 재료 + 얼리기 버튼을 한 알약으로 */
+.unused-pill { display: inline-flex; align-items: stretch; border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); overflow: hidden; font-size: var(--fs-sm); }
+.unused-name { padding: 7px 12px; white-space: nowrap; }
+.unused-name .shop-emoji { width: auto; margin-right: 5px; }
+.unused-name b { color: var(--warn); font-weight: 700; margin-left: 2px; }
+.unused-freeze { border: 0; border-left: 1px solid var(--line, rgba(0,0,0,.08)); background: transparent; color: var(--ink); padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.unused-freeze:active { background: var(--surface-2); }
