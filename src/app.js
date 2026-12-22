@@ -3838,6 +3838,18 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'incoming': {
+        var inSh = state.shopping.filter(function (x) { return !x.done && names.some(function (n) { var k = C.canonical(n, D.SYNONYMS); return k === C.canonical(x.name, D.SYNONYMS) || k === C.canonical(shopBase(x.name), D.SYNONYMS); }); });
+        var inN = names.join(', '), inJ = C.josa(names[names.length - 1], '은', '는');
+        var inSay = '도착하면 "' + names[0] + ' 왔어"라고 말해 주세요. 그때 냉장고에 넣을게요.';
+        if (inSh.length) {
+          closeSheet(true);
+          commit(function () { inSh.forEach(function (x) { x.done = true; }); }, { msg: '🚚 ' + inN + inJ + ' 오는 중이라 장보기에서 체크했어요. ' + inSay });
+          return true;
+        }
+        voiceSay('answer', '🚚 ' + esc(inN + inJ + ' 아직 안 왔으니 냉장고에는 넣지 않을게요. ' + inSay), { say: inSay });
+        return true;
+      }
       case 'keep-as-is': {
         var kaN = names.join(', ');
         var kaHas = names.some(function (n) { return itemsByName(n).length; });
