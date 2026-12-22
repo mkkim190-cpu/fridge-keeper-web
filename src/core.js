@@ -1147,6 +1147,7 @@
       // '우유 메모 저지방'·'두부 메모해줘 국거리용' → 그 재료 메모, '우유 두 번 넣었어' → 하나 빼기
       if (inItems.length && /메모/.test(t) && !/(장보기|사야|사와|살\s*거)/.test(t) && t.replace(/.*메모\s*(해\s*줘|해|로|는|:)?\s*/, '').trim().length) return 'memo-set';
       if (inItems.length && /(두\s*번|중복|겹쳐|또)\s*(넣었|들어갔|추가|적었)/.test(t)) return 'item-dup';
+      if (inItems.length && /(유통\s*기한|기한|날짜)\s*(을|를)?\s*(바꿔|고쳐|수정|바꾸)/.test(t) && !/\d/.test(t)) return 'item-open';
       // 재료 하나 다루기: '우유 정보 보여줘'(창 열기), '우유 잘못 넣었어'(지우기), '우유 냉장실로'(옮기기), '우유 개수 3개'.
       if (inItems.length && /(수정|정보|자세히|편집|고칠래|열어\s*(줘|봐)?$|보여\s*줘$)/.test(t) && !/(바꿔|으로|로\s|\d|먹|버렸|샀|넣어|얼려|장보기|만드는|레시피)/.test(t) && t.length < 16) return 'item-open';
       if (inItems.length && /잘못\s*(넣었|넣음|들어갔|추가)/.test(t)) return 'item-remove';
@@ -1169,7 +1170,7 @@
       // 이미 있는 재료를 '냉동실에 넣어'라고 하면(새로 샀다는 말 없이) 냉동실로 옮겨요.
       if (inItems.length && /(냉동실에|냉동실로|냉동)\s*(넣어|넣을|둬|보관)/.test(t) && !/(샀|사\s*왔|사서|새로|(^|\s)더(\s|$)|추가|[0-9]|(한|두|세|하나)\s*(개|모|팩|봉|병|통)?\s*더)/.test(t) && !/(^|\s)(한|두|세|네)\s*(개|모|팩|봉|병|통)/.test(t)) return 'freeze';
       // '두부 버려야 돼?', '우유 상했나?', '계란 얼려도 돼?' 는 물어보는 말이라 바로 버리거나 얼리지 않고 대답만 해요.
-      if (inItems.length && !/(버리지|먹지|지우지|빼지|얼리지)\s*마/.test(t) && (/(버려야|버릴까|버려도|상했나|상했을까|상한\s*거\s*(야|아니|같)|언제\s*버려|먹어도\s*(돼|되|될)|먹을\s*수\s*있|괜찮(아|을까|나)|얼려도|얼릴\s*수|얼려야|빼야\s*(돼|되|하)|다\s*먹었나|먹을까)/.test(t))) return 'item-ask';
+      if (inItems.length && !/(버리지|먹지|지우지|빼지|얼리지)\s*마/.test(t) && (/(상한\s*것\s*같|상한\s*듯|냄새\s*(나|가\s*나|이\s*이상)|곰팡이|오래\s*(됐나|된\s*거\s*같|된\s*듯)|버려야|버릴까|버려도|상했나|상했을까|상한\s*거\s*(야|아니|같)|언제\s*버려|먹어도\s*(돼|되|될)|먹을\s*수\s*있|괜찮(아|을까|나)|얼려도|얼릴\s*수|얼려야|빼야\s*(돼|되|하)|다\s*먹었나|먹을까)/.test(t))) return 'item-ask';
       // '라면 4분'·'만두 7분만'처럼 요리 이름 + 시간만 말하면 타이머
       if (FOOD_TIMER_RE.test(t) && /^\S+(\s\S+)?\s*(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*분(\s*\d+\s*초)?\s*(만|동안)?\s*$/.test(t)) return 'timer';
       // '오늘 장 볼 거 알려줘'
@@ -1288,7 +1289,11 @@
       if ((/(식단)/.test(t) && /(짜|만들|세워|다시|새로|추천)/.test(t)) || (/(메뉴|끼니)/.test(t) && /(일주일|주간|며칠)/.test(t) && /(짜|만들|세워)/.test(t))) return 'plan-make';
       if ((inItems.length || inPresets.length) && /(으로|로|랑|하고|넣고)/.test(t) && /(뭐|만들|해\s*먹|요리|레시피|할\s*수)/.test(t) && !inRecipes.length) return 'recommend-with';
       if (/[0-9]+\s*분\s*(안|이내|만에)/.test(t) && /(만들|해\s*먹|요리|먹을|거)/.test(t) || /(뭐\s*(해\s*)?먹|뭘\s*먹|뭐\s*만들|메뉴\s*추천|요리\s*추천|추천\s*해|배고파|저녁\s*뭐|점심\s*뭐|아침\s*뭐|할\s*만한|먹을\s*만한|파먹기\s*할|뭐\s*할까)/.test(t)) return 'recommend';
-      if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었)/.test(t)) return 'cook';
+      if (inRecipes.length && /(해\s*먹었|만들어\s*먹었|요리했|해\s*먹음|만들었|끓였|끓여\s*먹었|볶아\s*먹었|구워\s*먹었)/.test(t)) return 'cook';
+      // '김치찌개 시켜 먹었어'·'사 먹었어'는 냉장고 재료를 쓰지 않았으니 아무것도 빼지 않아요(금액이 있으면 위에서 가계부로 가요).
+      if (inRecipes.length && /(시켜\s*먹|사\s*먹|배달|외식)/.test(t) && !amount) return 'eat-out';
+      // '김치찌개 먹었어'처럼 요리 이름을 먹었다고 하면 그 요리를 한 걸로 봐요(재료 '김치'만 빼지 않게).
+      if (inRecipes.length && /먹었/.test(t) && !/(시켜|사\s*먹|배달|외식|사\s*와)/.test(t)) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
       if (inItems.length && /(유통기한|기한|소비기한)/.test(t) && /(늘려|연장|미뤄|더\s*(줘|해))/.test(t)) return 'expiry';
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
@@ -1339,6 +1344,7 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
+      if (intent === 'eat-out') return out('eat-out', Object.assign(extra, { name: inRecipes[0] || null }));
       if (intent === 'shop-qty') {
         var KNQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
         var qm = t.match(new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)'));
@@ -1497,7 +1503,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

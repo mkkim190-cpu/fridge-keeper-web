@@ -3512,6 +3512,10 @@
         }, { msg: '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
         return true;
       }
+      case 'eat-out':
+        // 시켜 먹거나 사 먹은 건 냉장고 재료를 쓰지 않았으니 그대로 둬요.
+        voiceSay('answer', '😋 ' + (cmd.name ? esc(cmd.name) + ' ' : '') + '맛있게 드셨어요! 냉장고 재료는 그대로 뒀어요. 얼마였는지 말하면 가계부에 적어 드려요 (예: "' + (cmd.name ? esc(cmd.name) + ' ' : '배달 ') + '9000원").');
+        return true;
       case 'memo-set': {
         var mi = names.length ? itemsByName(names[0])[0] : null;
         if (!mi || !cmd.memo) { voiceSay('unknown', '예: "두부 메모 국거리용"처럼 말해 주세요.'); return false; }
