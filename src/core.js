@@ -1157,6 +1157,15 @@
     var presetNames = [];
     (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
     var inItems = mentionedNames(t, itemNames);
+    // '콜라 마셨어'인데 냉장고엔 '탄산음료'로 들어 있으면 같은 재료로 봐요(다른 이름 → 기본 이름).
+    if (!inItems.length && ctx.presets && /(마셨|마심|먹었|먹음|다\s*먹|있어|있나|있니|남았|버렸|버려|상했)/.test(t)) {
+      voiceItemsText(t).split(' ').forEach(function (w) {
+        if (w.length < 2) return;
+        var pr = ctx.presets.filter(function (p) { return (p.aliases || []).some(function (al) { return normalize(al) === normalize(w); }); })[0];
+        if (!pr) return;
+        itemNames.forEach(function (nm) { if (nm === pr.name && inItems.indexOf(nm) < 0) inItems.push(nm); });
+      });
+    }
     // '고기 얼려줘'처럼 이름 일부만 말해도 냉장고 재료를 찾아요.
     if (!inItems.length) {
       var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
