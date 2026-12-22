@@ -2008,7 +2008,7 @@
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
     else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*개\s*$/i))) r.count = +m[1];
     // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
-    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(?:개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄)\s*$/i))) r.count = +m[1];
+    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|망|박스)\s*$/i))) { r.count = +m[1]; r.countUnit = m[2]; }
     // '두부 2모 반' → 2.5
     else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(?:개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|줄)\s*반\s*$/i))) r.count = +m[1] + 0.5;
     // 계란 '한 판'·'2판'·'반판' → 30개씩(판은 거의 계란이에요)
@@ -2552,6 +2552,8 @@
         unit = q.size.unit;
       } else {
         qty = count * q.packs * (q.pieces || 1);
+        // '감자 1봉지'·'양파 1망'처럼 낱개(개) 재료를 묶음으로 말하면 그 단위 그대로 적어요.
+        if (unit === '개' && q.countUnit && /^(봉지|봉|팩|망|박스|통)$/.test(q.countUnit) && !q.pieces) unit = q.countUnit === '봉' ? '봉지' : q.countUnit;
       }
       var key = normalize(cleanTitle(title)) + '|' + date;
       if (inList[key]) return;
