@@ -3894,6 +3894,13 @@
         }, { msg: '🛒 ' + swHit.name + ' 대신 ' + cmd.to + C.josa(cmd.to, '을', '를') + ' 담았어요.' });
         return true;
       }
+      case 'opened-list': {
+        var ol = fridgeItems().filter(function (x) { return x.openedAt; }).sort(function (a, b) { return String(a.openedAt).localeCompare(String(b.openedAt)); });
+        if (!ol.length) { voiceSay('answer', '뜯어 둔 재료가 없어요. 뜯으면 "우유 뜯었어"라고 말해 주세요.', { buttons: [['voice-try', '우유 뜯었어', '우유 뜯었어']] }); return true; }
+        var olTxt = ol.map(function (x) { var ago = -C.daysLeft({ expiresAt: x.openedAt }, today); return x.name + '(' + (ago <= 0 ? '오늘' : ago + '일 전') + ' 뜯음)'; }).join(', ');
+        voiceSay('answer', '<p class="voice-head">🫙 뜯어 둔 재료 ' + ol.length + '가지</p><p>' + esc(olTxt) + '</p>', { say: '뜯어 둔 재료는 ' + olTxt + '예요.', buttons: ol.slice(0, 3).map(function (x) { return ['voice-try', '😋 ' + x.name + ' 다 먹음', x.name + ' 다 먹었어']; }) });
+        return true;
+      }
       case 'opened': {
         // 뜯는 건 보통 새것: 아직 안 뜯었고 기한이 남은 것 중 기한이 가장 빠른 것
         var opRank = function (x) { return (x.openedAt ? 2 : 0) + (x.expiresAt && x.expiresAt < today ? 1 : 0); };
