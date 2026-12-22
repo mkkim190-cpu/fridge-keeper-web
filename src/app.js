@@ -3429,7 +3429,14 @@
     if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) ui.voiceLast = { names: names.slice(0, 3), at: Date.now() };
     switch (cmd.intent) {
       case 'add': {
-        var parsed = C.parseAnyText(cmd.lines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
+        // '라면 샀어'인데 장보기에 '라면 20개'가 있으면 그 양으로 넣어요.
+        var addLines = cmd.lines.map(function (l) {
+          if (/\d/.test(l)) return l;
+          var key = C.canonical(String(l).trim(), D.SYNONYMS);
+          var sh = state.shopping.filter(function (x) { return !x.done && shopBase(x.name) !== x.name && C.canonical(shopBase(x.name), D.SYNONYMS) === key; })[0];
+          return sh ? l + ' ' + sh.name.slice(shopBase(sh.name).length).trim() : l;
+        });
+        var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
         var list = res.items.filter(function (c) { return String(c.name || '').trim(); });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
@@ -3448,7 +3455,7 @@
             }));
           });
           state.shopping = state.shopping.filter(function (sh) {
-            return sh.done || !list.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); });
+            return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
           });
         }, { msg: '🎙️ ' + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' });
         return true;
