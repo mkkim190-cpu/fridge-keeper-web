@@ -1137,6 +1137,8 @@
     }
 
     function detect() {
+      // '어제 뭐 먹었지'·'지난주에 뭐 해 먹었더라' → 해 먹은 기록
+      if (/(어제|그제|그저께|지난\s*주에?|저번\s*주에?)\s*(뭐|무엇|뭘)\s*(해\s*)?(먹었|만들었)/.test(t)) return 'cook-ask';
       // '계란 빨리 먹어야 해'·'두부 처리해야 돼'·'우유 어떻게 쓰지' → 그 재료로 만들 요리 추천
       if ((inItems.length || inPresets.length) && !amount && (/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(t) || /(처리해야|해치워야|먹어\s*치워야|써\s*버려야|소진해야)/.test(t) || /(어떻게|뭘로|뭐로)\s*(써|쓰지|먹지|먹을까|해\s*먹)/.test(t) || /(먼저|빨리)\s*(먹을래|먹자|쓸래|쓰자|먹을게|쓸게)/.test(t)) && !/(버려|버릴|버렸)/.test(t)) return 'recommend-with';
       // '두 번째 냉장고로'·'첫 번째 냉장고 보여줘' → 그 순서의 냉장고로
@@ -1294,7 +1296,7 @@
       if (!inRecipes.length && !inItems.length && /(오늘|내일|모레|요일)?\s*(아침|점심|저녁)\s*(은|는|도)?\s*(바꿔|바꾸|다른\s*(거|걸)\s*(로|으로)?|딴\s*거)/.test(t)) return 'plan-swap';
       if (!inItems.length && !inShop.length && /(오늘|내일|모레|요일)\s*(아침|점심|저녁)?\s*(은|는)?\s*(비워|비우|비울)/.test(t)) return 'plan-empty';
       // '내일 김치찌개 먹을래'·'월요일 저녁은 불고기' → 식단에 넣기
-      if (inRecipes.length && /(내일|모레|요일)/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t)) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야)/.test(t)) return 'plan-set';
+      if (inRecipes.length && /(내일|모레|요일)/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t) || (/(아침|점심|저녁)/.test(t) && /(찌개|국|탕|볶음|밥|면|구이|조림|말이|무침|전|찜|\S)(으로|로)?\s*$/.test(t))) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야)/.test(t)) return 'plan-set';
 
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
       if (!inItems.length && (inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
@@ -1369,7 +1371,7 @@
       if (intent === 'speak-rate') return out('speak-rate', Object.assign(extra, { rate: /(천천히|느리게)/.test(t) ? 'slow' : /(빨리|빠르게)/.test(t) ? 'fast' : 'normal' }));
       if (intent === 'fav') return out('fav', Object.assign(extra, { name: inRecipes[0], on: !/(빼|취소|지워|삭제|해제|그만)/.test(t) }));
       if (intent === 'fav-list') return out('fav-list', extra);
-      if (intent === 'cook-ask') return out('cook-ask', Object.assign(extra, { name: inRecipes[0] || null }));
+      if (intent === 'cook-ask') return out('cook-ask', Object.assign(extra, { name: inRecipes[0] || null, ago: /(그제|그저께)/.test(t) ? 2 : /어제/.test(t) ? 1 : null }));
       if (intent === 'eat-out') return out('eat-out', Object.assign(extra, { name: inRecipes[0] || null }));
       if (intent === 'shop-qty') {
         var KNQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };

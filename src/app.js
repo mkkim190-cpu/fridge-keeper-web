@@ -3562,6 +3562,14 @@
           voiceSay('answer', '🍳 ' + esc(cmd.name) + C.josa(cmd.name, '은', '는') + ' ' + (ago !== null && ago >= 0 ? (ago === 0 ? '오늘' : ago + '일 전') + '(' + C.formatDate(mine[0].at).replace(/\s*\(.\)$/, '') + ')' : C.formatDate(mine[0].at)) + '에 마지막으로 해 먹었어요. 지금까지 ' + mine.length + '번이에요.');
           return true;
         }
+        if (cmd.ago) {
+          var dayStr = C.addDays(today, -cmd.ago), dayWord = cmd.ago === 1 ? '어제' : '그제';
+          var thatDay = logs.filter(function (c) { return c.at === dayStr; }).map(function (c) { return c.name; });
+          var outs = (state.purchases || []).filter(function (x) { return x.at === dayStr && /(배달|외식)/.test(x.name); }).map(function (x) { return x.name; });
+          var all = thatDay.concat(outs);
+          voiceSay('answer', all.length ? '🍳 ' + dayWord + '는 ' + esc(all.join(', ')) + C.josa(all[all.length - 1], '을', '를') + ' 먹었어요.' : dayWord + ' 먹은 기록이 없어요. 요리하면 "김치찌개 해 먹었어"라고 말해 주세요.');
+          return true;
+        }
         if (!logs.length) { voiceSay('answer', '아직 해 먹은 기록이 없어요. 요리하고 "김치찌개 해 먹었어"라고 말해 주세요.'); return true; }
         var seen = {}, recent = logs.filter(function (c) { if (seen[c.name]) return false; seen[c.name] = 1; return true; }).slice(0, 5);
         voiceSay('answer', '🍳 이번 달에 ' + monthN + '번 해 먹었어요. 최근: ' + recent.map(function (c) { return esc(c.name) + '(' + C.formatDate(c.at).replace(/\s*\(.\)$/, '') + ')'; }).join(', '));
