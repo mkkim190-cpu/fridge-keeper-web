@@ -2435,7 +2435,7 @@
 
   /** 줄 끝에 이어 붙은 숫자 칸(단가·수량·금액)을 떼어 냅니다. */
   function splitReceiptColumns(line) {
-    var toks = line.replace(/원(?=\s|$)/g, '').split(' ');
+    var toks = line.replace(/(\d)\s*원(?=\s|$)/g, '$1').split(' ');
     var nums = [];
     while (toks.length) {
       var t = toks[toks.length - 1];
