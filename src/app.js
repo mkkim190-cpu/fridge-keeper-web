@@ -939,6 +939,15 @@
     return state.shopping.some(function (s) { if (s.done) return false; var k = C.canonical(s.name, D.SYNONYMS); return k === key || k === base || C.canonical(shopBase(s.name) || s.name, D.SYNONYMS) === base; });
   }
   /** 뜯은 날 적기: 우유·두부처럼 뜯으면 빨리 상하는 건 기한을 당겨요(말·버튼 같이 씀) */
+  // 기한 지난 재료를 한 번에 '버림'으로 정리해요(말로 하기·목록 위 칩 같이 써요).
+  function sweepExpired(gone, prefix) {
+    var gids = gone.map(function (x) { return x.id; });
+    commit(function () {
+      gone.forEach(function (x) { state.history.push(historyEntry(x, 'wasted')); });
+      state.items = state.items.filter(function (x) { return gids.indexOf(x.id) < 0; });
+    }, { msg: prefix + '기한 지난 ' + gone.map(function (x) { return x.name; }).join(', ') + C.josa(gone[gone.length - 1].name, '을', '를') + ' 버린 것으로 정리했어요.' });
+  }
+
   function markOpened(op) {
     var od = C.openedDays(op.name), oexp = od ? C.addDays(today, od) : null;
     var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
@@ -4448,12 +4457,8 @@
       case 'waste-expired': {
         var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; });
         if (!gone.length) { voiceSay('answer', '🌟 기한 지난 재료가 없어요!', { say: '기한 지난 재료가 없어요.' }); return true; }
-        var gids = gone.map(function (x) { return x.id; });
         closeSheet(true);
-        commit(function () {
-          gone.forEach(function (x) { state.history.push(historyEntry(x, 'wasted')); });
-          state.items = state.items.filter(function (x) { return gids.indexOf(x.id) < 0; });
-        }, { msg: '🎙️ 기한 지난 ' + gone.map(function (x) { return x.name; }).join(', ') + C.josa(gone[gone.length - 1].name, '을', '를') + ' 버린 것으로 정리했어요.' });
+        sweepExpired(gone, '🎙️ ');
         return true;
       }
       case 'fridge-switch': {
@@ -5389,7 +5394,7 @@
       renderSheet();
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
-    'sweep-expired': function () { runVoice('기한 지난 거 다 버려줘'); },
+    'sweep-expired': function () { var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; }); if (gone.length) sweepExpired(gone, '🧹 '); },
     'voice-confirm': function () { var pc = ui.pendingCmd; ui.pendingCmd = null; if (pc) { ui.voiceIntent = pc.intent; doVoice(pc); } },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-cook': function (el) {
