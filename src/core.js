@@ -307,7 +307,9 @@
   function formatQty(qty, unit) {
     var n = round2(Number(qty) || 0);
     // '0.5봉'보다 '반 봉'이 읽기 쉬워요. g·ml 같은 무게·부피는 숫자 그대로.
-    if (n === 0.5 && unit && !/^(g|kg|ml|l|L|그램|cc)$/.test(unit)) return '반 ' + unit;
+    if (unit && !/^(g|kg|ml|l|L|그램|cc)$/.test(unit) && Math.round(n * 2) === n * 2 && n % 1 !== 0) {
+      return n < 1 ? '반 ' + unit : Math.floor(n) + unit + ' 반';
+    }
     return n + (unit || '');
   }
 
@@ -1585,7 +1587,7 @@
             if (intent === 'eat' && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t)) extra.gave = true;
             if (intent === 'eat' && /꺼냈/.test(t)) extra.took = true;
             var cm = t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|g|그램|ml)/);
-            if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]]; extra.amountUnit = cm[2]; }
+            if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]]; extra.amountUnit = cm[2]; if (extra.amount && new RegExp(cm[0] + '\\s*반(\\s|$)').test(t)) extra.amount += 0.5; }
             else if (/(^|\s)반\s*판/.test(t)) extra.amount = 0.5;
             else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
