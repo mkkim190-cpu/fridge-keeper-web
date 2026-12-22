@@ -1709,6 +1709,7 @@
 
   var RECIPE_FILTERS = [
     { key: 'all', label: '전체' },
+    { key: 'fav', label: '♥ 즐겨찾기' },
     { key: 'urgent', label: '임박 재료 쓰는 요리' },
     { key: 'ready', label: '재료가 다 있는 요리' },
     { key: 'quick', label: '15분 이내' },
@@ -1722,6 +1723,15 @@
 
   var TASTES = [['spicy', '🌶️', '매콤'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기']];
 
+  function isFav(name) { return (state.settings.favs || []).indexOf(name) >= 0; }
+  function setFav(name, on) {
+    commit(function () {
+      var f = (state.settings.favs || []).filter(function (x) { return x !== name; });
+      if (on) f.unshift(name);
+      state.settings.favs = f.slice(0, 100);
+    }, { msg: on ? '♥ ' + name + C.josa(name, '을', '를') + ' 즐겨찾기에 넣었어요.' : name + C.josa(name, '을', '를') + ' 즐겨찾기에서 뺐어요.' });
+  }
+
   function passesRecipeFilter(m, key) {
     if (key === 'urgent') return m.urgentCount > 0;
     if (key === 'ready') return !m.missing.length;
@@ -1729,6 +1739,7 @@
     // 알뜰: 있는 재료로 되거나, 더 살 재료가 3,000원 안팎인 요리
     if (key === 'cheap') return m.have.length > 0 && C.missingCost(m, state.purchases) <= 3000;
     if (key === 'mine') return !!m.recipe.custom;
+    if (key === 'fav') return isFav(m.recipe.name);
     return true;
   }
 
@@ -1741,7 +1752,7 @@
     html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
       '<input id="recipe-q" type="search" placeholder="요리·재료 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
-    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.map(function (f) {
+    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.filter(function (f) { return f.key !== 'fav' || (state.settings.favs || []).length || ui.recipeFilter === 'fav'; }).map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
         esc(f.label) + ' <span class="sub">' + n + '</span></button>';
@@ -1769,6 +1780,7 @@
     }
     if (!list.length) {
       var why = !state.items.length ? '냉장고에 재료를 넣으면 만들 수 있는 요리를 찾아 드려요.'
+        : ui.recipeFilter === 'fav' ? '요리 카드의 ♡를 누르면 여기에 모여요.'
         : ui.recipeFilter === 'mine' ? '‘레시피 쓰기’로 우리 집 요리를 적거나, AI 셰프 추천을 저장하면 여기에 모여요.'
           : '검색어나 거르기 조건을 바꿔 보세요.';
       return '<div class="empty"><strong>맞는 요리가 없어요</strong><p>' + why + '</p></div>';
@@ -1805,6 +1817,7 @@
       (r.photo && !opts.ai ? '<img class="recipe-photo" src="' + esc(r.photo) + '" alt="' + esc(r.name) + ' 사진" loading="lazy">' : '') +
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
       '<span class="meta">' + r.minutes + '분</span>' +
+      (opts.ai ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
       '<span class="match' + (m.missing.length ? '' : ' full') + '" title="있는 재료 / 필요한 재료">' + m.have.length + '/' + total + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
@@ -3532,6 +3545,20 @@
         voiceSay('answer', '🍳 이번 달에 ' + monthN + '번 해 먹었어요. 최근: ' + recent.map(function (c) { return esc(c.name) + '(' + C.formatDate(c.at).replace(/\s*\(.\)$/, '') + ')'; }).join(', '));
         return true;
       }
+      case 'fav': {
+        if (!cmd.name) { voiceSay('unknown', '예: "김치찌개 즐겨찾기 해줘"처럼 말해 주세요.'); return false; }
+        if (cmd.on === isFav(cmd.name)) { voiceSay('answer', esc(cmd.name) + C.josa(cmd.name, '은', '는') + (cmd.on ? ' 이미 즐겨찾기에 있어요.' : ' 즐겨찾기에 없어요.')); return true; }
+        closeSheet(true);
+        setFav(cmd.name, cmd.on);
+        return true;
+      }
+      case 'fav-list': {
+        var favs = state.settings.favs || [];
+        if (!favs.length) { voiceSay('answer', '아직 즐겨찾는 요리가 없어요. 요리 카드의 ♡를 누르거나 "김치찌개 즐겨찾기 해줘"라고 말해 보세요.'); return true; }
+        closeSheet(true); ui.recipeFilter = 'fav'; ui.recipeFocus = null; ui.recipeQuery = ''; if (ui.view === 'recipes') render(); else setView('recipes');
+        showToast('♥ 즐겨찾는 요리 ' + favs.length + '개예요.');
+        return true;
+      }
       case 'memo-set': {
         var mi = names.length ? itemsByName(names[0])[0] : null;
         if (!mi || !cmd.memo) { voiceSay('unknown', '예: "두부 메모 국거리용"처럼 말해 주세요.'); return false; }
@@ -5164,6 +5191,7 @@
       commit(function () { state.shopping = state.shopping.filter(function (s) { return !s.done; }); }, { msg: '산 것 ' + n + '개를 지웠어요.' });
     },
     'recipe-taste': function (el) { ui.recipeTaste = ui.recipeTaste === el.dataset.value ? null : el.dataset.value; ui.recipeFocus = null; render(); },
+    'recipe-fav': function (el) { var n = el.dataset.key; setFav(n, !isFav(n)); },
     'recipe-filter': function (el) { ui.recipeFilter = el.dataset.value; ui.recipeFocus = null; render(); },
     'recipe-shop': function (el) {
       var r = findRecipe(el.dataset.key);

@@ -1527,3 +1527,8 @@ details.medals > summary .hint { margin-left: 4px; }
 
 /* Pretendard는 띄어쓰기 폭이 좁아서 '🥬 채소', '🗑️ 버림'처럼 그림 뒤 글자가 붙어 보여요. 짧은 글자가 들어가는 버튼·칩에만 조금 더 띄워요. */
 button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
+
+/* 요리 즐겨찾기 하트 */
+.fav-btn { border: 0; background: transparent; font-size: 1.25rem; line-height: 1; padding: 4px 6px; margin-left: 2px; color: var(--muted); cursor: pointer; border-radius: 999px; }
+.fav-btn[aria-pressed="true"] { color: #f06292; }
+.fav-btn:active { transform: scale(1.2); }

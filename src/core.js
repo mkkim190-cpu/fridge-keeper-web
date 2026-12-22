@@ -1144,7 +1144,8 @@
       // '대파 빼고 다 샀어' → 대파만 남기고 모두 샀어요
       if (inShop.length && /빼고\s*(다|전부|모두|나머지)\s*(샀|사\s*왔|봤)/.test(t)) return 'shop-done-all';
       // '즐겨찾기에 추가해줘'처럼 요리 이름 없이 즐겨찾기만 말하면 재료로 넣지 않아요.
-      if (/즐겨\s*찾기/.test(t) && !inRecipes.length) return 'unknown';
+      if (/즐겨\s*찾/.test(t) && !inRecipes.length) return /(보여|목록|뭐|있어|모아|열어)/.test(t) ? 'fav-list' : 'unknown';
+      if (/즐겨\s*찾/.test(t) && inRecipes.length && !/(보여|알려|레시피\s*알려)/.test(t)) return 'fav';
       // '두부 반 남았어'·'우유 반병 남았어' → 반 먹은 걸로, '양파 하나 남았어' → 1개로.
       if (inItems.length && /(^|\s)(반|절반)\s*(개|모|병|팩|통|봉지)?\s*(만|정도|쯤)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'eat';
       if (inItems.length && /(^|\s)(하나|한\s*개)\s*(만|밖에)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'qty-set';
@@ -1348,6 +1349,8 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
+      if (intent === 'fav') return out('fav', Object.assign(extra, { name: inRecipes[0], on: !/(빼|취소|지워|삭제|해제|그만)/.test(t) }));
+      if (intent === 'fav-list') return out('fav-list', extra);
       if (intent === 'cook-ask') return out('cook-ask', Object.assign(extra, { name: inRecipes[0] || null }));
       if (intent === 'eat-out') return out('eat-out', Object.assign(extra, { name: inRecipes[0] || null }));
       if (intent === 'shop-qty') {
@@ -1514,7 +1517,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -2526,6 +2529,11 @@
     s.settings.avoid = av.filter(function (a) { return typeof a === 'string' && a.trim(); })
       .map(function (a) { return a.trim().slice(0, 20); })
       .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 30);
+    // 즐겨찾는 요리 이름(설정과 함께 기기 사이에 맞춰져요)
+    var fv = raw.settings && Array.isArray(raw.settings.favs) ? raw.settings.favs : [];
+    s.settings.favs = fv.filter(function (a) { return typeof a === 'string' && a.trim(); })
+      .map(function (a) { return a.trim().slice(0, 40); })
+      .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 100);
     s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;
     return s;
   }
