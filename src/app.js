@@ -2800,6 +2800,9 @@
     var record = C.normalizeItem(Object.assign({}, d, { id: s.id || C.uid(), addedAt: editing ? d.addedAt : Date.now(), unitPrice: unitPrice }));
     var lowVal = Number(d.lowAt), lowKey = C.canonical(record.name, D.SYNONYMS), lowWas = (state.lowAlerts || {})[lowKey];
     var lowChange = (lowVal > 0 && lowVal < 1000) ? lowVal : null;
+    // 이름을 바꾸면 알림도 새 이름으로 옮겨요(옛 이름의 다른 재료가 남아 있으면 그대로 둬요).
+    var oldItem = editing ? findItem(s.id) : null, oldKey = oldItem ? C.canonical(oldItem.name, D.SYNONYMS) : null;
+    var moveOld = oldKey && oldKey !== lowKey && (state.lowAlerts || {})[oldKey] && !state.items.some(function (x) { return x.id !== s.id && C.canonical(x.name, D.SYNONYMS) === oldKey; });
     closeSheet(true);
     commit(function () {
       if (editing) state.items = state.items.map(function (x) { return x.id === record.id ? record : x; });
@@ -2809,6 +2812,7 @@
       // 재료 고치기에서 정한 '이만큼 남으면 알려 주기'
       if (lowChange) { state.lowAlerts = state.lowAlerts || {}; state.lowAlerts[lowKey] = lowChange; }
       else if (lowWas && String(d.lowAt || '') === '') delete state.lowAlerts[lowKey];
+      if (moveOld) delete state.lowAlerts[oldKey];
       if (d.barcode && C.isBarcode(d.barcode)) {
         state.barcodes = state.barcodes || {};
         state.barcodes[d.barcode] = { name: record.name, title: String(d.memo || record.name).slice(0, 80), at: Date.now() };
