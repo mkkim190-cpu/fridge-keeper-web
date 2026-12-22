@@ -3561,6 +3561,12 @@
           var one = picked[0];
           // '조금 썼어': 여러 개면 하나, 하나뿐이면 반만 줄여요.
           if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
+          // '만두 5개 먹었어'인데 냉장고엔 '1봉'으로 적혀 있으면 단위가 달라서 몇 봉인지 모르니 다 지우지 말고 물어봐요.
+          var unitOf = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : u; };
+          if (!cmd.half && cmd.amountUnit && one.unit && unitOf(cmd.amountUnit) !== unitOf(one.unit) && cmd.amountUnit !== 'g' && cmd.amountUnit !== 'ml' && Number(one.qty) <= cmd.amount) {
+            voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요.', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
+            return true;
+          }
           var use = cmd.half ? Number(one.qty) / 2 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
@@ -3569,7 +3575,7 @@
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
-            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : ''), extra: lowHit ? addToShoppingAction(one.name) : [] });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : ''), extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
         }
@@ -3579,7 +3585,7 @@
           state.items = state.items.filter(function (x) { return ids.indexOf(x.id) < 0; });
           picked.forEach(function (x) { state.history.push(historyEntry(x, action)); });
         }, {
-          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : ' 다 먹었어요.') + (missing.length ? ' (' + missing.join(', ') + ' 없음)' : ''),
+          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : cmd.took ? ' 다 꺼냈어요.' : ' 다 먹었어요.') + (missing.length ? ' (' + missing.join(', ') + ' 없음)' : ''),
           extra: picked.length === 1 ? addToShoppingAction(picked[0].name) : []
         });
         return true;
