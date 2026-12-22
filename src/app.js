@@ -3537,7 +3537,7 @@
           var nm = String(title).replace(/\s*\d+(\.\d+)?\s*(개|g|그램|kg|ml|L|리터|팩|봉지|봉|병|통|캔|단|모)?\s*(반)?\s*$/i, '').trim();
           if (!nm || nm.length > 12 || /\s/.test(nm) && nm.split(' ').length > 2) return;
           var gq = q.size ? q.size.value : (q.count || 1), gu = q.size ? q.size.unit : '개';
-          list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, 7), guessed: true });
+          list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 7), guessed: true });
         });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
         var addFridge = targetFridge();
@@ -3559,7 +3559,7 @@
           state.shopping = state.shopping.filter(function (sh) {
             return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
           });
-        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (list.some(function (c) { return c.guessed; }) ? ' 처음 보는 재료는 냉장 7일로 적었어요.' : '') });
+        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
         return true;
       }
       case 'eat': case 'waste': {

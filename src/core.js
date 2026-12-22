@@ -943,12 +943,14 @@
   }
 
   /** 이름과 한 글자만 다른 낱말을 찾아 바로잡아요. 돌려주는 값: {names, text} */
-  function fuzzyNames(text, names) {
+  function fuzzyNames(text, names, known) {
     var t = text, found = [];
     var toks = [];
+    // '닭고기'처럼 이미 있는 재료 이름은 한 글자 다른 '불고기'로 고쳐 듣지 않아요.
+    var knownSet = {}; (known || []).forEach(function (k) { knownSet[k] = 1; });
     t.split(/\s+/).forEach(function (w) { toks.push(w); var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w) toks.push(st); });
     toks.forEach(function (w) {
-      if (w.length < 2 || found.length >= 3) return;
+      if (w.length < 2 || found.length >= 3 || knownSet[w]) return;
       (names || []).forEach(function (n) {
         if (found.indexOf(n) >= 0 || n.length !== w.length || n === w) return;
         var diff = 0, at = -1;
@@ -1117,7 +1119,7 @@
     }
     // 말 듣기가 한 글자 잘못 들은 경우: '계랑' → 계란, '돼지고가' → 돼지고기 (냉장고에 있는 재료만)
     if (!inItems.length) {
-      var fz = fuzzyNames(t, itemNames);
+      var fz = fuzzyNames(t, itemNames, (ctx.presets || []).map(function (p) { return p.name; }).concat((ctx.recipes || []).map(function (r) { return r.name; })));
       inItems = fz.names; t = fz.text;
     }
     // 앞에서 말한 재료를 이어서: '계란 있어?' 다음에 '그거 다 먹었어', '두 개 먹었어'
@@ -1135,7 +1137,7 @@
     if (!inRecipes.length) {
       // '감자로 뭐 해먹지'의 '감자로'를 '감자전'으로 고쳐 듣지 않게: 말한 재료 이름으로 시작하는 요리는 오타 맞추기에서 빼요.
       var said = inItems.concat(inPresets);
-      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return m.length >= 2 && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }));
+      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return m.length >= 2 && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }), (ctx.presets || []).map(function (p) { return p.name; }));
       if (fr.names.length) { inRecipes = fr.names; t = fr.text; }
     }
     var inShop = mentionedNames(t, shopNames);
@@ -1182,6 +1184,8 @@
     }
 
     function detect() {
+      // '대파 냉동했어'·'고기 냉동시켰어'(주문 아님) → 있는 건 냉동실로 옮기고, 없는 건 냉동실에 넣기
+      if (/냉동\s*(했|시켰|해\s*뒀|해\s*놨)/.test(t) && !/[?？]|(할까|해도)/.test(t)) { if (inItems.length) return 'freeze'; if (inPresets.length || /^[가-힣a-zA-Z]{2,10}\s+냉동/.test(t)) return 'add'; }
       // '우유 2500원이었어'·'계란 한 판에 6900원 줬어' → 냉장고에 있는 재료면 그 값으로 적기(가계부가 아니라 가격)
       if (inItems.length === 1 && hasWon && /원\s*(이었어|였어|이더라|하더라|이야|짜리였어)/.test(t) && !/(썼|나갔|결제|장\s*봤|가계부)/.test(t)) return 'price-set';
       // '계란 얼마 남았어'(돈 아님) → 몇 개 남았는지, '계란 상온에 둬도 돼' → 보관법, '우유 몇 번 샀어' → 산 기록
@@ -1478,7 +1482,7 @@
       if (/(버렸|버림|버려|버릴|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (inItems.length && /(쏟았|쏟아\s*버|엎었|떨어뜨려서)/.test(t)) return 'waste';
       if (inItems.length && (/(해동)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
-      if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해)/.test(t) && inItems.length) return 'freeze';
+      if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해|냉동했|냉동시켰)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t) || (!hasWon && inItems.length && /(썼어|썼다|썼네|씀)/.test(t))) return 'eat';
       if (inItems.length && /(반만|절반만?)\s*남/.test(t)) return 'eat';
       if (inItems.length && /(으로|로)\s*\S*\s*(끓였|만들었|해\s*먹었|볶았|구웠|부쳤|무쳤)/.test(t)) return 'eat';
@@ -1592,6 +1596,7 @@
           t.replace(/(\S+?)(?:은|는|이|가)?\s+(?:(?:안|못)\s*(?:샀|사\s*왔|넣)|(?:넣지\s*)?말고|빼고)/g, function (m0, nm) { negNames.push(nm); return m0; });
           lines = lines.filter(function (l) { var b = String(l).trim(); return !/(말고|넣지\s*말고|안\s*샀어?|못\s*샀어?)$/.test(b) && negNames.indexOf(b.split(/\s+/)[0]) < 0; }).map(function (l) { return l.replace(/^(\S+)만(\s|$)/, '$1$2').trim(); });
           // '남은 김치찌개 넣어둘게' → '남은 김치찌개'(둘게·뒀어 같은 말은 빼고, '먹다 남은'은 '남은'으로)
+          lines = lines.map(function (l) { return l.replace(/\s+(냉동\s*)?(해|했어|시켰어|해\s*뒀어|해\s*놨어)$/, ''); });
           lines = lines.map(function (l) { return l.replace(/\s+(둘게|둬|뒀어|놔둘게|놔|넣어둘게|넣어\s*둘게)$/, '').replace(/^먹다\s+남은\s+/, '남은 '); });
           var eggByPan = (ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '판'; });
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
