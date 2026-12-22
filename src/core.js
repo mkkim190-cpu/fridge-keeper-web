@@ -1143,6 +1143,10 @@
     }
 
     function detect() {
+      // '우유 넣었나'·'계란 버렸던가'·'두부 얼렸었나'·'버섯 샀나' → 묻는 말이니 바꾸지 않고 찾아서 보여 줘요
+      if ((inItems.length || inShop.length) && /(었나|았나|였나|했나|렸나|셨나|샀나|넣었나|던가|었었나)\s*\??\s*$/.test(t) && !/(상했|쉬었|괜찮|변했)/.test(t)) return inItems.length ? 'search' : 'list-ask';
+      // '두부 냉동해도 돼'·'우유 마셔도 되나' → 해도 되는지 묻는 말
+      if ((inItems.length || inPresets.length) && /(도\s*(돼|되나|될까|되지|괜찮))/.test(t) && /(냉동|얼려|얼리|마셔|먹어|써도|드셔)/.test(t)) return 'item-ask';
       // '계란 아직 안 먹었어'·'우유 안 버렸어'·'계란 먹은 거 아니야' → 아무것도 바꾸지 않아요(전에는 반대로 먹은·버린 걸로 지웠어요)
       if ((inItems.length || inPresets.length) && /(^|\s)(안|못)\s*넣었/.test(t) && !/(\?|까|왜|깜빡|까먹|잊)/.test(t)) return 'keep-as-is';
       if (inItems.length && (/(^|\s)(안|못)\s*(먹었|마셨|썼|버렸|얼렸|녹였|옮겼|꺼냈)/.test(t) || /(먹은|마신|쓴|버린|얼린)\s*(거|게|것)\s*(아니|아냐)/.test(t))) return /(\?|까|왜|어떡|어떻게|지\s*$)/.test(t) ? 'search' : 'keep-as-is';
@@ -1564,7 +1568,7 @@
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
         }
         case 'item-ask':
-          return out('item-ask', Object.assign(extra, { names: inItems.slice(0, 1), ask: /(얼려|얼릴)/.test(t) ? 'freeze' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
+          return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);
