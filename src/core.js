@@ -1165,6 +1165,10 @@
     }
 
     function detect() {
+      // '두부 내일까지야', '우유 모레까지래'처럼 기한만 말하면 기한 바꾸기
+      if (inItems.length && /(오늘|내일|모레|글피|이번\s*주|다음\s*주|\d+\s*일|\d+\s*월\s*\d+\s*일)\s*까지(야|래|예요|이야|에요|라고|임)?\s*[.!]?$/.test(t) && !/[?？]|(언제|몇)/.test(t)) return 'expiry';
+      // '김치 새로 담갔어', '깍두기 담궜어' → 넣기
+      if (/(담갔|담궜|담았)(어|다|음|네)?\s*[.!]?$/.test(t) && !/장보기|목록/.test(t)) return 'add';
       // '곧 떨어지는 거 뭐 있어', '떨어져 가는 거 장보기에 담아줘'(이름 없이) / '계란 곧 떨어져'(이름 있으면 장보기)
       var lowWord = /(곧|거의|슬슬)\s*(떨어지|떨어져|바닥|다\s*떨어)|떨어져\s*가는|떨어질\s*것|바닥\s*나는/;
       if (lowWord.test(t) && !inItems.length && !inPresets.length) return 'low-stock';
@@ -1503,7 +1507,7 @@
           if (!lines.length) return out('add-open', extra);
           // '계란 2판' → '계란 60개'(한 판 = 30개)
           // '택배로 사과 왔어'·'계란 도착했어'·'엄마가 김치 보내줬어' → 재료 이름만
-          lines = lines.map(function (l) { return String(l).replace(/^(택배로|택배\s*로|\S+에서)\s+/, '').replace(/\s+(도착했어|도착함|보내\s*줬어|보내\s*주셨어|왔어|배송\s*왔어)$/, '').trim(); });
+          lines = lines.map(function (l) { return String(l).replace(/^(택배로|택배\s*로|\S+에서)\s+/, '').replace(/\s+(도착했어|도착함|보내\s*줬어|보내\s*주셨어|왔어|배송\s*왔어|담갔어|담궜어|담았어|담갔다|담궜다)$/, '').trim(); });
           // '양파 넣지 말고 대파만 넣어줘'·'우유 말고 두유 샀어' → 빼라고 한 건 넣지 않고 '대파만'은 '대파'로
           var negNames = [];
           t.replace(/(\S+?)(?:은|는|이|가)?\s+(?:(?:안|못)\s*(?:샀|사\s*왔|넣)|(?:넣지\s*)?말고|빼고)/g, function (m0, nm) { negNames.push(nm); return m0; });
