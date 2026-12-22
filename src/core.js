@@ -1245,6 +1245,8 @@
     }
 
     function detect() {
+      // '지난달 식비'·'이번 주 지출'처럼 기간 + 식비만 말하면 얼마 썼는지 알려 줘요(화면만 옮기지 않고).
+      if (/^(지난\s*달|저번\s*달|이번\s*달|이번\s*주|지난\s*주|어제|오늘)\s*(식비|지출|장보기\s*비용|쓴\s*돈)\s*(은|는)?\s*[?？]?$/.test(t)) return 'spend-ask';
       // '두부 냉장고에서 꺼냈어'인데 목록에 두부가 없으면 새로 넣지 않고 없다고 알려 줘요.
       if (!inItems.length && inPresets.length && /(꺼냈|꺼내\s*(놨|뒀))/.test(t) && !/(먹|넣|샀|사\s*왔|마셨|[?？])/.test(t)) return 'move';
       // '떡볶이 시켰어'처럼 요리 이름(재료 이름이기도 한)만 말하고 시켰으면 배달로 봐요.
@@ -1867,7 +1869,7 @@
             if (dish && dish !== kind[0]) return out('spend', Object.assign(extra, { amount: amount, name: dish.indexOf(kind[0]) === 0 ? dish : dish + ' ' + kind[0], foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
           }
           var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
-          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : /(산|사\s*온|장\s*본)\s*(거|것|재료)/.test(t) ? '마트 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : /(산|사\s*온|장\s*본)\s*(거|것|재료)|장\s*(보는|봐|보기|봤|본)/.test(t) ? '마트 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
           return out('budget', Object.assign(extra, { amount: amount }));
         case 'recipe-shop': case 'recipe-can':
