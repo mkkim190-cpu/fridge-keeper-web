@@ -1165,6 +1165,8 @@
     }
 
     function detect() {
+      // '오늘 장 본 거 정리해줘', '산 거 한꺼번에 넣어줘'(재료 이름 없이) → 구매내역·영수증 가져오기
+      if (!inItems.length && !inPresets.length && /(장\s*본|산|사\s*온|주문한)\s*(거|것|것들|물건)/.test(t) && /(정리|넣|등록|기록|한꺼번에|한\s*번에|채워)/.test(t)) return 'import';
       // '우유 유통기한 지났어' → 그 재료 이야기(버릴지 알려 줘요)
       if (inItems.length && /(유통\s*기한|기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난\s*거\s*같)/.test(t)) return 'item-ask';
       // '두부 내일까지야', '우유 모레까지래'처럼 기한만 말하면 기한 바꾸기
@@ -1509,7 +1511,7 @@
           if (!lines.length) return out('add-open', extra);
           // '계란 2판' → '계란 60개'(한 판 = 30개)
           // '택배로 사과 왔어'·'계란 도착했어'·'엄마가 김치 보내줬어' → 재료 이름만
-          lines = lines.map(function (l) { return String(l).replace(/^(택배로|택배\s*로|\S+에서)\s+/, '').replace(/\s+(도착했어|도착함|보내\s*줬어|보내\s*주셨어|왔어|배송\s*왔어|담갔어|담궜어|담았어|담갔다|담궜다)$/, '').trim(); });
+          lines = lines.map(function (l) { return String(l).replace(/^(택배로|택배\s*로|\S+에서)\s+/, '').replace(/\s+(도착했어|도착함|보내\s*줬어|보내\s*주셨어|왔어|배송\s*왔어|담갔어|담궜어|담았어|담갔다|담궜다)$/, '').replace(/\s+(거|것)$/, '').trim(); });
           // '양파 넣지 말고 대파만 넣어줘'·'우유 말고 두유 샀어' → 빼라고 한 건 넣지 않고 '대파만'은 '대파'로
           var negNames = [];
           t.replace(/(\S+?)(?:은|는|이|가)?\s+(?:(?:안|못)\s*(?:샀|사\s*왔|넣)|(?:넣지\s*)?말고|빼고)/g, function (m0, nm) { negNames.push(nm); return m0; });
