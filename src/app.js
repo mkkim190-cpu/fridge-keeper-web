@@ -1322,7 +1322,7 @@
     return '<li class="item st-' + st + ' loc-' + it.location + '">' +
       '<button class="item-main" data-action="open-item" data-id="' + esc(it.id) + '">' +
       '<span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
-      '<span class="item-body"><span class="item-name">' + esc(it.name) + '</span><span class="item-meta">' + esc(meta.join(', ')) + '</span></span>' +
+      '<span class="item-body"><span class="item-name">' + esc(it.name) + (function () { var lt = (state.lowAlerts || {})[C.canonical(it.name, D.SYNONYMS)]; return lt ? ' <span class="low-bell" title="' + esc(C.formatQty(lt, it.unit)) + ' 이하로 남으면 알려 드려요">🔔' + esc(String(lt)) + '</span>' : ''; })() + '</span><span class="item-meta">' + esc(meta.join(', ')) + '</span></span>' +
       '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
       '</button>' +
       // 기한이 지난 재료는 '버림'이 먼저예요(먹었으면 눌러서 열고 '다 먹음').
@@ -3839,6 +3839,13 @@
         if (!(cmd.amount >= 10000)) { voiceSay('unknown', '한 달 식비를 금액으로 말해 주세요. 예: "식비 40만원으로 해줘"'); return false; }
         closeSheet(true);
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
+        return true;
+      }
+      case 'low-off': {
+        var loKey = names[0] ? C.canonical((itemsByName(names[0])[0] || { name: names[0] }).name, D.SYNONYMS) : null;
+        if (!loKey || !(state.lowAlerts || {})[loKey]) { voiceSay('answer', esc((names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 정해 둔 개수 알림이 없어요.')); return true; }
+        closeSheet(true);
+        commit(function () { delete state.lowAlerts[loKey]; }, { msg: '🔕 ' + names[0] + ' 개수 알림을 껐어요.' });
         return true;
       }
       case 'when': {
