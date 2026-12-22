@@ -3901,6 +3901,15 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'price-set': {
+        var psIt = names[0] ? itemsByName(names[0])[0] : null;
+        if (!psIt) { voiceSay('unknown', esc((names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.')); return true; }
+        var psQty = Number(psIt.qty) || 1, psUnit = cmd.each ? cmd.amount : cmd.amount / psQty;
+        closeSheet(true);
+        commit(function () { state.items = state.items.map(function (x) { return x.id === psIt.id ? Object.assign({}, x, { unitPrice: psUnit }) : x; }); },
+          { msg: '💰 ' + psIt.name + ' 가격을 ' + won(Math.round(psUnit * psQty)) + (psQty > 1 ? '(' + C.formatQty(1, psIt.unit) + '에 ' + won(Math.round(psUnit)) + ')' : '') + '으로 적었어요.' });
+        return true;
+      }
       case 'low-stock': {
         var lsRows = lowStockList();
         if (!lsRows.length) {
