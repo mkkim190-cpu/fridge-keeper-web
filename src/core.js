@@ -1042,7 +1042,7 @@
       if (intent === 'recommend') {
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
-        else if (/(간단|쉬운|혼밥|빨리|빠르게|금방|후딱|대충)/.test(String(raw || ''))) o.maxMinutes = 15;
+        else if (/(간단|쉬운|혼밥|빨리|빠르게|금방|후딱|대충)/.test(String(raw || '')) && !/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(String(raw || ''))) o.maxMinutes = 15;
       }
       if (intent === 'recommend' || intent === 'plan-make' || (intent === 'nav' && o.view === 'recipes')) {
         var tw = String(raw || '');
@@ -1135,6 +1135,8 @@
     }
 
     function detect() {
+      // '계란 빨리 먹어야 해'·'두부 처리해야 돼'·'우유 어떻게 쓰지' → 그 재료로 만들 요리 추천
+      if ((inItems.length || inPresets.length) && !amount && (/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(t) || /(처리해야|해치워야|먹어\s*치워야|써\s*버려야|소진해야)/.test(t) || /(어떻게|뭘로|뭐로)\s*(써|쓰지|먹지|먹을까|해\s*먹)/.test(t)) && !/(버려|버릴|버렸)/.test(t)) return 'recommend-with';
       // '두 번째 냉장고로'·'첫 번째 냉장고 보여줘' → 그 순서의 냉장고로
       if (/(첫|두|세|네|다섯|[1-5])\s*(번째|번)\s*냉장고/.test(t)) return 'fridge-switch';
       // '말 천천히 해줘'·'좀 빨리 말해줘' → 읽어 주는 빠르기
