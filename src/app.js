@@ -1106,14 +1106,21 @@
     });
   }
 
+  // '계란 3개 남으면 알려줘'로 정해 둔 개수 아래로 처음 내려갔는지(먹기 버튼·말·요리 기록 모두 같은 기준)
+  function lowAlertHit(item, newQty) {
+    var th = (state.lowAlerts || {})[C.canonical(item.name, D.SYNONYMS)];
+    return th > 0 && Number(newQty) <= th && Number(item.qty) > th ? th : 0;
+  }
+
   function useOne(id) {
     var item = findItem(id);
     if (!item) return;
     if (C.isBulkUnit(item.unit) || Number(item.qty) <= 1) { finishItem(id, 'consumed'); return; }
     var res = C.applyUse(item, 1);
+    var lowOne = lowAlertHit(item, res.item.qty);
     commit(function () {
       state.items = state.items.map(function (x) { return x.id === id ? res.item : x; });
-    }, { msg: item.name + ' 1' + item.unit + ' 먹었어요. ' + C.formatQty(res.item.qty, item.unit) + ' 남았어요.' });
+    }, { msg: item.name + ' 1' + item.unit + ' 먹었어요. ' + C.formatQty(res.item.qty, item.unit) + ' 남았어요.' + (lowOne ? ' 🔔 정해 둔 ' + C.formatQty(lowOne, item.unit) + ' 이하예요.' : ''), extra: lowOne ? addToShoppingAction(item.name) : [] });
     if (ui.sheet && ui.sheet.type === 'item' && ui.sheet.id === id) {
       ui.sheet.draft.qty = res.item.qty;
       renderSheet();
@@ -2045,6 +2052,7 @@
       return { item: it, res: C.applyUse(it, amount) };
     }).filter(Boolean);
     var finished = plan.filter(function (p) { return p.res.finished; }).length;
+    var lowCook = plan.filter(function (p) { return !p.res.finished && lowAlertHit(p.item, p.res.item.qty); });
     closeSheet(true);
     commit(function () {
       plan.forEach(function (p) {
@@ -2073,7 +2081,9 @@
       }
     }, {
       msg: s.name + C.josa(s.name, '을', '를') + ' 기록했어요.' + (s.leftover !== 'none' ? ' 남은 음식은 ' + (s.leftover === 'freezer' ? '냉동실' : '냉장고') + '에 넣었어요.' : '') +
-        (plan.length ? ' 재료 ' + plan.length + '개를 정리했어요' + (finished ? '(다 쓴 것 ' + finished + '개).' : '.') : '')
+        (plan.length ? ' 재료 ' + plan.length + '개를 정리했어요' + (finished ? '(다 쓴 것 ' + finished + '개).' : '.') : '') +
+        (lowCook.length ? ' 🔔 ' + lowCook.map(function (p) { return p.item.name; }).join(', ') + C.josa(lowCook[lowCook.length - 1].item.name, '이', '가') + ' 정해 둔 개수 이하예요.' : ''),
+      extra: lowCook.length === 1 ? addToShoppingAction(lowCook[0].item.name) : []
     });
   }
 
@@ -3525,8 +3535,7 @@
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
             // '계란 3개 남으면 알려줘'로 정해 둔 개수 아래로 내려가면 알려 주고 장보기 버튼을 보여 줘요.
-            var lowTh = (state.lowAlerts || {})[C.canonical(one.name, D.SYNONYMS)];
-            var lowHit = lowTh > 0 && Number(res.item.qty) <= lowTh && Number(one.qty) > lowTh;
+            var lowTh = lowAlertHit(one, res.item.qty), lowHit = lowTh > 0;
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
