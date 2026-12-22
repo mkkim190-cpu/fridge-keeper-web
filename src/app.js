@@ -2107,7 +2107,7 @@
       : '<span class="nowrap">남은 돈 <strong>' + won(b.left) + '</strong></span><span class="budget-day"><span class="nowrap">하루 ' + won(b.perDay) + '씩</span></span>';
     return '<section class="panel budget-card' + (b.over ? ' is-over' : b.tight ? ' is-tight' : '') + '">' +
       '<div class="budget-top"><span class="budget-pig" aria-hidden="true">' + (b.over ? '😵' : b.tight ? '🐷💦' : '🐷') + '</span>' +
-      '<div><p class="budget-num">' + won(b.spent) + ' <span class="hint">/ ' + won(b.budget) + '</span></p><p class="hint">' + msg + '</p></div>' +
+      '<div><p class="budget-num"><span class="nowrap">' + won(b.spent) + '</span> <span class="hint nowrap">/ ' + won(b.budget) + '</span></p><p class="hint">' + msg + '</p></div>' +
       '<button class="btn btn-ghost btn-sm" data-action="budget-edit">바꾸기</button></div>' +
       '<div class="budget-bar"><span style="width:' + bar + '%"></span></div>' +
       vsLastLine() +

@@ -948,7 +948,8 @@ select.input-sm { padding-right: 4px; }
    회색 바탕 위 흰 덩어리, 테두리·그림자 없음, 굵기와 크기로만 위계.
    귀여움은 첫 인사(주아체)와 냉장고 얼굴, 큰 음식 그림에만.
    ================================================================ */
-body { font-size: 1rem; letter-spacing: -0.01em; font-feature-settings: "tnum"; }
+body { font-size: 1rem; letter-spacing: -0.01em; font-feature-settings: "tnum"; word-break: keep-all; overflow-wrap: anywhere; }
+/* 한국어는 낱글자 사이가 아니라 띄어쓰기에서 줄을 바꿔요("300,000 / 원"처럼 끊기지 않게). 너무 긴 낱말만 어디서든 끊어요. */
 h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-nav h2, .item-name, .empty strong,
 .pick-txt strong, .day-title strong, .day-title .free, .dow, .tile-num, .stat .num, .entry-txt strong, .chef-head h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; }
 
