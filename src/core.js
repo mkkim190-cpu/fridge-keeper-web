@@ -1506,7 +1506,7 @@
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
           if (inItems.length && /거의\s*다\s*(먹|마셨|썼|떨어)/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
-          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+[0-9.]+\S*$/, ''); }).filter(Boolean) }));
+          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':

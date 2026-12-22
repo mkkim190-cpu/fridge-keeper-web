@@ -935,8 +935,8 @@
   }
 
   function inShoppingList(name) {
-    var key = C.canonical(name, D.SYNONYMS);
-    return state.shopping.some(function (s) { return !s.done && C.canonical(s.name, D.SYNONYMS) === key; });
+    var key = C.canonical(name, D.SYNONYMS), base = C.canonical(shopBase(name) || name, D.SYNONYMS);
+    return state.shopping.some(function (s) { if (s.done) return false; var k = C.canonical(s.name, D.SYNONYMS); return k === key || k === base || C.canonical(shopBase(s.name) || s.name, D.SYNONYMS) === base; });
   }
   /** 장보기에 있거나 이미 사 둔(산 것) 재료 — 추천에서 빼요. */
   function onShoppingAtAll(name) {
@@ -3669,6 +3669,19 @@
         return true;
       }
       case 'shop-add': {
+        // 이미 있는 줄에 양이 없고 이번에 양을 말했으면('당근 3개') 그 줄에 양만 적어 줘요.
+        var fill = names.map(function (n) {
+          n = String(n).trim(); var b = shopBase(n);
+          if (b === n) return null;
+          var line = state.shopping.filter(function (x) { return !x.done && shopBase(x.name) === x.name && C.canonical(x.name, D.SYNONYMS) === C.canonical(b, D.SYNONYMS); })[0];
+          return line ? { id: line.id, name: line.name + n.slice(b.length) } : null;
+        }).filter(Boolean);
+        if (fill.length && fill.length === names.length) {
+          closeSheet(true);
+          commit(function () { state.shopping = state.shopping.map(function (x) { var f = fill.filter(function (y) { return y.id === x.id; })[0]; return f ? Object.assign({}, x, { name: f.name }) : x; }); },
+            { msg: '🎙️ 장보기: ' + fill.map(function (f) { return f.name; }).join(', ') + C.josa(fill[fill.length - 1].name, '으로', '로') + ' 적었어요.' });
+          return true;
+        }
         var add = names.map(function (n) { return String(n).trim(); }).filter(function (n) { return n && !inShoppingList(n); });
         if (!add.length) { voiceSay('answer', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 이미 장보기 목록에 있어요.' : '무엇을 담을까요? 예: "장보기에 대파 추가"'); return names.length > 0; }
         closeSheet(true);
