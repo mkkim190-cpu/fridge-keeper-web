@@ -1520,3 +1520,7 @@ details.medals > summary .hint { margin-left: 4px; }
 .unused-name b { color: var(--warn); font-weight: 700; margin-left: 2px; }
 .unused-freeze { border: 0; border-left: 1px solid var(--line, rgba(0,0,0,.08)); background: transparent; color: var(--ink); padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .unused-freeze:active { background: var(--surface-2); }
+
+/* 가계부: '남은 돈'과 '하루 얼마씩'이 줄바꿈될 때 점(·)만 남지 않게 */
+.budget-day::before { content: ' · '; }
+@media (max-width: 420px) { .budget-day { display: block; } .budget-day::before { content: ''; } }

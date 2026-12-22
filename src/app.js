@@ -2079,7 +2079,7 @@
     var b = budgetNow();
     var bar = Math.min(100, b.pct);
     var msg = b.over ? '예산을 <strong>' + won(-b.left) + '</strong> 넘었어요'
-      : '남은 돈 <strong>' + won(b.left) + '</strong> · <span class="nowrap">하루 ' + won(b.perDay) + '씩</span>';
+      : '<span class="nowrap">남은 돈 <strong>' + won(b.left) + '</strong></span><span class="budget-day"><span class="nowrap">하루 ' + won(b.perDay) + '씩</span></span>';
     return '<section class="panel budget-card' + (b.over ? ' is-over' : b.tight ? ' is-tight' : '') + '">' +
       '<div class="budget-top"><span class="budget-pig" aria-hidden="true">' + (b.over ? '😵' : b.tight ? '🐷💦' : '🐷') + '</span>' +
       '<div><p class="budget-num">' + won(b.spent) + ' <span class="hint">/ ' + won(b.budget) + '</span></p><p class="hint">' + msg + '</p></div>' +
