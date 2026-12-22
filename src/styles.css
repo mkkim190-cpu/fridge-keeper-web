@@ -1589,3 +1589,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .sets-fold[open] > summary.suggest-title::after { transform: rotate(-135deg) translateY(-1px); }
 /* 장보기 '이것만 사면' 제목: ⓘ와 '모두 약 …원' 사이 띄우기 */
 .best-buys .suggest-title .hint { margin-left: 6px; }
+/* 요리 카드가 좁으면(두 줄 배치 등) 화면 너비와 상관없이 이름이 낱글자에서 끊기지 않게 시간은 이름 아래로 */
+.recipe { container-type: inline-size; }
+.recipe-head h3 { word-break: keep-all; }
+@container (max-width: 380px) {
+  .recipe-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "dish title fav match" "dish meta fav match"; column-gap: 8px; row-gap: 0; align-items: center; }
+  .recipe-head .dish { grid-area: dish; }
+  .recipe-head h3 { grid-area: title; overflow-wrap: anywhere; }
+  .recipe-head .meta { grid-area: meta; font-size: var(--fs-xs); line-height: 1.2; }
+  .recipe-head .fav-btn { grid-area: fav; }
+  .recipe-head .match { grid-area: match; padding: 2px 6px; }
+}
