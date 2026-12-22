@@ -3536,7 +3536,14 @@
         if (!ai) { voiceSay('unknown', esc(names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.'); return true; }
         var al = C.daysLeft(ai, today), an = ai.name, aj = C.josa(an, '은', '는');
         var ah, abtn = [];
-        if (cmd.ask === 'freeze') {
+        if (cmd.ask === 'where') {
+          var pre = D.PRESETS.filter(function (p2) { return C.canonical(p2.name, D.SYNONYMS) === C.canonical(an, D.SYNONYMS); })[0];
+          var locKey = pre ? pre.location : ai.location;
+          var placeWord = { fridge: '냉장실', freezer: '냉동실', pantry: '서늘한 실온' };
+          var locL = placeWord[locKey] || '냉장실', nowL = placeWord[ai.location] || '';
+          ah = an + aj + ' ' + locL + '에 두는 게 좋아요.' + (nowL && nowL !== locL ? ' 지금은 ' + nowL + '에 있어요.' : '') + (canFreeze(ai) && locKey === 'fridge' ? ' 오래 두려면 얼려도 돼요.' : '');
+          if (nowL && nowL !== locL && locKey === 'freezer') abtn.push(['voice-try', '🧊 냉동실로', an + ' 얼려줘']);
+        } else if (cmd.ask === 'freeze') {
           if (ai.location === 'freezer') ah = an + aj + ' 이미 냉동실에 있어요.';
           else if (canFreeze(ai)) { ah = an + aj + ' 얼려 두면 더 오래 먹을 수 있어요.'; abtn.push(['voice-try', '🧊 얼리기', an + ' 얼려줘']); }
           else ah = an + aj + ' 얼리면 맛이나 식감이 변해요. 냉장으로 두고 빨리 먹는 게 좋아요.';
@@ -3550,8 +3557,8 @@
         } else {
           ah = an + aj + ' 아직 ' + al + '일 남았어요. 괜찮아요.';
         }
-        if (cmd.ask !== 'freeze' && al !== null && al <= 2) abtn.push(['voice-try', '🍳 ' + an + ' 요리', an + ' 요리']);
-        if (cmd.ask !== 'freeze' && al !== null && al >= 0) abtn.push(['voice-try', '😋 다 먹었어요', an + ' 다 먹었어']);
+        if (cmd.ask === 'keep' && al !== null && al <= 2) abtn.push(['voice-try', '🍳 ' + an + ' 요리', an + ' 요리']);
+        if (cmd.ask === 'keep' && al !== null && al >= 0) abtn.push(['voice-try', '😋 다 먹었어요', an + ' 다 먹었어']);
         voiceSay('answer', '<p class="voice-head">' + esc(ah) + '</p>', { buttons: abtn, say: ah });
         return true;
       }

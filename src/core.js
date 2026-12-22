@@ -1137,6 +1137,12 @@
     }
 
     function detect() {
+      // '계란 어디에 보관해'·'대파 보관 어떻게 해' → 보관 장소 알려 주기
+      // '계란 몇 개 먹었지'는 묻는 말이라 먹었다고 빼지 않고 남은 양을 알려 줘요(찾기)
+      if (inItems.length === 1 && /몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(먹었|썼|마셨)(지|나|더라|어\s*\?)/.test(t)) return 'search';
+      if (inItems.length === 1 && /\?$|(야|돼|해|어|지|나|둬|놔|까|요)\s*\??$/.test(t) && !/(바꿔|늘려|줄여|고쳐|로\s*해|으로\s*해|먹었|썼|버렸|샀)/.test(t)) {
+        if (/(어디(에|다|서)?\s*(보관|넣|둬|두|놔)|보관\s*(어떻게|방법|법))/.test(t)) return 'item-ask';
+      }
       // '대파 없으면 뭐로 대신해'·'버터 대신 뭐 써' → 대신 쓸 재료
       if (/(대신|대체|대용)/.test(t) && (/(뭐|무엇|뭘|있어|알려|써|쓸|돼|되|넣)/.test(t) || /(대신|대체|대용)\s*\??$/.test(t)) && !/(바꿔\s*줘|으로\s*바꿔)/.test(t)) return 'substitute';
       // '이번 주 뭐 먹어'·'이번 주 식단 뭐야'·'주말 메뉴 뭐야' → 식단 여러 날 알려 주기
@@ -1492,7 +1498,7 @@
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
         }
         case 'item-ask':
-          return out('item-ask', Object.assign(extra, { names: inItems.slice(0, 1), ask: /(얼려|얼릴)/.test(t) ? 'freeze' : 'keep' }));
+          return out('item-ask', Object.assign(extra, { names: inItems.slice(0, 1), ask: /(얼려|얼릴)/.test(t) ? 'freeze' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);
