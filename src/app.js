@@ -4100,6 +4100,10 @@
         if (state.fridges.length < 2) { voiceSay('answer', '냉장고가 하나예요. 설정 › 내 냉장고에서 더 만들 수 있어요.', { buttons: [['voice-settings', '설정 열기', '']] }); return true; }
         var target = cmd.all ? 'all' : null;
         if (!target && cmd.name) state.fridges.forEach(function (f) { if (f.name === cmd.name) target = f.id; });
+        if (!target && cmd.order) {
+          if (!state.fridges[cmd.order - 1]) { voiceSay('answer', '냉장고가 ' + state.fridges.length + '개예요. ' + state.fridges.map(function (f, i) { return (['첫', '두', '세', '네', '다섯'][i] || (i + 1)) + ' 번째 ' + esc(f.name); }).join(', ') + '예요.'); return true; }
+          target = state.fridges[cmd.order - 1].id;
+        }
         if (!target) {
           // 이름을 안 말하면 다음 냉장고로 넘겨요.
           var curF = currentFridge();

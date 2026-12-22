@@ -1135,6 +1135,8 @@
     }
 
     function detect() {
+      // '두 번째 냉장고로'·'첫 번째 냉장고 보여줘' → 그 순서의 냉장고로
+      if (/(첫|두|세|네|다섯|[1-5])\s*(번째|번)\s*냉장고/.test(t)) return 'fridge-switch';
       // '말 천천히 해줘'·'좀 빨리 말해줘' → 읽어 주는 빠르기
       if (/(말|목소리|읽는\s*거|읽어\s*주는\s*거|대답)/.test(t) && /(천천히|느리게|빨리|빠르게|보통\s*(빠르기|속도)|원래\s*(속도|빠르기))/.test(t) && !inItems.length && !inRecipes.length) return 'speak-rate';
       // '이번 달 버린 거 얼마야' → 버린 재료 묻기(지출이 아니에요)
@@ -1433,7 +1435,9 @@
           return out(intent, extra);
         case 'fridge-switch':
           var fn = ctx.fridges ? mentionedNames(t, ctx.fridges) : [];
-          return out('fridge-switch', Object.assign(extra, { name: fn[0] || null, all: /(전체|모든|모두|다)\s*(냉장고\s*)?(다\s*)?(보여|봐)/.test(t) }));
+          var om = t.match(/(첫|두|세|네|다섯|[1-5])\s*(번째|번)\s*냉장고/);
+          var order = om ? ({ 첫: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 }[om[1]] || Number(om[1])) : null;
+          return out('fridge-switch', Object.assign(extra, { order: order, name: fn[0] || null, all: /(전체|모든|모두|다)\s*(냉장고\s*)?(다\s*)?(보여|봐)/.test(t) }));
         case 'check': case 'waste-expired':
           return out(intent, extra);
         case 'today':
