@@ -1524,3 +1524,6 @@ details.medals > summary .hint { margin-left: 4px; }
 /* 가계부: '남은 돈'과 '하루 얼마씩'이 줄바꿈될 때 점(·)만 남지 않게 */
 .budget-day::before { content: ' · '; }
 @media (max-width: 420px) { .budget-day { display: block; } .budget-day::before { content: ''; } }
+
+/* Pretendard는 띄어쓰기 폭이 좁아서 '🥬 채소', '🗑️ 버림'처럼 그림 뒤 글자가 붙어 보여요. 짧은 글자가 들어가는 버튼·칩에만 조금 더 띄워요. */
+button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
