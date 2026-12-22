@@ -958,6 +958,25 @@
     }];
   }
 
+  // 개수 알림을 정해 둔 재료 중 그 개수 이하로 남았고 장보기에도 없는 것
+  function lowStockList() {
+    var al = state.lowAlerts || {};
+    return Object.keys(al).map(function (k) {
+      var its = state.items.filter(function (x) { return C.canonical(x.name, D.SYNONYMS) === k; });
+      var qty = its.reduce(function (a, x) { return a + (Number(x.qty) || 0); }, 0);
+      return { name: k, qty: qty, th: al[k], unit: its[0] ? its[0].unit : '' };
+    }).filter(function (r) { return r.qty <= r.th && !inShoppingList(r.name); });
+  }
+
+  function renderLowStock() {
+    var rows = lowStockList();
+    if (!rows.length) return '';
+    return '<div class="banner low-stock"><p><span aria-hidden="true">🔔</span> <strong>곧 떨어져요</strong> ' + rows.map(function (r) {
+      return esc(r.name) + ' <span class="hint">' + (r.qty > 0 ? esc(C.formatQty(r.qty, r.unit)) : '다 먹음') + '</span>';
+    }).join(' · ') + ' ' + infoTip('"계란 3개 남으면 알려줘"처럼 정해 둔 개수 이하로 남은 재료예요. 장보기에 담으면 여기서 사라져요.') + '</p>' +
+      '<button class="btn btn-sm" data-action="low-shop-all">장보기에 담기</button></div>';
+  }
+
   /* ---------- 새로 생긴 기능 ---------- */
 
   var APP_VERSION = '0.29';
@@ -1142,6 +1161,7 @@
     // 기한 알림은 위쪽 🔔을 눌렀을 때만 펼쳐요.
     if (ui.alertsOpen) html += renderAlertsPanel(sum, items);
     html += renderNewsBanner();
+    html += renderLowStock();
     html += todaysPick();
 
     // 처음(재료 없음)에만 큰 카드로, 그 뒤엔 검색줄 옆 작은 버튼으로 둬요.
@@ -5179,6 +5199,13 @@
       if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
     },
     'avoid-add': function (el) { addAvoid(el.dataset.value); },
+    'low-shop-all': function () {
+      var rows = lowStockList();
+      if (!rows.length) return;
+      commit(function () {
+        rows.forEach(function (r) { state.shopping.unshift({ id: C.uid(), name: r.name, done: false, addedAt: Date.now() }); });
+      }, { msg: '🛒 ' + rows.map(function (r) { return r.name; }).join(', ') + C.josa(rows[rows.length - 1].name, '을', '를') + ' 장보기에 담았어요.' });
+    },
     'low-remove': function (el) {
       var v = el.dataset.value;
       commit(function () { if (state.lowAlerts) delete state.lowAlerts[v]; }, { msg: '🔕 ' + v + ' 개수 알림을 껐어요.' });

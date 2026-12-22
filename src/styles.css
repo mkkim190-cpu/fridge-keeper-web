@@ -1556,3 +1556,4 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 }
 
 .low-bell { font-size: .72em; font-weight: 600; color: var(--muted, #8a8a8a); margin-left: 2px; white-space: nowrap; }
+.low-stock p .hint { margin-left: 2px; }
