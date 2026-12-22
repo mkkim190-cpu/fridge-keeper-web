@@ -1135,6 +1135,8 @@
     }
 
     function detect() {
+      // '김치찌개 언제 해 먹었지'·'최근에 해 먹은 요리' → 해 먹은 기록 묻기(요리한 걸로 적지 않아요)
+      if (/(해\s*먹|만들어\s*먹|요리|끓여\s*먹|만들)/.test(t) && !/(몇\s*번|얼마)/.test(t) && ((inRecipes.length && /(언제|마지막|지난번)/.test(t)) || /(최근에?|요즘|지난번에?)\s*(뭐\s*)?(해\s*먹|만들|요리)/.test(t) || (inRecipes.length && /(었지|었나|었더라|었니)\s*\??$/.test(t)))) return 'cook-ask';
       // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
       if (inItems.length && /(깨졌|깨뜨렸|깨트렸|깨져\s*버렸)/.test(t) && !/(\?|나$|까$)/.test(t)) return 'waste';
       // 장보기에 있는 재료 수량 바꾸기: '대파 두 단으로 바꿔줘', '장보기 계란 두 판으로 고쳐'
@@ -1346,6 +1348,7 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
+      if (intent === 'cook-ask') return out('cook-ask', Object.assign(extra, { name: inRecipes[0] || null }));
       if (intent === 'eat-out') return out('eat-out', Object.assign(extra, { name: inRecipes[0] || null }));
       if (intent === 'shop-qty') {
         var KNQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
@@ -1511,7 +1514,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

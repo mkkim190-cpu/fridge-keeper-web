@@ -3516,6 +3516,22 @@
         // 시켜 먹거나 사 먹은 건 냉장고 재료를 쓰지 않았으니 그대로 둬요.
         voiceSay('answer', '😋 ' + (cmd.name ? esc(cmd.name) + ' ' : '') + '맛있게 드셨어요! 냉장고 재료는 그대로 뒀어요. 얼마였는지 말하면 가계부에 적어 드려요 (예: "' + (cmd.name ? esc(cmd.name) + ' ' : '배달 ') + '9000원").');
         return true;
+      case 'cook-ask': {
+        // 해 먹은 기록(state.cooked)으로 대답해요.
+        var logs = (state.cooked || []).slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+        var monthN = logs.filter(function (c) { return String(c.at).slice(0, 7) === today.slice(0, 7); }).length;
+        if (cmd.name) {
+          var mine = logs.filter(function (c) { return C.normalize(c.name) === C.normalize(cmd.name); });
+          if (!mine.length) { voiceSay('answer', esc(cmd.name) + C.josa(cmd.name, '은', '는') + ' 아직 해 먹은 기록이 없어요.'); return true; }
+          var ago = C.daysBetween ? C.daysBetween(mine[0].at, today) : null;
+          voiceSay('answer', '🍳 ' + esc(cmd.name) + C.josa(cmd.name, '은', '는') + ' ' + (ago !== null && ago >= 0 ? (ago === 0 ? '오늘' : ago + '일 전') + '(' + C.formatDate(mine[0].at).replace(/\s*\(.\)$/, '') + ')' : C.formatDate(mine[0].at)) + '에 마지막으로 해 먹었어요. 지금까지 ' + mine.length + '번이에요.');
+          return true;
+        }
+        if (!logs.length) { voiceSay('answer', '아직 해 먹은 기록이 없어요. 요리하고 "김치찌개 해 먹었어"라고 말해 주세요.'); return true; }
+        var seen = {}, recent = logs.filter(function (c) { if (seen[c.name]) return false; seen[c.name] = 1; return true; }).slice(0, 5);
+        voiceSay('answer', '🍳 이번 달에 ' + monthN + '번 해 먹었어요. 최근: ' + recent.map(function (c) { return esc(c.name) + '(' + C.formatDate(c.at).replace(/\s*\(.\)$/, '') + ')'; }).join(', '));
+        return true;
+      }
       case 'memo-set': {
         var mi = names.length ? itemsByName(names[0])[0] : null;
         if (!mi || !cmd.memo) { voiceSay('unknown', '예: "두부 메모 국거리용"처럼 말해 주세요.'); return false; }
