@@ -2419,7 +2419,12 @@
     var moreTiles = (spent || wastedValue || cookedRows.length) ?
       '<div class="stat bad wide"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
       '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' : '';
-    html = html.replace('@@MORE@@', moreTiles);
+    // 다 먹음·버림 비율 막대도 같은 카드 맨 아래에 붙여요(따로 카드를 두면 같은 숫자가 두 번 보여요).
+    var okPct0 = 100 - pct;
+    var ratioBar = st.total ? '<div class="ratio tiles-ratio" role="img" aria-label="다 먹음 ' + st.consumed + '건, 버림 ' + st.wasted + '건">' +
+      (okPct0 ? '<span class="seg-ok" style="width:' + okPct0 + '%"></span>' : '') +
+      (pct ? '<span class="seg-bad" style="width:' + pct + '%"></span>' : '') + '</div>' : '';
+    html = html.replace('@@MORE@@', moreTiles + ratioBar);
     if (cookedRows.length) {
       var cookCount = {};
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
@@ -2434,13 +2439,6 @@
       return html;
     }
 
-    var okPct = 100 - pct;
-    html += '<div class="panel"><h3>다 먹은 것과 버린 것</h3>' +
-      '<div class="ratio" role="img" aria-label="다 먹음 ' + st.consumed + '건, 버림 ' + st.wasted + '건">' +
-      (okPct ? '<span class="seg-ok" style="width:' + okPct + '%"></span>' : '') +
-      (pct ? '<span class="seg-bad" style="width:' + pct + '%"></span>' : '') + '</div>' +
-      '<div class="legend"><span><i style="background:var(--ok)"></i>다 먹음 ' + st.consumed + '</span><span><i style="background:var(--bad)"></i>버림 ' + st.wasted + '</span></div>' +
-      '</div>';
 
     if (st.wasted && pct >= 30) {
       var worst = st.topWasted[0];
