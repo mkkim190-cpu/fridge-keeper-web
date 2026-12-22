@@ -3590,7 +3590,10 @@
           if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
           // '만두 5개 먹었어'인데 냉장고엔 '1봉'으로 적혀 있으면 단위가 달라서 몇 봉인지 모르니 다 지우지 말고 물어봐요.
           var unitOf = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : u; };
-          if (!cmd.half && cmd.amountUnit && one.unit && unitOf(cmd.amountUnit) !== unitOf(one.unit) && cmd.amountUnit !== 'g' && cmd.amountUnit !== 'ml' && Number(one.qty) <= cmd.amount) {
+          // '1키로 먹었어'인데 g로 적혀 있으면 1000g, '300그램'인데 kg면 0.3kg
+          if (cmd.amount && unitOf(cmd.amountUnit) === 'kg' && one.unit === 'g') { cmd.amount *= 1000; cmd.amountUnit = 'g'; }
+          else if (cmd.amount && unitOf(cmd.amountUnit) === 'g' && one.unit === 'kg') { cmd.amount /= 1000; cmd.amountUnit = 'kg'; }
+          if (!cmd.half && cmd.amountUnit && one.unit && unitOf(cmd.amountUnit) !== unitOf(one.unit) && unitOf(cmd.amountUnit) !== 'g' && cmd.amountUnit !== 'ml' && cmd.amountUnit !== 'kg' && Number(one.qty) <= cmd.amount) {
             voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요.', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
             return true;
           }
