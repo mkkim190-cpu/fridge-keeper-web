@@ -700,6 +700,7 @@ textarea.input { resize: vertical; min-height: 64px; }
 .check svg.ic { width: 16px; height: 16px; stroke-width: 2.6; }
 .check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
 .shop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.shop-emoji { display: inline-block; width: 1.4em; margin-right: 6px; text-align: center; }
 .is-done .shop-name { color: var(--muted); text-decoration: line-through; }
 
 /* ---------- 레시피 ---------- */

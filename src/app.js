@@ -1445,10 +1445,10 @@
 
   function shopRow(s) {
     var preset = C.findPreset(s.name, D.PRESETS);
-    var em = preset ? preset.emoji + ' ' : '';
+    var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + esc(preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
-      '<span class="shop-name">' + esc(em + s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
+      '<span class="shop-name">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
       (s.done ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
       '</li>';
