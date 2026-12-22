@@ -96,11 +96,11 @@
     return 'ok';
   }
 
-  /** 라벨테이프에 찍는 짧은 표기: D-3, D-DAY, D+2 */
+  /** 라벨테이프에 찍는 짧은 표기: D-3, D-DAY, 2일 지남('D+2'는 낯선 말이라 풀어 써요) */
   function dday(left) {
     if (left === null || left === undefined) return '기한 없음';
     if (left === 0) return 'D-DAY';
-    return left > 0 ? 'D-' + left : 'D+' + (-left);
+    return left > 0 ? 'D-' + left : (-left) + '일 지남';
   }
 
   /** 문장으로 풀어 쓴 표기: 3일 남음, 오늘까지, 2일 지남 */
