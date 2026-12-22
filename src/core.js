@@ -1056,7 +1056,10 @@
     if (!t) return out('unknown');
     var itemNames = (ctx.items || []).map(function (x) { return x.name; });
     var recipeNames = (ctx.recipes || []).map(function (x) { return x.name; });
-    var shopNames = ctx.shopping || [];
+    // 장보기 줄에 양까지 적혀 있으면('계란 한 판', '대파 2단') 이름만으로도 찾아요.
+    var shopNames = (ctx.shopping || []).map(function (n) {
+      return String(n).replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*\S+$/, '').trim() || String(n);
+    });
     var presetNames = [];
     (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
     var inItems = mentionedNames(t, itemNames);

@@ -3604,9 +3604,9 @@
       case 'shop-qty': {
         // 장보기 줄은 이름에 양을 함께 적어요('대파 2단'). 양만 바꾸고 이름은 그대로 둬요.
         var sk = C.canonical(names[0] || '', D.SYNONYMS);
-        var sq = state.shopping.filter(function (x) { return !x.done && C.canonical(x.name.replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯)\s*\S+$/, ''), D.SYNONYMS) === sk; })[0];
+        var sq = state.shopping.filter(function (x) { return !x.done && C.canonical(shopBase(x.name), D.SYNONYMS) === sk; })[0];
         if (!sq) { voiceSay('unknown', '장보기 목록에서 찾지 못했어요.'); return false; }
-        var base = sq.name.replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯)\s*\S+$/, '').trim() || names[0];
+        var base = shopBase(sq.name) || names[0];
         var nn = base + ' ' + cmd.qtyText;
         closeSheet(true); setView('shopping');
         commit(function () { state.shopping = state.shopping.map(function (x) { return x.id === sq.id ? Object.assign({}, x, { name: nn }) : x; }); },
@@ -3615,7 +3615,7 @@
       }
       case 'shop-remove': case 'shop-done': {
         var keys = names.map(function (n) { return C.canonical(n, D.SYNONYMS); });
-        var hit = state.shopping.filter(function (sh) { return !sh.done && keys.indexOf(C.canonical(sh.name, D.SYNONYMS)) >= 0; });
+        var hit = state.shopping.filter(function (sh) { return !sh.done && (keys.indexOf(C.canonical(sh.name, D.SYNONYMS)) >= 0 || keys.indexOf(C.canonical(shopBase(sh.name), D.SYNONYMS)) >= 0); });
         if (!hit.length) { voiceSay('unknown', '장보기 목록에서 찾지 못했어요.'); return false; }
         closeSheet(true);
         commit(function () {
@@ -5349,6 +5349,12 @@
       if (a) a.run();
     }
   };
+
+  // 장보기 줄 이름에서 양을 뗀 재료 이름('계란 한 판' → '계란')
+  function shopBase(name) {
+    var n = String(name || '');
+    return n.replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*\S+$/, '').trim() || n;
+  }
 
   function addShopping(name) {
     name = String(name || '').trim().slice(0, 40);
