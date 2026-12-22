@@ -2446,9 +2446,16 @@
     }
     ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
     if (!id && opts.name) {
-      draft.name = opts.name;
-      var preset = C.findPreset(opts.name, D.PRESETS);
+      // 장보기 줄 '라면 20개'·'대파 2단' → 이름과 양을 나눠 채워요.
+      var qm = String(opts.name).match(/^(.*\S)\s+([0-9]+(?:\.[0-9]+)?)\s*([가-힣a-zA-Z]{0,3})$/);
+      var baseName = qm ? qm[1] : opts.name;
+      draft.name = baseName;
+      var preset = C.findPreset(baseName, D.PRESETS);
       if (preset) ui.sheet.note = applyPreset(draft, preset);
+      if (qm) {
+        draft.qty = qm[2];
+        if (qm[3] && qm[3] !== '개') draft.unit = qm[3];
+      }
     }
     renderSheet();
     if (!id) focusLater('f-name');
