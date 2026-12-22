@@ -1178,6 +1178,10 @@
     }
 
     function detect() {
+      // '조용히 해'·'음소거'·'시끄러워' → 소리 대답 끄기
+      if (/^(좀\s*)?(조용히(\s*(해|해\s*줘|좀))?|음소거(\s*해\s*줘?)?|시끄러워|말\s*(하지\s*마|그만))\s*[.!]?$/.test(t)) return 'speak-off';
+      // '전부 보여줘'·'다 보여줘'·'재료 다 보여줘'·'전체 보기' → 걸러 둔 것 풀고 냉장고 전체
+      if (!inItems.length && /^(재료\s*)?(전부|다|전체|모두|모든\s*재료)\s*(다\s*)?(보여\s*줘|보여|봐|보기|볼래)\s*[.!]?$/.test(t)) return 'nav:fridge-all';
       // '짜장면 시켜 먹었어', '저녁 배달 시켰어', '점심 사 먹었어'(금액 없음, 냉장고 재료 아님) → 냉장고는 그대로, 가계부 안내
       if (!inItems.length && !(parseWon(t) > 0) && /(시켜\s*먹었|사\s*먹었|배달\s*(시켰|시켜\s*먹었|먹었)|외식\s*했|먹고\s*왔)/.test(t)) return 'eat-out';
       // '김치찌개 했어', '김치찌개 2인분 했어' → 요리 기록
@@ -1473,6 +1477,7 @@
       if (fridgeHit && intent === 'add') extra.fridge = fridgeHit;
       if (intent && intent.indexOf('nav:') === 0) {
         var navExtra = { view: intent.slice(4) };
+        if (navExtra.view === 'fridge-all') { navExtra.view = 'fridge'; navExtra.all = true; }
         if (navExtra.view === 'fridge') {
           var lm = t.match(/^(냉동실|냉장실|실온|냉동(?!고)|냉장(?!고))/);
           if (lm) navExtra.location = /냉동/.test(lm[1]) ? 'freezer' : /실온/.test(lm[1]) ? 'pantry' : 'fridge';

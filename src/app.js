@@ -4494,13 +4494,14 @@
           setTimeout(function () { var m = document.querySelector('details.medals'); if (m) m.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
         } else {
           if (cmd.view === 'recipes') { ui.recipeTaste = cmd.taste || null; ui.recipeFocus = null; }
+          if (cmd.view === 'fridge' && cmd.all) { ui.location = 'all'; ui.category = 'all'; ui.status = 'all'; ui.query = ''; }
           if (cmd.view === 'fridge' && (cmd.location || cmd.category)) {
             ui.location = cmd.location || 'all';
             ui.category = cmd.category || 'all';
             ui.query = '';
           }
           setView(cmd.view);
-          if (cmd.view === 'fridge' && (cmd.location || cmd.category)) render();
+          if (cmd.view === 'fridge' && (cmd.location || cmd.category || cmd.all)) render();
         }
         return true;
       case 'import': closeSheet(true); openImport(); return true;
