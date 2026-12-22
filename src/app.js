@@ -927,11 +927,12 @@
     if (!item) return;
     var preset = C.findPreset(item.name, D.PRESETS);
     var exp = C.addDays(today, preset ? C.presetShelfDays(preset, 'freezer') : 30);
+    var later = !item.expiresAt || item.expiresAt < exp;
     if (item.expiresAt && item.expiresAt > exp) exp = item.expiresAt;
     closeSheet(true);
     commit(function () {
       state.items = state.items.map(function (x) { return x.id === id ? Object.assign({}, x, { location: 'freezer', expiresAt: exp }) : x; });
-    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요. 유통기한을 ' + C.formatDate(exp) + '로 늦췄어요.' });
+    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + C.formatDate(exp) + '로 늦췄어요.' : '') });
   }
 
   // 장볼 이름: '밥'은 그대로 살 수 없으니 '쌀'로 바꿔요(쌀·즉석밥이 있으면 요리에서 이미 '있음'이에요).
@@ -3826,7 +3827,12 @@
       }
       case 'freeze': {
         var f = names.map(function (n) { return itemsByName(n).filter(canFreeze)[0]; }).filter(Boolean)[0];
-        if (!f) { voiceSay('unknown', '얼릴 수 있는 그 재료가 없어요.'); return false; }
+        if (!f) {
+          // 냉장고에 있지만 얼리면 안 되는 재료면 이유를 알려 줘요(캔은 터질 수 있어요).
+          var nf = names.map(function (n) { return itemsByName(n).filter(function (x) { return x.location !== 'freezer'; })[0]; }).filter(Boolean)[0];
+          if (nf) { voiceSay('answer', '🧊 ' + esc(nf.name) + C.josa(nf.name, '은', '는') + ' 얼리지 않는 게 좋아요.' + (/탄산|맥주|콜라|사이다/.test(nf.name) ? ' 캔·병이 얼면 터질 수 있어요.' : ' 녹이면 맛과 식감이 많이 변해요.')); return true; }
+          voiceSay('unknown', '얼릴 수 있는 그 재료가 없어요.'); return false;
+        }
         freezeItem(f.id);
         return true;
       }

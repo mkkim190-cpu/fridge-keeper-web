@@ -1160,7 +1160,7 @@
     (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
     var inItems = mentionedNames(t, itemNames);
     // '콜라 마셨어'인데 냉장고엔 '탄산음료'로 들어 있으면 같은 재료로 봐요(다른 이름 → 기본 이름).
-    if (!inItems.length && ctx.presets && /(마셨|마심|먹었|먹음|다\s*먹|있어|있나|있니|남았|버렸|버려|상했)/.test(t)) {
+    if (!inItems.length && ctx.presets && /(마셨|마심|먹었|먹음|다\s*먹|있어|있나|있니|남았|버렸|버려|상했|얼려\s*(줘|주|둬|놔)|얼려$|냉동실로|해동|녹여)/.test(t)) {
       voiceItemsText(t).split(' ').forEach(function (w) {
         if (w.length < 2) return;
         var pr = ctx.presets.filter(function (p) { return (p.aliases || []).some(function (al) { return normalize(al) === normalize(w); }); })[0];
