@@ -3524,6 +3524,20 @@
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
         var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
+        // 재료 목록에 없는 이름('마카롱 샀어'·'고기 500그램')도 버리지 않고 '기타'로 냉장 7일 넣어요. 나중에 눌러서 고칠 수 있어요.
+        var unknownLines = (res.unmatched || []).slice();
+        // 숫자 없는 한 단어('마카롱')는 붙여넣기 해석기가 줄로 치지 않아서 따로 챙겨요.
+        addLines.forEach(function (l) {
+          var w = String(l).trim();
+          if (/^[가-힣a-zA-Z]{2,10}$/.test(w) && !res.items.some(function (c) { return w.indexOf(c.name) >= 0 || String(c.name).indexOf(w) >= 0; }) && unknownLines.indexOf(w) < 0 && !C.findPreset(w, D.PRESETS) && !(D.NON_FOOD || []).some(function (nf) { return w.indexOf(nf) >= 0; })) unknownLines.push(w);
+        });
+        (addLines.length ? unknownLines : []).forEach(function (title) {
+          var q = C.parseQuantity(title);
+          var nm = String(title).replace(/\s*\d+(\.\d+)?\s*(개|g|그램|kg|ml|L|리터|팩|봉지|봉|병|통|캔|단|모)?\s*(반)?\s*$/i, '').trim();
+          if (!nm || nm.length > 12 || /\s/.test(nm) && nm.split(' ').length > 2) return;
+          var gq = q.size ? q.size.value : (q.count || 1), gu = q.size ? q.size.unit : '개';
+          list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, 7), guessed: true });
+        });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
         var addFridge = targetFridge();
         if (cmd.fridge) state.fridges.forEach(function (f) { if (f.name === cmd.fridge) addFridge = f.id; });
@@ -3544,7 +3558,7 @@
           state.shopping = state.shopping.filter(function (sh) {
             return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
           });
-        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' });
+        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (list.some(function (c) { return c.guessed; }) ? ' 처음 보는 재료는 냉장 7일로 적었어요.' : '') });
         return true;
       }
       case 'eat': case 'waste': {
