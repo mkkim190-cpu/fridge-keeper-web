@@ -1165,6 +1165,11 @@
     }
 
     function detect() {
+      // 이미 있는 재료를 다른 곳에 뒀다고 하면 옮기기: '대파 실온에 뒀어', '돼지고기 (냉동실에서) 꺼냈어'
+      if (inItems.length && !/[?？]|(까|나|니)\s*$/.test(t)) {
+        if (/(냉동실?|냉동고)에\s*(뒀|두었|놔\s*뒀|놨|놓았)/.test(t)) return 'freeze';
+        if (/(실온|밖|상온|베란다|냉장실?|냉장고)에\s*(뒀|두었|놔\s*뒀|놨|놓았)/.test(t) || /꺼냈|꺼내\s*(놨|뒀|놓았)/.test(t)) return 'move';
+      }
       // '오늘 장 본 거 정리해줘', '산 거 한꺼번에 넣어줘'(재료 이름 없이) → 구매내역·영수증 가져오기
       if (!inItems.length && !inPresets.length && /(장\s*본|산|사\s*온|주문한)\s*(거|것|것들|물건)/.test(t) && /(정리|넣|등록|기록|한꺼번에|한\s*번에|채워)/.test(t)) return 'import';
       // '우유 유통기한 지났어' → 그 재료 이야기(버릴지 알려 줘요)
@@ -1569,7 +1574,7 @@
           if (/(비교|대비|보다|차이)/.test(t) && /(지난\s*달|저번\s*달)/.test(t)) return out('spend-ask', Object.assign(extra, { period: 'compare', left: false }));
           return out('spend-ask', Object.assign(extra, { period: /어제/.test(t) ? 'yesterday' : /지난\s*주/.test(t) ? 'lastweek' : /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은|쓸\s*수\s*있|써도\s*(돼|되))/.test(t) }));
         case 'move':
-          return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동/.test(t) }));
+          return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온|베란다)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동|꺼냈|꺼내/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
         case 'item-remove':
