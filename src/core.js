@@ -1135,6 +1135,8 @@
     }
 
     function detect() {
+      // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
+      if (inItems.length && /(깨졌|깨뜨렸|깨트렸|깨져\s*버렸)/.test(t) && !/(\?|나$|까$)/.test(t)) return 'waste';
       // 장보기에 있는 재료 수량 바꾸기: '대파 두 단으로 바꿔줘', '장보기 계란 두 판으로 고쳐'
       if (inShop.length && (!inItems.length || /장보기/.test(t)) && new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)\\s*(으로|로)\\s*(바꿔|고쳐|해\\s*줘|수정)').test(t)) return 'shop-qty';
       // '대파 빼고 다 샀어' → 대파만 남기고 모두 샀어요
@@ -1375,6 +1377,8 @@
             else if (/(반\s*(개|모|병|팩|통)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
             else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(t)) extra.little = true;
+            // '계란 깨졌어'처럼 수를 말하지 않고 깨졌다고 하면 하나만 버린 걸로 봐요.
+            else if (intent === 'waste' && /(깨졌|깨뜨렸|깨트렸|깨져)/.test(t)) extra.amount = 1;
           }
           return out(intent, Object.assign(extra, { names: names }));
         case 'plan-meals':
