@@ -4203,6 +4203,13 @@
         ACTIONS['pick-fridge']({ dataset: { value: target } });
         return true;
       }
+      case 'shop-clear-done': {
+        var doneN = state.shopping.filter(function (x) { return x.done; }).length;
+        if (!doneN) { voiceSay('answer', '🛒 체크한 줄이 없어요. 산 건 "양파 샀어"라고 말하면 냉장고에 넣고 지워 줘요.'); return true; }
+        closeSheet(true);
+        commit(function () { state.shopping = state.shopping.filter(function (x) { return !x.done; }); }, { msg: '🎙️ 장보기에서 산 것 ' + doneN + '개를 지웠어요.' });
+        return true;
+      }
       case 'shop-clear': {
         var left = state.shopping.length;
         if (!left) { voiceSay('answer', '장보기 목록이 이미 비어 있어요.'); return true; }
