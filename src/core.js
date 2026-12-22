@@ -1245,6 +1245,10 @@
     }
 
     function detect() {
+      // '장보기로 가'·'식단 탭 열어줘' → 화면 옮기기('장보기로'를 살 재료로 잘못 넣지 않게)
+      if (/^(냉장고|식단|파먹기|레시피|장보기|기록|가계부|통계)\s*(탭|화면)?\s*(으로|로)?\s*(가|가줘|가자|가기|이동|이동해|이동해줘|넘어가|열어|열어줘|보여줘|켜줘)\s*[.!]?$/.test(t)) { var vw = VIEW_WORDS.filter(function (v) { return v[1].test(t); })[0]; if (vw) return 'nav:' + vw[0]; }
+      // '임박 기준 5일로'·'곧 끝나요 3일로 해줘' → 임박 기준 바꾸기
+      if (/(임박\s*기준|곧\s*끝나요\s*기준|임박\s*날짜|임박\s*며칠)/.test(t) && /([1-7]|하루|이틀|사흘|나흘|닷새|엿새|이레)\s*일?\s*(로|으로|전)?/.test(t)) return 'soon-set';
       // '내일 식단 빼줘'·'오늘 저녁 메뉴 빼'처럼 식단을 빼 달라고 하면 그 끼니를 비워요(재료 장보기 빼기와 헷갈리지 않게 '식단·메뉴'가 있을 때만).
       if (/(식단|메뉴)\s*(은|는|을|를)?\s*(빼|빼줘|빼\s*줘|빼\s*주세요)/.test(t) && !/[?？]/.test(t)) return 'plan-empty';
       // '지난달 식비'·'이번 주 지출'처럼 기간 + 식비만 말하면 얼마 썼는지 알려 줘요(화면만 옮기지 않고).
@@ -1820,6 +1824,11 @@
         }
         case 'theme':
           return out('theme', Object.assign(extra, { theme: /(자동|원래|휴대폰\s*(설정)?\s*(대로|따라))/.test(t) ? 'auto' : /((다크|야간)\s*모드|어둡|어두운)/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));
+        case 'soon-set': {
+          var sdM = t.match(/([1-7])\s*일/), sdW = { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '이레': 7 };
+          var sdK = Object.keys(sdW).filter(function (w) { return t.indexOf(w) >= 0; })[0];
+          return out('soon-set', Object.assign(extra, { days: sdM ? Number(sdM[1]) : sdK ? sdW[sdK] : null }));
+        }
         case 'speak-on': case 'speak-off': case 'repeat': case 'text-big': case 'text-normal':
           return out(intent, extra);
         case 'chat':

@@ -4457,6 +4457,13 @@
         voiceSay('answer', thMsg, { say: thMsg.replace(/^\S+\s/, '') });
         return true;
       }
+      case 'soon-set': {
+        if (!cmd.days) { voiceSay('unknown', '며칠로 할까요? 1일부터 7일까지 정할 수 있어요. 예: "임박 기준 3일로"'); return false; }
+        state.settings.soonDays = Math.min(7, Math.max(1, cmd.days));
+        persist(); render();
+        voiceSay('done', '⏰ 이제 유통기한이 ' + state.settings.soonDays + '일 안으로 남으면 "곧 끝나요"로 보여 줘요.');
+        return true;
+      }
       case 'text-big': case 'text-normal': {
         var big = cmd.intent === 'text-big';
         setBigText(big);
