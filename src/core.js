@@ -324,9 +324,12 @@
     // 남은 음식(해 먹고 남긴 찌개 등)은 다른 요리의 재료로 치지 않습니다.
     var usable = items.filter(function (it) { var l = daysLeft(it, today); return it.source !== LEFTOVER && (l === null || l >= 0); });
     var out = [];
+    // 쌀이 있으면 밥은 지어 먹으면 되니 '없는 재료'로 치지 않아요(쌀을 빼지도 않아요).
+    var hasRice = usable.some(function (it) { return itemMatches(it.name, '쌀', synonyms); });
     recipes.forEach(function (r, index) {
       var have = [];
       var missing = [];
+      var staple = 0;
       r.ingredients.forEach(function (ing) {
         var found = null;
         usable.forEach(function (it) {
@@ -336,11 +339,12 @@
         if (found) {
           var f = freshness(daysLeft(found, today), soonDays);
           have.push({ ingredient: ing, item: found, urgent: f === 'today' || f === 'soon' });
-        } else missing.push(ing);
+        } else if (ing === '밥' && hasRice) staple++;
+        else missing.push(ing);
       });
       if (!have.length) return;
       var urgentCount = have.filter(function (h) { return h.urgent; }).length;
-      var ratio = have.length / r.ingredients.length;
+      var ratio = (have.length + staple) / r.ingredients.length;
       out.push({ recipe: r, index: index, have: have, missing: missing, urgentCount: urgentCount, ratio: ratio, score: urgentCount * 2 + ratio });
     });
     out.sort(function (a, b) { return b.score - a.score || a.missing.length - b.missing.length || a.recipe.name.localeCompare(b.recipe.name, 'ko'); });

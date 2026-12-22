@@ -1696,6 +1696,7 @@
       s.have.forEach(function (h) { haveMap[h.ingredient] = h; });
       html += '<ul class="ings">' + r.ingredients.map(function (ing) {
         var h = haveMap[ing];
+        if (!h && s.missing && s.missing.indexOf(ing) < 0) return '<li class="ing have">' + esc(ing) + ' · 쌀로</li>';
         if (!h) return '<li class="ing miss">' + esc(ing) + '</li>';
         var left = C.daysLeft(h.item, today);
         return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
@@ -1856,6 +1857,7 @@
     m.have.forEach(function (h) { haveMap[h.ingredient] = h; });
     var chips = r.ingredients.map(function (ing) {
       var h = haveMap[ing];
+      if (!h && m.missing.indexOf(ing) < 0) return '<li class="ing have" title="쌀로 지으면 돼요">' + esc(ing) + ' · 쌀로</li>';
       if (!h) {
         // 없는 재료라도 대신 쓸 게 냉장고에 있으면 같이 알려 줘요('대파 → 양파').
         var alt = recipeAlt(r, ing);
