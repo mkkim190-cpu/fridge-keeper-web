@@ -1594,6 +1594,16 @@
           var loc = /(냉동|얼린|얼려)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
+          // '양파 한 망'·'귤 두 박스' → 숫자로, '10키로' → 10kg, 고기 '한 근' → 600g('반 근' 300g)
+          var KNL = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+          lines = lines.map(function (l) {
+            return String(l)
+              .replace(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(망|박스|상자|근|봉지|묶음)(?=\s|$)/g, function (m0, k, u) { return KNL[k] + u; })
+              .replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?(?=\s|$)/g, '$1kg')
+              .replace(/(^|\s)반\s*근(?=\s|$)/, '$1300g')
+              .replace(/(\d+(?:\.\d+)?)\s*근(?=\s|$)/, function (m0, n) { return Math.round(Number(n) * 600) + 'g'; })
+              .replace(/(\d+)\s*상자(?=\s|$)/, '$1박스');
+          });
           // '양파랑 마카롱 샀어'처럼 모르는 이름이 끼면 한 줄로 붙는데, 말에 '랑·하고·,'가 있으면 거기서 나눠요.
           lines = [].concat.apply([], lines.map(function (l) {
             var ws = String(l).trim().split(/\s+/), outL = [], cur = [];
