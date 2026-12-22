@@ -3874,6 +3874,21 @@
           { buttons: [['voice-recipe', '레시피 보기', pd.recipeId], ['voice-plan-swap', '다른 걸로', String(pi)]], say: when + tail + dish + end + '.' });
         return true;
       }
+      case 'plan-week': {
+        var wp = activePlan();
+        var wd = wp ? wp.days.filter(function (d) {
+          if (!d.recipeId || d.date < today) return false;
+          if (!cmd.weekend) return true;
+          var dow = new Date(d.date + 'T00:00:00').getDay();
+          return dow === 0 || dow === 6;
+        }) : [];
+        var wWord = cmd.weekend ? '주말' : '이번 주';
+        if (!wd.length) { voiceSay('answer', wWord + ' 식단이 아직 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
+        var wl = wd.slice(0, 7).map(function (d) { var r = findRecipe(d.recipeId); return C.formatDate(d.date).replace(/^\d+월\s*/, '') + (mealLabel(d) ? ' ' + mealLabel(d) : '') + ' ' + (r ? r.name : '?'); });
+        voiceSay('answer', '📅 ' + wWord + ' 식단이에요.<ul class="voice-list">' + wl.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>',
+          { buttons: [['voice-nav', '식단 보기', 'plan']], say: wWord + ' 식단은 ' + wl.slice(0, 4).join(', ') + (wl.length > 4 ? ' 등이에요.' : '이에요.') });
+        return true;
+      }
       case 'decline': {
         ui.pendingCmd = null;
         voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' });

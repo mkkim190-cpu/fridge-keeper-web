@@ -1532,3 +1532,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .fav-btn { border: 0; background: transparent; font-size: 1.25rem; line-height: 1; padding: 4px 6px; margin-left: 2px; color: var(--muted); cursor: pointer; border-radius: 999px; }
 .fav-btn[aria-pressed="true"] { color: #f06292; }
 .fav-btn:active { transform: scale(1.2); }
+
+/* 말로 하기 대답 안의 짧은 목록(이번 주 식단 등) */
+.voice-list { margin: 6px 0 0; padding-left: 1.1em; display: grid; gap: 2px; }
+.voice-list li { line-height: 1.5; }
