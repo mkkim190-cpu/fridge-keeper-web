@@ -4206,7 +4206,7 @@
           var where = cmd.category ? cmd.category + C.josa(cmd.category, '은', '는') : cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
           // 같은 재료가 여러 개면 이름은 한 번만
           var nm = its.map(function (x) { return x.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; });
-          listLine = nm.length ? where + ' ' + nm.length + '가지 있어요. 급한 것부터 ' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외 ' + (nm.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
+          listLine = nm.length ? where + ' ' + nm.length + '가지' + (its.length > nm.length ? '(' + its.length + '개)' : '') + ' 있어요. 급한 것부터 ' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외 ' + (nm.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
           listBtn = ['voice-nav', '냉장고 보기', 'fridge'];
         }
         voiceSay('answer', esc(listLine), { buttons: [listBtn], say: listLine });
