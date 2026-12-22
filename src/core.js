@@ -1182,6 +1182,12 @@
     }
 
     function detect() {
+      // '계란 얼마 남았어'(돈 아님) → 몇 개 남았는지, '계란 상온에 둬도 돼' → 보관법, '우유 몇 번 샀어' → 산 기록
+      if (inItems.length && /얼마\s*남았/.test(t) && !/원/.test(t)) return 'search';
+      if ((inItems.length || inPresets.length) && /(상온|실온|밖|냉장고|냉장실|베란다)에\s*(둬도|놔도|두어도|보관해도)/.test(t)) return 'item-ask';
+      if ((inItems.length || inPresets.length) && /몇\s*번\s*(샀|사)/.test(t)) return 'price-ask';
+      // '제일 급한 거 뭐야'·'제일 오래된 거'·'뭐부터 먹어야 해' → 기한 급한 순
+      if (!inItems.length && (/^(제일|가장)\s*(오래된|오래\s*된|급한|빨리\s*먹어야\s*할)\s*(거|것|게|재료)/.test(t) || /뭐부터\s*(먹어야|먹을까|먹지|해치워|써야)/.test(t))) return 'alerts';
       // '우유 3분의 2 남았어'·'두부 반의 반 남았어' → 그만큼 남기고 줄이기
       if (inItems.length && /((\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)|반의\s*반)\s*(만|정도|쯤)?\s*(남았|남음|먹었|썼|마셨|버렸)/.test(t) && !/[?？]/.test(t)) return /버렸/.test(t) ? 'waste' : 'eat';
       // '아침 8시에 알려줘'·'매일 저녁 7시에 알려줘' → 매일 알림 시각 바꾸기
@@ -1702,7 +1708,7 @@
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
         }
         case 'item-ask':
-          return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난)/.test(t) ? 'expired' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
+          return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난)/.test(t) ? 'expired' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관|(상온|실온|밖|냉장고|냉장실|베란다)에\s*(둬도|놔도|두어도))/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있|얼마\s*남았)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);

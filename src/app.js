@@ -4505,7 +4505,16 @@
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
         return true;
       }
-      case 'alerts': closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0); return true;
+      case 'alerts': {
+        closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0);
+        // 화면만 바꾸지 않고 급한 것 세 가지를 말로도 알려 줘요.
+        var urg = fridgeItems().slice().sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); }).slice(0, 3);
+        if (urg.length) {
+          var urgTxt = '제일 급한 건 ' + urg.map(function (x) { var d = C.daysLeft(x, today); return x.name + '(' + (d < 0 ? '기한 지남' : d === 0 ? '오늘까지' : d + '일 남음') + ')'; }).join(', ') + ' 순이에요.';
+          showToast('⏰ ' + urgTxt); speakOut(urgTxt);
+        }
+        return true;
+      }
       case 'settings':
         closeSheet(true);
         // 앱(안드로이드)에서는 '알림 켜줘·꺼줘·8시로'를 바로 바꿔요. 웹은 알림이 없어서 설정을 열어요.
