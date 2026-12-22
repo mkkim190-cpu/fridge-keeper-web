@@ -1165,6 +1165,10 @@
     }
 
     function detect() {
+      // '짜장면 시켜 먹었어', '저녁 배달 시켰어', '점심 사 먹었어'(금액 없음, 냉장고 재료 아님) → 냉장고는 그대로, 가계부 안내
+      if (!inItems.length && !(parseWon(t) > 0) && /(시켜\s*먹었|사\s*먹었|배달\s*(시켰|시켜\s*먹었|먹었)|외식\s*했|먹고\s*왔)/.test(t)) return 'eat-out';
+      // '김치찌개 했어', '김치찌개 2인분 했어' → 요리 기록
+      if (inRecipes.length && !(inItems.length && /\S(으로|로)\s/.test(t)) && /(했어|했다|했음|해\s*먹었어)\s*[.!]?$/.test(t) && !/[?？]|(할까|할래|하자|해줘)/.test(t)) return 'cook';
       // '우유 가격 2500원으로 해줘', '두부 값 1500원이야' → 그 재료 가격 적기
       if (inItems.length && /(가격|값)/.test(t) && parseWon(t) > 0 && !/(얼마|몇\s*원|[?？])/.test(t)) return 'price-set';
       // 이미 있는 재료를 다른 곳에 뒀다고 하면 옮기기: '대파 실온에 뒀어', '돼지고기 (냉동실에서) 꺼냈어'
@@ -1501,7 +1505,7 @@
       if (intent === 'fav') return out('fav', Object.assign(extra, { name: inRecipes[0], on: !/(빼|취소|지워|삭제|해제|그만)/.test(t) }));
       if (intent === 'fav-list') return out('fav-list', extra);
       if (intent === 'cook-ask') return out('cook-ask', Object.assign(extra, { name: inRecipes[0] || null, ago: /(그제|그저께)/.test(t) ? 2 : /어제/.test(t) ? 1 : null }));
-      if (intent === 'eat-out') return out('eat-out', Object.assign(extra, { name: inRecipes[0] || null }));
+      if (intent === 'eat-out') { var eoW = (t.match(/^(\S+?)\s*(을|를)?\s*(시켜|사\s*먹|배달|외식|먹고)/) || [])[1]; return out('eat-out', Object.assign(extra, { name: inRecipes[0] || (eoW && !/^(저녁|점심|아침|오늘|어제|밖에서|밖|야식)$/.test(eoW) ? eoW : null) })); }
       if (intent === 'shop-qty') {
         var KNQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
         var qm = t.match(new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)'));
