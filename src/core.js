@@ -285,6 +285,16 @@
     return th > 0 && Number(newQty) <= th && Number(item.qty) > th ? th : 0;
   }
 
+  // 개수 알림 이하로 남은 재료(같은 재료는 합쳐서 셈). skip(name)이 true면 뺍니다(예: 이미 장보기에 있음).
+  function lowStockList(items, alerts, synonyms, skip) {
+    alerts = alerts || {};
+    return Object.keys(alerts).map(function (k) {
+      var its = (items || []).filter(function (x) { return canonical(x.name, synonyms) === k; });
+      var qty = its.reduce(function (a, x) { return a + (Number(x.qty) || 0); }, 0);
+      return { name: k, qty: qty, th: Number(alerts[k]), unit: its[0] ? its[0].unit : '' };
+    }).filter(function (r) { return r.th > 0 && r.qty <= r.th && !(skip && skip(r.name)); });
+  }
+
   function applyUse(item, amount) {
     var qty = round2((Number(item.qty) || 0) - amount);
     if (qty <= 0) return { item: null, finished: true };
@@ -2997,6 +3007,7 @@
     isBulkUnit: isBulkUnit,
     applyUse: applyUse,
     lowAlertHit: lowAlertHit,
+    lowStockList: lowStockList,
     formatQty: formatQty,
     matchRecipes: matchRecipes,
     rankForDay: rankForDay,

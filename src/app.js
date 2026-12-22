@@ -959,14 +959,7 @@
   }
 
   // 개수 알림을 정해 둔 재료 중 그 개수 이하로 남았고 장보기에도 없는 것
-  function lowStockList() {
-    var al = state.lowAlerts || {};
-    return Object.keys(al).map(function (k) {
-      var its = state.items.filter(function (x) { return C.canonical(x.name, D.SYNONYMS) === k; });
-      var qty = its.reduce(function (a, x) { return a + (Number(x.qty) || 0); }, 0);
-      return { name: k, qty: qty, th: al[k], unit: its[0] ? its[0].unit : '' };
-    }).filter(function (r) { return r.qty <= r.th && !inShoppingList(r.name); });
-  }
+  function lowStockList() { return C.lowStockList(state.items, state.lowAlerts, D.SYNONYMS, inShoppingList); }
 
   function renderLowStock() {
     var rows = lowStockList();
