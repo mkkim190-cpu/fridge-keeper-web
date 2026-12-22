@@ -2441,7 +2441,7 @@
   }
 
   // 상품 줄이 끝나는 곳(합계·세금·결제 안내).
-  var RECEIPT_FOOT = /^(?:\*+\s*)?(합\s*계|소\s*계|총\s*(구매|결제|판매)?\s*(액|금액|합계|수량|품목)|과\s*세|면\s*세|부\s*가\s*세|받을\s*금액|받은\s*금액|결제\s*(금액|대상|합계)|판매\s*(금액|합계)|카드\s*(승인|결제|번호|종류)|거스름|현\s*금(\s*영수증)?|포인트|에누리\s*합계|할인\s*합계|품목\s*수|주문\s*금액\s*합계|상품\s*합계|최종\s*결제)/;
+  var RECEIPT_FOOT = /^(?:\*+\s*)?(?:\(\s*(?:면세|과세)\s*\)\s*)?(물품\s*가액|합\s*계|소\s*계|총\s*(구매|결제|판매)?\s*(액|금액|합계|수량|품목)|과\s*세|면\s*세|부\s*가\s*세|받을\s*금액|받은\s*금액|결제\s*(금액|대상|합계)|판매\s*(금액|합계)|카드\s*(승인|결제|번호|종류)|거스름|현\s*금(\s*영수증)?|포인트|에누리\s*합계|할인\s*합계|품목\s*수|주문\s*금액\s*합계|상품\s*합계|최종\s*결제)/;
   // 상품이 아닌 머리말·안내 줄.
   var RECEIPT_SKIP = /사업자|대표|tel|전화|주소|영\s*수\s*증|재\s*발\s*행|pos|계산원|캐셔|교환|환불|반품|감사합니다|고객|매장|점\s*$|^\[|^상\s*품\s*명|단\s*가|수\s*량|금\s*액|코\s*드|바\s*코\s*드|^no\.?$|회원|멤버십|적립|쿠폰\s*번호|주문\s*번호|배송\s*(지|비)|받는\s*(분|사람)|연락처|요청\s*사항|www|http|\.com|\.kr/i;
   var DISCOUNT = /할인|행사|에누리|쿠폰|즉시|L\.?POINT|신세계\s*포인트|멤버십\s*할인|프로모션|1\+1|2\+1/i;
@@ -2585,7 +2585,8 @@
       rows.push(row);
       started = true;
       last = row;
-      cur = cols.nums.length ? null : row;
+      // '맛있는우유GT 900'처럼 이름 끝 숫자 하나(쉼표 없음)는 용량일 수 있어요. 다음 줄이 숫자만이면 그 값으로 바꿔요.
+      cur = !cols.nums.length || cols.nums.length === 1 && /^\d{2,4}$/.test(String(cols.nums[0]).trim()) ? row : null;
     });
     return { rows: rows, source: detectStore(text) || detectSource(text), date: date, receipt: true };
   }
@@ -2648,6 +2649,8 @@
         // '시금치 한 단'·'마늘 한 통'처럼 묶음 단위를 말하면 재료 기본 단위(봉) 대신 말한 단위로 적어요.
         else if (q.countUnit && !q.pieces && unit !== q.countUnit && /^(단|통|포기|송이|묶음|망|박스)$/.test(q.countUnit)) unit = q.countUnit;
       }
+      // '칠성사이다 1.5L'처럼 1리터가 넘는 음료는 캔이 아니라 병이에요.
+      if (unit === '캔' && /(^|[^\d.])(1(\.\d+)?|[2-9](\.\d+)?)\s*(L|리터)(?![a-z])/i.test(title)) unit = '병';
       var key = normalize(cleanTitle(title)) + '|' + date;
       if (inList[key]) return;
       inList[key] = true;
