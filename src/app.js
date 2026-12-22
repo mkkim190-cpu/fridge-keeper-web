@@ -3595,7 +3595,14 @@
         if (!ai) { voiceSay('unknown', esc(names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.'); return true; }
         var al = C.daysLeft(ai, today), an = ai.name, aj = C.josa(an, '은', '는');
         var ah, abtn = [];
-        if (cmd.ask === 'spoiled') {
+        if (cmd.ask === 'expired') {
+          if (al !== null && al >= 0) ah = an + aj + ' 아직 ' + (al === 0 ? '오늘까지' : al + '일 남았어요') + (al === 0 ? '예요.' : '.') + ' (' + C.formatDate(ai.expiresAt) + ')';
+          else {
+            ah = an + aj + ' ' + (al === null ? '기한이 지났군요.' : '기한이 ' + (-al) + '일 지났어요.') + ' 우유·고기·두부처럼 쉽게 상하는 건 버리는 게 안전하고, 냄새·모양이 괜찮은 건 빨리 드세요.';
+            abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
+            abtn.push(['voice-try', '🍽️ 다 먹었어요', an + ' 다 먹었어']);
+          }
+        } else if (cmd.ask === 'spoiled') {
           ah = an + ' 상한 것 같으면 아깝더라도 버리는 게 안전해요. 곰팡이는 보이는 부분만 떼어 내도 속까지 퍼져 있을 수 있어요.';
           abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
         } else if (cmd.ask === 'where') {

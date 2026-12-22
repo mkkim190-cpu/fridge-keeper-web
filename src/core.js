@@ -1165,6 +1165,8 @@
     }
 
     function detect() {
+      // '우유 유통기한 지났어' → 그 재료 이야기(버릴지 알려 줘요)
+      if (inItems.length && /(유통\s*기한|기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난\s*거\s*같)/.test(t)) return 'item-ask';
       // '두부 내일까지야', '우유 모레까지래'처럼 기한만 말하면 기한 바꾸기
       if (inItems.length && /(오늘|내일|모레|글피|이번\s*주|다음\s*주|\d+\s*일|\d+\s*월\s*\d+\s*일)\s*까지(야|래|예요|이야|에요|라고|임)?\s*[.!]?$/.test(t) && !/[?？]|(언제|몇)/.test(t)) return 'expiry';
       // '김치 새로 담갔어', '깍두기 담궜어' → 넣기
@@ -1622,7 +1624,7 @@
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
         }
         case 'item-ask':
-          return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
+          return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난)/.test(t) ? 'expired' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);
