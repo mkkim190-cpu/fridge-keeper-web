@@ -1610,7 +1610,11 @@
         }).join('') + '</div></div>';
     }
 
-    html += '<ol class="days">' + plan.days.map(function (d, i) { return planDayCard(d, i, sim.days[i], i > 0 && plan.days[i - 1].date === d.date); }).join('') + '</ol>';
+    // 지난 날은 접어 두고 오늘부터 보여 줘요('지난 식단 N개' 누르면 펼쳐요).
+    var pastN = plan.days.filter(function (d) { return d.date < today; }).length;
+    var showPast = ui.planShowPast || pastN === plan.days.length;
+    if (pastN && pastN < plan.days.length) html += '<button class="btn btn-sm btn-ghost past-toggle" data-action="plan-past" aria-expanded="' + (showPast ? 'true' : 'false') + '">' + (showPast ? '지난 식단 접기' : '지난 식단 ' + pastN + '개 보기') + '</button>';
+    html += '<ol class="days">' + plan.days.map(function (d, i) { return (!showPast && d.date < today) ? '' : planDayCard(d, i, sim.days[i], i > 0 && plan.days[i - 1].date === d.date); }).join('') + '</ol>';
     return html;
   }
 
@@ -4991,6 +4995,7 @@
   /* ---------- 이벤트 ---------- */
 
   var ACTIONS = {
+    'plan-past': function () { ui.planShowPast = !ui.planShowPast; render(); },
     tip: function (el) { showTip(el); },
     nav: function (el) { setView(el.dataset.view); },
     'add-item': function () { openItemSheet(null); },

@@ -1540,3 +1540,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 없는 재료지만 대신 쓸 재료가 있을 때 */
 .ing.has-alt { border-style: dashed; }
 .ing .alt { font-size: 0.85em; opacity: 0.85; color: var(--accent, #2f9e8f); white-space: nowrap; }
+
+/* 지난 식단 접기·펼치기 */
+.past-toggle { display: block; margin: 4px auto 8px; color: var(--muted, #8a94a6); }
