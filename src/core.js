@@ -306,6 +306,8 @@
 
   function formatQty(qty, unit) {
     var n = round2(Number(qty) || 0);
+    // '0.5봉'보다 '반 봉'이 읽기 쉬워요. g·ml 같은 무게·부피는 숫자 그대로.
+    if (n === 0.5 && unit && !/^(g|kg|ml|l|L|그램|cc)$/.test(unit)) return '반 ' + unit;
     return n + (unit || '');
   }
 
