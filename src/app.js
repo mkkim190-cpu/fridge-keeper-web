@@ -2450,7 +2450,7 @@
       var max = st.topWasted[0].count;
       html += '<div class="panel"><h3>자주 버린 재료</h3><ul class="bars bars-bad">' +
         st.topWasted.map(function (w) {
-          return '<li class="bar-row"><span class="name">' + esc((w.emoji ? w.emoji + ' ' : '') + w.name) + '</span>' +
+          return '<li class="bar-row"><span class="name">' + (w.emoji ? '<span class="em" aria-hidden="true">' + esc(w.emoji) + '</span>' : '') + esc(w.name) + '</span>' +
             '<span class="bar-track"><span class="bar-fill" style="width:' + Math.round((w.count / max) * 100) + '%; display:block"></span></span>' +
             '<span class="n">' + w.count + '번</span></li>';
         }).join('') + '</ul></div>';
@@ -2460,7 +2460,7 @@
       st.rows.map(function (h) {
         var p = h.at.split('-');
         return '<li><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
-          '<span class="name">' + esc((h.emoji ? h.emoji + ' ' : '') + h.name) + '</span>' +
+          '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + esc(h.emoji) + '</span>' : '') + esc(h.name) + '</span>' +
           '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></li>';
       }).join('') + '</ul></div>';
     return html;

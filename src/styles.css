@@ -1580,3 +1580,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .stats-tiles .tiles-ratio { grid-column: 1 / -1; margin: 2px 12px 10px; }
 /* 기록: 자주 버린 재료 막대는 '버림' 색(빨강)으로 */
 .bars-bad .bar-fill { background: var(--bad); opacity: .85; }
+/* 기록: 이모지와 이름 사이 띄우기, 날짜 칸 너비 맞추기 */
+.log .name .em, .bar-row .name .em { margin-right: 6px; }
+.log .date { min-width: 2.6em; font-variant-numeric: tabular-nums; }
