@@ -1544,3 +1544,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 지난 식단 접기·펼치기 */
 .past-toggle { display: block; margin: 4px auto 8px; color: var(--muted, #8a94a6); }
+
+/* 좁은 휴대폰: 요리 이름('참치김치찌개')이 낱글자에서 끊기지 않게 걸리는 시간은 이름 아래로 내려요 */
+@media (max-width: 400px) {
+  .recipe-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "dish title fav match" "dish meta fav match"; column-gap: 8px; row-gap: 0; align-items: center; }
+  .recipe-head .dish { grid-area: dish; }
+  .recipe-head h3 { grid-area: title; overflow-wrap: normal; }
+  .recipe-head .meta { grid-area: meta; font-size: var(--fs-xs); line-height: 1.2; }
+  .recipe-head .fav-btn { grid-area: fav; }
+  .recipe-head .match { grid-area: match; padding: 2px 6px; }
+}
