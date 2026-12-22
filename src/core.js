@@ -1144,7 +1144,7 @@
 
     function detect() {
       // '우유 넣었나'·'계란 버렸던가'·'두부 얼렸었나'·'버섯 샀나' → 묻는 말이니 바꾸지 않고 찾아서 보여 줘요
-      if ((inItems.length || inShop.length) && /(었나|았나|였나|했나|렸나|셨나|샀나|넣었나|던가|었었나)\s*\??\s*$/.test(t) && !/(상했|쉬었|괜찮|변했)/.test(t)) return inItems.length ? 'search' : 'list-ask';
+      if ((inItems.length || inShop.length || inPresets.length) && (/(었나|았나|였나|했나|렸나|셨나|샀나|넣었나|던가|었었나)\s*\??\s*$/.test(t) || /(넣었|샀|버렸|먹었|얼렸)어\s*\?\s*$/.test(t)) && !/(상했|쉬었|괜찮|변했)/.test(t)) return (inItems.length || inPresets.length) ? 'search' : 'list-ask';
       // '두부 냉동해도 돼'·'우유 마셔도 되나' → 해도 되는지 묻는 말
       if ((inItems.length || inPresets.length) && /(도\s*(돼|되나|될까|되지|괜찮))/.test(t) && /(냉동|얼려|얼리|마셔|먹어|써도|드셔)/.test(t)) return 'item-ask';
       // '계란 아직 안 먹었어'·'우유 안 버렸어'·'계란 먹은 거 아니야' → 아무것도 바꾸지 않아요(전에는 반대로 먹은·버린 걸로 지웠어요)
@@ -1466,7 +1466,7 @@
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
-          var names = inItems.length ? inItems : namesFor();
+          var names = inItems.length ? inItems : (intent === 'search' && inPresets.length && /(나|던가|\?)\s*$/.test(t)) ? inPresets.slice() : namesFor();
           // '이거 버려'처럼 가리키는 말만 있으면 이름이 없는 것으로 봐요.
           names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
