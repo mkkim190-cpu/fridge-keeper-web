@@ -1771,7 +1771,7 @@
           if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
           if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
-          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
+          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
@@ -2973,7 +2973,17 @@
   function josa(word, withBatchim, without) {
     var w = String(word || '');
     var code = w.charCodeAt(w.length - 1);
-    if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? withBatchim : without;
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      var jong = (code - 0xac00) % 28;
+      // '으로/로'는 ㄹ받침이면 '로'(서울로)
+      if (withBatchim === '으로' && jong === 8) return without;
+      return jong ? withBatchim : without;
+    }
+    // 끝이 숫자·단위면 읽는 소리로: 10kg(킬로그램)·600g(그램)은 받침, 1L(리터)·200ml(밀리리터)·2(이)는 받침 없음
+    var unitM = w.match(/(kg|g|ml|l|L|cm|mm)$/);
+    if (unitM) { var hasB = /^(kg|g|cm|mm)$/i.test(unitM[1]); return withBatchim === '으로' && hasB ? withBatchim : hasB ? withBatchim : without; }
+    var dM = w.match(/(\d)$/);
+    if (dM) { var dj = '0136780'.indexOf(dM[1]) >= 0; if (withBatchim === '으로' && dM[1] === '1' || withBatchim === '으로' && dM[1] === '7' || withBatchim === '으로' && dM[1] === '8') return without; return dj ? withBatchim : without; }
     return withBatchim + '(' + without + ')';
   }
 
