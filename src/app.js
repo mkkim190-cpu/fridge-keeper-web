@@ -3838,6 +3838,28 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'spend-kind': {
+        var kMon = today.slice(0, 7), kPrev = C.addDays(kMon + '-01', -1).slice(0, 7), kWs = C.weekStart(today);
+        var kYd = C.addDays(today, -1);
+        var inP = cmd.period === 'yesterday' ? function (d) { return d === kYd; } : cmd.period === 'day' ? function (d) { return d === today; } : cmd.period === 'lastmonth' ? function (d) { return d.slice(0, 7) === kPrev; } : cmd.period === 'week' ? function (d) { return d >= kWs && d <= today; } :
+          cmd.period === 'lastweek' ? function (d) { return d >= C.addDays(kWs, -7) && d < kWs; } : function (d) { return d.slice(0, 7) === kMon; };
+        var kRows = state.purchases.filter(function (p) { return p && p.price > 0 && typeof p.at === 'string' && inP(p.at) && spendKind(p) === cmd.kind; });
+        var kSum = kRows.reduce(function (a, p) { return a + p.price; }, 0);
+        var kLabel = { month: '이번 달', lastmonth: '지난달', week: '이번 주', lastweek: '지난주', yesterday: '어제', day: '오늘' }[cmd.period];
+        var kWord = cmd.kind === '간식·카페' ? '카페·간식' : cmd.kind;
+        var kSay = !kRows.length ? kLabel + ' ' + kWord + ' 기록이 없어요.' : kLabel + ' ' + kWord + C.josa(kWord, '은', '는') + ' ' + kRows.length + '번, ' + won(kSum) + ' 썼어요.' + (kRows.length > 1 ? ' 한 번에 평균 ' + won(kSum / kRows.length) + '이에요.' : '');
+        voiceSay('answer', (cmd.kind === '배달' ? '🛵 ' : cmd.kind === '외식' ? '🍽️ ' : '☕ ') + esc(kSay), { say: kSay, buttons: [['voice-nav', '가계부 보기', 'stats']] });
+        return true;
+      }
+      case 'spend-undo': {
+        // 가장 나중에 적은 직접 지출(목록 끝에 붙어요)
+        var lastP = state.purchases.filter(function (p) { return p && p.source === '직접'; }).slice(-1)[0];
+        if (!lastP) { voiceSay('answer', '지울 지출 기록이 없어요.'); return true; }
+        closeSheet(true);
+        var lastIdx = state.purchases.lastIndexOf(lastP);
+        commit(function () { state.purchases = state.purchases.filter(function (p, i) { return i !== lastIdx; }); }, { msg: '🎙️ 지출 "' + lastP.name + ' ' + won(lastP.price) + '"' + C.josa(won(lastP.price), '을', '를') + ' 지웠어요.' });
+        return true;
+      }
       case 'spend-ask': {
         var rowsP = state.purchases.filter(function (p) { return p && p.price > 0 && typeof p.at === 'string'; });
         var sumF = function (f) { return rowsP.reduce(function (a, p) { return f(p.at) ? a + p.price : a; }, 0); };
