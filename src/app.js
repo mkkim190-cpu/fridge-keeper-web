@@ -3601,6 +3601,18 @@
         }, { msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' });
         return true;
       }
+      case 'shop-qty': {
+        // 장보기 줄은 이름에 양을 함께 적어요('대파 2단'). 양만 바꾸고 이름은 그대로 둬요.
+        var sk = C.canonical(names[0] || '', D.SYNONYMS);
+        var sq = state.shopping.filter(function (x) { return !x.done && C.canonical(x.name.replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯)\s*\S+$/, ''), D.SYNONYMS) === sk; })[0];
+        if (!sq) { voiceSay('unknown', '장보기 목록에서 찾지 못했어요.'); return false; }
+        var base = sq.name.replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯)\s*\S+$/, '').trim() || names[0];
+        var nn = base + ' ' + cmd.qtyText;
+        closeSheet(true); setView('shopping');
+        commit(function () { state.shopping = state.shopping.map(function (x) { return x.id === sq.id ? Object.assign({}, x, { name: nn }) : x; }); },
+          { msg: '🎙️ 장보기: ' + nn + C.josa(cmd.qtyText, '으로', '로') + ' 고쳤어요.' });
+        return true;
+      }
       case 'shop-remove': case 'shop-done': {
         var keys = names.map(function (n) { return C.canonical(n, D.SYNONYMS); });
         var hit = state.shopping.filter(function (sh) { return !sh.done && keys.indexOf(C.canonical(sh.name, D.SYNONYMS)) >= 0; });
