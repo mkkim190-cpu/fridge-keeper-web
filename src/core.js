@@ -1182,6 +1182,8 @@
     }
 
     function detect() {
+      // '우유 2500원이었어'·'계란 한 판에 6900원 줬어' → 냉장고에 있는 재료면 그 값으로 적기(가계부가 아니라 가격)
+      if (inItems.length === 1 && hasWon && /원\s*(이었어|였어|이더라|하더라|이야|짜리였어)/.test(t) && !/(썼|나갔|결제|장\s*봤|가계부)/.test(t)) return 'price-set';
       // '계란 얼마 남았어'(돈 아님) → 몇 개 남았는지, '계란 상온에 둬도 돼' → 보관법, '우유 몇 번 샀어' → 산 기록
       if (inItems.length && /얼마\s*남았/.test(t) && !/원/.test(t)) return 'search';
       if ((inItems.length || inPresets.length) && /(상온|실온|밖|냉장고|냉장실|베란다)에\s*(둬도|놔도|두어도|보관해도)/.test(t)) return 'item-ask';
@@ -1193,7 +1195,7 @@
       // '아침 8시에 알려줘'·'매일 저녁 7시에 알려줘' → 매일 알림 시각 바꾸기
       if (!inItems.length && /^(매일\s*)?(아침|저녁|오전|오후|밤)?\s*\d{1,2}\s*시(에|마다|쯤)?\s*(알려\s*줘|알려|알림|깨워)/.test(t) && !/(분|초)\s*(뒤|후)/.test(t)) return 'settings';
       // '사과 엄마 줬어'·'두부 이웃한테 나눠 줬어' → 냉장고에서 빼기(먹은 것처럼, 버린 건 아님)
-      if (inItems.length && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t) && !/[?？]|(줄까|줘야|줘도)/.test(t)) return 'eat';
+      if (inItems.length && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t) && !/[?？]|(줄까|줘야|줘도)/.test(t) && !hasWon) return 'eat';
       // '몇 개 있어'·'다 해서 몇 개야' → 냉장고 재료 수
       if (!inItems.length && !inShop.length && /^(냉장고\s*)?(다\s*해서|전부|모두|총|다)?\s*몇\s*개\s*(있어|야|남았어|있지|있나|들었어)\s*\??$/.test(t)) return 'list-ask:fridge';
       // '오늘 며칠이야'·'무슨 요일이야'·'오늘 날짜' → 오늘 날짜(기한을 셀 때 편해요)
