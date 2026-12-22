@@ -3865,7 +3865,7 @@
         var nm0 = rows[0].name, head = '';
         var sameUnit = rows.every(function (x) { return x.unit === rows[0].unit; });
         var withDate = rows.filter(function (x) { return x.expiresAt; }).sort(function (a2, b2) { return a2.expiresAt < b2.expiresAt ? -1 : 1; });
-        if (/(언제|기한|며칠|몇\s*일)/.test(srcT) && withDate.length) {
+        if (/(언제|기한|며칠|몇\s*일|까지)/.test(srcT) && withDate.length) {
           var e0 = withDate[0], l0 = C.daysLeft(e0, today);
           head = (rows.length > 1 ? '제일 빠른 ' + e0.name + C.josa(e0.name, '은', '는') : e0.name + C.josa(e0.name, '은', '는')) + ' ' +
             (l0 < 0 ? C.formatDate(e0.expiresAt) + '까지였어요. ' + (-l0) + '일 지났어요.' : l0 === 0 ? '오늘까지예요.' : l0 === 1 ? '내일(' + C.formatDate(e0.expiresAt) + ')까지예요.' : C.formatDate(e0.expiresAt) + '까지예요. ' + l0 + '일 남았어요.');
@@ -3878,7 +3878,7 @@
           head = rows.length > 1 ? nm0 + C.josa(nm0, '은', '는') + ' ' + rows.length + '개 있어요.' + (expN ? ' ' + (expN === rows.length ? '모두' : expN + '개는') + ' 기한이 지났어요.' : '') :
             nm0 + C.josa(nm0, '은', '는') + ' ' + C.formatQty(rows[0].qty, rows[0].unit) + ' 있어요.';
         }
-        if (head && /(언제|기한|며칠|몇|얼마|많이)/.test(srcT)) say = head;
+        if (head && /(언제|기한|며칠|몇|얼마|많이|까지)/.test(srcT)) say = head;
         voiceSay('answer', '<p class="voice-head">' + esc(head) + '</p><ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
           var left = C.daysLeft(x, today);
           return '<li>' + esc(emojiFor(x) + ' ' + x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
