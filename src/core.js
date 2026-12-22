@@ -2034,6 +2034,9 @@
     var t = String(title || '');
     var r = { count: 0, packs: 1, pieces: 0, size: null, price: null };
     var m;
+    // 영수증 줄 끝 금액('… 2개 5,980')은 떼고 봐요. 그래야 '2개'가 수량으로 읽혀요.
+    var tailPrice = null;
+    t = t.replace(/\s+(\d{1,3}(?:,\d{3})+)\s*원?\s*$/, function (m0, n) { tailPrice = toNumber(n); return ''; });
     if ((m = t.match(/[,·]\s*(\d{1,3})\s*개\s*$/))) r.count = +m[1];
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
     else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*개\s*$/i))) r.count = +m[1];
@@ -2044,7 +2047,7 @@
     // 계란 '한 판'·'2판'·'반판' → 30개씩(판은 거의 계란이에요)
     if ((m = t.match(/(?:^|\s)(\d{1,2}|반)\s*판\s*$/))) { r.count = 1; r.pieces = m[1] === '반' ? 15 : 30 * Number(m[1]); }
     if ((m = t.match(/수량\s*:?\s*(\d{1,3})/))) r.count = +m[1];
-    if ((m = t.match(/(?:^|[\s\d)\]])[x×*]\s*(\d{1,3})(?![\d.]|\s*(?:g|kg|ml|l|cm|mm)\b)/i))) r.packs = +m[1];
+    if ((m = t.match(/(?:^|[\s\d)\]]|\d\s*(?:g|kg|ml|l))[x×*]\s*(\d{1,3})(?![\d.]|\s*(?:g|kg|ml|l|cm|mm)\b)/i))) r.packs = +m[1];
     if ((m = t.match(/(\d{1,3})\s*(?:개입|구|입)(?![가-힣])/))) r.pieces = +m[1];
     // 'x 2개입'은 묶음 수가 아니라 낱개 수입니다.
     if (r.pieces && /[x×*]\s*\d{1,3}\s*(?:개입|구|입)(?![가-힣])/i.test(t)) r.packs = 1;
@@ -2053,6 +2056,7 @@
       r.size = { value: Number(m[1]), unit: u === 'l' || u === '리터' ? 'L' : u };
     }
     if ((m = t.match(/([\d,]{3,10})\s*원/))) r.price = toNumber(m[1]);
+    if (r.price === null && tailPrice) r.price = tailPrice;
     return r;
   }
 
