@@ -1556,6 +1556,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 }
 
 .low-bell { font-size: .72em; font-weight: 600; color: var(--muted, #8a8a8a); margin-left: 2px; white-space: nowrap; }
+.opened-tag { display: inline-block; font-size: .66em; font-weight: 700; color: #b86b00; background: #fff1d6; border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: 2px; white-space: nowrap; }
 .low-stock p .hint { margin-left: 2px; }
 /* 🛒 곧 떨어져요: 따뜻한 주황 톤, 종이 살짝 흔들려요 */
 .banner.low-stock { background: var(--warn-soft); border: 1px dashed color-mix(in srgb, var(--warn) 45%, transparent); }
