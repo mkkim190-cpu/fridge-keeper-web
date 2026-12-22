@@ -1198,6 +1198,9 @@
     }
 
     function detect() {
+      // '떡볶이 시켰어'처럼 요리 이름(재료 이름이기도 한)만 말하고 시켰으면 배달로 봐요.
+      if (inRecipes.length && !inItems.length && !(parseWon(t) > 0) && /^[가-힣]{2,8}\s*(을|를)?\s*(시켰어|시켰다|시켰지|주문했어)\s*[.!~]*$/.test(t) && t.indexOf(inRecipes[0]) === 0) return 'eat-out';
+      if (inRecipes.length && !inItems.length && amount && hasWon && /(시켰|시켜\s*먹|배달)/.test(t) && t.indexOf(inRecipes[0]) === 0 && !/(지워|삭제|취소|빼)/.test(t)) return 'spend';
       // '어제 쓴 거 취소'·'오늘 쓴 거 지워줘' → 금액 없이 그날 마지막 지출 빼기('방금'은 spend-undo)
       if (!amount && /(어제|그제|그저께|오늘)/.test(t) && /(쓴\s*(거|것|돈)|지출|가계부에?\s*적은\s*(거|것))/.test(t) && /(지워|삭제|빼\s*줘|취소|잘못)/.test(t) && !/(장보기|냉장고)/.test(t)) return 'spend-remove';
       // '콩나물 안 사도 돼'·'양파 필요 없어' → 장보기에서 빼기('이미 있어'는 묻는 말일 수도 있어 찾기로 둬요)
