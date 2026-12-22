@@ -1033,6 +1033,8 @@
     var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim()
       // 자주 틀리는 맞춤법: 찌게→찌개, 복음→볶음
       .replace(/찌게/g, '찌개').replace(/복음/g, '볶음');
+    // '열두 개', '삼십 개', '스무 개' → '12개'처럼 숫자로 바꿔 두면 모든 명령이 같은 수를 읽어요.
+    t = t.replace(BIG_NUM_UNIT, function (m, pre, n) { var v = bigKoNum(n); return v ? pre + v : m; });
     var servM = String(raw || '').match(/([1-4]|한|두|세|네)\s*인분/);
     var serv = servM ? (/^[1-4]$/.test(servM[1]) ? Number(servM[1]) : { '한': 1, '두': 2, '세': 3, '네': 4 }[servM[1]]) : 0;
     var out = function (intent, extra) {
@@ -1987,6 +1989,8 @@
     });
     return allNames ? words : [line];
   }
+
+  var BIG_NUM_UNIT = /(^|\s)((?:[이삼사오육칠팔구])?십(?:[일이삼사오육칠팔구])?|열\s*(?:한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)?|스무|스물\s*(?:한|두|세|네|다섯)?|서른|마흔|쉰)\s*(?=(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구|알|덩이|판|줄|장|조각))/g;
 
   /** '삼십'·'열두'·'스무' 같은 큰 수 말 → 숫자(없으면 0) */
   function bigKoNum(w) {
