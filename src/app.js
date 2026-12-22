@@ -1384,7 +1384,7 @@
       var est = todo.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases); return a + (g || 0); }, 0);
       var bs = budgetNow();
       if (est) {
-        html += '<p class="shop-est">예상 <strong>약 ' + won(est) + '</strong>' + (bs ? ' · 이번 달 남은 식비 ' + won(bs.left) + (bs.left < est ? ' <span class="bad-txt">모자라요</span>' : '') : '') +
+        html += '<p class="shop-est"><span class="nowrap">예상 <strong>약 ' + won(est) + '</strong></span>' + (bs ? ' · <span class="nowrap">이번 달 남은 식비 ' + won(bs.left) + '</span>' + (bs.left < est ? ' <span class="bad-txt">모자라요</span>' : '') : '') +
           infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. 값을 모르는 건 빼고 더했어요.', '예상 금액 안내') + '</p>';
       }
       html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
