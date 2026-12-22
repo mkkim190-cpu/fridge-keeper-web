@@ -3843,6 +3843,16 @@
         }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
         return true;
       }
+      case 'shop-swap': {
+        var swKey = C.canonical(cmd.from, D.SYNONYMS);
+        var swHit = state.shopping.filter(function (sh) { return !sh.done && (C.canonical(sh.name, D.SYNONYMS) === swKey || C.canonical(shopBase(sh.name), D.SYNONYMS) === swKey); })[0];
+        if (!swHit) { voiceSay('unknown', '장보기 목록에서 ' + esc(cmd.from) + C.josa(cmd.from, '을', '를') + ' 찾지 못했어요.'); return false; }
+        closeSheet(true);
+        commit(function () {
+          state.shopping = state.shopping.map(function (x) { return x.id === swHit.id ? Object.assign({}, x, { name: cmd.to }) : x; });
+        }, { msg: '🛒 ' + swHit.name + ' 대신 ' + cmd.to + C.josa(cmd.to, '을', '를') + ' 담았어요.' });
+        return true;
+      }
       case 'item-open': {
         var io = itemsByName((cmd.names || [])[0] || '')[0];
         if (!io) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }

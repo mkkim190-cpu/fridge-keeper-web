@@ -983,7 +983,7 @@
 
   var VOICE_FILLER = /(^|\s)(냉장고지기야|냉장고지기|헤이|저기요|저기|있잖아|음+|어+|아+)(?=\s|$)/g;
   // 명령 말(동사)들. 재료 이름을 뽑을 때 지워요.
-  var VOICE_VERBS = /(베란다에|찬장에|선반에|냉동고에|뒀어|놔\s*뒀어|놨어|냉장고에|냉장고|냉장실에|냉장실|냉장|상온|끓여|구워|볶아|삶아|데워|부쳐|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔는데|사왔는데|샀는데|사\s*왔어|사왔어|샀습니다|샀어용|샀네|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야\s*겠다|사야겠다|사야\s*지|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어\S*|떨어\S*|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
+  var VOICE_VERBS = /(샀고|사\s*왔고|넣었고|샀는데|베란다에|찬장에|선반에|냉동고에|뒀어|놔\s*뒀어|놨어|냉장고에|냉장고|냉장실에|냉장실|냉장|상온|끓여|구워|볶아|삶아|데워|부쳐|냉동실에|냉동실로|냉동실|냉동|실온에|실온|장보기\s*목록에서|장보기\s*목록에|장보기에서|장보기에|장보기|쇼핑\s*목록에|목록에서|목록에|살\s*거에|살\s*것에|넣어\s*줘|넣어\s*주세요|넣어|넣었어|넣었다|넣을게|넣기|추가해\s*줘|추가해|추가|담아\s*줘|담아|사\s*왔는데|사왔는데|샀는데|사\s*왔어|사왔어|샀습니다|샀어용|샀네|샀어요|샀어|샀다|들어왔어|채워\s*줘|사야\s*돼|사야\s*해|사야\s*겠다|사야겠다|사야\s*지|사야|사\s*와|빼\s*줘|빼|지워\s*줘|지워|다\s*먹었어|다\s*먹음|먹었어|먹었다|다\s*썼어|썼어|버렸어|버림|버려\s*줘|상했어|썩었어|얼려\s*줘|얼려|얼렸어|다\s*떨어\S*|떨어\S*|없어서|없어|있어|있나|남았어|찾아\s*줘|좀|주세요|줘|요$)/g;
 
   /** 재료 이름만 남기기 */
   // 재료 이름에 섞여 들어오던 말: 때·곳('오늘', '마트에서'), 꾸밈('많이', '거의', '새로'), 끝말('줄래', '있음', '선물 받았어').
@@ -1178,6 +1178,11 @@
     }
 
     function detect() {
+      // 장보기에 있는 '양파 말고 대파' → 양파 빼고 대파 넣기
+      if (inShop.length && /^\S+\s*(말고|대신에?|빼고)\s+\S+(\s*(로|으로)?\s*(바꿔\s*줘?|해\s*줘|사|살래|넣어\s*줘?))?\s*[.!]?$/.test(t) && !/[?？]/.test(t)) {
+        var swM = t.match(/^(\S+)\s*(말고|대신에?|빼고)\s+(\S+?)(으로|로)?(\s|$)/);
+        if (swM && inShop.indexOf(swM[1]) >= 0 && inShop.indexOf(swM[3]) < 0 && !/^(뭐|다|전부|모두|나머지)$/.test(swM[3])) return 'shop-swap';
+      }
       // '조용히 해'·'음소거'·'시끄러워' → 소리 대답 끄기
       if (/^(좀\s*)?(조용히(\s*(해|해\s*줘|좀))?|음소거(\s*해\s*줘?)?|시끄러워|말\s*(하지\s*마|그만))\s*[.!]?$/.test(t)) return 'speak-off';
       // '전부 보여줘'·'다 보여줘'·'재료 다 보여줘'·'전체 보기' → 걸러 둔 것 풀고 냉장고 전체
@@ -1281,7 +1286,7 @@
       // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
       if (inItems.length && /(깨졌|깨뜨렸|깨트렸|깨져\s*버렸)/.test(t) && !/(\?|나$|까$)/.test(t)) return 'waste';
       // 장보기에 있는 재료 수량 바꾸기: '대파 두 단으로 바꿔줘', '장보기 계란 두 판으로 고쳐'
-      if (inShop.length && (!inItems.length || /장보기/.test(t)) && new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)\\s*(으로|로)\\s*(바꿔|고쳐|해\\s*줘|수정)').test(t)) return 'shop-qty';
+      if (inShop.length && (!inItems.length || /장보기/.test(t)) && new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)\\s*(으로|로)\\s*(바꿔|고쳐|해\\s*줘|수정|[.!]?$)').test(t)) return 'shop-qty';
       // '대파 빼고 다 샀어' → 대파만 남기고 모두 샀어요
       if (inShop.length && /빼고\s*(다|전부|모두|나머지)\s*(샀|사\s*왔|봤)/.test(t)) return 'shop-done-all';
       // '즐겨찾기에 추가해줘'처럼 요리 이름 없이 즐겨찾기만 말하면 재료로 넣지 않아요.
@@ -1495,6 +1500,7 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /(최근|오늘|어제|새로|방금)/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
+    if (intent === 'shop-swap') { var swM2 = t.match(/^(\S+)\s*(말고|대신에?|빼고)\s+(\S+?)(으로|로)?(\s|$)/); return out('shop-swap', Object.assign(extra, { from: swM2[1], to: swM2[3] })); }
     if (intent === 'price-set') return out('price-set', Object.assign(extra, { names: inItems.slice(0, 1), amount: parseWon(t), each: /(개당|하나에|한\s*개에|하나당)/.test(t) }));
     if (intent === 'low-stock') return out('low-stock', Object.assign(extra, { add: /(담아|넣어|추가|장보기에)/.test(t) }));
     if (intent === 'low-list') return out('low-list', Object.assign(extra, { all: /(꺼|없애|지워|삭제|취소|그만|해제)/.test(t) }));
@@ -1723,7 +1729,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(add|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
