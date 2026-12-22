@@ -3838,6 +3838,12 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'shop-keep': {
+        var kn = names.join(', ');
+        var kSay2 = kn + C.josa(names[names.length - 1], '은', '는') + ' 장보기에 그대로 둘게요. 다음에 사면 "' + names[0] + ' 샀어"라고 말해 주세요.';
+        voiceSay('answer', '🛒 ' + esc(kSay2), { say: kSay2, buttons: [['voice-nav', '장보기 보기', 'shopping']] });
+        return true;
+      }
       case 'spend-kind': {
         var kMon = today.slice(0, 7), kPrev = C.addDays(kMon + '-01', -1).slice(0, 7), kWs = C.weekStart(today);
         var kYd = C.addDays(today, -1);
