@@ -1047,6 +1047,7 @@
     if (/(샐러드|나물|무침|찜|쌈|요거트|두부|스무디)/.test(name)) t.push('light');
     if (/(토스트|요거트|스무디|바나나|과일|단호박|호떡|팬케이크)/.test(name)) t.push('sweet');
     if (/(돼지고기|소고기|닭고기|닭|삼겹살|베이컨|오리|불고기|햄|소시지)/.test(all + ' ' + name)) t.push('meat');
+    if (t.indexOf('spicy') < 0) t.push('mild');
     return t;
   }
 
@@ -1093,7 +1094,7 @@
       }
       if (intent === 'recommend' || intent === 'plan-make' || (intent === 'nav' && o.view === 'recipes')) {
         var tw = String(raw || '');
-        var taste = /(매운|매콤|칼칼|얼큰)/.test(tw) ? 'spicy' : /(국물|뜨끈|따뜻한|시원한\s*국)/.test(tw) ? 'soup' :
+        var taste = /(안\s*매운|안\s*맵|맵지\s*않|순한|애들|아이들?\s*(먹|이랑|도)|어린이)/.test(tw) ? 'mild' : /(매운|매콤|칼칼|얼큰)/.test(tw) ? 'spicy' : /(국물|뜨끈|따뜻한|시원한\s*국)/.test(tw) ? 'soup' :
           /(가벼운|가볍게|다이어트|담백|건강|살\s*안\s*찌)/.test(tw) ? 'light' : /(달달|달콤|단\s*거|디저트)/.test(tw) ? 'sweet' :
           /(고기\s*(요리|반찬|먹|땡|당)|고기가)/.test(tw) ? 'meat' : null;
         if (taste) o.taste = taste;
@@ -1195,6 +1196,8 @@
     }
 
     function detect() {
+      // '안 매운 거 뭐 있어'·'애들 먹을 거 추천' → 안 매운 요리 추천
+      if (!inItems.length && /(안\s*매운|맵지\s*않은|순한|애들\s*(먹을|먹기|이랑)|아이\s*(먹을|반찬))\s*(거|것|요리|음식|반찬|메뉴)?/.test(t) && !/(샀|넣|버렸|먹었|식단|짜\s*줘|일주일)/.test(t)) return 'recommend';
       // '뜯은 거 뭐 있어'·'개봉한 재료' → 뜯어 둔 재료 목록
       if (/(뜯은|뜯어\s*둔|개봉한|개봉된|따\s*놓은|딴)\s*(거|것|게|재료|건)/.test(t) && !/(먹었|버렸|다\s*썼)/.test(t)) return 'opened-list';
       // '우유 뜯었어'·'김치 개봉했어'·'참치캔 땄어' → 뜯은 날 적고, 빨리 상하는 건 기한 당기기
