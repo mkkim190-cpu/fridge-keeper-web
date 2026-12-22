@@ -1144,11 +1144,12 @@
 
     function detect() {
       // '계란 아직 안 먹었어'·'우유 안 버렸어'·'계란 먹은 거 아니야' → 아무것도 바꾸지 않아요(전에는 반대로 먹은·버린 걸로 지웠어요)
-      if (inItems.length && (/(안|못)\s*(먹었|마셨|썼|버렸|얼렸|녹였|옮겼|꺼냈)/.test(t) || /(먹은|마신|쓴|버린|얼린)\s*(거|게|것)\s*(아니|아냐)/.test(t))) return /(\?|까|왜|어떡|어떻게|지\s*$)/.test(t) ? 'search' : 'keep-as-is';
+      if ((inItems.length || inPresets.length) && /(^|\s)(안|못)\s*넣었/.test(t) && !/(\?|까|왜|깜빡|까먹|잊)/.test(t)) return 'keep-as-is';
+      if (inItems.length && (/(^|\s)(안|못)\s*(먹었|마셨|썼|버렸|얼렸|녹였|옮겼|꺼냈)/.test(t) || /(먹은|마신|쓴|버린|얼린)\s*(거|게|것)\s*(아니|아냐)/.test(t))) return /(\?|까|왜|어떡|어떻게|지\s*$)/.test(t) ? 'search' : 'keep-as-is';
       // '버섯 안 사도 돼'·'버섯 필요 없어' → 장보기에서 빼기
       if (inShop.length && /(안\s*사도\s*(돼|되)|안\s*살래|필요\s*없어|사지\s*마|사지\s*말자)/.test(t)) return 'shop-remove';
       // '버섯 못 샀어'·'양파 아직 안 샀어' → 장보기에 그대로 두기(냉장고에 넣지 않아요)
-      if ((inShop.length || inPresets.length || inItems.length) && /(못\s*샀|안\s*샀|못\s*사\s*왔|품절|없더라|없었어)/.test(t) && !/(냉장고|넣)/.test(t)) return 'shop-keep';
+      if ((inShop.length || inPresets.length || inItems.length) && /(못\s*샀|안\s*샀|못\s*사\s*왔|품절|없더라|없었어)/.test(t) && !/(냉장고|넣)/.test(t) && !/(^|[^안못]\s)\S+만\s*샀/.test(t)) return 'shop-keep';
       // '장보기 순서 바꿔'·'장보기 정렬' → 장보기 화면 열기(항목 이름으로 넣지 않게)
       if (/장\s*보기|장보기/.test(t) && /(순서|정렬)/.test(t)) return 'nav';
       // '계란 두 개 삶았어'·'라면 끓였어'·'계란 프라이 했어'·'계란 3개로 계란말이 했어' → 냉장고에 있는 재료로 요리했으니 그만큼 먹은 걸로
@@ -1409,7 +1410,7 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /(최근|오늘|어제|새로|방금)/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
-      if (intent === 'keep-as-is') return out('keep-as-is', Object.assign(extra, { names: inItems.slice(), wrong: /(아니|아냐|잘못)/.test(t) }));
+      if (intent === 'keep-as-is') return out('keep-as-is', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(), wrong: /(아니|아냐|잘못)/.test(t) }));
       if (intent === 'nav' && /(순서|정렬)/.test(t) && /장\s*보기/.test(t)) return out('nav', Object.assign(extra, { view: 'shopping' }));
       if (intent === 'shop-keep') return out('shop-keep', Object.assign(extra, { names: (inShop.length ? inShop : inPresets.length ? inPresets : inItems).slice() }));
       if (intent === 'spend-undo') return out('spend-undo', extra);
@@ -1451,6 +1452,10 @@
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           // '계란 2판' → '계란 60개'(한 판 = 30개)
+          // '양파 넣지 말고 대파만 넣어줘'·'우유 말고 두유 샀어' → 빼라고 한 건 넣지 않고 '대파만'은 '대파'로
+          var negNames = [];
+          t.replace(/(\S+?)(?:은|는|이|가)?\s+(?:(?:안|못)\s*(?:샀|사\s*왔|넣)|(?:넣지\s*)?말고|빼고)/g, function (m0, nm) { negNames.push(nm); return m0; });
+          lines = lines.filter(function (l) { var b = String(l).trim(); return !/(말고|넣지\s*말고|안\s*샀어?|못\s*샀어?)$/.test(b) && negNames.indexOf(b.split(/\s+/)[0]) < 0; }).map(function (l) { return l.replace(/^(\S+)만(\s|$)/, '$1$2').trim(); });
           // '남은 김치찌개 넣어둘게' → '남은 김치찌개'(둘게·뒀어 같은 말은 빼고, '먹다 남은'은 '남은'으로)
           lines = lines.map(function (l) { return l.replace(/\s+(둘게|둬|뒀어|놔둘게|놔|넣어둘게|넣어\s*둘게)$/, '').replace(/^먹다\s+남은\s+/, '남은 '); });
           var eggByPan = (ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '판'; });
