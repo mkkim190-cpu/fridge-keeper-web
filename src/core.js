@@ -1178,6 +1178,8 @@
     }
 
     function detect() {
+      // '아침 8시에 알려줘'·'매일 저녁 7시에 알려줘' → 매일 알림 시각 바꾸기
+      if (!inItems.length && /^(매일\s*)?(아침|저녁|오전|오후|밤)?\s*\d{1,2}\s*시(에|마다|쯤)?\s*(알려\s*줘|알려|알림|깨워)/.test(t) && !/(분|초)\s*(뒤|후)/.test(t)) return 'settings';
       // '사과 엄마 줬어'·'두부 이웃한테 나눠 줬어' → 냉장고에서 빼기(먹은 것처럼, 버린 건 아님)
       if (inItems.length && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t) && !/[?？]|(줄까|줘야|줘도)/.test(t)) return 'eat';
       // '몇 개 있어'·'다 해서 몇 개야' → 냉장고 재료 수
@@ -1499,7 +1501,7 @@
         }
         return out('nav', Object.assign(extra, navExtra));
       }
-      if (intent === 'settings' && /(알림|알람)/.test(t)) {
+      if (intent === 'settings' && /(알림|알람|\d\s*시(에|마다|쯤)?\s*알려)/.test(t)) {
         var hm = t.match(/(\d{1,2})\s*시/);
         return out('settings', Object.assign(extra, {
           notify: /(꺼|끄|끌|그만|없애)/.test(t) ? false : /(켜|켤|받을|보내)/.test(t) ? true : null,
