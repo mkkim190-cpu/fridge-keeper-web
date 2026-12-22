@@ -1143,6 +1143,8 @@
     }
 
     function detect() {
+      // '계란 두 개 삶았어'·'라면 끓였어'·'계란 프라이 했어'·'계란 3개로 계란말이 했어' → 냉장고에 있는 재료로 요리했으니 그만큼 먹은 걸로
+      if (inItems.length && !(inRecipes.length && !/(으로|로)\s/.test(t)) && /(삶았|끓였|구웠|부쳤|볶았|쪘어|데쳤|프라이\s*(했|해\s*먹)|(으로|로)\s*\S+\s*(했어|만들었|해\s*먹었))/.test(t) && !/(몇|얼마나|\?|할까|해줘|타이머)/.test(t) && !/(샀|사\s*왔|넣어|넣었)/.test(t)) return 'eat';
       // '외식 몇 번 했어'·'배달 얼마 썼어'·'이번 달 배달 몇 번' → 그 종류만 세기
       if (/(배달|외식|카페|커피|편의점)/.test(t) && /(몇\s*번|얼마|횟수)/.test(t) && !/\d/.test(t) && !/(시켜|주문해|먹을까|할까)/.test(t)) return 'spend-kind';
       // '지출 취소'·'방금 적은 지출 지워' → 마지막 지출 지우기
@@ -1464,6 +1466,8 @@
               if (!eggItem || eggItem.unit !== '판') extra.amount = extra.amount * 30;
             }
           }
+          // '계란 7분 삶았어'·'라면 끓였어'처럼 수를 말하지 않고 요리했다고 하면 하나만 쓴 걸로 봐요(다 먹은 걸로 지우지 않게).
+          if (intent === 'eat' && names.length === 1 && !extra.amount && !extra.half && !extra.little && /(삶았|끓였|구웠|부쳤|볶았|쪘어|데쳤|프라이)/.test(t) && !/(다\s|전부|모두)/.test(t)) extra.amount = 1;
           return out(intent, Object.assign(extra, { names: names }));
         case 'plan-meals':
           return out('plan-meals', Object.assign(extra, {
