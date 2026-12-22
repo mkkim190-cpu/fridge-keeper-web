@@ -3846,7 +3846,7 @@
         names.forEach(function (n) { itemsByName(n).forEach(function (x) { if (rows.indexOf(x) < 0) rows.push(x); }); });
         if (!rows.length) {
           var nm = names[0] || '';
-          voiceSay('answer', nm ? esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요.' : '어떤 재료를 찾을까요?', nm && !inShoppingList(nm) ? { buttons: [['voice-shop', '🛒 장보기에 담기', nm]] } : null);
+          voiceSay('answer', nm ? esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요.' : '어떤 재료를 찾을까요?', nm ? { buttons: inShoppingList(nm) ? [] : [['voice-shop', '🛒 장보기에 담기', nm]], next: [nm + ' 샀어'] } : null);  // 없는 재료엔 '얼려줘'·'먹었어' 대신 '샀어'만 이어서
           return true;
         }
         var say = rows.slice(0, 3).map(function (x) {

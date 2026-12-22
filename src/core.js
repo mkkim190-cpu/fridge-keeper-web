@@ -1187,7 +1187,10 @@
         usedLast = inItems.length > 0;
       }
     }
-    var inPresets = mentionedNames(t, (ctx.presets || []).map(function (p) { return p.name; }));
+    // 다른 이름('콜라'·'햇반'·'바나나우유')도 재료 이름으로 알아들어요. 말한 이름 그대로 써요.
+    var presetWords = [];
+    (ctx.presets || []).forEach(function (p) { presetWords.push(p.name); (p.aliases || []).forEach(function (al) { if (String(al).length >= 2) presetWords.push(al); }); });
+    var inPresets = mentionedNames(t, presetWords);
     var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);
     if (!inRecipes.length) {
