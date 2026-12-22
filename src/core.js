@@ -1402,6 +1402,9 @@
           var loc = /(냉동|얼린|얼려)/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
+          // '계란 2판' → '계란 60개'(한 판 = 30개)
+          var eggByPan = (ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '판'; });
+          if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : namesFor();
@@ -1412,11 +1415,17 @@
           if (intent === 'eat' || intent === 'waste') {
             var cm = t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|g|그램|ml)/);
             if (cm) extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]];
-            else if (/(반\s*(개|모|병|팩|통)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
+            else if (/(^|\s)반\s*판/.test(t)) extra.amount = 0.5;
+            else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
             else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(t)) extra.little = true;
             // '계란 깨졌어'처럼 수를 말하지 않고 깨졌다고 하면 하나만 버린 걸로 봐요.
             else if (intent === 'waste' && /(깨졌|깨뜨렸|깨트렸|깨져)/.test(t)) extra.amount = 1;
+            // 계란 '한 판'·'반 판'은 개수로 바꿔요(한 판 = 30개). 냉장고에 '판'으로 적어 둔 계란이면 그대로 둬요.
+            if (extra.amount && /판/.test(t) && /(계란|달걀)/.test(t)) {
+              var eggItem = (ctx.items || []).filter(function (x) { return /(계란|달걀)/.test(x.name); })[0];
+              if (!eggItem || eggItem.unit !== '판') extra.amount = extra.amount * 30;
+            }
           }
           return out(intent, Object.assign(extra, { names: names }));
         case 'plan-meals':
