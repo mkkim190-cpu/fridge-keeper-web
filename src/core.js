@@ -762,13 +762,16 @@
   }
 
   /** 식단에서 모자란 재료를 모읍니다. [{name, dishes: [요리 이름]}] */
-  function planShopping(simulatedDays, synonyms) {
+  function planShopping(simulatedDays, synonyms, items) {
     var map = {};
     var order = [];
+    // 쌀이 있으면 밥은 지어 먹으면 되니 장볼 거리에서 빼요(냉장고 수량은 건드리지 않아요).
+    var hasRice = (items || []).some(function (it) { return canonical(it.name, synonyms) === '쌀' && !(Number(it.qty) <= 0); });
     simulatedDays.forEach(function (d) {
       if (!d.recipe) return;
       d.missing.forEach(function (ing) {
         var key = canonical(ing, synonyms);
+        if (hasRice && key === '밥') return;
         if (!map[key]) { map[key] = { name: ing, dishes: [] }; order.push(key); }
         if (map[key].dishes.indexOf(d.recipe.name) < 0) map[key].dishes.push(d.recipe.name);
       });
@@ -2364,7 +2367,8 @@
       }
       if ((m = line.match(COUNT_ONLY))) { if (cur) cur.count = +(m[1] || m[2]); return; }
       if ((m = line.match(OPTION))) { if (cur) addOption(cur, m[1]); return; }
-      if (!/[가-힣a-z]/i.test(line) || line.length < 2) return;
+      // 한 글자 줄은 버리되 '쌀'·'배'·'무'·'김'·'귤'처럼 재료 이름이면 살려요.
+      if (!/[가-힣a-z]/i.test(line) || line.length < 2 && !(opts.presets && opts.presets.some(function (p) { return p.name === line; }))) return;
       if (matchProduct(line, opts.presets, opts.nonFood) || looksLikeProduct(line)) {
         cur = { title: line, count: 0, price: null, date: date };
         if (pending) cur.pending = true;
@@ -2606,7 +2610,7 @@
       if (isBulkUnit(preset.unit)) {
         var conv = q.size ? convertUnit(q.size.value, q.size.unit, preset.unit) : null;
         if (conv !== null) qty = conv * q.packs * count;
-        else { qty = q.packs * count * Math.max(q.pieces, 1); unit = '팩'; }
+        else { qty = q.packs * count * Math.max(q.pieces, 1); unit = preset.name === '쌀' ? '포대' : '팩'; }
       } else if ((preset.category === '채소' || preset.category === '과일') && q.size && !q.pieces && (q.size.unit === 'kg' || q.size.unit === 'g')) {
         qty = q.size.value * q.packs * count;
         unit = q.size.unit;

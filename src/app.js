@@ -1632,7 +1632,7 @@
     var sim = C.simulatePlan(allRecipes(), state.items, plan.days.map(function (d) {
       return d.date < today ? { date: d.date, recipeId: null } : d;
     }), soonDays(), D.SYNONYMS);
-    var shop = C.planShopping(sim.days, D.SYNONYMS);
+    var shop = C.planShopping(sim.days, D.SYNONYMS, state.items);
     var toBuy = shop.filter(function (x) { return !inShoppingList(x.name); });
     var remaining = Object.keys(plan.days.reduce(function (a, d) { if (d.date >= today) a[d.date] = 1; return a; }, {})).length;
     var unused = C.unusedUrgentItems(state.items, sim.usedItems, today, remaining, soonDays());
@@ -5732,7 +5732,7 @@
       var sim = C.simulatePlan(allRecipes(), state.items, plan.days.map(function (d) {
         return d.date < today ? { date: d.date, recipeId: null } : d;
       }), soonDays(), D.SYNONYMS);
-      var names = C.planShopping(sim.days, D.SYNONYMS).map(function (x) { return x.name; }).filter(function (x) { return !inShoppingList(x); });
+      var names = C.planShopping(sim.days, D.SYNONYMS, state.items).map(function (x) { return x.name; }).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {
         names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n) }); });
