@@ -870,9 +870,27 @@
   /**
    * 상태를 바꾸고 저장한 뒤 다시 그립니다. 토스트를 주면 '되돌리기'를 함께 띄웁니다.
    */
+  // 되돌리기는 최근 10번까지 차례로 할 수 있어요.
+  var undoStack = [];
+  function pushUndo(before, msg) {
+    undoStack.push({ before: before, msg: String(msg || '').replace(/^🎙️\s*/, '') });
+    if (undoStack.length > 10) undoStack.shift();
+  }
+  function undoLast(entry) {
+    // 토스트의 버튼이 가리키는 일이 맨 위가 아니면(그 뒤에 다른 일을 했으면) 그 일 전으로 돌아가요.
+    var e = entry && undoStack.indexOf(entry) >= 0 ? entry : undoStack[undoStack.length - 1];
+    if (!e) { showToast('되돌릴 일이 없어요.'); return false; }
+    undoStack = undoStack.slice(0, undoStack.indexOf(e));
+    var keepVoice = state.voice; state = JSON.parse(e.before); state.voice = keepVoice; persist(); render();
+    var more = undoStack.length ? [{ label: '하나 더 되돌리기', run: function () { undoLast(); } }] : [];
+    showToast('되돌렸어요' + (e.msg ? ': ' + e.msg.slice(0, 40) : '.'), more);
+    return true;
+  }
+
   function commit(mutator, toast) {
     var before = JSON.stringify(state);
-    ui.lastBefore = before;
+    var entry = null;
+    if (toast) { pushUndo(before, toast.msg); entry = undoStack[undoStack.length - 1]; }
     mutator();
     persist();
     render();
@@ -882,7 +900,7 @@
     if (nb) celebrate(nb.emoji);
     if (toast) speakOut(toast.msg);
     if (toast) {
-      var actions = [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }];
+      var actions = [{ label: '되돌리기', run: function () { undoLast(entry); } }];
       showToast(toast.msg, actions.concat(toast.extra || []));
     }
   }
@@ -3333,16 +3351,20 @@
   /** 한 번에 말한 여러 일: 차례로 하고, 알림 하나·되돌리기 하나로 묶어요. */
   function runVoiceBatch(text, parts) {
     var before = JSON.stringify(state);
+    var stackAt = undoStack.length;
     ui.voiceBatch = [];
     try {
       parts.forEach(function (p) { runVoiceOne(p); });
     } finally {
       var msgs = ui.voiceBatch;
       ui.voiceBatch = null;
-      ui.lastBefore = before;
+      // 한 번에 말한 일은 되돌리기도 한 번에
+      undoStack = undoStack.slice(0, stackAt);
+      if (msgs.length) pushUndo(before, msgs.join(' '));
+      var batchEntry = undoStack[undoStack.length - 1];
       if (msgs.length) {
         speakOut(msgs.join(' '));
-        showToast('🎙️ ' + msgs.join(' '), [{ label: '되돌리기', run: function () { var kv = state.voice; state = JSON.parse(before); state.voice = kv; persist(); render(); showToast('되돌렸어요.'); } }]);
+        showToast('🎙️ ' + msgs.join(' '), [{ label: '되돌리기', run: function () { undoLast(batchEntry); } }]);
       }
     }
   }
@@ -4137,11 +4159,9 @@
       case 'add-open': closeSheet(true); openItemSheet(null); return true;
       case 'ledger-export': closeSheet(true); setView('stats'); ACTIONS['ledger-export'](); return true;
       case 'undo': {
-        if (!ui.lastBefore) { voiceSay('answer', '되돌릴 일이 없어요.'); return true; }
-        var b = ui.lastBefore;
-        ui.lastBefore = null;
+        if (!undoStack.length) { voiceSay('answer', '되돌릴 일이 없어요.'); return true; }
         closeSheet(true);
-        var kv = state.voice; state = JSON.parse(b); state.voice = kv; persist(); render(); showToast('🎙️ 방금 한 일을 되돌렸어요.');
+        undoLast();
         return true;
       }
       case 'help':
