@@ -3468,9 +3468,15 @@
           var sh = state.shopping.filter(function (x) { return !x.done && shopBase(x.name) !== x.name && C.canonical(shopBase(x.name), D.SYNONYMS) === key; })[0];
           return sh ? l + ' ' + sh.name.slice(shopBase(sh.name).length).trim() : l;
         });
+        // '남은 김치찌개'·'남은 치킨' 같은 남은 음식은 재료 이름으로 바꾸지 않고 그대로, 냉장 3일로 넣어요.
+        var leftovers = addLines.filter(function (l) { return /^남은\s+\S/.test(String(l).trim()); }).map(function (l) {
+          var nm = String(l).trim().replace(/\s+\d+(\.\d+)?\s*\S*$/, '');
+          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: 1, unit: '그릇', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
+        });
+        addLines = addLines.filter(function (l) { return !/^남은\s+\S/.test(String(l).trim()); });
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
-        var list = res.items.filter(function (c) { return String(c.name || '').trim(); });
+        var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
         closeSheet(true);
         commit(function () {
@@ -3542,7 +3548,10 @@
         if (!ai) { voiceSay('unknown', esc(names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.'); return true; }
         var al = C.daysLeft(ai, today), an = ai.name, aj = C.josa(an, '은', '는');
         var ah, abtn = [];
-        if (cmd.ask === 'where') {
+        if (cmd.ask === 'spoiled') {
+          ah = an + ' 상한 것 같으면 아깝더라도 버리는 게 안전해요. 곰팡이는 보이는 부분만 떼어 내도 속까지 퍼져 있을 수 있어요.';
+          abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
+        } else if (cmd.ask === 'where') {
           var pre = D.PRESETS.filter(function (p2) { return C.canonical(p2.name, D.SYNONYMS) === C.canonical(an, D.SYNONYMS); })[0];
           var locKey = pre ? pre.location : ai.location;
           var placeWord = { fridge: '냉장실', freezer: '냉동실', pantry: '서늘한 실온' };

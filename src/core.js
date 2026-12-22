@@ -1143,6 +1143,9 @@
     }
 
     function detect() {
+      // '식빵에 곰팡이 폈어'·'두부 냄새 이상해'·'우유 맛이 이상해' → 상한 것 같다는 말: 버릴지 물어봐요
+      if (inItems.length && /(곰팡|냄새|맛이|상해서|쉬어서|쉬었)/.test(t) && /(버렸|버렸어|버림)\s*$/.test(t)) return 'waste';
+      if (inItems.length && /(곰팡이|곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) && !/(버렸|버릴게|버려\s*줘|버리자)/.test(t)) return 'item-ask';
       // '계란 몇 분 삶아'·'라면 몇 분 끓여' → 알맞은 시간 알려 주기(타이머 버튼 같이)
       if (/(몇\s*분|몇\s*초|얼마나|얼마\s*동안)\s*(삶|끓|익|돌려|돌리|쪄|찌|데워|데우)/.test(t) && FOOD_TIMER_RE.test(t.replace(/(몇\s*분|몇\s*초|얼마나|얼마\s*동안)\s*/, ''))) return 'cook-time';
       // '장보기 정리해줘'·'산 거 지워줘'·'체크한 거 지워' → 장보기에서 산 것(체크한 줄)만 지우기
@@ -1425,6 +1428,8 @@
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           // '계란 2판' → '계란 60개'(한 판 = 30개)
+          // '남은 김치찌개 넣어둘게' → '남은 김치찌개'(둘게·뒀어 같은 말은 빼고, '먹다 남은'은 '남은'으로)
+          lines = lines.map(function (l) { return l.replace(/\s+(둘게|둬|뒀어|놔둘게|놔|넣어둘게|넣어\s*둘게)$/, '').replace(/^먹다\s+남은\s+/, '남은 '); });
           var eggByPan = (ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '판'; });
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
@@ -1529,7 +1534,7 @@
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
         }
         case 'item-ask':
-          return out('item-ask', Object.assign(extra, { names: inItems.slice(0, 1), ask: /(얼려|얼릴)/.test(t) ? 'freeze' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
+          return out('item-ask', Object.assign(extra, { names: inItems.slice(0, 1), ask: /(얼려|얼릴)/.test(t) ? 'freeze' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관)/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);
