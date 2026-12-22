@@ -1396,7 +1396,7 @@
       ' <span class="hint">모두 약 ' + won(sum) + '</span></p><div class="chips wrap">' +
       buys.map(function (x) {
         return '<button class="chip buy-chip" data-action="shop-add-name" data-name="' + esc(x.name) + '" title="' + esc(x.dishes.join(', ')) + '">' + icon('plus') + esc(x.name) +
-          ' <span class="hint">' + (x.guessed ? '~' : '') + shortWon(x.price) + '원 · ' + esc(x.dishes[0]) + (x.dishes.length > 1 ? ' 외 ' + (x.dishes.length - 1) : '') + '</span></button>';
+          ' <span class="hint">' + (x.guessed ? '약 ' : '') + shortWon(x.price) + '원 · ' + esc(x.dishes[0]) + (x.dishes.length > 1 ? ' 외 ' + (x.dishes.length - 1) : '') + '</span></button>';
       }).join('') + '</div></div>';
   }
 
