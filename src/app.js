@@ -938,6 +938,16 @@
     var key = C.canonical(name, D.SYNONYMS), base = C.canonical(shopBase(name) || name, D.SYNONYMS);
     return state.shopping.some(function (s) { if (s.done) return false; var k = C.canonical(s.name, D.SYNONYMS); return k === key || k === base || C.canonical(shopBase(s.name) || s.name, D.SYNONYMS) === base; });
   }
+  /** 뜯은 날 적기: 우유·두부처럼 뜯으면 빨리 상하는 건 기한을 당겨요(말·버튼 같이 씀) */
+  function markOpened(op) {
+    var od = C.openedDays(op.name), oexp = od ? C.addDays(today, od) : null;
+    var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
+    commit(function () {
+      var x = state.items.find(function (y) { return y.id === op.id; }); if (!x) return;
+      x.openedAt = today; if (pull) x.expiresAt = oexp;
+    }, { msg: '🫙 ' + op.name + ' 뜯은 날을 적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + C.formatDate(oexp) + '까지로 당겼어요.' : '') });
+  }
+
   /** 장보기에 있거나 이미 사 둔(산 것) 재료 — 추천에서 빼요. */
   function onShoppingAtAll(name) {
     var key = C.canonical(name, D.SYNONYMS);
@@ -2546,6 +2556,7 @@
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
         (canFreeze(original) ? '<button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
           (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') : '') +
+        (!original.openedAt && original.location !== 'freezer' ? '<button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') : '') +
         '</div>' +
         '</div>';
       var tip = D.storageTip(original.name, C);
@@ -3889,12 +3900,7 @@
         var op = itemsByName((cmd.names || [])[0] || '').slice().sort(function (a, b) { return opRank(a) - opRank(b) || String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0];
         if (!op) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
         closeSheet(true);
-        var od = C.openedDays(op.name), oexp = od ? C.addDays(today, od) : null;
-        var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
-        commit(function () {
-          var x = state.items.find(function (y) { return y.id === op.id; }); if (!x) return;
-          x.openedAt = today; if (pull) x.expiresAt = oexp;
-        }, { msg: '🫙 ' + op.name + ' 뜯은 날을 적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + C.formatDate(oexp) + '까지로 당겼어요.' : '') });
+        markOpened(op);
         return true;
       }
       case 'item-open': {
@@ -5754,6 +5760,7 @@
         { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에서 지웠어요.' });
     },
     freeze: function (el) { freezeItem(el.dataset.id); },
+    'mark-opened': function (el) { var it = findItem(el.dataset.id); if (!it) return; closeSheet(true); markOpened(it); },
     'open-import': function () { openImport(); },
     'import-source': function (el) { ui.sheet.source = el.dataset.value; renderSheet(); },
     'open-shop': function () { openShop(); },
