@@ -3838,6 +3838,14 @@
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
         return true;
       }
+      case 'when': {
+        var wn = names[0] || '그 재료', wj = C.josa(wn, '은', '는');
+        var wSay = cmd.kind === 'expire'
+          ? '알겠어요. ' + wn + wj + ' 기한이 가까워지면 알림과 홈 화면에서 먼저 알려 드려요. 버리는 건 직접 "' + wn + ' 버렸어"라고 말해 주세요.'
+          : '알겠어요. ' + wn + ' 다 먹으면 "' + wn + ' 다 먹었어"라고 말해 주세요. 그때 장보기에 담는 버튼이 바로 나와요.';
+        voiceSay('answer', '⏳ ' + esc(wSay), { say: wSay, buttons: cmd.kind === 'expire' ? [['voice-try', '📅 ' + wn + ' 언제까지야', wn + ' 언제까지야']] : [['voice-try', '🛒 지금 장보기에 담기', wn + ' 장보기에 넣어줘']] });
+        return true;
+      }
       case 'incoming': {
         var inSh = state.shopping.filter(function (x) { return !x.done && names.some(function (n) { var k = C.canonical(n, D.SYNONYMS); return k === C.canonical(x.name, D.SYNONYMS) || k === C.canonical(shopBase(x.name), D.SYNONYMS); }); });
         var inN = names.join(', '), inJ = C.josa(names[names.length - 1], '은', '는');
