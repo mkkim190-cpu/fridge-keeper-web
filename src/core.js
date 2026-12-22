@@ -1721,7 +1721,9 @@
           if (/(비교|대비|보다|차이)/.test(t) && /(지난\s*달|저번\s*달)/.test(t)) return out('spend-ask', Object.assign(extra, { period: 'compare', left: false }));
           return out('spend-ask', Object.assign(extra, { period: /어제/.test(t) ? 'yesterday' : /지난\s*주/.test(t) ? 'lastweek' : /오늘/.test(t) ? 'day' : /(이번\s*주|일주일)/.test(t) ? 'week' : /지난\s*달/.test(t) ? 'last' : 'month', left: /(남았|남은|쓸\s*수\s*있|써도\s*(돼|되))/.test(t) }));
         case 'move':
-          return out('move', Object.assign(extra, { names: inItems, to: /(실온|밖|상온|베란다)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: /해동|꺼냈|꺼내/.test(t) }));
+          // '두부 냉장고에서 꺼냈어'는 냉장고 밖(실온)으로, '고기 냉동실에서 꺼냈어'는 냉장실로 녹이기예요.
+          var fromFridge = /냉장(고|실)?\s*에서\s*(꺼내|꺼냈|뺐)/.test(t) && !/해동/.test(t);
+          return out('move', Object.assign(extra, { names: inItems, to: fromFridge || /(실온|밖|상온|베란다)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: !fromFridge && /해동|꺼냈|꺼내/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
         case 'item-remove':
