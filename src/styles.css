@@ -1578,3 +1578,5 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 :root[data-theme="dark"] .opened-tag { background: rgba(255, 176, 64, 0.18); color: #ffc46b; }
 /* 기록: 먹은 것·버린 것 카드 맨 아래 비율 막대 */
 .stats-tiles .tiles-ratio { grid-column: 1 / -1; margin: 2px 12px 10px; }
+/* 기록: 자주 버린 재료 막대는 '버림' 색(빨강)으로 */
+.bars-bad .bar-fill { background: var(--bad); opacity: .85; }

@@ -2448,7 +2448,7 @@
 
     if (st.topWasted.length) {
       var max = st.topWasted[0].count;
-      html += '<div class="panel"><h3>자주 버린 재료</h3><ul class="bars">' +
+      html += '<div class="panel"><h3>자주 버린 재료</h3><ul class="bars bars-bad">' +
         st.topWasted.map(function (w) {
           return '<li class="bar-row"><span class="name">' + esc((w.emoji ? w.emoji + ' ' : '') + w.name) + '</span>' +
             '<span class="bar-track"><span class="bar-fill" style="width:' + Math.round((w.count / max) * 100) + '%; display:block"></span></span>' +
