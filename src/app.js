@@ -4498,6 +4498,12 @@
           if (cmd.hour) { commit(function () { state.settings.notify.hour = cmd.hour; }); }
           setReminders(cmd.notify === false ? false : true);
           if (cmd.notify === false) showToast('🔕 유통기한 알림을 껐어요.');
+          else if (cmd.hour) showToast('⏰ 매일 ' + (cmd.hour < 12 ? '오전 ' + cmd.hour : '오후 ' + (cmd.hour === 12 ? 12 : cmd.hour - 12)) + '시에 알려 드릴게요.');
+          return true;
+        }
+        if (cmd.notify !== null && cmd.notify !== undefined || cmd.hour) {
+          // 웹(브라우저)에는 매일 알림이 없어요. 말없이 설정만 열지 않고 알려 줘요.
+          voiceSay('answer', '⏰ 매일 알림은 휴대폰 앱에서만 받을 수 있어요. 앱에서 같은 말을 하면 바로 바뀌어요.', { buttons: [['voice-settings', '설정 열기', '']] });
           return true;
         }
         openSettings(); return true;
