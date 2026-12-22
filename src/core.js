@@ -1182,6 +1182,8 @@
     }
 
     function detect() {
+      // '우유 3분의 2 남았어'·'두부 반의 반 남았어' → 그만큼 남기고 줄이기
+      if (inItems.length && /((\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)|반의\s*반)\s*(만|정도|쯤)?\s*(남았|남음|먹었|썼|마셨|버렸)/.test(t) && !/[?？]/.test(t)) return /버렸/.test(t) ? 'waste' : 'eat';
       // '아침 8시에 알려줘'·'매일 저녁 7시에 알려줘' → 매일 알림 시각 바꾸기
       if (!inItems.length && /^(매일\s*)?(아침|저녁|오전|오후|밤)?\s*\d{1,2}\s*시(에|마다|쯤)?\s*(알려\s*줘|알려|알림|깨워)/.test(t) && !/(분|초)\s*(뒤|후)/.test(t)) return 'settings';
       // '사과 엄마 줬어'·'두부 이웃한테 나눠 줬어' → 냉장고에서 빼기(먹은 것처럼, 버린 건 아님)
@@ -1588,6 +1590,13 @@
             if (intent === 'eat' && /꺼냈/.test(t)) extra.took = true;
             var cm = t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|g|그램|ml)/);
             if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]]; extra.amountUnit = cm[2]; if (extra.amount && new RegExp(cm[0] + '\\s*반(\\s|$)').test(t)) extra.amount += 0.5; }
+            // '하나 반'·'두 개 반' → 1.5·2.5, '3분의 1 썼어'·'반의 반 남았어' → 비율(남았다고 하면 나머지를 쓴 것)
+            else if (/(^|\s)(하나|둘|셋|넷)\s*반(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)\s*반/)[2]] + 0.5;
+            else if (/(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/.test(t) || /반의\s*반/.test(t)) {
+              var frM = t.match(/(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/);
+              var frV = frM ? ({ '일': 1, '한': 1, '하나': 1, '이': 2 }[frM[2]] || Number(frM[2])) / ({ '두': 2, '세': 3, '네': 4 }[frM[1]] || Number(frM[1])) : 0.25;
+              if (frV > 0 && frV < 1) extra.frac = /남았|남음|남겨/.test(t) ? Math.round((1 - frV) * 100) / 100 : Math.round(frV * 100) / 100;
+            }
             else if (/(^|\s)반\s*판/.test(t)) extra.amount = 0.5;
             else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔)?\s*(만|정도)?\s*(먹|마셨|마심|썼|버렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];

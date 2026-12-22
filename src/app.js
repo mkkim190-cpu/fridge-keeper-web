@@ -3557,7 +3557,7 @@
         }
         var action = cmd.intent === 'eat' ? 'consumed' : 'wasted';
         // 일부만 먹었으면 그만큼만 줄여요.
-        if ((cmd.amount || cmd.half || cmd.little) && picked.length === 1) {
+        if ((cmd.amount || cmd.half || cmd.little || cmd.frac) && picked.length === 1) {
           var one = picked[0];
           // '조금 썼어': 여러 개면 하나, 하나뿐이면 반만 줄여요.
           if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
@@ -3567,7 +3567,7 @@
             voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요.', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
             return true;
           }
-          var use = cmd.half ? Number(one.qty) / 2 : cmd.amount;
+          var use = cmd.half ? Number(one.qty) / 2 : cmd.frac ? Math.round(Number(one.qty) * cmd.frac * 100) / 100 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
             // '계란 3개 남으면 알려줘'로 정해 둔 개수 아래로 내려가면 알려 주고 장보기 버튼을 보여 줘요.
