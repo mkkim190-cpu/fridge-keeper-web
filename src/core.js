@@ -1499,6 +1499,13 @@
           if (!kind && inRecipes.length && /(사\s*먹|시켜|배달|외식|먹고\s*왔)/.test(t)) {
             return out('spend', Object.assign(extra, { amount: amount, name: inRecipes[0] + (/(시켜|배달)/.test(t) ? ' 배달' : ' 외식'), foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
           }
+          // '짜장면 배달 9000원'·'점심 김밥 4000원' → 무엇을 먹었는지 이름에 남겨요('짜장면 배달', '김밥 외식').
+          if (kind && (kind[0] === '배달' || kind[0] === '외식')) {
+            var dish = inRecipes[0] || t.split(/\s+/).filter(function (w) {
+              return /^[가-힣]{2,6}$/.test(w) && !/^(오늘|어제|그제|그저께|아침|점심|저녁|저녁밥|아침밥|밤|야식|배달|외식|시켜|시켜서|식당|회식|배민|요기요|쿠팡이츠|먹었어|먹었다|먹었음|썼어|사\s*먹었어|먹고|우리|가족|친구랑|혼자|같이)$/.test(w) && !/(원|에서|으로|했어|었어|먹|썼)$/.test(w);
+            })[0];
+            if (dish && dish !== kind[0]) return out('spend', Object.assign(extra, { amount: amount, name: dish + ' ' + kind[0], foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+          }
           var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
           return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
