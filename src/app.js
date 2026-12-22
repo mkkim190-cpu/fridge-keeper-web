@@ -3843,6 +3843,13 @@
         }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? ' 뺐어요.' : ' 샀어요로 표시했어요.') });
         return true;
       }
+      case 'today-ask': {
+        var tdD = new Date(today + 'T00:00:00');
+        var tdSay = '오늘은 ' + (tdD.getMonth() + 1) + '월 ' + tdD.getDate() + '일 ' + '일월화수목금토'.charAt(tdD.getDay()) + '요일이에요.';
+        var tdSoon = state.items.filter(function (it) { return C.daysLeft(it, today) === 0; }).length;
+        voiceSay('answer', '📅 ' + tdSay + (tdSoon ? ' 오늘까지인 재료가 ' + tdSoon + '개 있어요.' : ''), { say: tdSay });
+        return true;
+      }
       case 'shop-swap': {
         var swKey = C.canonical(cmd.from, D.SYNONYMS);
         var swHit = state.shopping.filter(function (sh) { return !sh.done && (C.canonical(sh.name, D.SYNONYMS) === swKey || C.canonical(shopBase(sh.name), D.SYNONYMS) === swKey); })[0];
