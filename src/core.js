@@ -1198,6 +1198,8 @@
     }
 
     function detect() {
+      // '어제 쓴 거 취소'·'오늘 쓴 거 지워줘' → 금액 없이 그날 마지막 지출 빼기('방금'은 spend-undo)
+      if (!amount && /(어제|그제|그저께|오늘)/.test(t) && /(쓴\s*(거|것|돈)|지출|가계부에?\s*적은\s*(거|것))/.test(t) && /(지워|삭제|빼\s*줘|취소|잘못)/.test(t) && !/(장보기|냉장고)/.test(t)) return 'spend-remove';
       // '콩나물 안 사도 돼'·'양파 필요 없어' → 장보기에서 빼기('이미 있어'는 묻는 말일 수도 있어 찾기로 둬요)
       if (inShop.length && !/[?？]|(사야\s*돼|살까|있나|있어\?)/.test(t) && (/(안\s*사도\s*(돼|되|된다)|안\s*살래|안\s*사기로|사지\s*말자|필요\s*없어|필요\s*없다)/.test(t))) return 'shop-remove';
       // '안 매운 거 뭐 있어'·'애들 먹을 거 추천' → 안 매운 요리 추천
@@ -1407,7 +1409,7 @@
       // '대파 장보기에 있어?': 장보기 목록을 보여 줘요.
       if (/(장보기|쇼핑\s*목록)\s*(에|에도)?\s*(있어|있나|있니|들어\s*있|담겨\s*있|넣었나|넣었던가)/.test(t) && !/(넣어|담아|추가)\s*(줘|주세요)/.test(t)) return 'list-ask:shopping';
       if (!amount && /(얼마|몇\s*원|금액|지출|식비|예산|가계부)/.test(t) && /(썼|씀|나갔|남았|남은|얼마|지출|알려|어때)/.test(t) && !/(정해|바꿔|설정|열어|보여|화면|내보내|엑셀|표|기한|유통|상하|상할|시간|걸려|걸리)/.test(t)) return 'spend-ask';
-      if (/(식비|예산)/.test(t) && amount >= 10000 && (/(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t) || !/(썼|씀|결제|지출|냈|나갔)/.test(t))) return 'budget';
+      if ((/예산/.test(t) || /(^|[^외배달])식비/.test(t) && !/(외식|배달)\s*비/.test(t)) && amount >= 10000 && (/(정해|해\s*줘|로\s*해|으로|바꿔|설정|맞춰)/.test(t) || !/(썼|씀|결제|지출|냈|나갔)/.test(t))) return 'budget';
       // '마트 23500원 지워줘'·'커피 4500원 잘못 적었어' → 가계부에서 빼기
       if (amount && hasWon && /(지워|삭제|빼\s*줘|빼|취소|잘못\s*(적|썼|넣))/.test(t) && !/(장보기|냉장고)/.test(t)) return 'spend-remove';
       if (amount && hasWon && /(썼|씀|결제|지출|냈|나갔|들었|샀|시켜|시켰|먹었)/.test(t)) return 'spend';
@@ -1590,7 +1592,7 @@
       }
       if (intent === 'memo-set') return out('memo-set', Object.assign(extra, { names: inItems.slice(0, 1), memo: t.replace(/.*메모\s*(해\s*줘|해|로|는|:)?\s*/, '').replace(/\s*(이라고|라고)?\s*(적어\s*줘|써\s*줘|해\s*줘|해\s*둬)?$/, '').trim() }));
       if (intent === 'item-dup') return out('item-dup', Object.assign(extra, { names: inItems.slice(0, 1) }));
-      if (intent === 'spend-remove') return out('spend-remove', Object.assign(extra, { amount: amount }));
+      if (intent === 'spend-remove') return out('spend-remove', Object.assign(extra, { amount: amount, daysAgo: amount ? null : /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : /오늘/.test(t) ? 0 : null }));
       if (intent === 'plan-days') return out('plan-days', Object.assign(extra, { days: /(3|삼)\s*일|사흘/.test(t) ? 3 : /(5|오)\s*일|닷새/.test(t) ? 5 : 7 }));
       if (intent === 'item-open') return out('item-open', Object.assign(extra, { names: inItems.slice(0, 1) }));
       if (intent === 'opened') return out('opened', Object.assign(extra, { names: inItems.slice(0, 1) }));
@@ -1792,7 +1794,7 @@
             var dish = inRecipes[0] || t.split(/\s+/).filter(function (w) {
               return /^[가-힣]{2,6}$/.test(w) && !/^(오늘|어제|그제|그저께|아침|점심|저녁|저녁밥|아침밥|밤|야식|배달|외식|시켜|시켜서|식당|회식|배민|요기요|쿠팡이츠|먹었어|먹었다|먹었음|썼어|사\s*먹었어|먹고|우리|가족|친구랑|혼자|같이)$/.test(w) && !/(원|에서|으로|했어|었어|먹|썼)$/.test(w);
             })[0];
-            if (dish && dish !== kind[0]) return out('spend', Object.assign(extra, { amount: amount, name: dish + ' ' + kind[0], foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+            if (dish && dish !== kind[0]) return out('spend', Object.assign(extra, { amount: amount, name: dish.indexOf(kind[0]) === 0 ? dish : dish + ' ' + kind[0], foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
           }
           var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
           return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : /(산|사\s*온|장\s*본)\s*(거|것|재료)/.test(t) ? '마트 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));

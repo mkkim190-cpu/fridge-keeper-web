@@ -3943,9 +3943,11 @@
       case 'shop-share': closeSheet(true); setView('shopping'); ACTIONS['shop-share'](); return true;
       case 'spend-remove': {
         // 가장 최근에 적은 같은 금액 지출을 빼요(되돌리기 가능).
-        var sr = state.purchases.filter(function (p) { return p.price === cmd.amount; })
+        // 금액이 없으면('어제 쓴 거 취소') 그날(또는 가장 최근) 마지막으로 적은 지출을 빼요.
+        var srDay = cmd.daysAgo !== null && cmd.daysAgo !== undefined ? C.addDays(today, -cmd.daysAgo) : null;
+        var sr = state.purchases.filter(function (p) { return cmd.amount ? p.price === cmd.amount : (!srDay || String(p.at).slice(0, 10) === srDay); })
           .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); })[0];
-        if (!sr) { voiceSay('unknown', '가계부에서 ' + won(cmd.amount) + ' 지출을 찾지 못했어요.'); return false; }
+        if (!sr) { voiceSay('unknown', cmd.amount ? '가계부에서 ' + won(cmd.amount) + ' 지출을 찾지 못했어요.' : (srDay ? (cmd.daysAgo === 0 ? '오늘' : cmd.daysAgo === 1 ? '어제' : '그저께') + ' 적은 지출이 없어요.' : '가계부에 적은 지출이 없어요.')); return false; }
         closeSheet(true);
         commit(function () { state.purchases = state.purchases.filter(function (p) { return p.id !== sr.id; }); },
           { msg: '🎙️ 가계부에서 ' + C.formatShortDate(sr.at) + ' ' + (sr.name || '지출') + ' ' + won(sr.price) + C.josa(won(sr.price), '을', '를') + ' 뺐어요.' });
