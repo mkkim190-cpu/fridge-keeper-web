@@ -3871,7 +3871,11 @@
           .filter(function (x) { return !cmd.taste || C.recipeTastes(x.recipe).indexOf(cmd.taste) >= 0; })
           // '김치로 뭐 해먹지': 말한 재료가 다 들어가는 요리만
           .filter(function (x) { return want.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); }); })
-          .sort(function (a, b) { return b.urgentCount - a.urgentCount || a.missing.length - b.missing.length; })[0];
+          // 즐겨찾는 요리는 재료가 거의 다 있으면(없는 게 1개 이하) 먼저 권해요.
+          .sort(function (a, b) {
+            var fa = isFav(a.recipe.name) && a.missing.length <= 1 ? 1 : 0, fb = isFav(b.recipe.name) && b.missing.length <= 1 ? 1 : 0;
+            return b.urgentCount - a.urgentCount || fb - fa || a.missing.length - b.missing.length;
+          })[0];
         var TASTE_WORD = { spicy: '매콤한', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
         if (cmd.taste) ui.recipeTaste = cmd.taste; // '다른 요리'를 누르면 같은 맛으로 골라 둔 파먹기로 가요
         if (!m && cmd.taste) { voiceSay('answer', '지금 재료로 만들 ' + TASTE_WORD[cmd.taste] + ' 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
@@ -3882,7 +3886,7 @@
         ui.recSeen = seen.concat([m.recipe.id]);
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
-          '<p class="hint">' + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
+          '<p class="hint">' + (isFav(m.recipe.name) ? '♥ 즐겨찾는 요리예요. ' : '') + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
           { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
         return true;
