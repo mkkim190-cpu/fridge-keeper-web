@@ -3633,6 +3633,15 @@
       }
       case 'memo-set': {
         var mi = names.length ? itemsByName(names[0])[0] : null;
+        // '계란 메모 지워줘' → 메모 비우기, '계란 메모 바꿔줘'처럼 내용이 없으면 어떻게 말할지 알려 줘요.
+        var memoClear = /^(지워|지우|삭제|없애|빼)/.test(String(cmd.memo || ''));
+        if (mi && /^(바꿔|바꾸|수정|고쳐)/.test(String(cmd.memo || ''))) { voiceSay('answer', esc(mi.name + ' 메모를 뭐라고 바꿀지 같이 말해 주세요. 예: "' + mi.name + ' 메모 국거리용"')); return true; }
+        if (mi && memoClear) {
+          if (!mi.memo) { voiceSay('answer', esc(mi.name + '에는 메모가 없어요.')); return true; }
+          closeSheet(true);
+          commit(function () { state.items = state.items.map(function (x) { return x.id === mi.id ? Object.assign({}, x, { memo: '' }) : x; }); }, { msg: '🎙️ ' + mi.name + ' 메모를 지웠어요.' });
+          return true;
+        }
         if (!mi || !cmd.memo) { voiceSay('unknown', '예: "두부 메모 국거리용"처럼 말해 주세요.'); return false; }
         closeSheet(true);
         commit(function () {
