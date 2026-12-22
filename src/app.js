@@ -181,7 +181,7 @@
       allRecipes().forEach(function (r) { byId[r.id] = r; });
       var plan = activePlan();
       var now = new Date();
-      var list = C.reminderPlan(state.items, plan ? plan.days : [], byId, today, 7).map(function (r, i) {
+      var list = C.reminderPlan(state.items, plan ? plan.days : [], byId, today, 7, lowStockList().map(function (r) { return r.name; })).map(function (r, i) {
         var p = r.date.split('-').map(Number);
         var at = new Date(p[0], p[1] - 1, p[2], cfg.hour, 0, 0);
         return { id: 1000 + i, title: r.title, body: r.body, schedule: { at: at, allowWhileIdle: true }, smallIcon: 'ic_stat_fridge' };

@@ -776,7 +776,9 @@
    * 날마다 보낼 알림 내용. 그날 기준 오늘·내일까지인 재료와 그날 식단을 알려 줍니다.
    * 반환: [{date, title, body}] — 알릴 게 없는 날은 빠집니다.
    */
-  function reminderPlan(items, planDays, recipesById, start, days) {
+  function reminderPlan(items, planDays, recipesById, start, days, lowNames) {
+    // lowNames: 개수 알림 이하로 남은 재료 — 앞의 이틀(오늘 시각이 지났을 때 내일) 알림에 덧붙여요.
+    var lowTxt = (lowNames || []).length ? '🛒 곧 떨어져요: ' + lowNames.slice(0, 3).join(', ') + (lowNames.length > 3 ? ' 외 ' + (lowNames.length - 3) + '개' : '') : '';
     var out = [];
     for (var d = 0; d < days; d++) {
       var date = addDays(start, d);
@@ -784,13 +786,16 @@
         .sort(function (a, b) { return a.expiresAt < b.expiresAt ? -1 : a.expiresAt > b.expiresAt ? 1 : 0; });
       var day = (planDays || []).filter(function (x) { return x.date === date && x.recipeId && !x.done; })[0];
       var dish = day && recipesById[day.recipeId] ? recipesById[day.recipeId].name : '';
-      if (!due.length && !dish) continue;
+      var low = d < 2 ? lowTxt : '';
+      if (!due.length && !dish && !low) continue;
+      if (!due.length && !dish) { out.push({ date: date, title: '곧 떨어지는 재료 ' + lowNames.length + '개', body: low.replace('🛒 곧 떨어져요: ', '') + ' · 장보기에 담아 두세요' }); continue; }
       var names = due.slice(0, 4).map(function (it) { return it.name; }).join(', ') + (due.length > 4 ? ' 외 ' + (due.length - 4) + '개' : '');
       out.push({
         date: date,
         title: due.length ? '오늘·내일까지 먹을 재료 ' + due.length + '개' : '오늘 저녁: ' + dish,
         body: due.length ? names + (dish ? ' · 오늘 식단: ' + dish : '') : '식단대로 해 먹으면 재료를 알뜰하게 쓸 수 있어요.'
       });
+      if (low) out[out.length - 1].body += ' · ' + low;
     }
     return out;
   }
