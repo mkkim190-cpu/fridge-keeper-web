@@ -1177,7 +1177,7 @@
       // '오늘 산 거 보여줘'·'새로 넣은 거' → 최근에 넣은 순으로 보여 주기
       if (!inItems.length && /(오늘|어제|최근에?|새로|방금)\s*(산|넣은|사\s*온)\s*(거|것|재료|것들)/.test(t) && !/(얼마|원|돈|지출)/.test(t)) return 'sort';
       // '계란 거의 다 먹었어' → 다 버리지 않고 장보기에만 넣어요.
-      if (inItems.length && /거의\s*다\s*(먹|마셨|썼|떨어)/.test(t)) return 'shop-add';
+      if (inItems.length && /(거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return 'shop-add';
       // '김치찌개 언제 해 먹었지'·'최근에 해 먹은 요리' → 해 먹은 기록 묻기(요리한 걸로 적지 않아요)
       if (/(해\s*먹|만들어\s*먹|요리|끓여\s*먹|만들)/.test(t) && !/(몇\s*번|얼마)/.test(t) && ((inRecipes.length && /(언제|마지막|지난번)/.test(t)) || /(최근에?|요즘|지난번에?)\s*(뭐\s*)?(해\s*먹|만들|요리)/.test(t) || (inRecipes.length && /(었지|었나|었더라|었니)\s*\??$/.test(t)))) return 'cook-ask';
       // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
@@ -1555,7 +1555,7 @@
           }
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
-          if (inItems.length && /거의\s*다\s*(먹|마셨|썼|떨어)/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
+          if (inItems.length && /(거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
