@@ -1565,6 +1565,17 @@
           var loc = /(냉동|얼린|얼려)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
+          // '양파랑 마카롱 샀어'처럼 모르는 이름이 끼면 한 줄로 붙는데, 말에 '랑·하고·,'가 있으면 거기서 나눠요.
+          lines = [].concat.apply([], lines.map(function (l) {
+            var ws = String(l).trim().split(/\s+/), outL = [], cur = [];
+            ws.forEach(function (w, i) {
+              cur.push(w);
+              var esc2 = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              if (i < ws.length - 1 && new RegExp(esc2 + '(이랑|랑|하고|와|과)?\\s*,|' + esc2 + '(이랑|랑|하고)(\\s|$)').test(raw)) { outL.push(cur.join(' ')); cur = []; }
+            });
+            if (cur.length) outL.push(cur.join(' '));
+            return outL;
+          }));
           // '계란 2판' → '계란 60개'(한 판 = 30개)
           // '택배로 사과 왔어'·'계란 도착했어'·'엄마가 김치 보내줬어' → 재료 이름만
           lines = lines.map(function (l) { return String(l).replace(/^(택배로|택배\s*로|\S+에서)\s+/, '').replace(/\s+(도착했어|도착함|보내\s*줬어|보내\s*주셨어|왔어|배송\s*왔어|담갔어|담궜어|담았어|담갔다|담궜다)$/, '').replace(/\s+(거|것)$/, '').trim(); });
