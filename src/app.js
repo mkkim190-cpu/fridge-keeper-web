@@ -3910,6 +3910,17 @@
           { say: cmd.name + ' 대신 ' + subs.join(', ') + C.josa(subs[subs.length - 1], '을', '를') + ' 쓸 수 있어요.' + (haveSubs.length ? ' 냉장고에 ' + haveSubs.join(', ') + C.josa(haveSubs[haveSubs.length - 1], '이', '가') + ' 있어요.' : '') });
         return true;
       }
+      case 'cook-time': {
+        var opts = cmd.options || [];
+        if (!opts.length) { voiceSay('unknown', '그건 시간을 아직 몰라요. "5분 타이머"처럼 말해 주세요.'); return false; }
+        var mins = function (sec) { return sec % 60 ? Math.floor(sec / 60) + '분 ' + (sec % 60) + '초' : (sec / 60) + '분'; };
+        var line = opts.length > 1 ? opts.map(function (o) { return o[0] + ' ' + mins(o[1]); }).join(', ') + '이에요.' : esc(opts[0][0]) + C.josa(opts[0][0], '은', '는') + ' ' + mins(opts[0][1]) + '쯤이에요.';
+        voiceSay('answer', '⏱️ ' + (opts.length > 1 ? esc(cmd.label) + C.josa(cmd.label, '은', '는') + ' ' : '') + line + ' 물이 끓은 뒤부터 재요.', {
+          buttons: opts.map(function (o) { return ['voice-try', '⏰ ' + (opts.length > 1 ? o[0] + ' ' : '') + mins(o[1]), (opts.length > 1 ? o[0] : cmd.label || o[0]) + ' ' + Math.round(o[1] / 60) + '분 타이머']; }),
+          say: (opts.length > 1 ? cmd.label + C.josa(cmd.label, '은', '는') + ' ' : '') + line.replace(/<[^>]+>/g, '')
+        });
+        return true;
+      }
       case 'plan-week': {
         var wp = activePlan();
         var wd = wp ? wp.days.filter(function (d) {
