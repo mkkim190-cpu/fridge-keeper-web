@@ -1583,3 +1583,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 기록: 이모지와 이름 사이 띄우기, 날짜 칸 너비 맞추기 */
 .log .name .em, .bar-row .name .em { margin-right: 6px; }
 .log .date { min-width: 2.6em; font-variant-numeric: tabular-nums; }
+/* 장보기 세트: 앞의 작은 ▸가 점처럼 보여서, 끝에 접기 화살표(⌄)를 둬요. */
+.sets-fold > summary.suggest-title::before { content: none; }
+.sets-fold > summary.suggest-title::after { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px); transition: transform .15s; margin-left: 2px; }
+.sets-fold[open] > summary.suggest-title::after { transform: rotate(-135deg) translateY(-1px); }
