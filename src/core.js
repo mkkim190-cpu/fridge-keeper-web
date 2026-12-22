@@ -1143,6 +1143,8 @@
     }
 
     function detect() {
+      // '우유 버릴지 고민이야'·'이따 우유 버릴게'·'두부 내일 얼릴래' → 아직 안 한 일이니 바꾸지 않고 상태만 알려 줘요
+      if (inItems.length && !inRecipes.length && (/(버릴지|먹을지|얼릴지|마실지|고민)/.test(t) || (/(이따|나중에|내일|모레|주말에|저녁에)/.test(t) && /(버릴|먹을|얼릴|마실|버려야|먹어야)/.test(t)))) return 'item-ask';
       // '우유 넣었나'·'계란 버렸던가'·'두부 얼렸었나'·'버섯 샀나' → 묻는 말이니 바꾸지 않고 찾아서 보여 줘요
       if ((inItems.length || inShop.length || inPresets.length) && (/(었나|았나|였나|했나|렸나|셨나|샀나|넣었나|던가|었었나)\s*\??\s*$/.test(t) || /(넣었|샀|버렸|먹었|얼렸)어\s*\?\s*$/.test(t)) && !/(상했|쉬었|괜찮|변했)/.test(t)) return (inItems.length || inPresets.length) ? 'search' : 'list-ask';
       // '두부 냉동해도 돼'·'우유 마셔도 되나' → 해도 되는지 묻는 말
@@ -1590,6 +1592,8 @@
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
           if (inItems.length && /(거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
+          // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
+          if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
           return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
