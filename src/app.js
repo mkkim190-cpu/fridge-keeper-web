@@ -2851,6 +2851,15 @@
       '<output aria-live="polite">' + soonDays() + '일</output>' +
       '<button class="step" data-action="soon-step" data-dir="1" aria-label="하루 늘리기"' + (soonDays() >= 7 ? ' disabled' : '') + '>+</button></div></div>';
 
+    var lows = Object.keys(state.lowAlerts || {}).sort();
+    if (lows.length) {
+      html += '<div class="stack"><h3>🔔 개수 알림' + infoTip('정한 개수 이하로 남으면 알려 줘요. 누르면 그 알림을 꺼요. 재료를 눌러 \'더 적기\'에서 바꾸거나 "계란 3개 남으면 알려줘"라고 말해도 돼요.') + '</h3>' +
+        '<div class="chips wrap" aria-label="개수 알림">' + lows.map(function (n) {
+          var it = itemsByName(n)[0];
+          return '<button type="button" class="chip" data-action="low-remove" data-value="' + esc(n) + '" aria-label="' + esc(n) + ' 알림 끄기">' + esc(n) + ' ' + esc(C.formatQty(state.lowAlerts[n], it ? it.unit : '')) + ' 이하 <span aria-hidden="true">✕</span></button>';
+        }).join('') + '</div></div>';
+    }
+
     // 자주 안 쓰는 것(책갈피·백업·처음부터)은 '더 보기'에 접어 둬요.
     html += '<details class="more-settings"' + (s && s.moreOpen ? ' open' : '') + '><summary>더 보기 · 음성, 책갈피, 백업, 처음부터</summary>';
     var vd = voiceData();
@@ -5158,6 +5167,11 @@
       if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
     },
     'avoid-add': function (el) { addAvoid(el.dataset.value); },
+    'low-remove': function (el) {
+      var v = el.dataset.value;
+      commit(function () { if (state.lowAlerts) delete state.lowAlerts[v]; }, { msg: '🔕 ' + v + ' 개수 알림을 껐어요.' });
+      renderSheet();
+    },
     'avoid-remove': function (el) {
       var v = el.dataset.value;
       commit(function () { state.settings.avoid = state.settings.avoid.filter(function (a) { return a !== v; }); }, { msg: v + ' 빼기를 풀었어요.' });
