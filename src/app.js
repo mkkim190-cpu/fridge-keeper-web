@@ -2054,6 +2054,11 @@
     }).map(function (h) {
       var it = h.item;
       var mode = C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all';
+      // 레시피에 '계란 3개'처럼 양이 있고 단위가 같으면 그만큼(고른 인분 기준) 쓰는 걸 먼저 골라 둬요.
+      var need = C.stepAmount(r.steps, h.ingredient) || D.AMOUNT_2[h.ingredient] || '';
+      var nm = String(C.scaleStepText(need, servings() / 2)).match(/^(\d+(?:\.\d+)?)\s*(\S+)$/);
+      var n = nm && nm[2] === it.unit ? Math.round(Number(nm[1]) * 10) / 10 : 0;
+      if (n > 1 && n < Number(it.qty)) return { itemId: it.id, mode: 'n', n: n };
       return { itemId: it.id, mode: mode };
     });
     ui.sheet = { type: 'cook', key: key, name: r.name, uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
@@ -2068,6 +2073,7 @@
       var bulk = C.isBulkUnit(it.unit);
       var opts = [['none', '안 씀']];
       if (!bulk && Number(it.qty) > 1) opts.push(['one', '1' + it.unit + ' 씀']);
+      if (u.n) opts.push(['n', u.n + it.unit + ' 씀']);
       if (bulk || Number(it.qty) > 1) opts.push(['half', '절반 씀']);
       opts.push(['all', '다 씀']);
       return '<li class="cook-row"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
@@ -2091,7 +2097,7 @@
     var plan = s.uses.map(function (u) {
       var it = findItem(u.itemId);
       if (!it || u.mode === 'none') return null;
-      var amount = u.mode === 'one' ? 1 : u.mode === 'half' ? Number(it.qty) / 2 : Number(it.qty);
+      var amount = u.mode === 'n' ? u.n : u.mode === 'one' ? 1 : u.mode === 'half' ? Number(it.qty) / 2 : Number(it.qty);
       return { item: it, res: C.applyUse(it, amount) };
     }).filter(Boolean);
     var finished = plan.filter(function (p) { return p.res.finished; }).length;
