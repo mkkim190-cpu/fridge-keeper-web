@@ -1692,6 +1692,13 @@
           names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
           // '다 버려'·'전부 다 먹었어'처럼 재료 이름 없이 '다·전부'만 있으면 이름이 없는 것으로 봐요(무엇인지 되물어요).
           names = names.filter(function (n) { return !/^(다|전부|모두|싹|몽땅)(\s|$)/.test(n); });
+          // 냉장고에 없는 재료면 이름에 붙은 수·말끝('요거트 1개', '콜라 1캔 마셨어')을 떼요.
+          if (!inItems.length && (intent === 'eat' || intent === 'waste')) {
+            names = names.map(function (n) {
+              return String(n).replace(/\s*(다\s*)?(마셨어요?|마셨다|먹었어요?|먹었다|버렸어요?|버렸다|썼어요?)$/, '')
+                .replace(/\s*([0-9]+(\.[0-9]+)?|반)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|컵|잔|판)?$/, '').trim();
+            }).filter(Boolean);
+          }
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
           // '계란 두 개 먹었어', '우유 반 마셨어' → 그만큼만 줄여요.
           if (intent === 'eat' || intent === 'waste') {

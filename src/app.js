@@ -3629,7 +3629,7 @@
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
-            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : ''), extra: lowHit ? addToShoppingAction(one.name) : [] });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : ''), extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
         }
@@ -3639,7 +3639,7 @@
           state.items = state.items.filter(function (x) { return ids.indexOf(x.id) < 0; });
           picked.forEach(function (x) { state.history.push(historyEntry(x, action)); });
         }, {
-          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : cmd.took ? ' 다 꺼냈어요.' : ' 다 먹었어요.') + (missing.length ? ' (' + missing.join(', ') + ' 없음)' : ''),
+          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : cmd.took ? ' 다 꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? ' 다 마셨어요.' : ' 다 먹었어요.') + (missing.length ? ' (' + missing.join(', ') + ' 없음)' : ''),
           extra: picked.length === 1 ? addToShoppingAction(picked[0].name) : []
         });
         return true;
