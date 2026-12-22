@@ -1216,6 +1216,8 @@
     }
 
     function detect() {
+      // '두부 냉장고에서 꺼냈어'인데 목록에 두부가 없으면 새로 넣지 않고 없다고 알려 줘요.
+      if (!inItems.length && inPresets.length && /(꺼냈|꺼내\s*(놨|뒀))/.test(t) && !/(먹|넣|샀|사\s*왔|마셨|[?？])/.test(t)) return 'move';
       // '떡볶이 시켰어'처럼 요리 이름(재료 이름이기도 한)만 말하고 시켰으면 배달로 봐요.
       if (inRecipes.length && !inItems.length && !(parseWon(t) > 0) && /^[가-힣]{2,8}\s*(을|를)?\s*(시켰어|시켰다|시켰지|주문했어)\s*[.!~]*$/.test(t) && t.indexOf(inRecipes[0]) === 0) return 'eat-out';
       if (inRecipes.length && !inItems.length && amount && hasWon && /(시켰|시켜\s*먹|배달)/.test(t) && t.indexOf(inRecipes[0]) === 0 && !/(지워|삭제|취소|빼)/.test(t)) return 'spend';
@@ -1723,7 +1725,7 @@
         case 'move':
           // '두부 냉장고에서 꺼냈어'는 냉장고 밖(실온)으로, '고기 냉동실에서 꺼냈어'는 냉장실로 녹이기예요.
           var fromFridge = /냉장(고|실)?\s*에서\s*(꺼내|꺼냈|뺐)/.test(t) && !/해동/.test(t);
-          return out('move', Object.assign(extra, { names: inItems, to: fromFridge || /(실온|밖|상온|베란다)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: !fromFridge && /해동|꺼냈|꺼내/.test(t) }));
+          return out('move', Object.assign(extra, { names: inItems, missing: inItems.length ? [] : inPresets.slice(), to: fromFridge || /(실온|밖|상온|베란다)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: !fromFridge && /해동|꺼냈|꺼내/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
         case 'item-remove':

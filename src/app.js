@@ -3791,8 +3791,12 @@
         return true;
       }
       case 'move': {
+        var mustChill = function (x) {
+          var pr = C.findPreset(x.name, D.PRESETS);
+          return !!pr && x.location !== 'pantry' && /^(육류|해산물|유제품|달걀·두부|반찬·김치)$/.test(pr.category) && !/계란|달걀/.test(x.name);
+        };
         var mv = names.map(function (n) { return itemsByName(n)[0]; }).filter(Boolean);
-        if (!mv.length) { voiceSay('unknown', '옮길 재료를 찾지 못했어요.'); return false; }
+        if (!mv.length) { var ms = cmd.missing && cmd.missing[0]; voiceSay('unknown', ms ? esc(ms) + C.josa(ms, '은', '는') + ' 냉장고 목록에 없어요. 새로 샀으면 “' + esc(ms) + ' 샀어”라고 말해 주세요.' : '옮길 재료를 찾지 못했어요.'); return false; }
         var toLabel = cmd.to === 'pantry' ? '실온' : '냉장';
         closeSheet(true);
         commit(function () {
@@ -3802,9 +3806,11 @@
             var nx = Object.assign({}, x, { location: cmd.to });
             // 얼린 걸 냉장으로 꺼내면(해동) 이틀 안에 먹도록 기한을 당겨요.
             if (x.location === 'freezer' && cmd.to === 'fridge') { var lim = C.addDays(today, 2); if (!nx.expiresAt || nx.expiresAt > lim) nx.expiresAt = lim; }
+            // 우유·고기·두부처럼 냉장 보관해야 하는 걸 실온에 두면 오늘 안에 먹도록 기한을 당겨요.
+            if (cmd.to === 'pantry' && mustChill(x) && (!nx.expiresAt || nx.expiresAt > today)) nx.expiresAt = today;
             return nx;
           });
-        }, { msg: '🎙️ ' + mv.map(function (x) { return x.name; }).join(', ') + C.josa(mv[mv.length - 1].name, '을', '를') + ' ' + toLabel + '으로 옮겼어요.' + (mv.some(function (x) { return x.location === 'freezer'; }) && cmd.to === 'fridge' ? ' 해동한 건 이틀 안에 드세요.' : '') });
+        }, { msg: '🎙️ ' + mv.map(function (x) { return x.name; }).join(', ') + C.josa(mv[mv.length - 1].name, '을', '를') + ' ' + toLabel + '으로 옮겼어요.' + (cmd.to === 'pantry' && mv.some(function (x) { return mustChill(x) && (!x.expiresAt || x.expiresAt > today); }) ? ' 실온에서는 금방 상해서 기한을 오늘로 당겼어요.' : '') + (mv.some(function (x) { return x.location === 'freezer'; }) && cmd.to === 'fridge' ? ' 해동한 건 이틀 안에 드세요.' : '') });
         return true;
       }
       case 'freeze': {
