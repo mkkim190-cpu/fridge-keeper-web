@@ -1135,6 +1135,10 @@
     }
 
     function detect() {
+      // '오늘 산 거 보여줘'·'새로 넣은 거' → 최근에 넣은 순으로 보여 주기
+      if (!inItems.length && /(오늘|어제|최근에?|새로|방금)\s*(산|넣은|사\s*온)\s*(거|것|재료|것들)/.test(t) && !/(얼마|원|돈|지출)/.test(t)) return 'sort';
+      // '계란 거의 다 먹었어' → 다 버리지 않고 장보기에만 넣어요.
+      if (inItems.length && /거의\s*다\s*(먹|마셨|썼|떨어)/.test(t)) return 'shop-add';
       // '김치찌개 언제 해 먹었지'·'최근에 해 먹은 요리' → 해 먹은 기록 묻기(요리한 걸로 적지 않아요)
       if (/(해\s*먹|만들어\s*먹|요리|끓여\s*먹|만들)/.test(t) && !/(몇\s*번|얼마)/.test(t) && ((inRecipes.length && /(언제|마지막|지난번)/.test(t)) || /(최근에?|요즘|지난번에?)\s*(뭐\s*)?(해\s*먹|만들|요리)/.test(t) || (inRecipes.length && /(었지|었나|었더라|었니)\s*\??$/.test(t)))) return 'cook-ask';
       // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
@@ -1162,7 +1166,7 @@
       if (/^(창\s*|화면\s*|이거\s*)?(닫아|닫기|닫을래|뒤로\s*(가|가기|가줘))/.test(t) && t.length < 12) return 'close';
       if (/^(냉동실|냉장실|실온|냉동|냉장)\s*(칸|재료|에\s*있는\s*(거|것))?\s*(만)?\s*(보여|열어|볼래|보자)/.test(t)) return 'nav:fridge';
       if (/^(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료|간식|소스|양념)\s*(만|들|재료|종류)?\s*(만)?\s*(보여|볼래|골라|보자)/.test(t)) return 'nav:fridge';
-      if (/(이름\s*순|가나다\s*순|최근\s*(넣은|산)\s*순|임박\s*(한)?\s*(순|순서)|기한\s*(가까운|임박한)?\s*(순|순서)|여유\s*(있는)?\s*순|오래\s*(둔|된)\s*순|종류\s*(별|순))/.test(t) && /(정렬|으로|로|보여|순서|바꿔)/.test(t) && !inItems.length) return 'sort';
+      if (/(이름\s*순|가나다\s*순|최근\s*에?\s*(넣은|산)\s*순|임박\s*(한)?\s*(순|순서)|기한\s*(가까운|임박한)?\s*(순|순서)|여유\s*(있는)?\s*순|오래\s*(둔|된)\s*순|종류\s*(별|순))/.test(t) && /(정렬|으로|로|보여|순서|바꿔)/.test(t) && !inItems.length) return 'sort';
       if (/^(취소|되돌려|되돌리기|방금\s*(쓴|넣은|한|산|적은)?\s*(거|것|꺼)\s*(취소|지워|없던\s*걸로)|마지막\s*(지출|거)\s*(지워|취소)|실행\s*취소|아니야\s*취소|원래대로)/.test(t)) return 'undo';
       if (/^(그\s*)?(다음|이전|앞|처음|첫)\s*(단계|순서|거)?\s*(은|는|으로|로)?\s*(뭐야|뭐|알려\s*줘|읽어\s*줘|줘|가자|갈래|해\s*줘)?$/.test(t) || /(단계|순서)\s*(다시|한\s*번\s*더)/.test(t) || /^다\s*했어$/.test(t) || /^처음부터\s*(다시)?\s*(읽어|알려|말해)/.test(t) || /^(그만|이제\s*그만)\s*(읽어|말해|읽기)/.test(t) || /^(읽기|읽는\s*거)\s*(그만|멈춰|꺼)/.test(t)) return 'step';
       if (t.length <= 12 && /^(아니|아뇨|아니요|아니야|아냐|안\s*해|됐어|싫어|그냥\s*(둬|놔\s*둬|놔)|괜찮아|안\s*할래)(요)?(\s*(고마워|됐어|괜찮아))?[\s!.~,]*$/.test(t)) return 'decline';
@@ -1347,7 +1351,7 @@
           hour: hm ? Math.min(22, Math.max(5, Number(hm[1]) + (/(오후|저녁|밤)/.test(t) && Number(hm[1]) < 12 ? 12 : 0))) : null
         }));
       }
-      if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /최근/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
+      if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /(최근|오늘|어제|새로|방금)/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
       if (intent === 'fav') return out('fav', Object.assign(extra, { name: inRecipes[0], on: !/(빼|취소|지워|삭제|해제|그만)/.test(t) }));
       if (intent === 'fav-list') return out('fav-list', extra);
@@ -1485,6 +1489,7 @@
           }
           return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
+          if (inItems.length && /거의\s*다\s*(먹|마셨|썼|떨어)/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+[0-9.]+\S*$/, ''); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));

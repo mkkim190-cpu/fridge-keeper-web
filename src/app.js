@@ -3668,7 +3668,7 @@
         closeSheet(true);
         commit(function () {
           add.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n.slice(0, 40), done: false, addedAt: Date.now() }); });
-        }, { msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' });
+        }, { msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' + (cmd.low ? ' 냉장고에는 그대로 둘게요. 다 먹으면 "다 먹었어"라고 말해 주세요.' : '') });
         return true;
       }
       case 'shop-qty': {
