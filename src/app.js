@@ -3071,6 +3071,12 @@
   ];
 
   var SPEAK_KEY = 'fridge-keeper/voice-speak';
+  /** 읽어 주는 빠르기(말로 '천천히 말해줘'로 바꿔요). 0.8~1.25 */
+  function speakRate() {
+    var v = 1;
+    try { v = Number(localStorage.getItem('fridge-keeper/rate')) || 1; } catch (e) {}
+    return Math.min(1.25, Math.max(0.8, v));
+  }
   function speakOn() { try { return localStorage.getItem(SPEAK_KEY) !== 'off'; } catch (e) { return true; } }
   /** 마이크로 말했을 때만 대답을 소리로 읽어 줘요(손이 바쁠 때). */
   function speakOut(text) {
@@ -3080,13 +3086,13 @@
     if (!t) return;
     // 안드로이드 앱은 휴대폰 읽어 주기(플러그인)를 써요.
     if (tts) {
-      try { Promise.resolve(tts.stop()).catch(function () {}).then(function () { return tts.speak({ text: t.slice(0, 200), lang: 'ko-KR', rate: 1.0 }); }).catch(function () { /* 무시 */ }); } catch (e) { /* 무시 */ }
+      try { Promise.resolve(tts.stop()).catch(function () {}).then(function () { return tts.speak({ text: t.slice(0, 200), lang: 'ko-KR', rate: speakRate() }); }).catch(function () { /* 무시 */ }); } catch (e) { /* 무시 */ }
       return;
     }
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(t.slice(0, 200));
-      u.lang = 'ko-KR'; u.rate = 1.05;
+      u.lang = 'ko-KR'; u.rate = 1.05 * speakRate();
       window.speechSynthesis.speak(u);
     } catch (e) { /* 무시 */ }
   }
@@ -4045,6 +4051,12 @@
         var big = cmd.intent === 'text-big';
         setBigText(big);
         voiceSay('answer', big ? '🔎 글씨를 크게 했어요. 원래대로 하려면 "글씨 작게 해줘"라고 하세요.' : '글씨를 원래 크기로 했어요.', { say: big ? '글씨를 크게 했어요.' : '글씨를 원래 크기로 했어요.' });
+        return true;
+      }
+      case 'speak-rate': {
+        var rv = { slow: 0.8, fast: 1.25, normal: 1 }[cmd.rate] || 1;
+        try { localStorage.setItem('fridge-keeper/rate', String(rv)); } catch (e) {}
+        voiceSay('answer', { slow: '🐢 천천히 말할게요.', fast: '🐇 조금 빨리 말할게요.', normal: '보통 빠르기로 말할게요.' }[cmd.rate] || '보통 빠르기로 말할게요.');
         return true;
       }
       case 'speak-on': case 'speak-off': {
