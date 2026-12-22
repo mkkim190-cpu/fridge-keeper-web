@@ -2437,7 +2437,10 @@
   function isReceiptText(text) {
     var hits = {};
     (String(text || '').match(RECEIPT_WORDS) || []).forEach(function (w) { hits[w.replace(/\s/g, '').slice(0, 3)] = true; });
-    return Object.keys(hits).length >= 2;
+    // 짧은 편의점 영수증은 '합계' 하나뿐일 때가 많아요. 첫머리에 가게 이름이 있으면 낱말 하나로도 영수증으로 봐요.
+    var head = String(text || '').split(/\r?\n/).slice(0, 4).join('\n');
+    var store = STORE_NAMES.some(function (st) { return st[1].test(head); });
+    return Object.keys(hits).length >= 2 || store && Object.keys(hits).length >= 1;
   }
 
   // 상품 줄이 끝나는 곳(합계·세금·결제 안내).
