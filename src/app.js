@@ -2455,6 +2455,8 @@
       draft = JSON.parse(JSON.stringify(item));
       draft.price = item.unitPrice ? String(Math.round(item.unitPrice * Number(item.qty))) : '';
       draft.pricePrefill = draft.price;
+      var lowNow = (state.lowAlerts || {})[C.canonical(item.name, D.SYNONYMS)];
+      draft.lowAt = lowNow ? String(lowNow) : '';
     } else {
       draft = blankDraft();
     }
@@ -2574,8 +2576,8 @@
       quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
       '</div><p class="hint" id="exp-hint">' + esc(expiryHint(d.expiresAt)) + '</p></div>';
 
-    var moreOpen = s.moreOpen !== undefined ? s.moreOpen : !!(editing && (d.price || d.memo));
-    html += '<details class="more-fields"' + (moreOpen ? ' open' : '') + '><summary>더 적기 · 종류, 산 날, 가격, 메모</summary><div class="more-fields-body">' +
+    var moreOpen = s.moreOpen !== undefined ? s.moreOpen : !!(editing && (d.price || d.memo || d.lowAt));
+    html += '<details class="more-fields"' + (moreOpen ? ' open' : '') + '><summary>더 적기 · 종류, 산 날, 가격, 메모, 알림</summary><div class="more-fields-body">' +
       '<div class="row2">' +
       '<div class="field"><label for="f-category">종류</label><select class="input select" id="f-category" data-field="category">' +
       D.CATEGORIES.map(function (c) { return opt(c.name, c.emoji + ' ' + c.name, d.category); }).join('') + '</select></div>' +
@@ -2584,6 +2586,8 @@
     html += '<div class="field"><label for="f-price">산 가격 <span class="hint">(선택 · 지금 수량 전체)</span></label>' +
       '<input class="input" id="f-price" type="number" inputmode="numeric" min="0" step="10" data-field="price" placeholder="예: 5980" value="' + esc(d.price) + '"></div>';
 
+    html += '<div class="field"><div class="label-row"><span class="row-tip"><label for="f-low">🔔 이만큼 남으면 알려 주기</label>' + infoTip('먹어서 이 수 이하로 줄면 알려 주고 장보기에 담는 버튼을 보여 줘요. 비워 두면 알리지 않아요. 말로 "계란 3개 남으면 알려줘"라고 해도 돼요.') + '</span></div>' +
+      '<input class="input" id="f-low" type="number" inputmode="decimal" min="0" step="1" data-field="lowAt" placeholder="예: 2 (비워 두면 안 알려요)" value="' + esc(d.lowAt || '') + '"></div>';
     html += '<div class="field"><label for="f-memo">메모</label><textarea class="input" id="f-memo" rows="2" maxlength="200" data-field="memo" placeholder="예: 반 남음, 찌개용">' + esc(d.memo) + '</textarea></div>';
     html += '</div></details>';
     html += '</form>';
@@ -2772,12 +2776,17 @@
     var unitPrice = d.unitPrice || null;
     if (!editing || String(d.price || '') !== String(d.pricePrefill || '')) unitPrice = price > 0 ? price / d.qty : null;
     var record = C.normalizeItem(Object.assign({}, d, { id: s.id || C.uid(), addedAt: editing ? d.addedAt : Date.now(), unitPrice: unitPrice }));
+    var lowVal = Number(d.lowAt), lowKey = C.canonical(record.name, D.SYNONYMS), lowWas = (state.lowAlerts || {})[lowKey];
+    var lowChange = (lowVal > 0 && lowVal < 1000) ? lowVal : null;
     closeSheet(true);
     commit(function () {
       if (editing) state.items = state.items.map(function (x) { return x.id === record.id ? record : x; });
       else state.items.push(record);
       if (!editing && price > 0) state.purchases.push({ id: C.uid(), name: record.name, price: Math.round(price), at: record.boughtAt || today, source: '' });
       if (shoppingId) state.shopping = state.shopping.filter(function (x) { return x.id !== shoppingId; });
+      // 재료 고치기에서 정한 '이만큼 남으면 알려 주기'
+      if (lowChange) { state.lowAlerts = state.lowAlerts || {}; state.lowAlerts[lowKey] = lowChange; }
+      else if (lowWas && String(d.lowAt || '') === '') delete state.lowAlerts[lowKey];
       if (d.barcode && C.isBarcode(d.barcode)) {
         state.barcodes = state.barcodes || {};
         state.barcodes[d.barcode] = { name: record.name, title: String(d.memo || record.name).slice(0, 80), at: Date.now() };
