@@ -1421,7 +1421,7 @@
       }
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /(최근|오늘|어제|새로|방금)/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
-      if (intent === 'when') return out('when', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), kind: /(지나면|상하면)/.test(t) ? 'expire' : 'empty' }));
+      if (intent === 'when') { var lowM = t.match(/(\d+(?:\.\d+)?)\s*(개|알|봉|병|팩|모|통|장|캔|줄|송이|단)?\s*(이하로\s*|밖에\s*)?남으면/); return out('when', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), kind: /(지나면|상하면)/.test(t) ? 'expire' : 'empty', lowAt: lowM ? Number(lowM[1]) : null })); }
       if (intent === 'incoming') return out('incoming', Object.assign(extra, { names: (inShop.length ? inShop : inPresets.length ? inPresets : inItems).filter(function (n) { return t.replace(/택배/g, '').indexOf(n) >= 0; }) }));
       if (intent === 'keep-as-is') return out('keep-as-is', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(), wrong: /(아니|아냐|잘못)/.test(t) }));
       if (intent === 'nav' && /(순서|정렬)/.test(t) && /장\s*보기/.test(t)) return out('nav', Object.assign(extra, { view: 'shopping' }));
@@ -2676,6 +2676,9 @@
       .map(function (a) { return a.trim().slice(0, 40); })
       .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 100);
     s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;
+    // '계란 3개 남으면 알려줘'로 정한 재료별 알림 개수 { 재료 이름: 개수 }
+    s.lowAlerts = {};
+    if (raw.lowAlerts && typeof raw.lowAlerts === 'object') Object.keys(raw.lowAlerts).slice(0, 200).forEach(function (k) { var v = Number(raw.lowAlerts[k]); if (k && v > 0 && v < 1000) s.lowAlerts[String(k).slice(0, 40)] = v; });
     return s;
   }
 

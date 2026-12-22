@@ -2891,7 +2891,7 @@
     return JSON.stringify({
       app: 'fridge-keeper', exportedAt: today, version: 1,
       items: state.items, shopping: state.shopping, history: state.history, purchases: state.purchases,
-      cooked: state.cooked, myRecipes: state.myRecipes, imports: state.imports, settings: state.settings
+      cooked: state.cooked, myRecipes: state.myRecipes, imports: state.imports, settings: state.settings, lowAlerts: state.lowAlerts
     }, null, 2);
   }
 
@@ -3515,10 +3515,13 @@
           var use = cmd.half ? Number(one.qty) / 2 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
+            // '계란 3개 남으면 알려줘'로 정해 둔 개수 아래로 내려가면 알려 주고 장보기 버튼을 보여 줘요.
+            var lowTh = (state.lowAlerts || {})[C.canonical(one.name, D.SYNONYMS)];
+            var lowHit = lowTh > 0 && Number(res.item.qty) <= lowTh && Number(one.qty) > lowTh;
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
-            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : ''), extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
         }
@@ -3840,6 +3843,12 @@
       }
       case 'when': {
         var wn = names[0] || '그 재료', wj = C.josa(wn, '은', '는');
+        if (cmd.lowAt && names[0] && itemsByName(names[0]).length) {
+          var wItem = itemsByName(names[0])[0], wKey = C.canonical(wItem.name, D.SYNONYMS);
+          closeSheet(true);
+          commit(function () { state.lowAlerts = state.lowAlerts || {}; state.lowAlerts[wKey] = cmd.lowAt; }, { msg: '🔔 ' + wItem.name + C.josa(wItem.name, '이', '가') + ' ' + C.formatQty(cmd.lowAt, wItem.unit) + ' 이하로 남으면 알려 드릴게요. 지금 ' + C.formatQty(wItem.qty, wItem.unit) + ' 있어요.' });
+          return true;
+        }
         var wSay = cmd.kind === 'expire'
           ? '알겠어요. ' + wn + wj + ' 기한이 가까워지면 알림과 홈 화면에서 먼저 알려 드려요. 버리는 건 직접 "' + wn + ' 버렸어"라고 말해 주세요.'
           : '알겠어요. ' + wn + ' 다 먹으면 "' + wn + ' 다 먹었어"라고 말해 주세요. 그때 장보기에 담는 버튼이 바로 나와요.';
