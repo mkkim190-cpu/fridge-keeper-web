@@ -1035,6 +1035,12 @@
       .replace(/찌게/g, '찌개').replace(/복음/g, '볶음');
     // '열두 개', '삼십 개', '스무 개' → '12개'처럼 숫자로 바꿔 두면 모든 명령이 같은 수를 읽어요.
     t = t.replace(BIG_NUM_UNIT, function (m, pre, n) { var v = bigKoNum(n); return v ? pre + v : m; });
+    // 타이머: '삼 분'·'십오 분'·'이십 초' → '3분'·'15분'·'20초'
+    t = t.replace(/(^|\s)([일이삼사오육칠팔구]|[이삼사오육칠팔구]?십[일이삼사오육칠팔구]?)\s*(?=(분|초)(\s|$|짜리|뒤|후|만|동안|타이머|알람|으로|로|이면|맞춰|해|있다))/g, function (m, pre, n) {
+      var SINO1 = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+      var v = n.length === 1 ? SINO1[n] : bigKoNum(n);
+      return v ? pre + v : m;
+    });
     var servM = String(raw || '').match(/([1-4]|한|두|세|네)\s*인분/);
     var serv = servM ? (/^[1-4]$/.test(servM[1]) ? Number(servM[1]) : { '한': 1, '두': 2, '세': 3, '네': 4 }[servM[1]]) : 0;
     var out = function (intent, extra) {
@@ -1212,6 +1218,8 @@
       if (FOOD_TIMER_RE.test(t) && /^\S+(\s\S+)?\s*(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*분(\s*\d+\s*초)?\s*(만|동안)?\s*$/.test(t)) return 'timer';
       // '오늘 장 볼 거 알려줘'
       if (/장\s*(볼|봐야\s*할)\s*(거|것)/.test(t) && !inShop.length) return 'list-ask:shopping';
+      // '계란 7분 삶을래'·'만두 5분 돌릴게' → 그 시간 타이머
+      if (/\d+\s*(분|초)\s*(만|동안|정도)?\s*(삶|끓|익|데우|데울|돌려|돌릴|구워|구울|찔|쪄|볶|튀겨|불려|재워)/.test(t) && !/(몇|얼마나|걸려|했어|었어|았어)/.test(t)) return 'timer';
       if (FOOD_TIMER_RE.test(t) && /(시간\s*재|재\s*줘|타이머|알려\s*줘|맞춰)/.test(t) && !/(몇\s*분|얼마나)\s*(걸려|삶아|끓여)/.test(t)) return 'timer';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
       // '계란으로 할 수 있는 거'·'냉장고 털기'·'간단한 거' → 요리 추천
@@ -1499,7 +1507,7 @@
           if (!secs && /반\s*시간/.test(t)) secs = 1800;
           var foodLabel = null;
           for (var fi = 0; fi < FOOD_TIMERS.length; fi++) { if (FOOD_TIMERS[fi][0].test(t)) { if (!secs) secs = FOOD_TIMERS[fi][1]; foodLabel = FOOD_TIMERS[fi][2]; break; } }
-          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || foodLabel || null }));
+          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || foodLabel || ((/(삶|끓|익|데우|데울|돌려|돌릴|구워|구울|찔|쪄|볶|튀겨|불려|재워)/.test(t) && (inItems[0] || inPresets[0])) || null) }));
         }
         case 'theme':
           return out('theme', Object.assign(extra, { theme: /(자동|원래|휴대폰\s*(설정)?\s*(대로|따라))/.test(t) ? 'auto' : /((다크|야간)\s*모드|어둡|어두운)/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));
