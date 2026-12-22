@@ -1506,6 +1506,11 @@
       if (/(쿠팡|지마켓|g\s*마켓|11번가|십일번가|옥션|컬리|토스|네이버|이마트|ssg|배민|오아시스)/i.test(t) && /(주문|가져|샀|구매|불러)/.test(t)) return 'import';
       if (/(점검)/.test(t) && !/(언제)/.test(t)) return 'check';
       if (/(기한|유통기한)\s*(지난|넘은|지나버린)/.test(t) && /(다|전부|모두|싹)?\s*(버려|버릴|치워|정리|지워)/.test(t)) return 'waste-expired';
+      // '상한 거 정리해줘'·'썩은 거 버려줘'처럼 재료 이름 없이 상한 것만 말해도 기한 지난 걸 정리해요.
+      if (!inItems.length && /^(상한|썩은|지난|기한\s*넘은)\s*(거|것|게|재료|음식)/.test(t) && /(버려|치워|정리|지워)/.test(t) && !/[?？]/.test(t)) return 'waste-expired';
+      if (!inItems.length && /^(상한|썩은|상할\s*것\s*같은)\s*(거|것|게|재료|음식)\s*(있|뭐|알려|보여)/.test(t)) return 'alerts';
+      // '오늘까지인 거 뭐야'·'내일까지인 거 있어?' → 임박 알림
+      if (!inItems.length && /(오늘|내일|모레)\s*까지(인|야|라|짜리)?\s*(거|것|게|재료)/.test(t)) return 'alerts';
       if (!(inItems.length && /(옮겨|옮기|넣|담)/.test(t)) && (/(냉장고)/.test(t) && /(바꿔|바꾸|다른|전환|골라|고를)/.test(t) || ctx.fridges && ctx.fridges.length > 1 && /(전체|모든)\s*냉장고/.test(t) || ctx.fridges && mentionedNames(t, ctx.fridges).length && /(바꿔|봐|보여|열어|로)/.test(t))) return 'fridge-switch';
       if (/(가족|초대|로그인|동기화|계정|공유\s*코드)/.test(t)) return 'settings';
       if (/(바코드)/.test(t)) return 'barcode';
