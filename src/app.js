@@ -3867,7 +3867,10 @@
           var tot = rows.reduce(function (sum, x) { return sum + (Number(x.qty) || 0); }, 0);
           head = nm0 + C.josa(nm0, '은', '는') + ' ' + (rows.length > 1 ? '모두 ' : '') + C.formatQty(tot, rows[0].unit) + ' 있어요.';
         } else {
-          head = nm0 + ' 있어요' + (rows.length > 1 ? ' · ' + rows.length + '개 묶음' : '') + '.';
+          // 단위가 달라 합칠 수 없으면(1팩·1개) 몇 묶음인지, 기한 지난 게 있으면 같이 알려 줘요.
+          var expN = rows.filter(function (x) { var l = C.daysLeft(x, today); return l !== null && l < 0; }).length;
+          head = rows.length > 1 ? nm0 + C.josa(nm0, '은', '는') + ' ' + rows.length + '개 있어요.' + (expN ? ' ' + (expN === rows.length ? '모두' : expN + '개는') + ' 기한이 지났어요.' : '') :
+            nm0 + C.josa(nm0, '은', '는') + ' ' + C.formatQty(rows[0].qty, rows[0].unit) + ' 있어요.';
         }
         if (head && /(언제|기한|며칠|몇|얼마|많이)/.test(srcT)) say = head;
         voiceSay('answer', '<p class="voice-head">' + esc(head) + '</p><ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
