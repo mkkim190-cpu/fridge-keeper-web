@@ -796,12 +796,14 @@
     var map = {};
     var order = [];
     // 쌀이 있으면 밥은 지어 먹으면 되니 장볼 거리에서 빼요(냉장고 수량은 건드리지 않아요).
-    var hasRice = (items || []).some(function (it) { return canonical(it.name, synonyms) === '쌀' && !(Number(it.qty) <= 0); });
+    var hasRice = (items || []).some(function (it) { var c = canonical(it.name, synonyms); return (c === '쌀' || c === '즉석밥' || /즉석밥|햇반/.test(it.name)) && !(Number(it.qty) <= 0); });
     simulatedDays.forEach(function (d) {
       if (!d.recipe) return;
       d.missing.forEach(function (ing) {
         var key = canonical(ing, synonyms);
         if (hasRice && key === '밥') return;
+        // 쌀도 없으면 '밥' 대신 사야 할 '쌀'로 보여 줘요.
+        if (key === '밥') { key = '쌀'; ing = '쌀'; }
         if (!map[key]) { map[key] = { name: ing, dishes: [] }; order.push(key); }
         if (map[key].dishes.indexOf(d.recipe.name) < 0) map[key].dishes.push(d.recipe.name);
       });
