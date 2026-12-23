@@ -4362,6 +4362,19 @@
         voiceSay('answer', (sv0.count ? '💚 ' : '🌱 ') + esc(svLine), { buttons: [['voice-nav', '기록 보기', 'stats']], say: svLine, next: ['급한 거로 뭐 해먹지', '이번 달 얼마나 버렸어'] });
         return true;
       }
+      case 'bought-ask': {
+        var bFrom = cmd.period === 'today' ? today : cmd.period === 'yesterday' ? C.addDays(today, -1) : cmd.period === 'twodays' ? C.addDays(today, -2) : C.addDays(today, -6);
+        var bTo = cmd.period === 'yesterday' ? bFrom : cmd.period === 'twodays' ? bFrom : today;
+        var bWhen = { today: '오늘', yesterday: '어제', twodays: '그제', week: '이번 주에' }[cmd.period] || '이번 주에';
+        var bl = state.items.filter(function (it) { return C.isISODate(it.boughtAt) && it.boughtAt >= bFrom && it.boughtAt <= bTo; });
+        if (!bl.length) { voiceSay('answer', '🛒 ' + bWhen + ' 산 재료가 냉장고에 없어요.', { say: bWhen + ' 산 재료가 냉장고에 없어요.', next: ['냉장고에 뭐 있어', '장보기 뭐 있어'] }); return true; }
+        var bNames = [];
+        bl.forEach(function (it) { if (bNames.indexOf(it.name) < 0) bNames.push(it.name); });
+        var bShow = bNames.slice(0, 6).join(', ') + (bNames.length > 6 ? ' 외 ' + (bNames.length - 6) + '개' : '');
+        var bMsg = bWhen + ' 산 건 ' + bShow + C.josa(bShow, '이에요', '예요') + '.';
+        voiceSay('answer', '🛒 ' + esc(bMsg), { buttons: [['voice-nav', '냉장고 보기', 'fridge']], say: bMsg, next: ['곧 상하는 거 뭐야', '이걸로 뭐 해먹지'] });
+        return true;
+      }
       case 'waste-ask': {
         var wFrom = cmd.period === 'week' ? C.addDays(today, -6) : today.slice(0, 8) + '01';
         var wl = state.history.filter(function (h) { return h.action === 'wasted' && typeof h.at === 'string' && h.at >= wFrom && h.at <= today; });

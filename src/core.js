@@ -1394,6 +1394,8 @@
       // '오늘 산 거 2만원' → 장보기 지출
       if (amount && /(산|사\s*온|장\s*본)\s*(거|것|재료)/.test(t) && !inRecipes.length) return 'spend';
       // '오늘 산 거 보여줘'·'새로 넣은 거' → 최근에 넣은 순으로 보여 주기
+      // '어제 산 거 뭐야'·'이번 주에 산 거': 그 기간에 산 재료를 말로 알려 줘요('보여줘'는 목록 정렬)
+      if (!inItems.length && /(오늘|어제|그제|최근에?|새로|방금|이번\s*주에?|일주일\s*(동안|사이)?에?)\s*(산|넣은|사\s*온)\s*(거|것|재료|것들)/.test(t) && !/(얼마|원|돈|지출|보여|순)/.test(t)) return 'bought-ask';
       if (!inItems.length && /(오늘|어제|최근에?|새로|방금)\s*(산|넣은|사\s*온)\s*(거|것|재료|것들)/.test(t) && !/(얼마|원|돈|지출)/.test(t)) return 'sort';
       // '계란 거의 다 먹었어' → 다 버리지 않고 장보기에만 넣어요.
       if (inItems.length && /(거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return 'shop-add';
@@ -1813,6 +1815,8 @@
           return out('price-ask', Object.assign(extra, { names: (inItems.length ? inItems : inShop).slice(0, 3) }));
         case 'waste-ask':
           return out('waste-ask', Object.assign(extra, { period: /(이번\s*주|일주일|한\s*주)/.test(t) ? 'week' : 'month' }));
+        case 'bought-ask':
+          return out('bought-ask', Object.assign(extra, { period: /오늘/.test(t) ? 'today' : /어제/.test(t) ? 'yesterday' : /그제/.test(t) ? 'twodays' : 'week' }));
         case 'saved-ask':
           return out('saved-ask', extra);
         case 'timer': {
