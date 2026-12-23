@@ -3717,7 +3717,7 @@
         closeSheet(true);
         commit(function () {
           state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: cmd.qty, unit: cmd.unit || x.unit }) : x; });
-        }, { msg: '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
+        }, { msg: cmd.plus ? '🎙️ ' + qi.name + ' ' + cmd.plus + qi.unit + ' 더해서 ' + cmd.qty + qi.unit + C.josa(qi.unit, '이', '가') + ' 됐어요.' : '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
         return true;
       }
       case 'eat-out':
