@@ -1498,6 +1498,7 @@
       if (/장보기\s*(목록)?\s*(만들어|짜\s*줘|채워)/.test(t)) return 'plan-shop';
       if (!inItems.length && /(버려야|먹어야|치워야)\s*(할|하는|될|돼|되는)\s*(거|것|게|재료)/.test(t)) return 'alerts';
       if (/^(잘\s*자|굿\s*나잇|좋은\s*밤|잘\s*있어|바이|빠이)/.test(t) && t.length <= 10) return 'chat';
+      if (/^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) && !/(샀|넣|버렸|원)/.test(t) && t.length <= 12) return 'chat';
       if (/^(잘했어|잘\s*했네|잘했다|최고야?|최고다|똑똑하네|대단해|좋아\s*좋아|짱이야?|굿\s*잡)/.test(t) && t.length <= 10) return 'chat';
       if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
       if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게)/.test(t)) return 'theme';
@@ -1840,7 +1841,7 @@
         case 'speak-on': case 'speak-off': case 'repeat': case 'text-big': case 'text-normal':
           return out(intent, extra);
         case 'chat':
-          return out('chat', Object.assign(extra, { kind: /^(안녕|하이|헬로|반가워)/.test(t) ? 'hello' : /^(넌|너)/.test(t) ? 'who' : /^(잘했|잘\s*했|최고|똑똑|대단|좋아|짱|굿\s*잡)/.test(t) ? 'praise' : /^(잘|굿|좋은|바이|빠이)/.test(t) ? 'bye' : 'thanks' }));
+          return out('chat', Object.assign(extra, { kind: /^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) ? 'bored' : /^(안녕|하이|헬로|반가워)/.test(t) ? 'hello' : /^(넌|너)/.test(t) ? 'who' : /^(잘했|잘\s*했|최고|똑똑|대단|좋아|짱|굿\s*잡)/.test(t) ? 'praise' : /^(잘|굿|좋은|바이|빠이)/.test(t) ? 'bye' : 'thanks' }));
         case 'rename': {
           var nn = (t.match(/이름\s*(을|를)?\s*(.+?)\s*(으로|로)\s*(바꿔|고쳐|수정|해|변경)/) || [])[2] || '';
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));

@@ -4410,8 +4410,9 @@
           cmd.kind === 'who' ? '저는 냉장고지기예요. 재료 기한을 챙기고, 있는 재료로 뭘 해 먹을지 같이 골라요.' :
           cmd.kind === 'bye' ? '푹 쉬세요! 내일도 냉장고는 제가 지킬게요.' :
           cmd.kind === 'praise' ? '헤헤, 고마워요! 냉장고는 제가 잘 지킬게요.' :
+          cmd.kind === 'bored' ? '그럼 냉장고 털기 놀이 어때요? 곧 끝나는 재료로 만들 요리를 골라 드릴게요.' :
           '천만에요! 언제든 불러 주세요.';
-        voiceSay('answer', '🧊 ' + esc(hi), { say: hi, next: ['오늘 뭐 먹지', '오늘 뭐 해야 돼'] });
+        voiceSay('answer', '🧊 ' + esc(hi), { say: hi, next: cmd.kind === 'bored' ? ['냉장고 털기', '곧 끝나는 거 뭐야'] : ['오늘 뭐 먹지', '오늘 뭐 해야 돼'] });
         return true;
       }
       case 'repeat': {
