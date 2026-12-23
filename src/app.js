@@ -2280,7 +2280,7 @@
   function renderBadges() {
     var list = C.badges(state, today);
     var got = list.filter(function (b) { return b.got; }).length;
-    return '<details class="medals"' + (ui.badgesOpen ? ' open' : '') + '><summary class="section-title row-tip">🏅 배지 <span class="hint">' + got + '/' + list.length + '</span>' +
+    return '<details class="medals"' + (ui.badgesOpen ? ' open' : '') + '><summary class="section-title row-tip"><span class="t-ic">🏅</span>배지 <span class="hint">' + got + '/' + list.length + '</span>' +
       infoTip('냉장고 재료를 버리지 않고 먹거나, 요리하거나, 예산을 지키면 배지가 모여요. 사는 것과는 상관없어요.', '배지 안내') + '</summary>' +
       '<ul class="medal-grid">' + list.map(function (b) {
         return '<li class="medal' + (b.got ? ' is-got' : '') + '" title="' + esc(b.desc) + '"><span class="medal-emoji" aria-hidden="true">' + (b.got ? b.emoji : '🔒') + '</span>' +
@@ -2337,7 +2337,7 @@
       [['day', '일별'], ['week', '주별'], ['month', '월별']].map(function (x) {
         return '<button data-action="ledger-period" data-value="' + x[0] + '" aria-pressed="' + (period === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
-      '<span class="row-wrap"><button class="btn btn-sm btn-ghost" data-action="ledger-export" aria-label="이 달 가계부 표로 내보내기" title="엑셀·구글 시트에서 열 수 있는 표(CSV)로 내보내요">⬇ 표</button>' +
+      '<span class="row-wrap"><button class="btn btn-sm btn-ghost" data-action="ledger-export" aria-label="이달 가계부 표로 내보내기" title="엑셀·구글 시트에서 열 수 있는 표(CSV)로 내보내요">⬇ 표</button>' +
       '<button class="btn btn-sm" data-action="ledger-add-open">＋ 지출 적기</button></span></div>';
     if (ui.ledgerAdd) {
       html += '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
@@ -2446,21 +2446,21 @@
     if (cookedRows.length) {
       var cookCount = {};
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
-      html += '<div class="panel"><h3>이 달에 해 먹은 요리</h3><div class="chips wrap">' +
+      html += '<div class="panel"><h3>이달에 해 먹은 요리</h3><div class="chips wrap">' +
         Object.keys(cookCount).sort(function (a, b) { return cookCount[b] - cookCount[a]; }).map(function (n) {
           return '<span class="chip static">' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</span>';
         }).join('') + '</div></div>';
     }
 
     if (!st.total) {
-      html += '<div class="empty"><strong>이 달에는 기록이 없어요</strong><p>재료를 다 먹거나 버리면 여기에 쌓여요. 무엇을 자주 버리는지 보고 장보기 양을 줄여 보세요.</p></div>';
+      html += '<div class="empty"><strong>이달에는 기록이 없어요</strong><p>재료를 다 먹거나 버리면 여기에 쌓여요. 무엇을 자주 버리는지 보고 장보기 양을 줄여 보세요.</p></div>';
       return html;
     }
 
 
     if (st.wasted && pct >= 30) {
       var worst = st.topWasted[0];
-      html += '<p class="tip">이 달에는 ' + pct + '%를 버렸어요. 가장 많이 버린 재료는 <strong>' + esc(worst.name) + '</strong>' +
+      html += '<p class="tip">이달에는 ' + pct + '%를 버렸어요. 가장 많이 버린 재료는 <strong>' + esc(worst.name) + '</strong>' +
         C.josa(worst.name, '이에요', '예요') + (worst.count > 1 ? '(' + worst.count + '번)' : '') + '. 다음 장보기 때 양을 줄이거나 냉동 보관을 고려해 보세요.</p>';
     }
 
