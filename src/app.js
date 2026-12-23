@@ -1410,7 +1410,7 @@
     var buys = C.bestBuys(recipeMatches(), state.purchases, money, 4, onShoppingAtAll);
     if (!buys.length) return '';
     var sum = buys.reduce(function (a, x) { return a + x.price; }, 0);
-    return '<div class="best-buys"><p class="suggest-title row-tip">🐷 이것만 사면 요리가 늘어요' +
+    return '<div class="best-buys"><p class="suggest-title row-tip"><span class="t-ic">🐷</span>이것만 사면 요리가 늘어요' +
       infoTip('냉장고 재료에 하나만 더하면 되는 요리를 많이 여는 재료를 값 대비로 골랐어요.' + (b ? ' 이번 주 쓸 돈(' + won(money) + ') 안에서 골라요.' : ' 기록 탭에서 한 달 식비를 정하면 예산 안에서 골라 드려요.') + ' 값은 내가 산 값, 없으면 흔한 값이에요.', '알뜰 장보기 안내') +
       ' <span class="hint">모두 약 ' + won(sum) + '</span></p><div class="chips wrap">' +
       buys.map(function (x) {
@@ -1497,7 +1497,7 @@
         '<span aria-hidden="true">' + esc(st.emoji) + '</span>' + esc(st.name) + ' <span class="sub">' + (left || '✓') + '</span></button>';
     };
     // 세트는 접어 두고 필요할 때 펼쳐요.
-    var html = '<details class="sets sets-fold"' + (ui.setsOpen ? ' open' : '') + '><summary class="suggest-title">🧺 장보기 세트 <span class="hint">' + (mine.length || STARTER_SETS.length) + '</span></summary>' +
+    var html = '<details class="sets sets-fold"' + (ui.setsOpen ? ' open' : '') + '><summary class="suggest-title"><span class="t-ic">🧺</span>장보기 세트 <span class="hint">' + (mine.length || STARTER_SETS.length) + '</span></summary>' +
       '<p class="hint row-tip sets-tip">누르면 한 번에 담겨요' + infoTip('자주 같이 사는 재료 묶음이에요. 옆 숫자는 아직 장보기 목록에 없는 재료 수예요. ✓는 모두 목록에 있다는 뜻이에요.', '장보기 세트 안내') + '</p><div class="chips wrap">';
     html += mine.map(function (st) {
       return '<span class="set-wrap">' + chip(st, 'data-action="set-use" data-id="' + esc(st.id) + '"') +

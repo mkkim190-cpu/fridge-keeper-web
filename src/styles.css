@@ -1636,3 +1636,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .recipe details > summary::after, details.more-settings > summary::after { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px); transition: transform .15s; margin-left: 2px; }
 .recipe details[open] > summary::after, details.more-settings[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
 @media (prefers-reduced-motion: reduce) { .recipe details > summary::after, details.more-settings > summary::after { transition: none; } }
+
+/* 제목 앞 이모지와 글자 사이를 조금 띄워요 */
+.t-ic { margin-right: 5px; }
