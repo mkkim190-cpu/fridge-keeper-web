@@ -1671,7 +1671,7 @@
         '</section>';
     }
     if (unused.length) {
-      html += '<div class="tip plan-unused"><p class="row-tip"><span>⏰ 식단에 없는 임박 재료</span>' + infoTip('식단에 넣지 못한, 기한이 가까운 재료예요. 먼저 먹거나 냉동실로 옮기면 버리지 않아요.', '임박 재료') + '</p>' +
+      html += '<div class="tip plan-unused"><p class="row-tip"><span><span class="t-ic">⏰</span>식단에 없는 임박 재료</span>' + infoTip('식단에 넣지 못한, 기한이 가까운 재료예요. 먼저 먹거나 냉동실로 옮기면 버리지 않아요.', '임박 재료') + '</p>' +
         '<div class="chips wrap">' + unused.slice(0, 4).map(function (it) {
           var fz = canFreeze(it);
           // 재료와 얼리기 버튼을 한 덩어리로 묶어 줄이 바뀌어도 떨어지지 않게 해요.
