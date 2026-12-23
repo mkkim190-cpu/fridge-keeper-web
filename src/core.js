@@ -1159,7 +1159,10 @@
     var raw = String(text || '').trim();
     var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim()
       // 자주 틀리는 맞춤법: 찌게→찌개, 복음→볶음
-      .replace(/찌게/g, '찌개').replace(/복음/g, '볶음');
+      .replace(/찌게/g, '찌개').replace(/복음/g, '볶음')
+      // 높임 말끝을 반말로 맞춰요: '샀습니다'→'샀어', '없어요'→'없어', '할게요'→'할게'
+      .replace(/([가-힣])습니다(\s*[.!~]*)$/, function (m, ch, tail) { return ((ch.charCodeAt(0) - 0xac00) % 28) === 20 ? ch + '어' + tail : m; })
+      .replace(/(어|아|해|와|줘|돼|워|게|봐|져|려)요(\s*[.!~?]*)$/, '$1$2');
     // '열두 개', '삼십 개', '스무 개' → '12개'처럼 숫자로 바꿔 두면 모든 명령이 같은 수를 읽어요.
     t = t.replace(BIG_NUM_UNIT, function (m, pre, n) { var v = bigKoNum(n); return v ? pre + v : m; });
     // 타이머: '삼 분'·'십오 분'·'이십 초' → '3분'·'15분'·'20초'
