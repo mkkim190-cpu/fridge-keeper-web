@@ -1049,6 +1049,17 @@
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   function mentionedNames(text, names) {
     var n = normalize(text);
+    // 띄어 쓴 자리: '새우 유통기한'의 '우 유'를 '우유'로 듣지 않게(낱말 가운데서 시작해 띄어쓰기를 넘는 건 빼요)
+    var wordStart = [], gapBefore = [];
+    String(text || '').toLowerCase().split('').reduce(function (st, ch) {
+      if (/\s/.test(ch)) { st.gap = true; return st; }
+      wordStart.push(st.gap || !wordStart.length); gapBefore.push(st.gap); st.gap = false; return st;
+    }, { gap: true });
+    var crossesMid = function (at, len) {
+      if (wordStart[at]) return false;
+      for (var q = at + 1; q < at + len; q++) if (gapBefore[q]) return true;
+      return false;
+    };
     var used = [];
     var out = [];
     names.filter(Boolean).map(String).sort(function (a, b) { return normalize(b).length - normalize(a).length; }).forEach(function (name) {
@@ -1056,7 +1067,7 @@
       if (!k) return;
       var at = n.indexOf(k);
       while (at >= 0) {
-        var clash = used.some(function (r) { return at < r[1] && at + k.length > r[0]; });
+        var clash = used.some(function (r) { return at < r[1] && at + k.length > r[0]; }) || (!/\s/.test(name) && crossesMid(at, k.length));
         if (!clash) { used.push([at, at + k.length]); if (out.indexOf(name) < 0) out.push(name); break; }
         at = n.indexOf(k, at + 1);
       }
@@ -1799,7 +1810,11 @@
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
-          var names = inItems.length ? inItems : (intent === 'search' && inPresets.length && (/(나|던가|\?)\s*$/.test(t) || /몇\s*(개|모|병|팩|봉|단|통|판|알|마리)/.test(t))) ? inPresets.slice() : namesFor();
+          var names = inItems.length ? inItems : (intent === 'search' && inPresets.length) ? inPresets.slice() : namesFor();
+          // 모르는 재료를 물으면 묻는 말끝('언제까지야'·'어디 있어'·'얼마나 남았어')을 이름에서 떼요
+          if (intent === 'search' && !inItems.length && !inPresets.length) {
+            names = names.map(function (n) { return String(n).replace(/\s*(유통\s*기한|소비\s*기한|기한)?\s*(언제\s*까지\S*|언제\S*|어디\S*|얼마나|몇\s*\S+)(\s+\S+)*$/, '').replace(/\s*(있어|있나|있니|있었나|남았어|있지)\S*$/, '').trim(); }).filter(Boolean);
+          }
           // '이거 버려'처럼 가리키는 말만 있으면 이름이 없는 것으로 봐요.
           names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
           // '다 버려'·'전부 다 먹었어'처럼 재료 이름 없이 '다·전부'만 있으면 이름이 없는 것으로 봐요(무엇인지 되물어요).
