@@ -3593,6 +3593,7 @@
         var addFridge = targetFridge();
         if (cmd.fridge) state.fridges.forEach(function (f) { if (f.name === cmd.fridge) addFridge = f.id; });
         closeSheet(true);
+        var voiceShopRemoved = state.shopping.filter(function (sh) { return !sh.done && list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); }); }).length;
         commit(function () {
           list.forEach(function (c) {
             var loc = cmd.location || c.location;
@@ -3609,7 +3610,7 @@
           state.shopping = state.shopping.filter(function (sh) {
             return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
           });
-        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
+        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (voiceShopRemoved ? ' 장보기 목록에서도 지웠어요.' : '') + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
         return true;
       }
       case 'eat': case 'waste': {
