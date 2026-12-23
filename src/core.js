@@ -1228,6 +1228,12 @@
       var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
       inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0; }); }).slice(0, 3);
     }
+    // '귤 얼려줘'처럼 한 글자 재료는, 냉장고 이름에 낱말로 들어 있을 때만('유기농 귤') 찾아요('귤' ≠ '귤잼'은 아님).
+    if (!inItems.length) {
+      var ones = voiceItemsText(t).split(' ').map(function (w) { return w.replace(/(을|를|은|는|이|가|도|만)$/, function (j, x, i, all) { return all.length > 1 ? '' : j; }); })
+        .filter(function (w) { return w.length === 1 && presetNames.indexOf(w) >= 0; });
+      if (ones.length) inItems = itemNames.filter(function (n) { return String(n).split(/\s+/).some(function (x) { return ones.indexOf(x) >= 0; }); }).slice(0, 3);
+    }
     // 말 듣기가 한 글자 잘못 들은 경우: '계랑' → 계란, '돼지고가' → 돼지고기 (냉장고에 있는 재료만)
     if (!inItems.length) {
       var fz = fuzzyNames(t, itemNames, (ctx.presets || []).reduce(function (acc, p) { return acc.concat([p.name], p.aliases || []); }, []).concat((ctx.recipes || []).map(function (r) { return r.name; })));
@@ -1667,7 +1673,7 @@
       if (inRecipes.length && /(시켜\s*먹|사\s*먹|배달|외식)/.test(t) && !amount) return 'eat-out';
       // '김치찌개 먹었어'처럼 요리 이름을 먹었다고 하면 그 요리를 한 걸로 봐요(재료 '김치'만 빼지 않게).
       // 단, 냉장고에 그 이름이 든 재료가 있으면('떡국떡'·사 온 '떡볶이'·남은 '김치찌개') 그 재료를 먹은 거예요.
-      if (inRecipes.length && /먹었/.test(t) && !/(시켜|사\s*먹|배달|외식|사\s*와)/.test(t) && !inItems.some(function (n) { return n.indexOf(inRecipes[0]) >= 0 && t.indexOf(n) >= 0; })) return 'cook';
+      if (inRecipes.length && /먹었/.test(t) && !/(시켜|사\s*먹|배달|외식|사\s*와)/.test(t) && !inItems.some(function (n) { var last = String(n).split(/\s+/).pop(); return n.indexOf(inRecipes[0]) >= 0 && (t.indexOf(n) >= 0 || (last.indexOf(inRecipes[0]) >= 0 && t.indexOf(last) >= 0)); })) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
       if (inItems.length && /(유통기한|기한|소비기한)/.test(t) && /(늘려|연장|미뤄|더\s*(줘|해))/.test(t)) return 'expiry';
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
