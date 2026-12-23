@@ -993,7 +993,8 @@
     var toks = [];
     // '닭고기'처럼 이미 있는 재료 이름은 한 글자 다른 '불고기'로 고쳐 듣지 않아요.
     var knownSet = {}; (known || []).forEach(function (k) { knownSet[k] = 1; });
-    t.split(/\s+/).forEach(function (w) { toks.push(w); var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w) toks.push(st); });
+    // '고추가'처럼 조사를 떼면 아는 이름('고추')이 되는 낱말은 '고추장'으로 고쳐 듣지 않아요.
+    t.split(/\s+/).forEach(function (w) { var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w && knownSet[st]) knownSet[w] = 1; toks.push(w); if (st !== w) toks.push(st); });
     toks.forEach(function (w) {
       if (w.length < 2 || found.length >= 3 || knownSet[w]) return;
       (names || []).forEach(function (n) {
