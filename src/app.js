@@ -3610,6 +3610,7 @@
               var pr = C.findPreset(c.name, D.PRESETS);
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
             }
+            if (cmd.expiresAt) exp = cmd.expiresAt; // '우유 샀어 금요일까지'
             state.items.push(C.normalizeItem({
               name: c.name, emoji: c.emoji, category: c.category, location: loc, qty: c.qty, unit: c.unit,
               boughtAt: today, expiresAt: exp, memo: '', fridgeId: addFridge, addedAt: Date.now()
@@ -3618,7 +3619,7 @@
           state.shopping = state.shopping.filter(function (sh) {
             return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
           });
-        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (voiceShopRemoved ? ' 장보기 목록에서도 지웠어요.' : '') + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
+        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (cmd.expiresAt ? ' 기한은 ' + C.formatDate(cmd.expiresAt) + C.josa(C.formatDate(cmd.expiresAt), '으로', '로') + ' 했어요.' : '') + (voiceShopRemoved ? ' 장보기 목록에서도 지웠어요.' : '') + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
         return true;
       }
       case 'eat': case 'waste': {

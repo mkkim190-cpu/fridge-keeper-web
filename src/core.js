@@ -1287,6 +1287,9 @@
       if ((inItems.length || inPresets.length) && /(상온|실온|밖|냉장고|냉장실|베란다)에\s*(둬도|놔도|두어도|보관해도)/.test(t)) return 'item-ask';
       if ((inItems.length || inPresets.length) && /몇\s*번\s*(샀|사)/.test(t)) return 'price-ask';
       // '제일 급한 거 뭐야'·'제일 오래된 거'·'뭐부터 먹어야 해' → 기한 급한 순
+      if (/^(마트|시장|장)\s*(에서|가서|볼\s*때)?\s*살\s*(거|것|게)\s*(뭐야?|뭐\s*있어|알려\s*줘)?\s*\??$/.test(t)) return 'list-ask:shopping';
+      // '요거트 샀어 유통기한 다음 주 월요일'·'두부 넣어 기한 토요일': 기한을 같이 말하며 넣기
+      if (/(샀어|샀다|샀음|사\s*왔|넣어|넣었|넣을게)/.test(t) && /(유통\s*기한|소비\s*기한|기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/[?？]|(언제|바꿔|고쳐|며칠)/.test(t)) return 'add';
       if (!inItems.length && (/^(제일|가장)\s*(오래된|오래\s*된|급한|빨리\s*먹어야\s*할)\s*(거|것|게|재료)/.test(t) || /뭐부터\s*(먹어야|먹을까|먹지|해치워|써야)/.test(t))) return 'alerts';
       // '우유 3분의 2 남았어'·'두부 반의 반 남았어' → 그만큼 남기고 줄이기
       if (inItems.length && /((\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)|반의\s*반)\s*(만|정도|쯤)?\s*(남았|남음|먹었|썼|마셨|버렸)/.test(t) && !/[?？]/.test(t)) return /버렸/.test(t) ? 'waste' : 'eat';
@@ -1698,6 +1701,12 @@
         case 'add':
           var loc = /(냉동|얼린|얼려|얼렸)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
           var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또|다시)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
+          // 말에 기한이 있으면('금요일까지'·'유통기한 1월 3일') 이름에서 빼고 기한으로 써요
+          var addExp = /(까지|기한)/.test(t) && ctx.today ? parseSpokenDate(t, ctx.today) : null;
+          if (addExp) {
+            extra.expiresAt = addExp;
+            lines = lines.map(function (l) { return String(l).replace(/\s*(유통\s*기한|소비\s*기한|기한)?\s*(은|는|이|:)?\s*((이번|다음|담)\s*주\s*)?([월화수목금토일]\s*요일|오늘|내일|모레|글피|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*일(?=\s*까지)|(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)\s*(뒤|후)|일주일|이틀|사흘|나흘|열흘|보름)\s*(까지|뒤|후)?(야|이야)?/g, ' ').replace(/\s*(유통\s*기한|소비\s*기한|기한)\s*$/, '').replace(/\s+((둘|셋|넷)\s*다|모두|전부|다)\s*$/, '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+          }
           if (!lines.length) return out('add-open', extra);
           // '양파 한 망'·'귤 두 박스' → 숫자로, '10키로' → 10kg, 고기 '한 근' → 600g('반 근' 300g)
           var KNL = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
