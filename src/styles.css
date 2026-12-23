@@ -1618,3 +1618,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 재료 고치기 위쪽 카드: 이름을 크게, 남은 날은 오른쪽 띠에만 */
 .status-card .sc-name { font-weight: 800; font-size: 1.125rem; line-height: 1.3; word-break: keep-all; }
+
+/* 휴대폰에선 '자주 넣는 재료'를 두 줄로 옆으로 밀어 보게 해서 수량·기한 칸이 덜 밀려나게 */
+@media (max-width: 520px) {
+  .chips.chips-popular {
+    display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); justify-content: start;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    margin-inline: calc(var(--gutter, 16px) * -1); padding-inline: var(--gutter, 16px); scroll-padding-inline: var(--gutter, 16px);
+  }
+  .chips.chips-popular::-webkit-scrollbar { display: none; }
+  .chips.chips-popular .chip { white-space: nowrap; }
+}

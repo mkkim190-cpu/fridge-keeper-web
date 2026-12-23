@@ -2700,7 +2700,7 @@
       title = '눌러서 보관 정보 채우기';
     }
     if (!list.length) return '';
-    return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap">' +
+    return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap' + (String(name || '').trim() ? '' : ' chips-popular') + '">' +
       list.map(function (p) {
         return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '">' +
           esc(p.emoji + ' ' + p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
