@@ -1318,6 +1318,9 @@
     }
 
     function detect() {
+      // '대파 다 써버렸어'의 '버렸'은 버리기가 아니에요. '대파 찌개에 넣었어'·'브로콜리 요리에 썼어'는 넣기가 아니라 썼다는 말(냉장고에 있을 때)
+      if (inItems.length && /(써|먹어|마셔|해\s*먹어)\s*버렸/.test(t) && !/[?？]|(곰팡|상해|썩|쉬어)/.test(t)) return 'eat';
+      if (inItems.length && /(찌개|국|볶음밥|볶음|요리|반찬|라면|카레|찜|샐러드|김밥|비빔밥|탕|전골|파스타|국수|떡볶이|부침개|밥)\s*에(\s|$)/.test(t) && /(넣었|넣어\s*(먹었|버렸)|썼|써\s*버렸|넣어\s*썼)/.test(t) && !/(샀|사\s*왔|냉장고|냉동실|냉장실|실온|[?？])/.test(t)) return 'eat';
       // '장보기로 가'·'식단 탭 열어줘' → 화면 옮기기('장보기로'를 살 재료로 잘못 넣지 않게)
       if (/^(냉장고|식단|파먹기|레시피|장보기|기록|가계부|통계)\s*(탭|화면)?\s*(으로|로)?\s*(가|가줘|가자|가기|이동|이동해|이동해줘|넘어가|열어|열어줘|보여줘|켜줘)\s*[.!]?$/.test(t)) { var vw = VIEW_WORDS.filter(function (v) { return v[1].test(t); })[0]; if (vw) return 'nav:' + vw[0]; }
       // '임박 기준 5일로'·'곧 끝나요 3일로 해줘' → 임박 기준 바꾸기
@@ -1829,6 +1832,11 @@
           names = names.filter(function (n) { return !/^(이거|그거|저거|이것|그것|저것|얘|걔)(\s|$)/.test(n); });
           // '다 버려'·'전부 다 먹었어'처럼 재료 이름 없이 '다·전부'만 있으면 이름이 없는 것으로 봐요(무엇인지 되물어요).
           names = names.filter(function (n) { return !/^(다|전부|모두|싹|몽땅)(\s|$)/.test(n); });
+          // '김치찌개에 대파 넣었어': 요리 이름 속 '김치'는 쓴 재료가 아니에요(다른 재료가 따로 있을 때만 빼요)
+          if (names.length > 1) {
+            var standalone = names.filter(function (n) { var e = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(e + '(은|는|이|가|을|를|도|만|랑|이랑|하고|좀)?(?![가-힣])').test(t); });
+            if (standalone.length) names = standalone;
+          }
           // 냉장고에 없는 재료면 이름에 붙은 수·말끝('요거트 1개', '콜라 1캔 마셨어')을 떼요.
           if (!inItems.length && (intent === 'eat' || intent === 'waste')) {
             names = names.map(function (n) {
