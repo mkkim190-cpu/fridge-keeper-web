@@ -2212,8 +2212,8 @@
       '<button class="btn btn-ghost btn-sm" data-action="budget-edit">바꾸기</button></div>' +
       '<div class="budget-bar"><span style="width:' + bar + '%"></span></div>' +
       vsLastLine() +
-      (b.tight && !b.over ? '<p class="hint">지금 속도면 달말에 약 ' + won(b.pace) + '이에요. 식단을 짜면 있는 재료로 되는 요리를 먼저 골라요.' + '</p>' : '') +
-      (b.over ? '<p class="hint">식단은 있는 재료로 되는 요리를 먼저 골라요.</p>' : '') +
+      (b.tight && !b.over ? '<p class="hint row-tip">지금 속도면 달말에 약 ' + won(b.pace) + '이에요' + infoTip('이번 달 쓴 돈을 지난 날 수로 나눠 달말까지 이어 본 값이에요. 식단을 짜면 냉장고에 있는 재료로 되는 요리를 먼저 골라 돈을 아껴요.') + '</p>' : '') +
+      (b.over ? '<p class="hint row-tip">있는 재료 요리부터 골라요' + infoTip('예산을 넘은 달에는 식단을 짤 때 냉장고에 있는 재료로 되는 요리를 먼저 골라요.') + '</p>' : '') +
       '</section>';
   }
 
