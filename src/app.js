@@ -2473,7 +2473,7 @@
     }
 
     if (!st.total) {
-      html += '<div class="empty"><strong>이달에는 기록이 없어요</strong><p>재료를 다 먹거나 버리면 여기에 쌓여요. 무엇을 자주 버리는지 보고 장보기 양을 줄여 보세요.</p></div>';
+      html += '<div class="empty"><strong>이달에는 기록이 없어요</strong><p class="row-tip">재료를 다 먹거나 버리면 여기에 쌓여요' + infoTip('무엇을 자주 버리는지 보고 다음 장보기 양을 줄여 보세요.') + '</p></div>';
       return html;
     }
 
