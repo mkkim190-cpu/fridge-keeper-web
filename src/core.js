@@ -1275,7 +1275,7 @@
       return out.map(function (line) {
         return line.split(' ').map(function (l) {
           if (!/[가-힣]/.test(l)) return l;
-          var stem = l.replace(/(이|가)$/, '');
+          var stem = l.replace(/(이|가|을|를|은|는|도|만)$/, '');
           var full = inPresets.filter(function (n) { return n !== l && t.indexOf(n) >= 0 && (n === stem || (n.length > l.length && n.slice(-l.length) === l) || (n.length > stem.length && n.slice(-stem.length) === stem)); })
             .sort(function (x, y) { return y.length - x.length; })[0];
           return full || l;
