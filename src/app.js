@@ -1769,8 +1769,13 @@
 
   function renderPlanPickList() {
     var list = planPickList();
-    if (!list.length) return '<p class="hint">맞는 요리가 없어요.</p>';
-    return '<ul class="pick-list">' + list.map(function (m) {
+    // 검색어 그대로 메뉴로 적기('라면'·'치킨 배달'): 레시피에 없어도 칸에 적어 둬요
+    var free = String(ui.sheet.query || '').trim().slice(0, 20);
+    var exact = free && list.some(function (m) { return m.recipe.name === free; });
+    var freeRow = free && !exact ? '<li><button class="pick-row pick-free" data-action="plan-pick-free">' +
+      '<span class="pick-name">✏️ ' + esc(free) + C.josa(free, '으로', '로') + ' 적기</span><span class="hint">레시피 없이 메뉴 이름만</span></button></li>' : '';
+    if (!list.length) return freeRow ? '<ul class="pick-list">' + freeRow + '</ul>' : '<p class="hint">맞는 요리가 없어요.</p>';
+    return '<ul class="pick-list">' + freeRow + list.map(function (m) {
       var r = m.recipe;
       return '<li><button class="pick-row" data-action="plan-pick-set" data-key="' + esc(r.id) + '">' +
         '<span class="pick-name">' + esc(r.name) + '</span>' +
@@ -1786,7 +1791,7 @@
     var lab = planDowLabel(day.date);
     var body = '<label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
       '<input id="pick-q" type="search" placeholder="요리나 재료 이름 검색" autocomplete="off" data-bind="pick-query" value="' + esc(s.query) + '"></label>' +
-      '<p class="hint row-tip">추천 순서' + infoTip('있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요.') + '</p>' +
+      '<p class="hint row-tip">추천 순서' + infoTip('있는 재료가 많고 기한이 가까운 재료를 쓰는 요리가 위에 와요. 다른 날에 들어간 요리는 빼고 보여 줘요. 레시피에 없는 메뉴(라면·치킨 배달)는 검색칸에 적고 맨 위 ✏️을 누르세요.') + '</p>' +
       '<div id="pick-results">' + renderPlanPickList() + '</div>';
     return sheetFrame(lab.num + ' (' + lab.dow + ') 요리 고르기', body, '<span class="spacer"></span><button class="btn" data-action="close-sheet">닫기</button>');
   }
@@ -5787,9 +5792,23 @@
       commit(function () {
         var d = state.plan.days[i];
         d.recipeId = key;
+        d.label = undefined;
         d.locked = true;
         d.skip = [];
       }, { msg: '골라 둔 요리는 다시 짜도 그대로 둬요.' });
+    },
+    'plan-pick-free': function () {
+      var i = ui.sheet.index;
+      var name = String(ui.sheet.query || '').trim().slice(0, 20);
+      if (!name) return;
+      closeSheet(true);
+      commit(function () {
+        var d = state.plan.days[i];
+        d.recipeId = null;
+        d.label = name;
+        d.locked = true;
+        d.skip = [];
+      }, { msg: (C.dishEmoji(name) || '🍽️') + ' ' + name + C.josa(name, '으로', '로') + ' 적어 뒀어요. 다시 짜도 그대로 둬요.' });
     },
     'plan-lock': function (el) {
       var d = state.plan.days[Number(el.dataset.index)];
