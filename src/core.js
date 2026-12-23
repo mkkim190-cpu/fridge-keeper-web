@@ -1232,6 +1232,8 @@
     var presetWords = [];
     (ctx.presets || []).forEach(function (p) { presetWords.push(p.name); (p.aliases || []).forEach(function (al) { if (String(al).length >= 2) presetWords.push(al); }); });
     var inPresets = mentionedNames(t, presetWords);
+    // '냉동만두'·'냉장떡'처럼 이름에 든 냉동·냉장은 둘 곳으로 듣지 않아요
+    var tLoc = inItems.concat(inPresets).filter(function (n) { return /(냉동|냉장)/.test(n); }).sort(function (x, y) { return y.length - x.length; }).reduce(function (s2, n) { return s2.split(n).join('□'); }, t);
     var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);
     if (!inRecipes.length) {
@@ -1629,6 +1631,8 @@
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
       // '저녁 메뉴 없어'·'먹을 게 없어'·'메뉴 고민돼': 장보기가 아니라 요리 추천
       if (/^(오늘\s*)?(아침|점심|저녁)?\s*(메뉴|먹을\s*(게|거|것|만한\s*(게|거)))\s*(가|이)?\s*(없어|없네|없다|없음|생각\s*안\s*나|고민)/.test(t) || /^(오늘\s*)?(아침|점심|저녁)?\s*메뉴\s*(고민|정하기\s*힘들)/.test(t)) return 'recommend';
+      // '두부 사와서 넣었어'·'사다가 냉장고에 넣어 놨어'는 장보기가 아니라 넣기
+      if (/(사\s*와서|사다가|사서)\s+(\S+\s+)?(넣었|넣어\s*(놨|뒀|놓았)|채웠|정리했)/.test(t) && !/[?？]/.test(t)) return 'add';
       // '대파 없어'는 냉장고에 남아 있어도 '대파 다 떨어졌어'처럼 장보기에 담아요('대파 없어?'는 위에서 찾기)
       if ((inItems.length || inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈(?![까가])|예산)/.test(t)) return 'shop-add';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주)|사자|사\s*올게|사\s*오라|메모|기억해|잊지\s*마|필요해|필요할|마트\s*가면)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
@@ -1655,7 +1659,7 @@
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
       if (/(버렸|버림|버려|버릴|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (inItems.length && /(쏟았|쏟아\s*버|엎었|떨어뜨려서)/.test(t)) return 'waste';
-      if (inItems.length && (/(해동|녹여|녹이자|녹일래)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
+      if (inItems.length && (/(해동|녹여|녹이자|녹일래)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(tLoc) && !/냉동/.test(tLoc)))) return 'move';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해|냉동했|냉동시켰)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t) || (!hasWon && inItems.length && /(썼어|썼다|썼네|씀)/.test(t))) return 'eat';
       if (inItems.length && /(반만|절반만?)\s*남/.test(t)) return 'eat';
@@ -1750,8 +1754,9 @@
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
-          var loc = /(냉동|얼린|얼려|얼렸)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
-          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또|다시)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
+          var loc = /(냉동|얼린|얼려|얼렸)/.test(tLoc) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(tLoc) ? 'pantry' : /냉장/.test(tLoc) ? 'fridge' : null;
+          if (!loc && /냉동/.test(t)) loc = 'freezer';
+          var lines = namesFor().map(function (l) { return l.replace(/\s+(사서|사\s*와서|사다가|와서|서)$/, '').replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또|다시)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           // 말에 기한이 있으면('금요일까지'·'유통기한 1월 3일') 이름에서 빼고 기한으로 써요
           var addExp = /(까지|기한)/.test(t) && ctx.today ? parseSpokenDate(t, ctx.today) : null;
           if (addExp) {
