@@ -1623,7 +1623,8 @@
       // '김치찌개 시켜 먹었어'·'사 먹었어'는 냉장고 재료를 쓰지 않았으니 아무것도 빼지 않아요(금액이 있으면 위에서 가계부로 가요).
       if (inRecipes.length && /(시켜\s*먹|사\s*먹|배달|외식)/.test(t) && !amount) return 'eat-out';
       // '김치찌개 먹었어'처럼 요리 이름을 먹었다고 하면 그 요리를 한 걸로 봐요(재료 '김치'만 빼지 않게).
-      if (inRecipes.length && /먹었/.test(t) && !/(시켜|사\s*먹|배달|외식|사\s*와)/.test(t)) return 'cook';
+      // 단, 냉장고에 그 이름이 든 재료가 있으면('떡국떡'·사 온 '떡볶이'·남은 '김치찌개') 그 재료를 먹은 거예요.
+      if (inRecipes.length && /먹었/.test(t) && !/(시켜|사\s*먹|배달|외식|사\s*와)/.test(t) && !inItems.some(function (n) { return n.indexOf(inRecipes[0]) >= 0 && t.indexOf(n) >= 0; })) return 'cook';
       if (inRecipes.length && /(레시피|만드는\s*법|어떻게\s*만들|만들래|해\s*먹을래|보여|알려)/.test(t)) return 'recipe';
       if (inItems.length && /(유통기한|기한|소비기한)/.test(t) && /(늘려|연장|미뤄|더\s*(줘|해))/.test(t)) return 'expiry';
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
