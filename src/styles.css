@@ -1629,3 +1629,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .chips.chips-popular::-webkit-scrollbar { display: none; }
   .chips.chips-popular .chip { white-space: nowrap; }
 }
+
+/* '만드는 법'·'더 보기' 접기도 다른 접기와 같은 ⌄ 화살표로 */
+.recipe details > summary, details.more-settings > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.recipe details > summary::-webkit-details-marker, details.more-settings > summary::-webkit-details-marker { display: none; }
+.recipe details > summary::after, details.more-settings > summary::after { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px); transition: transform .15s; margin-left: 2px; }
+.recipe details[open] > summary::after, details.more-settings[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .recipe details > summary::after, details.more-settings > summary::after { transition: none; } }
