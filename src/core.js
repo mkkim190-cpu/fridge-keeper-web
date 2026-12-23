@@ -2500,7 +2500,9 @@
     var t = String(text || '')
       // '사과', '오이와' 처럼 '와·과'로 끝나는 재료 이름은 지키고, 이음말만 지워요.
       .replace(/(\S+?)(와|과)(?=\s|$)/g, function (m, w) { return (presets || []).some(function (p) { return [p.name].concat(p.aliases || []).some(function (k) { return normalize(k) === normalize(m); }); }) ? m : w; })
-      .replace(/그리고|하고|이랑|랑|또/g, ' ')
+      // '오이랑'·'떡볶이랑'의 '이'는 이름이에요. '또'는 따로 말할 때만 이음말('또띠아'는 지켜요)
+      .replace(/(\S+?)(이랑|랑)(?=\s|$)/g, function (m, w, j) { var isName = function (k) { return (presets || []).some(function (p) { return [p.name].concat(p.aliases || []).some(function (x) { return normalize(x) === normalize(k); }); }); }; return j === '이랑' && isName(w + '이') ? w + '이 ' : w + ' '; })
+      .replace(/그리고|하고/g, ' ').replace(/(^|\s)또(?=\s|$)/g, ' ')
       // '삼십 개', '열두 개', '스무 개' → 숫자로
       .replace(/(?:^|\s)((?:[이삼사오육칠팔구])?십(?:[일이삼사오육칠팔구])?|열\s*(?:한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)|스무|스물\s*(?:한|두|세|네|다섯)?|서른|마흔|쉰)\s*(?=(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구|알|덩이|판|줄))/g, function (m, n) { var v = bigKoNum(n); return v ? ' ' + v : m; })
       .replace(/(한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구|알|덩이|판|줄|kg|킬로|그램)/g, function (_, n, u) {
