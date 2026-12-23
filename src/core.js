@@ -1230,7 +1230,7 @@
     }
     // 말 듣기가 한 글자 잘못 들은 경우: '계랑' → 계란, '돼지고가' → 돼지고기 (냉장고에 있는 재료만)
     if (!inItems.length) {
-      var fz = fuzzyNames(t, itemNames, (ctx.presets || []).map(function (p) { return p.name; }).concat((ctx.recipes || []).map(function (r) { return r.name; })));
+      var fz = fuzzyNames(t, itemNames, (ctx.presets || []).reduce(function (acc, p) { return acc.concat([p.name], p.aliases || []); }, []).concat((ctx.recipes || []).map(function (r) { return r.name; })));
       inItems = fz.names; t = fz.text;
     }
     // 앞에서 말한 재료를 이어서: '계란 있어?' 다음에 '그거 다 먹었어', '두 개 먹었어'
@@ -1253,7 +1253,7 @@
     if (!inRecipes.length) {
       // '감자로 뭐 해먹지'의 '감자로'를 '감자전'으로 고쳐 듣지 않게: 말한 재료 이름으로 시작하는 요리는 오타 맞추기에서 빼요.
       var said = inItems.concat(inPresets);
-      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return m.length >= 2 && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }), (ctx.presets || []).map(function (p) { return p.name; }));
+      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return m.length >= 2 && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }), (ctx.presets || []).reduce(function (acc, p) { return acc.concat([p.name], p.aliases || []); }, []));
       if (fr.names.length) { inRecipes = fr.names; t = fr.text; }
     }
     var inShop = mentionedNames(t, shopNames);
