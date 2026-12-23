@@ -938,10 +938,10 @@
     m = t.match(/([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)\s*(뒤|후|남|더|정도|있)/);
     if (m) {
       var n = /^[0-9]/.test(m[1]) ? Number(m[1]) : KO_NUM[m[1]];
-      return addDays(today, m[2] === '일' ? n : m[2] === '주' ? n * 7 : n * 30);
+      return m[2] === '달' ? addMonths(today, n) : addDays(today, m[2] === '일' ? n : n * 7);
     }
     m = t.match(/(일주일|하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|보름|한\s*달)/);
-    if (m && /(뒤|후|남|더|정도|까지|있)/.test(t)) return addDays(today, m[1] === '일주일' ? 7 : /한\s*달/.test(m[1]) ? 30 : KO_DAYS[m[1]]);
+    if (m && /(뒤|후|남|더|정도|까지|있)/.test(t)) return /한\s*달/.test(m[1]) ? addMonths(today, 1) : addDays(today, m[1] === '일주일' ? 7 : KO_DAYS[m[1]]);
     // '금요일까지'·'이번 주 토요일'·'다음 주 월요일': 주는 월요일부터 세요
     m = t.match(/(이번\s*주|다음\s*주|담\s*주)?\s*(월|화|수|목|금|토|일)\s*요일/);
     if (m) {
@@ -952,6 +952,26 @@
       if (!m[1] && wd < today) wd = addDays(wd, 7);
       return wd;
     }
+    // '12.30'·'12/30' → 12월 30일
+    m = t.match(/(^|[^0-9])([0-9]{1,2})\s*[./]\s*([0-9]{1,2})(?![0-9])/);
+    if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) {
+      var y2 = Number(today.slice(0, 4));
+      var d2 = y2 + '-' + pad(Number(m[2])) + '-' + pad(Number(m[3]));
+      if (!isISODate(d2)) return null;
+      if (d2 < addDays(today, -60)) d2 = (y2 + 1) + d2.slice(4);
+      return d2;
+    }
+    // '다음 달 10일'
+    m = t.match(/(다음|담)\s*달\s*([0-9]{1,2})\s*일/);
+    if (m) { var nm2 = addDays(lastDayOfMonth(today.slice(0, 7)), 1); var c2 = nm2.slice(0, 8) + pad(Number(m[2])); return isISODate(c2) ? c2 : null; }
+    // '주말'·'이번 주말'(토요일), '다음 주말'
+    if (/주말/.test(t)) { var tdw = new Date(today + 'T00:00:00Z').getUTCDay(); var sat = addDays(today, tdw === 0 ? -1 : 6 - tdw); if (sat < today) sat = today; return /(다음|담)\s*주말/.test(t) ? addDays(sat, 7) : sat; }
+    // '연말', '이달 말'·'월말'
+    if (/연말/.test(t)) return today.slice(0, 4) + '-12-31';
+    if (/(이달|이번\s*달|월)\s*말/.test(t)) return lastDayOfMonth(today.slice(0, 7));
+    // '크리스마스', '새해'·'신정'
+    if (/크리스마스|성탄절/.test(t)) { var xm = today.slice(0, 4) + '-12-25'; return xm < today ? (Number(today.slice(0, 4)) + 1) + '-12-25' : xm; }
+    if (/새해|신정/.test(t)) return (Number(today.slice(0, 4)) + 1) + '-01-01';
     m = t.match(/([0-9]{1,2})\s*일\s*(까지|로|으로)/);
     if (m) {
       var dd = Number(m[1]);
@@ -1518,7 +1538,7 @@
       if (/^(브리핑|오늘\s*브리핑|굿모닝|좋은\s*아침)/.test(t)) return 'today';
       // 돈 묻기: '이번 달 얼마 썼어', '식비 얼마 남았어', '오늘 지출'
       // '우유 얼마나 남았지', '우유 유통기한 알려줘', '계란 있었나', '계란 다 떨어졌나?': 그 재료를 찾아 보여 줘요.
-      if ((inItems.length || inPresets.length) && !hasWon && !/(원|돈|예산|식비|지출)/.test(t) && /(얼마나\s*(남|있)|유통\s*기한|기한|있었나|있었던가|있던가|떨어졌나|다\s*먹었나|남았나|있을까)/.test(t) && !/(바꿔|고쳐|수정|정해|설정|으로|로\s*해|늘려|줄여)/.test(t) && !/(버려야|먹어도|얼려도|괜찮|상했|버렸|버림|버려|지났|지나서|넘었|[0-9]+\s*일|까지|모레|글피|다음\s*주|연장|늘려|미뤄|당겨|며칠|일주일|한\s*달)/.test(t) && !/(오늘|내일|[월화수목금토일]\s*요일|다음\s*달)\s*(이야|야|이래|래|예요|이에요|임)?\s*[.!]?$/.test(t)) return 'search';
+      if ((inItems.length || inPresets.length) && !hasWon && !/(원|돈|예산|식비|지출)/.test(t) && /(얼마나\s*(남|있)|유통\s*기한|기한|있었나|있었던가|있던가|떨어졌나|다\s*먹었나|남았나|있을까)/.test(t) && !/(바꿔|고쳐|수정|정해|설정|으로|로\s*해|늘려|줄여)/.test(t) && !/(버려야|먹어도|얼려도|괜찮|상했|버렸|버림|버려|지났|지나서|넘었|[0-9]+\s*일|까지|모레|글피|다음\s*주|연장|늘려|미뤄|당겨|며칠|일주일|한\s*달)/.test(t) && !/(오늘|내일|모레|글피|[월화수목금토일]\s*요일|다음\s*달|주말|연말|(이달|월)\s*말|크리스마스|새해|신정|뒤|후|[0-9]\s*[./]\s*[0-9]{1,2})\s*(이야|야|이래|래|예요|이에요|임)?\s*[.!]?$/.test(t)) return 'search';
       // '대파 장보기에 있어?': 장보기 목록을 보여 줘요.
       if (/(장보기|쇼핑\s*목록)\s*(에|에도)?\s*(있어|있나|있니|들어\s*있|담겨\s*있|넣었나|넣었던가)/.test(t) && !/(넣어|담아|추가)\s*(줘|주세요)/.test(t)) return 'list-ask:shopping';
       if (!amount && /(얼마|몇\s*원|금액|지출|식비|예산|가계부)/.test(t) && /(썼|씀|나갔|남았|남은|얼마|지출|알려|어때)/.test(t) && !/(정해|바꿔|설정|열어|보여|화면|내보내|엑셀|표|기한|유통|상하|상할|시간|걸려|걸리)/.test(t)) return 'spend-ask';
