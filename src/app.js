@@ -1621,7 +1621,7 @@
   function renderPlan() {
     var n = state.settings.planDays || 7;
     var plan = activePlan();
-    var html = '<h1 class="view-title row-tip">식단' + infoTip('냉장고 재료로 메뉴를 짜요. 기한이 가까운 재료부터 쓰고, 같은 요리는 겹치지 않아요.' + (budget() ? ' 식비 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골라요.' : ''), '식단 안내') + '</h1>';
+    var html = '<h1 class="view-title row-tip">식단' + infoTip('냉장고 재료로 메뉴를 짜요. 기한이 가까운 재료부터 쓰고, 같은 요리는 겹치지 않아요.' + (budget() ? ' 식비 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골라요.' : ''), '식단 안내') + (plan ? '<button class="btn btn-sm title-act" data-action="plan-make">🔄 다시 짜기</button>' : '') + '</h1>';
 
     html += '<div class="plan-controls"><div class="seg" role="group" aria-label="식단 기간">' +
       [3, 5, 7].map(function (k) {
@@ -1630,7 +1630,7 @@
       '<div class="seg meals" role="group" aria-label="식단에 넣을 끼니">' + ['breakfast', 'lunch', 'dinner'].map(function (m) {
         return '<button data-action="plan-meal" data-value="' + m + '" aria-pressed="' + (planMealsSetting().indexOf(m) >= 0) + '">' + C.MEAL_LABEL[m] + '</button>';
       }).join('') + '</div>' + infoTip('식단에 넣을 끼니를 골라요. 아침은 15분, 점심은 25분 안에 되는 요리를 먼저 골라요.', '끼니 고르기') +
-      '<button class="btn' + (plan ? '' : ' btn-primary') + '" data-action="plan-make">' + (plan ? '다시 짜기' : '식단 짜기') + '</button></div>';
+      (plan ? '' : '<button class="btn btn-primary" data-action="plan-make">식단 짜기</button>') + '</div>';
 
     if (!plan) {
       html += '<div class="empty"><strong>아직 식단이 없어요</strong><p>' +
