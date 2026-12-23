@@ -3744,11 +3744,11 @@
           return true;
         }
         if (cmd.ago) {
-          var dayStr = C.addDays(today, -cmd.ago), dayWord = cmd.ago === 1 ? '어제' : '그제';
+          var dayStr = C.addDays(today, -cmd.ago), agoWord = cmd.ago === 1 ? '어제' : '그제';
           var thatDay = logs.filter(function (c) { return c.at === dayStr; }).map(function (c) { return c.name; });
           var outs = (state.purchases || []).filter(function (x) { return x.at === dayStr && /(배달|외식)/.test(x.name); }).map(function (x) { return x.name; });
           var all = thatDay.concat(outs);
-          voiceSay('answer', all.length ? '🍳 ' + dayWord + '는 ' + esc(all.join(', ')) + C.josa(all[all.length - 1], '을', '를') + ' 먹었어요.' : dayWord + ' 먹은 기록이 없어요. 요리하면 "김치찌개 해 먹었어"라고 말해 주세요.');
+          voiceSay('answer', all.length ? '🍳 ' + agoWord + '는 ' + esc(all.join(', ')) + C.josa(all[all.length - 1], '을', '를') + ' 먹었어요.' : agoWord + ' 먹은 기록이 없어요. 요리하면 "김치찌개 해 먹었어"라고 말해 주세요.');
           return true;
         }
         if (!logs.length) { voiceSay('answer', '아직 해 먹은 기록이 없어요. 요리하고 "김치찌개 해 먹었어"라고 말해 주세요.'); return true; }
@@ -4301,7 +4301,7 @@
         ui.recSeen = seen.concat([m.recipe.id]);
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
-          '<p class="hint">' + (isFav(m.recipe.name) ? '♥ 즐겨찾는 요리예요. ' : '') + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
+          '<p class="hint">' + (cmd.maxMinutes ? '⏱️ 금방 돼요. ' : '') + (cmd.taste ? TASTE_WORD[cmd.taste] + ' 요리예요. ' : '') + (isFav(m.recipe.name) ? '♥ 즐겨찾는 요리예요. ' : '') + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
           { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
         return true;
