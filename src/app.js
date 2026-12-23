@@ -4546,7 +4546,7 @@
         closeSheet(true);
         commit(function () {
           state.plan.days = state.plan.days.map(function (d, i) { return i === idx ? Object.assign({}, d, { recipeId: cmd.recipeId || null, label: cmd.recipeId ? undefined : cmd.name, locked: true }) : d; });
-        }, { msg: '🎙️ ' + dayWord(cmd.day) + (mealLabel(state.plan.days[idx]) ? ' ' + mealLabel(state.plan.days[idx]) : '') + ' 메뉴를 ' + cmd.name + C.josa(cmd.name, '으로', '로') + ' 정했어요. 📌 고정' });
+        }, { msg: '🎙️ ' + dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : mealLabel(state.plan.days[idx]) ? ' ' + mealLabel(state.plan.days[idx]) : '') + ' 메뉴를 ' + cmd.name + C.josa(cmd.name, '으로', '로') + ' 정했어요. 📌 고정' });
         return true;
       }
       case 'check': closeSheet(true); setView('fridge'); startCheck(); return true;
