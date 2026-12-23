@@ -1545,7 +1545,7 @@
       if (/장\s*(볼|봐야\s*할)\s*(거|것)/.test(t) && !inShop.length) return 'list-ask:shopping';
       // '계란 7분 삶을래'·'만두 5분 돌릴게' → 그 시간 타이머
       if (/\d+\s*(분|초)\s*(만|동안|정도)?\s*(삶|끓|익|데우|데울|돌려|돌릴|구워|구울|찔|쪄|볶|튀겨|불려|재워)/.test(t) && !/(몇|얼마나|걸려|했어|었어|았어)/.test(t)) return 'timer';
-      if (FOOD_TIMER_RE.test(t) && /(시간\s*재|재\s*줘|타이머|알려\s*줘|맞춰)/.test(t) && !/(몇\s*분|얼마나)\s*(걸려|삶아|끓여)/.test(t) && !/(기한|유통|소비|언제까지|남았|몇\s*개)/.test(t)) return 'timer';
+      if (FOOD_TIMER_RE.test(t) && /(시간\s*재|재\s*줘|타이머|알려\s*줘|맞춰)/.test(t) && !/(몇\s*분|얼마나)\s*(걸려|삶아|끓여)/.test(t) && !/(기한|유통|소비|언제까지|남았|몇\s*개|레시피|요리법|만드는\s*(법|방법))/.test(t)) return 'timer';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
       // '계란으로 할 수 있는 거'·'냉장고 털기'·'간단한 거' → 요리 추천
       if ((inItems.length || inPresets.length) && /(으로|로)\s*(할|만들|해\s*먹을)\s*수\s*있/.test(t)) return 'recommend-with';
@@ -1614,7 +1614,7 @@
         if (/(장보기|살\s*거|살\s*것|쇼핑)/.test(t)) return 'list-ask:shopping';
         if (/(배지|뱃지|메달)/.test(t)) return 'list-ask:badges';
         if (/(냉장고|냉동실|냉장실|실온|재료)/.test(t) && !/(상하|기한|임박)/.test(t)) return 'list-ask:fridge';
-        if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/.test(t)) return 'list-ask:fridge';
+        if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/.test(t) && !inRecipes.length) return 'list-ask:fridge';
       }
       if (/(보내\s*줘|공유|보내)/.test(t) && /(장보기|목록|살\s*거)/.test(t)) return 'shop-share';
       if (/(표|엑셀|csv|내보내)/i.test(t) && (/(가계부|식비|지출)/.test(t) || /(엑셀|csv)/i.test(t))) return 'ledger-export';
