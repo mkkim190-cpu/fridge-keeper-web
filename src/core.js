@@ -1577,6 +1577,9 @@
       if (!inRecipes.length && !inItems.length && /(오늘|내일|모레|요일)?\s*(아침|점심|저녁)\s*(은|는|도)?\s*(바꿔|바꾸|다른\s*(거|걸)\s*(로|으로)?|딴\s*거)/.test(t)) return 'plan-swap';
       if (!inItems.length && !inShop.length && /(오늘|내일|모레|요일)\s*(아침|점심|저녁)?\s*(은|는)?\s*(비워|비우|비울)/.test(t)) return 'plan-empty';
       // '내일 김치찌개 먹을래'·'월요일 저녁은 불고기' → 식단에 넣기
+      // '토요일 점심은 라면'·'오늘 저녁 치킨 시켜 먹을래': 레시피에 없는 메뉴도 식단 칸에 적어요(끼니를 꼭 말해야 해요)
+      if (!inRecipes.length && /^(오늘|내일|모레|((이번|다음|담)\s*주\s*)?[월화수목금토일]\s*요일)\s*(아침|점심|저녁)\s*(은|는|에|엔)?\s*([가-힣a-zA-Z]{1,8}(\s*(배달|외식))?)\s*(으로|로)?\s*(먹을래|먹을게|먹자|먹을\s*거야|할래|할게|하자|해\s*줘|정해\s*줘|시켜\s*먹을래|시켜\s*먹자|시킬래|시켜\s*줘)?\s*[.!]?$/.test(t) &&
+          !/(뭐|뭘|먹었|샀|버렸|원$|없|있|어때|추천|짜\s*줘|비워|빼)/.test(t)) return 'plan-free';
       if (inRecipes.length && /(내일|모레|요일)/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t) || (/(아침|점심|저녁)/.test(t) && /(찌개|국|탕|볶음|밥|면|구이|조림|말이|무침|전|찜|\S)(으로|로)?\s*$/.test(t))) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야)/.test(t)) return 'plan-set';
 
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
@@ -1892,6 +1895,12 @@
           var pw = { '하나': 1, '한': 1, '둘': 2, '두': 2, '셋': 3, '세': 3 };
           var pk = (t.match(/(하나|한|둘|두|셋|세)\s*(개)?\s*더/) || [])[1];
           return out('qty-set', Object.assign(extra, { names: inItems.slice(0, 1), plus: pm ? Number(pm[1]) : pw[pk] || 1, unit: null }));
+        }
+        case 'plan-free': {
+          var fm = t.match(/(아침|점심|저녁)\s*(은|는|에|엔)?\s*([가-힣a-zA-Z]{1,8}(\s*(배달|외식))?)\s*(으로|로)?(\s|$|[.!])/);
+          var fname = fm ? fm[3].replace(/(으로|로)$/, '') : '';
+          if (!fname) return out('unknown', extra);
+          return out('plan-set', Object.assign(extra, { recipeId: null, name: fname, day: voiceDay(t, ctx.today), meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : 'dinner' }));
         }
         case 'plan-set':
           return out('plan-set', Object.assign(extra, { recipeId: (ctx.recipes || []).filter(function (r) { return r.name === inRecipes[0]; })[0].id, name: inRecipes[0],
@@ -2943,7 +2952,9 @@
         recipeId: typeof d.recipeId === 'string' && d.recipeId ? d.recipeId.slice(0, 60) : null,
         done: !!d.done,
         locked: !!d.locked,
-        skip: strList(d.skip, 60, 60)
+        skip: strList(d.skip, 60, 60),
+        // 레시피에 없는 메뉴('라면'·'치킨 배달')를 직접 정한 칸
+        label: !(typeof d.recipeId === 'string' && d.recipeId) && typeof d.label === 'string' && d.label.trim() ? d.label.trim().slice(0, 20) : undefined
       };
     });
     return days.length ? { start: p.start, days: days } : null;
@@ -3221,6 +3232,8 @@
   }
 
   var DISH_EMOJI = [
+    // 식단 칸에 직접 적는 배달·외식 메뉴
+    [/치킨|닭강정/, '🍗'], [/햄버거|버거/, '🍔'], [/짬뽕/, '🍜'], [/족발|보쌈/, '🍖'], [/삼겹살|고기\s*집|갈비/, '🥩'], [/^초밥|스시|회$/, '🍣'], [/배달|외식/, '🛵'],
     // 채소 볶음은 그 채소로(🍳만 너무 많아서 작은 화면에서 돋보기처럼 보였어요).
     [/^가지/, '🍆'], [/^버섯/, '🍄'], [/^토마토/, '🍅'], [/^청경채|^브로콜리/, '🥦'],
     [/만두|만둣/, '🥟'], [/어묵/, '🍢'], [/볶음밥|덮밥/, '🍚'], [/국$|국밥|탕$/, '🍲'], [/고등어|연어|생선|갈치|삼치|꽁치|조기/, '🐟'], [/오징어|새우|쭈꾸미|낙지/, '🦑'], [/카레/, '🍛'], [/프렌치토스트/, '🍞'],
