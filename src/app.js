@@ -2581,9 +2581,9 @@
       var finishes = C.isBulkUnit(original.unit) || Number(original.qty) <= 1;
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
         '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(original)) + '</span>' +
-        '<div class="txt"><div class="left">' + esc(C.leftText(left)) + '</div>' +
-        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatDate(original.boughtAt) + ' 산 것' : '') + (original.openedAt ? ' · ' + C.formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
-        '<span class="tape" aria-hidden="true">' + esc(C.dday(left)) + '</span></div>' +
+        '<div class="txt"><div class="sc-name">' + esc(original.name) + '</div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + ' 산' : '') + (original.openedAt ? ' · ' + C.formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
+        '<span class="tape" title="' + esc(C.leftText(left)) + '">' + esc(C.dday(left)) + '</span></div>' +
         '<div class="status-actions">' +
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
         '<button class="btn" data-action="finish" data-kind="consumed" data-id="' + esc(original.id) + '">다 먹음</button>' +
