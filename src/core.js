@@ -1632,6 +1632,8 @@
       if (/(바코드)/.test(t)) return 'barcode';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(다|전부|모두|싹)\s*(지워|삭제|비워|없애)|비워/.test(t)) return 'shop-clear';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것)/.test(t) && /(빼|지워|삭제|없애)/.test(t)) return 'shop-remove';
+      // '대파 목록에서 지워줘'·'리스트에서 빼': 장보기에 있는 재료면 장보기에서 빼기
+      if (inShop.length && /(목록|리스트)\s*에서/.test(t) && /(빼|지워|삭제|없애)/.test(t)) return 'shop-remove';
       // '양파 빼줘': 냉장고에만 있으면 먹었는지·버렸는지 물어봐요(장보기에만 있으면 장보기에서 빼요).
       if (/(빼\s*줘|빼|지워|삭제|없애)/.test(t) && !/(장보기|쇼핑|목록)/.test(t)) {
         if (inItems.length) return 'item-remove';
