@@ -1125,7 +1125,7 @@
       if (intent === 'recommend') {
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
-        else if (/(간단|쉬운|혼밥|빨리|빠르게|금방|후딱|대충)/.test(String(raw || '')) && !/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(String(raw || ''))) o.maxMinutes = 15;
+        else if (/(간단|쉬운|혼밥|야식|출출|빨리|빠르게|금방|후딱|대충)/.test(String(raw || '')) && !/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(String(raw || ''))) o.maxMinutes = 15;
       }
       if (intent === 'recommend' || intent === 'plan-make' || (intent === 'nav' && o.view === 'recipes')) {
         var tw = String(raw || '');
@@ -1456,6 +1456,8 @@
       if ((inItems.length || inPresets.length) && /(으로|로)\s*(할|만들|해\s*먹을)\s*수\s*있/.test(t)) return 'recommend-with';
       if (/(냉장고\s*(털기|파먹기|비우기|정리\s*요리)|있는\s*(걸로|거로|재료로))/.test(t) && !inRecipes.length && !/(보여|열어)/.test(t)) return 'recommend';
       if (/^(간단한|간단히|쉬운|빨리\s*되는)\s*(거|것|요리|메뉴)?\s*(없어|있어|줘|추천)?\s*\??$/.test(t)) return 'recommend';
+      // '야식 추천'·'혼밥 메뉴'·'다이어트 중이야'·'출출해' → 요리 추천
+      if (!inItems.length && /^(야식|혼밥|출출|입이\s*심심|다이어트\s*(중|하는\s*중|해))/.test(t) && !/(샀|넣|먹었|버렸|가계부|원)/.test(t)) return 'recommend';
       if (/(뭐\s*(라고|라구)?\s*말|무슨\s*말|할\s*수\s*있|도움말|사용법|어떻게\s*써|어떻게\s*말|명령어|^도와\s*줘)/.test(t) && !inRecipes.length) return 'help';
       if (/(이번\s*주|요번\s*주|일주일|한\s*주|이번\s*달|한\s*달)/.test(t) && /(어땠|어때|요약|정리|성적|결산)/.test(t)) return 'summary';
       if (/(버렸|버린)/.test(t) && /(얼마나|몇|뭐|무엇|제일|많이|자주)/.test(t)) return 'waste-ask';
