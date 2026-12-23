@@ -3494,7 +3494,10 @@
     return idx;
   }
   function dayWord(day) {
-    if (day > 2) return '이번 ' + '일월화수목금토'.charAt(new Date(C.addDays(today, day) + 'T00:00:00').getDay()) + '요일';
+    var dw = '일월화수목금토'.charAt(new Date(C.addDays(today, day) + 'T00:00:00').getDay()) + '요일';
+    if (day >= 7) return '다음 주 ' + dw;
+    if (day < 0) return '이번 주 ' + dw;
+    if (day > 2) return '이번 ' + dw;
     return day === 2 ? '모레' : day === 1 ? '내일' : '오늘';
   }
 
