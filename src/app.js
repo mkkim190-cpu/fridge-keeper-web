@@ -3713,6 +3713,7 @@
       case 'qty-set': {
         var qi = names.length ? itemsByName(names[0])[0] : null;
         if (!qi) { voiceSay('unknown', '어느 재료인지 못 찾았어요.'); return false; }
+        if (cmd.plus) cmd.qty = (Number(qi.qty) || 0) + cmd.plus;
         closeSheet(true);
         commit(function () {
           state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: cmd.qty, unit: cmd.unit || x.unit }) : x; });

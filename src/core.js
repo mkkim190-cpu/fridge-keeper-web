@@ -1410,6 +1410,8 @@
       if (/즐겨\s*찾/.test(t) && inRecipes.length && !/(보여|알려|레시피\s*알려)/.test(t)) return 'fav';
       // '두부 반 남았어'·'우유 반병 남았어' → 반 먹은 걸로, '양파 하나 남았어' → 1개로.
       if (inItems.length && /(^|\s)(반|절반)\s*(개|모|병|팩|통|봉지)?\s*(만|정도|쯤)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'eat';
+      // '우유 하나 더 있어'·'계란 두 개 더 있더라' → 있는 개수에 더하기(묻는 말은 빼고)
+      if (inItems.length && /(하나|한\s*개|둘|두\s*개|셋|세\s*개|\d+\s*(개|팩|병|봉|봉지|통|캔|모|단))\s*더\s*(있|남아\s*있|나왔|찾았)/.test(t) && !/[?？]|(있나|있니|있어요\?|있을까)/.test(t)) return 'qty-add';
       if (inItems.length && /(^|\s)(하나|한\s*개)\s*(만|밖에)?\s*남(았|음|아)/.test(t) && !/(얼마|\?|나$)/.test(t)) return 'qty-set';
       // '우유 메모 저지방'·'두부 메모해줘 국거리용' → 그 재료 메모, '우유 두 번 넣었어' → 하나 빼기
       if (inItems.length && /메모/.test(t) && !/(장보기|사야|사와|살\s*거)/.test(t) && t.replace(/.*메모\s*(해\s*줘|해|로|는|:)?\s*/, '').trim().length) return 'memo-set';
@@ -1852,6 +1854,12 @@
             qm = [qn[0], qn[1] === '하나' ? '한' : qn[1], null];
           }
           return out('qty-set', Object.assign(extra, { names: inItems.slice(0, 1), qty: KQ[qm[1]] || Number(qm[1]), unit: qm[2] === '그램' ? 'g' : qm[2] }));
+        }
+        case 'qty-add': {
+          var pm = t.match(/(\d+)\s*(개|팩|병|봉|봉지|통|캔|모|단)?\s*더/);
+          var pw = { '하나': 1, '한': 1, '둘': 2, '두': 2, '셋': 3, '세': 3 };
+          var pk = (t.match(/(하나|한|둘|두|셋|세)\s*(개)?\s*더/) || [])[1];
+          return out('qty-set', Object.assign(extra, { names: inItems.slice(0, 1), plus: pm ? Number(pm[1]) : pw[pk] || 1, unit: null }));
         }
         case 'plan-set':
           return out('plan-set', Object.assign(extra, { recipeId: (ctx.recipes || []).filter(function (r) { return r.name === inRecipes[0]; })[0].id, name: inRecipes[0],
