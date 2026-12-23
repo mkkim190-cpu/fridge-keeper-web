@@ -942,6 +942,16 @@
     }
     m = t.match(/(일주일|하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|보름|한\s*달)/);
     if (m && /(뒤|후|남|더|정도|까지|있)/.test(t)) return addDays(today, m[1] === '일주일' ? 7 : /한\s*달/.test(m[1]) ? 30 : KO_DAYS[m[1]]);
+    // '금요일까지'·'이번 주 토요일'·'다음 주 월요일': 주는 월요일부터 세요
+    m = t.match(/(이번\s*주|다음\s*주|담\s*주)?\s*(월|화|수|목|금|토|일)\s*요일/);
+    if (m) {
+      var wi = '월화수목금토일'.indexOf(m[2]);
+      var td = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=일
+      var monday = addDays(today, -((td + 6) % 7));
+      var wd = addDays(monday, wi + (m[1] && /(다음|담)/.test(m[1]) ? 7 : 0));
+      if (!m[1] && wd < today) wd = addDays(wd, 7);
+      return wd;
+    }
     m = t.match(/([0-9]{1,2})\s*일\s*(까지|로|으로)/);
     if (m) {
       var dd = Number(m[1]);
@@ -1495,6 +1505,8 @@
       if (amount && hasWon && inPresets.length && !/(예산|얼마|남았|남은|넣어|추가|장보기에)/.test(t)) return 'spend';
       if (/^(다시|한\s*번\s*더)\s*(말해|얘기해|알려)|^뭐라고(요|\?)?$|^(잘\s*)?못\s*들었/.test(t)) return 'repeat';
       if (inItems.length && /이름/.test(t) && /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경)/.test(t)) return 'rename';
+      // '우유 2개야'·'계란 10개예요': 지금 개수를 바로잡아요
+      if (inItems.length === 1 && /^\S+\s*(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|장|알|줄)\s*(야|이야|예요|이에요|임|있어|있음)\s*[.!]?$/.test(t)) return 'qty-set';
       if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있|이제\s*\S*\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       if (/^(오래된|오래\s*된|묵은)\s*(거|것|재료)/.test(t)) return 'alerts';
       if (inRecipes.length && /(재료\s*(는|가|가\s*)?\s*(뭐|뭔|알려|말해|목록)|뭐\s*들어가|들어가는\s*(거|재료))/.test(t) && !/(장보기|담아|넣어\s*줘)/.test(t)) return 'recipe';
@@ -1589,7 +1601,7 @@
       if (inItems.length && /(유통기한|기한|소비기한|까지)/.test(t) && ctx.today && parseSpokenDate(t, ctx.today) && !/(언제|몇\s*일|며칠)/.test(t)) return 'expiry';
       if (/(버렸|버림|버려|버릴|상했|썩었|못\s*먹게|쉬었)/.test(t)) return 'waste';
       if (inItems.length && /(쏟았|쏟아\s*버|엎었|떨어뜨려서)/.test(t)) return 'waste';
-      if (inItems.length && (/(해동)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
+      if (inItems.length && (/(해동|녹여|녹이자|녹일래)/.test(t) || (/(옮겨|옮겼|옮기|꺼내|꺼냈|넣어\s*둬|둘게|보관)/.test(t) && /(실온|밖|상온|냉장)/.test(t) && !/냉동/.test(t)))) return 'move';
       if (/(얼려|얼렸|냉동실로|냉동\s*보관|냉동해|냉동했|냉동시켰)/.test(t) && inItems.length) return 'freeze';
       if (/(다\s*먹|먹었|먹음|마셨|마심|다\s*썼|다\s*씀|해치웠|비웠|먹어\s*치웠|소진)/.test(t) || (!hasWon && inItems.length && /(썼어|썼다|썼네|씀)/.test(t))) return 'eat';
       if (inItems.length && /(반만|절반만?)\s*남/.test(t)) return 'eat';
@@ -1685,7 +1697,7 @@
       switch (intent) {
         case 'add':
           var loc = /(냉동|얼린|얼려|얼렸)/.test(t) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(t) ? 'pantry' : /냉장/.test(t) ? 'fridge' : null;
-          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
+          var lines = namesFor().map(function (l) { return l.replace(/\s(하나|한\s*개)\s*더$/, ' 1개').replace(/\s더$/, '').replace(/\s+(다|전부|모두|새로|또|다시)$/, '').replace(/^(얼린|얼려\s*둔)\s+/, '').replace(/\s+(얼린\s*거|얼린\s*것)$/, '').trim(); }).filter(Boolean);
           if (!lines.length) return out('add-open', extra);
           // '양파 한 망'·'귤 두 박스' → 숫자로, '10키로' → 10kg, 고기 '한 근' → 600g('반 근' 300g)
           var KNL = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
@@ -1791,7 +1803,7 @@
         case 'move':
           // '두부 냉장고에서 꺼냈어'는 냉장고 밖(실온)으로, '고기 냉동실에서 꺼냈어'는 냉장실로 녹이기예요.
           var fromFridge = /냉장(고|실)?\s*에서\s*(꺼내|꺼냈|뺐)/.test(t) && !/해동/.test(t);
-          return out('move', Object.assign(extra, { names: inItems, missing: inItems.length ? [] : inPresets.slice(), to: fromFridge || /(실온|밖|상온|베란다)/.test(t) && !/해동/.test(t) ? 'pantry' : 'fridge', thaw: !fromFridge && /해동|꺼냈|꺼내/.test(t) }));
+          return out('move', Object.assign(extra, { names: inItems, missing: inItems.length ? [] : inPresets.slice(), to: fromFridge || /(실온|밖|상온|베란다)/.test(t) && !/(해동|녹여)/.test(t) ? 'pantry' : 'fridge', thaw: !fromFridge && /해동|녹여|녹이|꺼냈|꺼내/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
         case 'item-remove':
