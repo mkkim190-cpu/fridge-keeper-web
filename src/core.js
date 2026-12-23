@@ -1266,7 +1266,8 @@
     if (!inShop.length) { var fs = fuzzyNames(t, shopNames); if (fs.names.length) { inShop = fs.names; t = fs.text; } }
     var amount = parseWon(t);
     // '원' 없이 '2만', '삼천'만 말하면, 그 뒤가 끝이거나 '썼어·들었어·짜리' 같을 때만 금액이에요('이천 쌀', '오만둥이'는 아님).
-    var hasWon = /원/.test(t) || (/[0-9영공일이삼사오육칠팔구십백천만]\s*(만|천)\s*(썼|들|나갔|결제|냈|줬|짜리|어치|정도|$)/.test(t) && amount >= 1000);
+    // '송이만 썼어'의 '이만'은 돈이 아니에요: 수는 낱말 처음부터여야 해요.
+    var hasWon = /원/.test(t) || (/(^|\s)[0-9영공일이삼사오육칠팔구십백천만]+\s*(만|천)\s*(썼|들|나갔|결제|냈|줬|짜리|어치|정도|$)/.test(t) && amount >= 1000);
 
     // '양파도', '감자가'처럼 뒤에 붙은 조사는 아는 재료 이름일 때만 떼요('포도'는 그대로).
     var knownName = function (n) { return (ctx.presets || []).some(function (p) { return p.name === n; }) || (ctx.items || []).some(function (x) { return x.name === n; }); };
