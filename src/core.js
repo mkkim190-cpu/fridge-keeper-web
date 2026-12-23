@@ -1137,6 +1137,7 @@
 
   /** 말 속의 날을 오늘부터 며칠 뒤인지로: 모레 2, 내일 1, 주말·토요일은 다가오는 토요일, 일요일은 다가오는 일요일 */
   function voiceDay(t, today) {
+    if (/글피/.test(t)) return 3;
     if (/모레/.test(t)) return 2;
     if (/내일/.test(t)) return 1;
     var wm = t.match(/(월|화|수|목|금|토|일)\s*요일/);
@@ -1601,7 +1602,7 @@
       if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게)/.test(t)) return 'theme';
       if (/(글씨|글자|폰트|화면)/.test(t) && /(크게|키워|확대|잘\s*안\s*보|작게|줄여|원래|보통)/.test(t)) return /(작게|줄여|원래|보통)/.test(t) ? 'text-normal' : 'text-big';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
-      if (inRecipes.length && (/(식단에|식단으로)/.test(t) || /(내일|모레|오늘|주말|요일|아침에|점심에|저녁에|아침으로|점심으로|저녁으로)/.test(t)) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
+      if (inRecipes.length && (/(식단에|식단으로)/.test(t) || /(내일|모레|글피|오늘|주말|요일|아침에|점심에|저녁에|아침으로|점심으로|저녁으로)/.test(t)) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
       if (/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)\s*(는|은|좀|류)?\s*(뭐\s*있|뭐\s*남|있어|있나|있니|남았)/.test(t)) return 'list-ask:fridge';
       if (inRecipes.length && /재료/.test(t) && /(장보기|사야|담아|넣어|주문)/.test(t)) return 'recipe-shop';
       if (inRecipes.length && /(하려면|만들려면|해\s*먹으려면|끓이려면)/.test(t) && /(뭐|뭘|무엇|무슨)\s*(사야|필요|있어야|더)/.test(t)) return 'recipe-can';
@@ -1652,13 +1653,13 @@
       // '식단 3일로'·'5일치로 짜줘'·'일주일 식단으로' → 식단 길이 바꾸기
       if (/(식단|메뉴)/.test(t) && /(^|\s|식단\s*)(3|5|7|삼|오|칠)\s*일\s*(치)?|사흘|닷새|일주일/.test(t) && /(로|으로|일\s*치|바꿔)/.test(t) && !inRecipes.length) return 'plan-days';
       // '오늘 저녁 바꿔줘'·'오늘 저녁 다른 걸로' → 그 끼니만 다른 요리로, '내일은 비워줘' → 그날 식단 비우기
-      if (!inRecipes.length && !inItems.length && /(오늘|내일|모레|요일)?\s*(아침|점심|저녁)\s*(은|는|도)?\s*(바꿔|바꾸|다른\s*(거|걸)\s*(로|으로)?|딴\s*거)/.test(t)) return 'plan-swap';
-      if (!inItems.length && !inShop.length && /(오늘|내일|모레|요일)\s*(아침|점심|저녁)?\s*(은|는)?\s*(비워|비우|비울)/.test(t)) return 'plan-empty';
+      if (!inRecipes.length && !inItems.length && /(오늘|내일|모레|글피|요일)?\s*(아침|점심|저녁)\s*(은|는|도)?\s*(바꿔|바꾸|다른\s*(거|걸)\s*(로|으로)?|딴\s*거)/.test(t)) return 'plan-swap';
+      if (!inItems.length && !inShop.length && /(오늘|내일|모레|글피|요일)\s*(아침|점심|저녁)?\s*(은|는)?\s*(비워|비우|비울)/.test(t)) return 'plan-empty';
       // '내일 김치찌개 먹을래'·'월요일 저녁은 불고기' → 식단에 넣기
       // '토요일 점심은 라면'·'오늘 저녁 치킨 시켜 먹을래': 레시피에 없는 메뉴도 식단 칸에 적어요(끼니를 꼭 말해야 해요)
-      if (!inRecipes.length && /^(오늘|내일|모레|((이번|다음|담)\s*주\s*)?[월화수목금토일]\s*요일)\s*(아침|점심|저녁)\s*(은|는|에|엔)?\s*([가-힣a-zA-Z]{1,8}(\s*(배달|외식))?)\s*(으로|로)?\s*(먹을래|먹을게|먹자|먹을\s*거야|할래|할게|하자|해\s*줘|정해\s*줘|시켜\s*먹을래|시켜\s*먹자|시킬래|시켜\s*줘)?\s*[.!]?$/.test(t) &&
+      if (!inRecipes.length && /^(오늘|내일|모레|글피|((이번|다음|담)\s*주\s*)?[월화수목금토일]\s*요일)\s*(아침|점심|저녁)\s*(은|는|에|엔)?\s*([가-힣a-zA-Z]{1,8}(\s*(배달|외식))?)\s*(으로|로)?\s*(먹을래|먹을게|먹자|먹을\s*거야|할래|할게|하자|해\s*줘|정해\s*줘|시켜\s*먹을래|시켜\s*먹자|시킬래|시켜\s*줘)?\s*[.!]?$/.test(t) &&
           !/(뭐|뭘|먹었|샀|버렸|원$|없|있|어때|추천|짜\s*줘|비워|빼)/.test(t)) return 'plan-free';
-      if (inRecipes.length && /(내일|모레|요일|오늘\s*(아침|점심|저녁))/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t) || (/(아침|점심|저녁)/.test(t) && /(찌개|국|탕|볶음|밥|면|구이|조림|말이|무침|전|찜|\S)(으로|로)?\s*$/.test(t))) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야|레시피|어떻게|만드는\s*법)/.test(t)) return 'plan-set';
+      if (inRecipes.length && /(내일|모레|글피|요일|오늘\s*(아침|점심|저녁))/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t) || (/(아침|점심|저녁)/.test(t) && /(찌개|국|탕|볶음|밥|면|구이|조림|말이|무침|전|찜|\S)(으로|로)?\s*$/.test(t))) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야|레시피|어떻게|만드는\s*법)/.test(t)) return 'plan-set';
 
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
       // '저녁 메뉴 없어'·'먹을 게 없어'·'메뉴 고민돼': 장보기가 아니라 요리 추천
@@ -1671,8 +1672,8 @@
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
       }
       if (/(식단|메뉴)/.test(t) && /(바꿔|다른\s*(거|걸|메뉴|요리)|딴\s*거)/.test(t) && !/(전부|다시\s*짜|새로\s*짜)/.test(t)) return 'plan-swap';
-      if (/(내일|모레|주말|[월화수목금토일]요일)/.test(t) && /(식단|메뉴|뭐\s*(해\s*)?먹|뭘\s*먹)/.test(t) && !inRecipes.length) return 'plan-what';
-      if (/(내일|모레|주말|[월화수목금토일]요일)\s*(아침|점심|저녁)\s*(은|는)?\s*(뭐야|뭐예요|뭐지|뭐니|뭐더라)/.test(t)) return 'plan-what';
+      if (/(내일|모레|글피|주말|[월화수목금토일]요일)/.test(t) && /(식단|메뉴|뭐\s*(해\s*)?먹|뭘\s*먹)/.test(t) && !inRecipes.length) return 'plan-what';
+      if (/(내일|모레|글피|주말|[월화수목금토일]요일)\s*(아침|점심|저녁)\s*(은|는)?\s*(뭐야|뭐예요|뭐지|뭐니|뭐더라)/.test(t)) return 'plan-what';
       if (/(오늘|이번)\s*(아침|점심|저녁)?\s*(식단|메뉴)/.test(t) && /(뭐|알려|어때|보여)/.test(t)) return 'plan-what';
       if (/^오늘\s*(아침|점심|저녁)\s*(은|는)?\s*(뭐야|뭐예요|뭐지|뭐니|뭐더라)/.test(t)) return 'plan-what';
       if (!inRecipes.length && /(간단한|간단히|쉬운|혼밥|혼자\s*먹을)\s*(거|것|요리|메뉴|반찬)?/.test(t) && /(뭐|있|추천|메뉴|알려)/.test(t)) return 'recommend';
@@ -1891,7 +1892,7 @@
             on: !/(빼|제외|없애)/.test(t)
           }));
         case 'plan-empty': {
-          var whole = !/(오늘|내일|모레|주말|요일|아침|점심|저녁)/.test(t);
+          var whole = !/(오늘|내일|모레|글피|주말|요일|아침|점심|저녁)/.test(t);
           return out('plan-empty', Object.assign(extra, {
             whole: whole,
             day: whole ? null : voiceDay(t, ctx.today),
