@@ -1605,3 +1605,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 식단 제목 줄 오른쪽 '다시 짜기' (끼니 고르기 줄이 넘치지 않게) */
 .view-title .title-act { margin-left: auto; font-size: .875rem; font-weight: 700; padding: 6px 12px; min-height: 34px; letter-spacing: 0; }
+
+/* 재료 줄 설명('냉장 1팩, 12.13 산')이 조각 단위로만 줄바꿈되게 */
+.item-meta .mp { white-space: nowrap; }
