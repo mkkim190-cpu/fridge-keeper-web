@@ -3934,9 +3934,12 @@
         var add = names.map(function (n) { return String(n).trim(); }).filter(function (n) { return n && !inShoppingList(n); });
         if (!add.length) { voiceSay('answer', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 이미 장보기 목록에 있어요.' : '무엇을 담을까요? 예: "장보기에 대파 추가"'); return names.length > 0; }
         closeSheet(true);
+        // '고추장 없어'인데 냉장고엔 아직 고추장이 남아 있으면: 토스트에 '냉장고 고추장 다 먹음' 버튼
+        var leftIn = cmd.low || add.length !== 1 ? [] : state.items.filter(function (it) { return C.canonical(it.name, D.SYNONYMS) === C.canonical(shopBase(add[0]) || add[0], D.SYNONYMS); });
+        var leftAct = leftIn.length === 1 ? [{ label: '냉장고 ' + leftIn[0].name + ' 다 먹음', run: function () { finishItem(leftIn[0].id, 'consumed'); } }] : [];
         commit(function () {
           add.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n.slice(0, 40), done: false, addedAt: Date.now() }); });
-        }, { msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' + (cmd.low ? ' 냉장고에는 그대로 둘게요. 다 먹으면 "다 먹었어"라고 말해 주세요.' : '') });
+        }, { extra: leftAct, msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' + (cmd.low ? ' 냉장고에는 그대로 둘게요. 다 먹으면 "다 먹었어"라고 말해 주세요.' : '') });
         return true;
       }
       case 'shop-qty': {
