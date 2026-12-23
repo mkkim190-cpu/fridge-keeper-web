@@ -1596,7 +1596,8 @@
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
       // '저녁 메뉴 없어'·'먹을 게 없어'·'메뉴 고민돼': 장보기가 아니라 요리 추천
       if (/^(오늘\s*)?(아침|점심|저녁)?\s*(메뉴|먹을\s*(게|거|것|만한\s*(게|거)))\s*(가|이)?\s*(없어|없네|없다|없음|생각\s*안\s*나|고민)/.test(t) || /^(오늘\s*)?(아침|점심|저녁)?\s*메뉴\s*(고민|정하기\s*힘들)/.test(t)) return 'recommend';
-      if (!inItems.length && (inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
+      // '대파 없어'는 냉장고에 남아 있어도 '대파 다 떨어졌어'처럼 장보기에 담아요('대파 없어?'는 위에서 찾기)
+      if ((inItems.length || inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주)|사자|사\s*올게|사\s*오라|메모|기억해|잊지\s*마|필요해|필요할|마트\s*가면)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
       }
