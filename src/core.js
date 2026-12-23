@@ -1232,7 +1232,7 @@
     var presetWords = [];
     (ctx.presets || []).forEach(function (p) { presetWords.push(p.name); (p.aliases || []).forEach(function (al) { if (String(al).length >= 2) presetWords.push(al); }); });
     var inPresets = mentionedNames(t, presetWords);
-    var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
+    var hasCount = /([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|kg|킬로|g|그램)/.test(t);
     var inRecipes = mentionedNames(t, recipeNames);
     if (!inRecipes.length) {
       // '감자로 뭐 해먹지'의 '감자로'를 '감자전'으로 고쳐 듣지 않게: 말한 재료 이름으로 시작하는 요리는 오타 맞추기에서 빼요.
@@ -1255,13 +1255,15 @@
       var list = voiceItemsText(t);
       var lines = list ? spokenToList(list, ctx.presets || [], ctx.nonFood || []) : null;
       var out = lines ? lines.split('\n').filter(Boolean).map(dropJosa) : list ? list.split(' ').filter(function (w) { return w.length >= 1 && !/^[0-9]+$/.test(w); }) : [];
-      // 말에 그대로 나온 재료 이름이 깎였으면('또띠아'→'띠아', '냉동만두가'→'만두가') 원래 이름으로 돌려놔요
-      return out.map(function (l) {
-        if (/\s/.test(l)) return l;
-        var stem = l.replace(/(이|가)$/, '');
-        var full = inPresets.filter(function (n) { return n !== l && t.indexOf(n) >= 0 && (n === stem || (n.length > l.length && n.slice(-l.length) === l) || (n.length > stem.length && n.slice(-stem.length) === stem)); })
-          .sort(function (x, y) { return y.length - x.length; })[0];
-        return full || l;
+      // 말에 그대로 나온 재료 이름이 깎였으면('또띠아'→'띠아', '냉동만두가'→'만두가') 낱말마다 원래 이름으로 돌려놔요
+      return out.map(function (line) {
+        return line.split(' ').map(function (l) {
+          if (!/[가-힣]/.test(l)) return l;
+          var stem = l.replace(/(이|가)$/, '');
+          var full = inPresets.filter(function (n) { return n !== l && t.indexOf(n) >= 0 && (n === stem || (n.length > l.length && n.slice(-l.length) === l) || (n.length > stem.length && n.slice(-stem.length) === stem)); })
+            .sort(function (x, y) { return y.length - x.length; })[0];
+          return full || l;
+        }).join(' ');
       });
     };
 
@@ -1459,7 +1461,7 @@
       // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
       if (inItems.length && /(깨졌|깨뜨렸|깨트렸|깨져\s*버렸)/.test(t) && !/(\?|나$|까$)/.test(t)) return 'waste';
       // 장보기에 있는 재료 수량 바꾸기: '대파 두 단으로 바꿔줘', '장보기 계란 두 판으로 고쳐'
-      if (inShop.length && (!inItems.length || /장보기/.test(t)) && new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)\\s*(으로|로)\\s*(바꿔|고쳐|해\\s*줘|수정|[.!]?$)').test(t)) return 'shop-qty';
+      if (inShop.length && (!inItems.length || /장보기/.test(t)) && new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)\\s*(으로|로)\\s*(바꿔|고쳐|해\\s*줘|수정|[.!]?$)').test(t)) return 'shop-qty';
       // '대파 빼고 다 샀어' → 대파만 남기고 모두 샀어요
       if (inShop.length && /빼고\s*(다|전부|모두|나머지)\s*(샀|사\s*왔|봤)/.test(t)) return 'shop-done-all';
       // '즐겨찾기에 추가해줘'처럼 요리 이름 없이 즐겨찾기만 말하면 재료로 넣지 않아요.
@@ -1482,7 +1484,7 @@
       // '사과 실온에 둬'·'감자 베란다에 놔줘' → 이미 있는 재료면 옮기기
       if (inItems.length && /(실온|상온|밖|베란다|냉장실)에\s*(둬|둬줘|놔|놔줘|놔둬|보관해|보관해줘)\s*[.!]?$/.test(t) && !/(샀|사서|사\s*왔|추가|새로)/.test(t)) return 'move';
       if (inItems.length && /(실온|상온|냉장실)\s*(으로|로)(\s*(옮겨|가|둬|넣어).*)?$/.test(t) && !/(샀|사서|사\s*왔|추가)/.test(t)) return 'move';
-      if (inItems.length && /(개수|수량)\s*\S*\s*(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|장|알|줄)?/.test(t) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
+      if (inItems.length && /(개수|수량)\s*\S*\s*(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|장|알|줄)?/.test(t) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       // 화면 다루기: '닫아줘', '냉동실 보여줘', '채소만 보여줘', '이름순으로 정렬'.
       if (/^(창\s*|화면\s*|이거\s*)?(닫아|닫기|닫을래|뒤로\s*(가|가기|가줘))/.test(t) && t.length < 12) return 'close';
       // '뒤로'·'이전 화면'·'그만'·'됐어' → 닫고 전에 보던 화면으로
@@ -1551,8 +1553,8 @@
       if (/^(다시|한\s*번\s*더)\s*(말해|얘기해|알려)|^뭐라고(요|\?)?$|^(잘\s*)?못\s*들었/.test(t)) return 'repeat';
       if (inItems.length && /이름/.test(t) && /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경)/.test(t)) return 'rename';
       // '우유 2개야'·'계란 10개예요': 지금 개수를 바로잡아요
-      if (inItems.length === 1 && /^\S+\s*(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|장|알|줄)\s*(야|이야|예요|이에요|임|있어|있음)\s*[.!]?$/.test(t)) return 'qty-set';
-      if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있|이제\s*\S*\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
+      if (inItems.length === 1 && /^\S+\s*(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|장|알|줄)\s*(야|이야|예요|이에요|임|있어|있음)\s*[.!]?$/.test(t)) return 'qty-set';
+      if (inItems.length && /(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|g|그램|kg|ml|장|알|줄)/.test(t) && (/(남았|남음|남아\s*있|이제\s*\S*\s*있)/.test(t) || /(으로|로)\s*(바꿔|고쳐|수정|해\s*줘|변경|맞춰)/.test(t)) && !/(먹|썼|버렸|샀)/.test(t)) return 'qty-set';
       if (/^(오래된|오래\s*된|묵은)\s*(거|것|재료)/.test(t)) return 'alerts';
       if (inRecipes.length && /(재료\s*(는|가|가\s*)?\s*(뭐|뭔|알려|말해|목록)|뭐\s*들어가|들어가는\s*(거|재료))/.test(t) && !/(장보기|담아|넣어\s*줘)/.test(t)) return 'recipe';
       if (!inRecipes.length && (inItems.length || inPresets.length) && /^\S+\s*(요리|반찬|레시피)$/.test(t)) return 'recommend-with';
@@ -1734,7 +1736,7 @@
       if (intent === 'eat-out') { var eoW = (t.match(/^(\S+?)\s*(을|를)?\s*(시켜|시켰|주문|사\s*먹|배달|외식|먹고)/) || [])[1]; return out('eat-out', Object.assign(extra, { name: inRecipes[0] || (eoW && !/^(저녁|점심|아침|오늘|어제|밖에서|밖|야식)$/.test(eoW) ? eoW : null) })); }
       if (intent === 'shop-qty') {
         var KNQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
-        var qm = t.match(new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)'));
+        var qm = t.match(new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)'));
         var unitQ = qm[2] === '키로' ? 'kg' : qm[2] === '그램' ? 'g' : qm[2];
         return out('shop-qty', Object.assign(extra, { names: inShop.slice(0, 1), qtyText: (KNQ[qm[1]] || qm[1]) + unitQ }));
       }
@@ -1811,7 +1813,7 @@
             if (intent === 'eat' && /꺼냈/.test(t)) extra.took = true;
             // 고기 '한 근'(600g)·'반 근'(300g), '2키로'(kg)
             var geunM = t.match(/(^|\s)([0-9]+(?:\.[0-9]+)?|한|두|세|네|반)\s*근(\s|$)/), kgM = t.match(/([0-9]+(?:\.[0-9]+)?)\s*(키로|킬로|kg)/i);
-            var cm = geunM || kgM ? null : t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
+            var cm = geunM || kgM ? null : t.match(/([0-9]+(?:\.[0-9]+)?|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
             if (geunM) { extra.amount = geunM[2] === '반' ? 300 : (/^[0-9]/.test(geunM[2]) ? parseFloat(geunM[2]) : KO_NUM[geunM[2]]) * 600; extra.amountUnit = 'g'; }
             else if (kgM) { extra.amount = parseFloat(kgM[1]); extra.amountUnit = 'kg'; }
             else if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : KO_NUM[cm[1]]; extra.amountUnit = cm[2]; if (extra.amount && new RegExp(cm[0] + '\\s*반(\\s|$)').test(t)) extra.amount += 0.5; }
@@ -1928,7 +1930,7 @@
           return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난)/.test(t) ? 'expired' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관|(상온|실온|밖|냉장고|냉장실|베란다)에\s*(둬도|놔도|두어도))/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있|얼마\s*남았)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
-          var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|g|그램|kg|ml|장|알|줄)/);
+          var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|g|그램|kg|ml|장|알|줄)/);
           if (!qm) {
             var qn = t.match(/(\d+(?:\.\d+)?|하나|한|두|세|네|다섯)/);
             if (!qn) return out('unknown', extra);
@@ -2246,7 +2248,7 @@
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
     else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*개\s*$/i))) r.count = +m[1];
     // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
-    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|판|줄|망|박스|포대)\s*$/i))) { r.count = +m[1]; r.countUnit = m[2]; }
+    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|망|박스|포대)\s*$/i))) { r.count = +m[1]; r.countUnit = m[2]; }
     // '두부 2모 반' → 2.5
     else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(?:개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|줄)\s*반\s*$/i))) r.count = +m[1] + 0.5;
     // 계란 '한 판'·'2판'·'반판' → 30개씩(판은 거의 계란이에요)
