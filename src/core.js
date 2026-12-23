@@ -1781,7 +1781,7 @@
           var addExp = /(까지|기한)/.test(t) && ctx.today ? parseSpokenDate(t, ctx.today) : null;
           if (addExp) {
             extra.expiresAt = addExp;
-            lines = lines.map(function (l) { return String(l).replace(/\s*(유통\s*기한|소비\s*기한|기한)?\s*(은|는|이|:)?\s*((이번|다음|담)\s*주\s*)?([월화수목금토일]\s*요일|오늘|내일|모레|글피|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*일(?=\s*까지)|(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)\s*(뒤|후)|일주일|이틀|사흘|나흘|열흘|보름)\s*(까지|뒤|후)?(야|이야)?/g, ' ').replace(/\s*(유통\s*기한|소비\s*기한|기한)\s*$/, '').replace(/\s+((둘|셋|넷)\s*다|모두|전부|다)\s*$/, '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+            lines = lines.map(function (l) { return String(l).replace(/\s*(유통\s*기한|소비\s*기한|기한)?\s*(은|는|이|:)?\s*((이번|다음|담)\s*주\s*)?([월화수목금토일]\s*요일|오늘|내일|모레|글피|(이번\s*|다음\s*|담\s*)?주말|연말|(이달|이번\s*달|월)\s*말|크리스마스|성탄절|새해|신정|(다음|담)\s*달\s*\d{1,2}\s*일|\d{1,2}\s*[./ ]\s*\d{1,2}(?=\s*(까지|$))|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*일(?=\s*까지)|(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)\s*(뒤|후)|일주일|이틀|사흘|나흘|열흘|보름)\s*(까지|뒤|후)?(야|이야)?/g, ' ').replace(/\s*(유통\s*기한|소비\s*기한|기한)\s*$/, '').replace(/\s+((둘|셋|넷)\s*다|모두|전부|다)\s*$/, '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
           }
           if (!lines.length) return out('add-open', extra);
           // '양파 한 망'·'귤 두 박스' → 숫자로, '10키로' → 10kg, 고기 '한 근' → 600g('반 근' 300g)
@@ -1832,7 +1832,7 @@
           if (!inItems.length && (intent === 'eat' || intent === 'waste')) {
             names = names.map(function (n) {
               return String(n).replace(/\s*(다\s*)?(마셨어요?|마셨다|먹었어요?|먹었다|버렸어요?|버렸다|썼어요?)$/, '')
-                .replace(/\s*([0-9]+(\.[0-9]+)?|반)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|컵|잔|판)?$/, '').trim();
+                .replace(/\s*([0-9]+(\.[0-9]+)?|반)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|덩이|조각|알|컵|잔|판)?$/, '').trim();
             }).filter(Boolean);
           }
           if (!names.length && intent !== 'search') return out(intent, Object.assign(extra, { names: [] }));
