@@ -1244,7 +1244,7 @@
       '<span class="hero-face" aria-hidden="true">' + faceSvg(faceMood(sum, attention)) + '</span></div>' +
       '<div class="stats3" role="group" aria-label="상태로 거르기">' +
       tile('expired', sum.expired, '기한 지남', 'm-bad') +
-      tile('attention', attention, soonDays() + '일 안에 먹기', 'm-warn') +
+      tile('attention', attention, '곧 끝나요', 'm-warn') +
       tile('all', sum.total, '전체 재료', 'm-all') +
       '</div>';
     if (items.length) {
