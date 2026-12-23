@@ -1000,6 +1000,14 @@
   /* ---------- 새로 생긴 기능 ---------- */
 
   var APP_VERSION = '0.31';
+  // 보여 주는 버전은 빌드가 붙인 '?v=0.31.91'에서 읽어요(없으면 APP_VERSION).
+  var SHOW_VERSION = (function () {
+    try {
+      var sc = document.querySelector('script[src*="app.js"]');
+      var m = sc && sc.getAttribute('src').match(/[?&]v=([0-9.]+)/);
+      return m ? m[1] : APP_VERSION;
+    } catch (e) { return APP_VERSION; }
+  })();
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
@@ -2971,7 +2979,7 @@
       '</div></div>';
 
     html += '</details>';
-    html += '<p class="hint"><button class="link-btn" data-action="news-open">냉장고지기 ' + APP_VERSION + '</button> ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
+    html += '<p class="hint"><button class="link-btn" data-action="news-open">냉장고지기 ' + SHOW_VERSION + '</button> ' + infoTip('보관 기간 추천값은 일반적인 가정 보관 기준의 대략값이에요. 포장지 표시가 우선이에요.', '보관 기간 안내') + ' · <a href="' + WEB_BASE + 'privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · <a href="' + WEB_BASE + 'terms.html" target="_blank" rel="noopener">이용약관</a></p>';
 
     return sheetFrame('설정', html, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
