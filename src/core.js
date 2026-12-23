@@ -1056,8 +1056,15 @@
     [/(파스타|스파게티)/, 540, '파스타'], [/(소면|국수)/, 240, '국수'], [/만두/, 420, '만두'], [/(고구마|옥수수)/, 1800, '찐 고구마·옥수수'], [/감자\s*(삶|찌)/, 1500, '삶은 감자'], [/(밥\s*뜸|뜸\s*들)/, 600, '밥 뜸']
   ];
   var FOOD_TIMER_RE = /(라면|반숙|완숙|계란\s*삶|달걀\s*삶|삶은\s*계란|파스타|스파게티|소면|국수|만두|고구마|옥수수|감자\s*(삶|찌)|밥\s*뜸|뜸\s*들)/;
+  // '고추가 없어'의 '추가'는 '넣어 줘'가 아니에요: 다른 글자에 붙은 '추가'는 지우지 않아요
+  function voiceVerbGap(m) {
+    var str = arguments[arguments.length - 1], at = arguments[arguments.length - 2];
+    if (/^추가/.test(m) && at > 0 && /[가-힣]/.test(str.charAt(at - 1))) return m;
+    return ' ';
+  }
+
   function voiceItemsText(text) {
-    var s = String(text || '').replace(VOICE_FILLER, '$1').replace(VOICE_VERBS, ' ').replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
+    var s = String(text || '').replace(VOICE_FILLER, '$1').replace(VOICE_VERBS, voiceVerbGap).replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.replace(/(^|\s)반만(?=\s|$)/g, '$1').replace(/(하나|둘|셋)만(?=\s|$)/g, '$1').replace(/(^|\s)하나(?=\s|$)/g, '$1 1개').replace(/([가-힣]{2,})(를|을)(?=\s|$)/g, '$1');
     for (var k = 0; k < 3; k++) s = s.replace(VOICE_NOISE, '$1');
     return s.replace(/\s+/g, ' ').trim();
@@ -1587,6 +1594,8 @@
       if (inRecipes.length && /(내일|모레|요일)/.test(t) && (/(먹을래|먹자|먹을게|먹을\s*거야|할게|하자)/.test(t) || /(은|는)\s*\S+$/.test(t) || (/(아침|점심|저녁)/.test(t) && /(찌개|국|탕|볶음|밥|면|구이|조림|말이|무침|전|찜|\S)(으로|로)?\s*$/.test(t))) && !/(먹었|해\s*먹었|만들었|어때|있어|뭐야)/.test(t)) return 'plan-set';
 
       if ((inItems.length || inPresets.length) && /(없어|없나|없니)\s*\?\s*$/.test(raw)) return 'search';
+      // '저녁 메뉴 없어'·'먹을 게 없어'·'메뉴 고민돼': 장보기가 아니라 요리 추천
+      if (/^(오늘\s*)?(아침|점심|저녁)?\s*(메뉴|먹을\s*(게|거|것|만한\s*(게|거)))\s*(가|이)?\s*(없어|없네|없다|없음|생각\s*안\s*나|고민)/.test(t) || /^(오늘\s*)?(아침|점심|저녁)?\s*메뉴\s*(고민|정하기\s*힘들)/.test(t)) return 'recommend';
       if (!inItems.length && (inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈|예산)/.test(t)) return 'shop-add';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주)|사자|사\s*올게|사\s*오라|메모|기억해|잊지\s*마|필요해|필요할|마트\s*가면)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
