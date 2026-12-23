@@ -6069,6 +6069,17 @@
   });
 
   window.addEventListener('scroll', function () { if (tipOpen) hideTip(); }, true);
+  // 아래로 내리는 동안엔 '재료 넣기' 버튼을 동그란 +로 줄여 재료 줄을 덜 가려요. 위로 올리면 다시 펼쳐요.
+  (function () {
+    var lastY = window.scrollY || 0, fabEl = document.getElementById('fab');
+    window.addEventListener('scroll', function () {
+      if (!fabEl) return;
+      var y = window.scrollY || 0;
+      if (y > 120 && y > lastY + 4) fabEl.classList.add('fab-mini');
+      else if (y < lastY - 4 || y < 120) fabEl.classList.remove('fab-mini');
+      lastY = y;
+    }, { passive: true });
+  })();
   window.addEventListener('resize', function () { if (tipOpen) hideTip(); });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && scan) { e.preventDefault(); stopScan(); return; }

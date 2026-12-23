@@ -1608,3 +1608,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 재료 줄 설명('냉장 1팩, 12.13 산')이 조각 단위로만 줄바꿈되게 */
 .item-meta .mp { white-space: nowrap; }
+
+/* 내리는 동안 줄어드는 '재료 넣기' 버튼 */
+.fab .fab-label { display: inline-block; max-width: 8em; overflow: hidden; white-space: nowrap; transition: max-width .2s ease, opacity .15s ease; }
+.fab { transition: padding .2s ease, gap .2s ease; }
+.fab.fab-mini { padding: 15px; gap: 0; }
+.fab.fab-mini .fab-label { max-width: 0; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .fab, .fab .fab-label { transition: none; } }
