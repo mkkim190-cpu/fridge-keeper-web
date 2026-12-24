@@ -3672,6 +3672,12 @@
           }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') });
           return true;
         }
+        // '계란 여러 개 먹었어'처럼 몇 개인지 모르면 다 지우지 말고 물어봐요.
+        if (cmd.vague && picked.length === 1 && Number(picked[0].qty) > 1) {
+          var vq = picked[0];
+          voiceSay('answer', '🤔 ' + esc(vq.name) + C.josa(vq.name, '을', '를') + ' 몇 ' + esc(vq.unit || '개') + ' ' + (action === 'wasted' ? '버렸는지' : '먹었는지') + ' 말해 주세요. 지금 ' + esc(C.formatQty(vq.qty, vq.unit)) + ' 있어요. 예: "' + esc(vq.name) + ' 2' + esc(vq.unit || '개') + ' ' + (action === 'wasted' ? '버렸어' : '먹었어') + '"', { say: '몇 ' + (vq.unit || '개') + ' ' + (action === 'wasted' ? '버렸는지' : '먹었는지') + ' 말해 주세요.' });
+          return true;
+        }
         // 일부만 먹었으면 그만큼만 줄여요.
         if ((cmd.amount || cmd.half || cmd.little || cmd.frac) && picked.length === 1) {
           var one = picked[0];
