@@ -3686,6 +3686,8 @@
             voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요.', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
             return true;
           }
+          // '두부 반 모 먹었어'인데 두부가 '모'로 적혀 있으면 남은 것의 반이 아니라 0.5모만 줄여요.
+          if (cmd.half && cmd.halfUnit && unitOf(cmd.halfUnit) === unitOf(one.unit)) { cmd.half = false; cmd.amount = 0.5; cmd.amountUnit = one.unit; }
           var use = cmd.half ? Number(one.qty) / 2 : cmd.frac ? Math.round(Number(one.qty) * cmd.frac * 100) / 100 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
