@@ -1345,6 +1345,12 @@
       // '썼나'·'샀니'처럼 받침 ㅆ으로 끝난 말 + 나/니/냐도 묻는 말이에요.
       var qm2 = t.match(/([가-힣])(나|니|냐)(요)?\s*$/);
       if (qm2 && (qm2[1].charCodeAt(0) - 0xAC00) % 28 === 20) strongQ = true;
+      if (/^(eat|waste|freeze|move)$/.test(r.intent)) {
+        // '두부 버릴 뻔했어' → 버리지 않았어요, 그대로 둬요.
+        if (/뻔\s*(했|하다|함)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
+        // '두부 안 상했어'·'안 얼렸어'·'다 먹진 않았어' → 바꾸지 말고 지금 있는 걸 알려 줘요.
+        if (/(^|\s)안\s*(얼렸|상했|옮겼|버렸|먹었|썼|마셨)|(먹|버리|쓰|얼리|마시)(진|지는)\s*않|(먹|버리|쓰|얼리|마시)지\s*않았/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
+      }
       if (/^(eat|waste)$/.test(r.intent)) {
         // '두부 언제 먹었지'·'누가 먹었어'·'먹었는지 모르겠어' → 지우지 말고 지금 있는 걸 알려 줘요.
         if (/(언제|누가|누구|어디서)\s*(다\s*)?(먹|썼|쓰|마셨|버렸)|(먹었|썼|마셨|버렸)는지\s*(모르|기억|헷갈)/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
