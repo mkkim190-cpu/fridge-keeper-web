@@ -1326,6 +1326,15 @@
       if (!change) return r;
       var strongQ = /\?\s*$/.test(raw) || /까(요)?\s*$/.test(t) || /(었|았|했|였|됐|는|었는|했는)(나|니|냐)(요)?\s*$/.test(t);
       var weakQ = /(야|도)\s*(돼|되|될까|되나|하나|할까)(요)?\s*$/.test(t);
+      // '썼나'·'샀니'처럼 받침 ㅆ으로 끝난 말 + 나/니/냐도 묻는 말이에요.
+      var qm2 = t.match(/([가-힣])(나|니|냐)(요)?\s*$/);
+      if (qm2 && (qm2[1].charCodeAt(0) - 0xAC00) % 28 === 20) strongQ = true;
+      if (/^(eat|waste)$/.test(r.intent)) {
+        // '두부 언제 먹었지'·'누가 먹었어'·'먹었는지 모르겠어' → 지우지 말고 지금 있는 걸 알려 줘요.
+        if (/(언제|누가|누구|어디서)\s*(다\s*)?(먹|썼|쓰|마셨|버렸)|(먹었|썼|마셨|버렸)는지\s*(모르|기억|헷갈)/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
+        // '먹었나 봐'·'먹었던 것 같아'·'먹었을걸' → 확실하지 않으니 먼저 물어봐요.
+        if (/(나\s*봐|던\s*(것|거)\s*같|(은|을|ㄴ)?\s*(것|거)\s*같아|을걸|았을걸|었을걸|을\s*거야)\s*[.!~]*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
+      }
       // '콩나물 안 사도 돼'는 묻는 말이 아니라 빼라는 말이에요.
       if (r.intent === 'shop-remove' && /안\s*사도\s*(돼|되)/.test(t) && !strongQ) return r;
       if (strongQ || (weakQ && !/^(add|shop-add)$/.test(r.intent))) return { intent: 'confirm', text: raw, cmd: r };
