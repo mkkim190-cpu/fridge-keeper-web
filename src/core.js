@@ -1613,6 +1613,8 @@
       if (!inRecipes.length && (inItems.length || inPresets.length) && /^\S+\s*(요리|반찬|레시피)$/.test(t)) return 'recommend-with';
       if (/(어제|그제|지난\s*번|최근|요즘)\s*(뭐|뭘)\s*(해\s*)?(먹었|만들었|요리했)/.test(t)) return 'nav:stats';
       if (/(다이어트|살\s*빼는|건강한)\s*(메뉴|요리|식단|반찬|거)/.test(t)) return 'recommend';
+      // '저녁 메뉴 정해 줘'·'메뉴 골라 줘' → 추천
+      if (/^((오늘|내일)\s*)?(아침|점심|저녁|야식|간식)?\s*(메뉴|요리|반찬)\s*(좀\s*)?(정해|골라|뽑아|찍어)\s*(줘|주세요|봐|줄래)?\s*[.!?？]*$/.test(t)) return 'recommend';
       if (/장보기\s*(목록)?\s*(만들어|짜\s*줘|채워)/.test(t)) return 'plan-shop';
       if (!inItems.length && /(버려야|먹어야|치워야)\s*(할|하는|될|돼|되는)\s*(거|것|게|재료)/.test(t)) return 'alerts';
       if (/^(잘\s*자|굿\s*나잇|좋은\s*밤|잘\s*있어|바이|빠이)/.test(t) && t.length <= 10) return 'chat';
