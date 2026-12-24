@@ -4478,7 +4478,8 @@
           move: cn + ' 옮길까요?', 'shop-remove': '장보기에서 ' + cn + ' 뺄까요?', 'shop-done': cn + ' 산 걸로 표시할까요?', 'shop-done-all': '장보기를 모두 산 걸로 표시할까요?',
           'shop-clear': '장보기 목록을 비울까요?', 'plan-empty': '식단을 지울까요?', 'plan-clear': '식단을 지울까요?', cook: cn + ' 요리한 걸로 적을까요?',
           undo: '방금 한 걸 되돌릴까요?', add: '냉장고에 ' + cn + ' 넣을까요?', 'shop-add': '장보기에 ' + cn + ' 담을까요?', 'waste-expired': '기한 지난 재료를 모두 버린 걸로 적을까요?',
-          timer: '타이머를 끌까요?', 'qty-set': cn + ' 개수를 고칠까요?', rename: cn + ' 이름을 바꿀까요?', expiry: cn + ' 기한을 바꿀까요?'
+          timer: '타이머를 끌까요?', 'qty-set': cn + ' 개수를 고칠까요?', rename: cn + ' 이름을 바꿀까요?', expiry: cn + ' 기한을 바꿀까요?',
+          'plan-set': (function () { var dw = cc.day === 0 ? '오늘' : cc.day === 1 ? '내일' : cc.day === 2 ? '모레' : ''; var mw = { breakfast: '아침', lunch: '점심', dinner: '저녁' }[cc.meal] || ''; return (dw || mw ? (dw + ' ' + mw).trim() + ' 메뉴를 ' : '식단에 ') + (cn || '그 요리') + (dw || mw ? C.josa(cn || '요리', '으로', '로') + ' 정할까요?' : C.josa(cn || '요리', '을', '를') + ' 넣을까요?'); })()
         }[cc.intent] || '그렇게 할까요?';
         ui.pendingCmd = cc;
         voiceSay('answer', '<p class="voice-head">🤔 ' + esc(cq.replace(/^\s+/, '')) + '</p>', { buttons: [['voice-confirm', '✅ 네, 해 주세요', '']], say: cq });

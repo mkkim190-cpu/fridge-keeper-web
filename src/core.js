@@ -1322,6 +1322,25 @@
       if (!/잊지\s*(마|말아)/.test(t) && /(지|하지|치우지)\s*(마|말아|말고)(요|세요|줘|라)?\s*[.!~]*$/.test(t) || /(안\s*해도|않아도)\s*(돼|되)(요)?\s*[.!~]*$/.test(t)) {
         return { intent: 'chat', kind: 'nevermind', text: raw };
       }
+      // 식단: '내일 저녁 김치찌개 할까'·'넣었나'·'싫어'·'누가 넣었어'·'비었나'처럼 묻거나 아니라는 말이면 식단을 바꾸지 않아요.
+      var planWhat = function () {
+        var pm = t.match(/^(.*?(아침|점심|저녁|야식|간식))/);
+        var w = pm ? parseVoiceCommand(pm[1] + ' 뭐야', ctx) : null;
+        return w && w.intent === 'plan-what' ? Object.assign({}, w, { text: raw }) : { intent: 'plan-week', text: raw };
+      };
+      // '김치찌개 말고 된장찌개로 해 줘' → 뒤에 말한 요리로
+      if (r.intent === 'plan-set' && /\S+\s*(은|는)?\s*말고\s+\S+/.test(t) && !/말고\s*[.!~]*$/.test(t)) {
+        var sw = parseVoiceCommand(raw.replace(/\S+\s*(은|는)?\s*말고\s+/, ''), ctx);
+        if (sw && sw.intent === 'plan-set' && sw.recipeId) return Object.assign({}, sw, { text: raw });
+      }
+      if (/^(plan-set|plan-free|plan-swap|cook|recommend|search)$/.test(r.intent) && /(아침|점심|저녁|야식|간식)/.test(t) && (r.intent !== 'search' || (ctx.recipes || []).some(function (rc) { return t.indexOf(rc.name) >= 0; }))) {
+        if (/(누가|누구)\s*(넣|정했|바꿨)|(비었|비어\s*있)(나|니|어)?\s*[?？]?\s*$|뭐였(지|더라|어)?\s*[?？]?\s*$|(넣었|정했|했)(나|던가|니)\s*[?？]?\s*$|정했던가/.test(t)) return planWhat();
+        if (r.intent !== 'recommend') {
+          if (/뻔\s*(했|하다)|(싫어|싫다|싫은데|별로야|별로|말고)\s*[.!~]*$/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
+          if (/(나\s*봐|던\s*(것|거)\s*같|(것|거)\s*같아|을걸)\s*[.!~]*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
+          if (/(까|까요|나|니|냐)\s*[?？]?\s*$|[?？]\s*$|(해도|넣어도|먹어도)\s*(돼|되|될까|되나)/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
+        }
+      }
       var bigClear = /^(shop-clear|shop-done-all|plan-clear|plan-empty|waste-expired)$/.test(r.intent) || (r.intent === 'timer' && r.op === 'cancel');
       if (bigClear) {
         // '장보기 지워졌어'·'식단 왜 지워졌어'·'사라졌어' → 시키는 말이 아니에요.
