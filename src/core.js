@@ -1445,6 +1445,17 @@
         if (/어떻게\s*(얼려|얼리|보관|둬|해동)/.test(t)) return { intent: 'item-ask', ask: 'freeze', text: raw, names: r.names || [] };
         if (/(놓을걸|둘걸|놔둘걸|할걸)\s*[.!~]*$/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
       }
+      // '이거 샀어'·'먹을 거 샀어'·'작은 거 샀어'·'그거 사야 돼' → '이거'·'거'라는 재료를 만들지 말고 어떤 재료인지 물어봐요.
+      if (r.intent === 'add' || r.intent === 'shop-add') {
+        var PH = /^(이거|그거|저거|이것|그것|저것|요거|거|것|걸|뭐|뭘|무언가|뭔가|작은|큰|마실|먹을|이것저것|여러\s*개|몇\s*개|좀|다|전부)$/;
+        var key = r.intent === 'add' ? 'lines' : 'names';
+        var arr = (r[key] || []).map(function (l) { return typeof l === 'string' ? l : (l && l.name) || ''; });
+        if (arr.length && arr.some(function (n) { return PH.test(n.trim()); })) {
+          var keep = (r[key] || []).filter(function (l, i) { return !PH.test(arr[i].trim()); });
+          if (!keep.length) return { intent: 'chat', kind: 'which', text: raw, example: r.intent === 'add' ? '두부 샀어' : '두부 장보기에 담아 줘' };
+          var o = {}; o[key] = keep; r = Object.assign({}, r, o);
+        }
+      }
       // '냉장고에 있는 거 다 버려' → 이름이 '있는 거 다 버려'가 되지 않게: 어떤 재료인지 물어보기
       if (/^(eat|waste|freeze|move)$/.test(r.intent) && (r.names || []).some(function (n) { return /(있는|남은)\s*(거|것)/.test(n); })) {
         r = Object.assign({}, r, { names: (r.names || []).filter(function (n) { return !/(있는|남은)\s*(거|것)/.test(n); }) });
