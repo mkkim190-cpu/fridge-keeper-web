@@ -1330,6 +1330,11 @@
       if (!/잊지\s*(마|말아)/.test(t) && /(지|하지|치우지)\s*(마|말아|말고)(요|세요|줘|라)?\s*[.!~]*$/.test(t) || /(안\s*해도|않아도)\s*(돼|되)(요)?\s*[.!~]*$/.test(t)) {
         return { intent: 'chat', kind: 'nevermind', text: raw };
       }
+      // 기한·개수: '우유 기한 내일까지 맞아' → 지금 기한 알려 주기, '내일까지일걸'·'인 것 같아'·'3개 남았을걸' → 먼저 물어보기('내일까지래'는 적힌 대로 바꿔요)
+      if (r.intent === 'expiry' || r.intent === 'qty-set' || r.intent === 'rename') {
+        if (/맞(아|지|나|니|죠)\s*[?？]?\s*$/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
+        if (/(일걸|을걸|ㄹ걸|(것|거)\s*같아|나\s*봐)\s*[.!~]*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
+      }
       // 가계부: '배달 만 원 썼나'·'쓴 것 같아'·'안 썼어'·'치킨 2만원이래' 같은 말은 바로 적지 않아요.
       if (r.intent === 'spend' || r.intent === 'budget') {
         if (/뻔\s*(했|하다)|(^|\s)안\s*썼|쓴\s*(거|게)\s*아니|(쓰|하)면\s*안\s*(돼|되)|쓰지\s*(마|말)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
