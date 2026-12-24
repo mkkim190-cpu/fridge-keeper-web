@@ -1838,6 +1838,8 @@
           lines = lines.map(function (l) { return l.replace(/\s+(둘게|둬|뒀어|놔둘게|놔|넣어둘게|넣어\s*둘게)$/, '').replace(/^먹다\s+남은\s+/, '남은 '); });
           var eggByPan = (ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '판'; });
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
+          // '대파 사서 실온에 둘게' → 장소를 뺀 뒤 남은 '사서'도 이름에서 빼요
+          lines = lines.map(function (l) { return String(l).replace(/\s+(사서|사\s*와서|사다가|사\s*가지고)$/, ''); }).filter(Boolean);
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : (intent === 'search' && inPresets.length) ? inPresets.slice() : namesFor();
