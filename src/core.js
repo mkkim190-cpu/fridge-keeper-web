@@ -1166,7 +1166,8 @@
       .replace(/찌게/g, '찌개').replace(/복음/g, '볶음')
       // 높임 말끝을 반말로 맞춰요: '샀습니다'→'샀어', '없어요'→'없어', '할게요'→'할게'
       .replace(/([가-힣])습니다(\s*[.!~]*)$/, function (m, ch, tail) { return ((ch.charCodeAt(0) - 0xac00) % 28) === 20 ? ch + '어' + tail : m; })
-      .replace(/([가-힣])(죠|지요)(\s*[.!~?？]*)$/, '$1지$3') // '아직 있죠?'·'있지요?' → '있지?'
+      .replace(/([가-힣])(죠|지요)(\s*[.!~?？]*)$/, '$1지$3')
+      .replace(/(샀|왔|먹었|버렸|넣었|썼|얼렸|담았|꺼냈|다\s*먹었)다(\s*[.!~]*)$/, '$1어$2') // '대파 샀다' → '대파 샀어' // '아직 있죠?'·'있지요?' → '있지?'
       .replace(/(어|아|해|와|줘|돼|워|게|봐|져|려)요(\s*[.!~?]*)$/, '$1$2');
     // '열두 개', '삼십 개', '스무 개' → '12개'처럼 숫자로 바꿔 두면 모든 명령이 같은 수를 읽어요.
     t = t.replace(BIG_NUM_UNIT, function (m, pre, n) { var v = bigKoNum(n); return v ? pre + v : m; });
@@ -1323,6 +1324,8 @@
     }
 
     function detect() {
+      // 마트에서 '대파 장바구니에 담았어' → 장보기에서 체크('대파 장바구니에'라는 재료로 넣던 것)
+      if (inShop.length && /(장바구니|카트)\s*에\s*(담았|넣었|담음|넣음)/.test(t) && !/[?？]/.test(t)) return 'shop-done';
       // '대파 샀는데 모레까지야'·'양파 사 왔어 유통기한 3일' → 넣기(기한 말을 묻는 말로 듣던 것)
       if ((inPresets.length || inItems.length) && /(샀|사\s*왔|사왔|사\s*옴)/.test(t) && /(까지|기한|(일주일|하루|이틀|사흘|열흘|보름|한\s*달|[0-9]+\s*일)\s*(정도\s*)?(가(\s|$)|간대|간다))/.test(t) && !/[?？]|(언제|몇|얼마|뭐|어디|버렸|먹었|썼|장보기|레시피)/.test(t)) return 'add';
       // '대파 냉동으로 바꿔줘'·'두부 냉장실로 바꿔' → 보관 장소 바꾸기(새 재료 '대파 으로 바꿔'로 넣던 것)
@@ -1841,7 +1844,7 @@
           var eggByPan = (ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '판'; });
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           // '대파 사서 실온에 둘게' → 장소를 뺀 뒤 남은 '사서'도 이름에서 빼요
-          lines = lines.map(function (l) { return String(l).replace(/\s+(사서|사\s*와서|사다가|사\s*가지고)$/, ''); }).filter(Boolean);
+          lines = lines.map(function (l) { return String(l).replace(/\s+(장바구니|카트)\s*에$/, '').replace(/\s+(사서|사\s*와서|사다가|사\s*가지고)$/, ''); }).filter(Boolean);
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : (intent === 'search' && inPresets.length) ? inPresets.slice() : namesFor();
