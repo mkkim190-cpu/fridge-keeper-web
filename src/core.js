@@ -2012,7 +2012,7 @@
           if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
           if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
-          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
+          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|공기|컵|덩이|조각|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
