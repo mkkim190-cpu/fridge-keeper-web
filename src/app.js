@@ -3921,6 +3921,20 @@
             nm0 + C.josa(nm0, '은', '는') + ' ' + C.formatQty(rows[0].qty, rows[0].unit) + ' 있어요.';
         }
         if (head && /(언제|기한|며칠|몇|얼마|많이|까지)/.test(srcT)) say = head;
+        // 재료를 여럿 물으면('시금치랑 애호박 있어?') 재료마다 한 마디씩, 없는 건 없다고 말해요.
+        var askedNames = names.filter(function (n, i) { return n && names.indexOf(n) === i; });
+        if (askedNames.length > 1) {
+          var partsS = [], missS = [];
+          askedNames.forEach(function (n) {
+            var g = itemsByName(n);
+            if (!g.length) { missS.push(n); return; }
+            var gSame = g.every(function (x) { return x.unit === g[0].unit; });
+            var gTot = g.reduce(function (sum, x) { return sum + (Number(x.qty) || 0); }, 0);
+            partsS.push(g[0].name + ' ' + (gSame ? C.formatQty(gTot, g[0].unit) : g.length + '개'));
+          });
+          head = (partsS.length ? partsS.join(', ') + ' 있어요.' : '') + (missS.length ? (partsS.length ? ' ' : '') + missS.join(', ') + C.josa(missS[missS.length - 1], '은', '는') + ' 없어요.' : '');
+          say = head;
+        }
         voiceSay('answer', '<p class="voice-head">' + esc(head) + '</p><ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
           var left = C.daysLeft(x, today);
           return '<li>' + esc(emojiFor(x) + ' ' + x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +

@@ -1871,6 +1871,15 @@
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : (intent === 'search' && inPresets.length) ? inPresets.slice() : namesFor();
+          // '시금치랑 버터 있어?': 냉장고에 없는 재료(버터)도 같이 물어본 거예요 → 없다고 말할 수 있게 넣어 둬요(말한 순서대로)
+          if (intent === 'search' && inItems.length && inPresets.length) {
+            var sameAs = function (pn, n) {
+              if (n.indexOf(pn) >= 0 || pn.indexOf(n) >= 0) return true;
+              return (ctx.presets || []).some(function (p) { var all = [p.name].concat(p.aliases || []); return all.indexOf(pn) >= 0 && all.some(function (k) { return k === n || n.indexOf(k) >= 0; }); });
+            };
+            var extraP = inPresets.filter(function (pn) { return !inItems.some(function (n) { return sameAs(pn, n); }); });
+            if (extraP.length) names = inItems.concat(extraP).sort(function (x, y) { return t.indexOf(x) - t.indexOf(y); });
+          }
           // 모르는 재료를 물으면 묻는 말끝('언제까지야'·'어디 있어'·'얼마나 남았어')을 이름에서 떼요
           if (intent === 'search' && !inItems.length && !inPresets.length) {
             names = names.map(function (n) { return String(n).replace(/\s*(유통\s*기한|소비\s*기한|기한)?\s*(언제\s*까지\S*|언제\S*|어디\S*|얼마나|몇\s*\S+)(\s+\S+)*$/, '').replace(/\s*(있어|있나|있니|있었나|남았어|있지)\S*$/, '').trim(); }).filter(Boolean);
