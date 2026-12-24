@@ -1403,6 +1403,10 @@
         if (/어떻게\s*(얼려|얼리|보관|둬|해동)/.test(t)) return { intent: 'item-ask', ask: 'freeze', text: raw, names: r.names || [] };
         if (/(놓을걸|둘걸|놔둘걸|할걸)\s*[.!~]*$/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
       }
+      // '냉장고에 있는 거 다 버려' → 이름이 '있는 거 다 버려'가 되지 않게: 어떤 재료인지 물어보기
+      if (/^(eat|waste|freeze|move)$/.test(r.intent) && (r.names || []).some(function (n) { return /(있는|남은)\s*(거|것)/.test(n); })) {
+        r = Object.assign({}, r, { names: (r.names || []).filter(function (n) { return !/(있는|남은)\s*(거|것)/.test(n); }) });
+      }
       if (/^(eat|waste|freeze|move)$/.test(r.intent)) {
         // '두부 언제 먹었지'·'누가 먹었어'·'먹었는지 모르겠어' → 지우지 말고 지금 있는 걸 알려 줘요.
         if (/(언제|누가|누구|어디서)\s*(다\s*)?(먹|썼|쓰|마셨|버렸|얼렸|옮겼|넣었)|(먹었|썼|마셨|버렸|얼렸|옮겼)는지\s*(모르|기억|헷갈)/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
