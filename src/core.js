@@ -1322,6 +1322,20 @@
       if (!/잊지\s*(마|말아)/.test(t) && /(지|하지|치우지)\s*(마|말아|말고)(요|세요|줘|라)?\s*[.!~]*$/.test(t) || /(안\s*해도|않아도)\s*(돼|되)(요)?\s*[.!~]*$/.test(t)) {
         return { intent: 'chat', kind: 'nevermind', text: raw };
       }
+      var bigClear = /^(shop-clear|shop-done-all|plan-clear|plan-empty|waste-expired)$/.test(r.intent) || (r.intent === 'timer' && r.op === 'cancel');
+      if (bigClear) {
+        // '장보기 지워졌어'·'식단 왜 지워졌어'·'사라졌어' → 시키는 말이 아니에요.
+        if (/(지워졌|없어졌|사라졌|날아갔|비워졌|꺼졌)/.test(t)) return { intent: 'chat', kind: 'lost', text: raw };
+        // '지우면 안 돼' → 그대로 두기
+        if (/(지우|비우|끄|없애)면\s*안\s*(돼|되)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
+        // '지우는 법'·'어떻게 지워'·'지우면 어떻게 돼' → 방법만 알려 주기
+        if (/(지우|비우|끄|없애)는\s*(법|방법)|어떻게\s*(다\s*)?(지워|비워|꺼|없애|지우)|(지우|비우)면\s*어떻게/.test(t)) {
+          var ex = { 'shop-clear': '장보기 다 지워 줘', 'shop-done-all': '장보기 다 샀어', 'plan-clear': '식단 다 지워 줘', 'plan-empty': '식단 다 지워 줘', 'waste-expired': '기한 지난 거 다 버려 줘', 'timer': '타이머 꺼 줘' }[r.intent];
+          return { intent: 'chat', kind: 'howto', example: ex, text: raw };
+        }
+        // '지울 수 있어'·'정리해야 되는데' → 먼저 물어보기
+        if (/(지울|비울|끌|없앨)\s*수\s*(있|없)|(정리|지워|비워)\s*(해)?야\s*(되|하)는데|(정리|지워|비워)\s*(해)?야\s*(겠|지)/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
+      }
       var change = /^(shop-clear|shop-remove|shop-done-all|shop-done|waste|waste-expired|eat|item-remove|freeze|move|plan-empty|plan-clear|cook|undo|add|shop-add|qty-set|rename|expiry)$/.test(r.intent) || (r.intent === 'timer' && r.op === 'cancel');
       if (!change) return r;
       var strongQ = /\?\s*$/.test(raw) || /까(요)?\s*$/.test(t) || /(었|았|했|였|됐|는|었는|했는)(나|니|냐)(요)?\s*$/.test(t);
