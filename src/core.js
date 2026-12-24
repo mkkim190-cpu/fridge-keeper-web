@@ -2041,9 +2041,11 @@
         case 'expiry':
           if (/(늘려|연장|미뤄|더\s*(줘|해))/.test(t)) {
             var ext = /이틀/.test(t) ? 2 : /사흘/.test(t) ? 3 : /하루/.test(t) ? 1 : /일주일/.test(t) ? 7 : Number((t.match(/(\d+)\s*일/) || [])[1]) || 1;
-            return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), extendDays: ext }));
+            return out('expiry', Object.assign(extra, { names: inItems.slice().sort(function (x, y) { return t.indexOf(x) - t.indexOf(y); }), extendDays: ext }));
           }
-          return out('expiry', Object.assign(extra, { names: inItems.slice(0, 1), date: parseSpokenDate(t, ctx.today) }));
+          // '대파랑 시금치 유통기한 금요일까지' → 둘 다 바꿔요(말한 순서대로)
+          var expNames = inItems.slice().sort(function (x, y) { return t.indexOf(x) - t.indexOf(y); });
+          return out('expiry', Object.assign(extra, { names: expNames, date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
           if (!inItems.length && inPresets.length && /(곧|거의|슬슬)\s*떨어|떨어져\s*가/.test(t)) return out('shop-add', Object.assign(extra, { names: inPresets.slice(), low: true }));
           if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));

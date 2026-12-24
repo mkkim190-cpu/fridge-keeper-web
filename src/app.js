@@ -3693,13 +3693,20 @@
         return true;
       }
       case 'expiry': {
-        var it = names.length ? itemsByName(names[0])[0] : null;
-        if (it && cmd.extendDays) cmd.date = C.addDays(it.expiresAt && it.expiresAt > today ? it.expiresAt : today, cmd.extendDays);
-        if (!it || !cmd.date) { voiceSay('unknown', '어느 재료의 기한을 언제로 할지 말해 주세요. 예: "두부 유통기한 내일까지"'); return false; }
+        // 여러 재료를 한 번에('대파랑 시금치 유통기한 금요일까지'): 이름마다 하나씩 찾아요.
+        var its = [];
+        names.forEach(function (nm) { var f = itemsByName(nm)[0]; if (f && its.indexOf(f) < 0) its.push(f); });
+        var it = its[0] || null;
+        if (it && cmd.extendDays && its.length === 1) cmd.date = C.addDays(it.expiresAt && it.expiresAt > today ? it.expiresAt : today, cmd.extendDays);
+        var newDate = {};
+        its.forEach(function (x) { newDate[x.id] = cmd.extendDays ? C.addDays(x.expiresAt && x.expiresAt > today ? x.expiresAt : today, cmd.extendDays) : cmd.date; });
+        if (!it || (!cmd.date && !cmd.extendDays)) { voiceSay('unknown', '어느 재료의 기한을 언제로 할지 말해 주세요. 예: "두부 유통기한 내일까지"'); return false; }
         closeSheet(true);
+        var expLabel = its.map(function (x) { return x.name; }).join(', ');
+        var expTail = cmd.extendDays && its.length > 1 ? ' ' + cmd.extendDays + '일씩 늘렸어요.' : ' ' + C.formatDate(newDate[it.id]) + C.josa(C.formatDate(newDate[it.id]), '으로', '로') + ' 바꿨어요.';
         commit(function () {
-          state.items = state.items.map(function (x) { return x.id === it.id ? Object.assign({}, x, { expiresAt: cmd.date }) : x; });
-        }, { msg: '🎙️ ' + it.name + ' 유통기한을 ' + C.formatDate(cmd.date) + C.josa(C.formatDate(cmd.date), '으로', '로') + ' 바꿨어요.' });
+          state.items = state.items.map(function (x) { return newDate[x.id] ? Object.assign({}, x, { expiresAt: newDate[x.id] }) : x; });
+        }, { msg: '🎙️ ' + expLabel + ' 유통기한을' + expTail });
         return true;
       }
       case 'item-ask': {
