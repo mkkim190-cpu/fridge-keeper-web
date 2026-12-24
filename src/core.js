@@ -1398,9 +1398,14 @@
         // '두부 안 상했어'·'안 얼렸어'·'다 먹진 않았어' → 바꾸지 말고 지금 있는 걸 알려 줘요.
         if (/(^|\s)안\s*(얼렸|상했|옮겼|버렸|먹었|썼|마셨)|(먹|버리|쓰|얼리|마시)(진|지는)\s*않|(먹|버리|쓰|얼리|마시)지\s*않았/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
       }
-      if (/^(eat|waste)$/.test(r.intent)) {
+      if (/^(freeze|move)$/.test(r.intent)) {
+        // '두부 어떻게 얼려' → 얼리는 법 알려 주기, '얼려 놓을걸'(아쉬워하는 말) → 그대로
+        if (/어떻게\s*(얼려|얼리|보관|둬|해동)/.test(t)) return { intent: 'item-ask', ask: 'freeze', text: raw, names: r.names || [] };
+        if (/(놓을걸|둘걸|놔둘걸|할걸)\s*[.!~]*$/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
+      }
+      if (/^(eat|waste|freeze|move)$/.test(r.intent)) {
         // '두부 언제 먹었지'·'누가 먹었어'·'먹었는지 모르겠어' → 지우지 말고 지금 있는 걸 알려 줘요.
-        if (/(언제|누가|누구|어디서)\s*(다\s*)?(먹|썼|쓰|마셨|버렸)|(먹었|썼|마셨|버렸)는지\s*(모르|기억|헷갈)/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
+        if (/(언제|누가|누구|어디서)\s*(다\s*)?(먹|썼|쓰|마셨|버렸|얼렸|옮겼|넣었)|(먹었|썼|마셨|버렸|얼렸|옮겼)는지\s*(모르|기억|헷갈)/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
         // '먹었나 봐'·'먹었던 것 같아'·'먹었을걸' → 확실하지 않으니 먼저 물어봐요.
         if (/(나\s*봐|던\s*(것|거)\s*같|(은|을|ㄴ)?\s*(것|거)\s*같아|을걸|았을걸|었을걸|을\s*거야)\s*[.!~]*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
       }
