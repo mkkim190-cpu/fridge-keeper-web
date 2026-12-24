@@ -1387,6 +1387,8 @@
       if (r.intent === 'add') {
         // '양파 누가 샀어' → 묻는 말이에요, 냉장고에 넣지 않아요.
         if (/(누가|누구)\s*(샀|사\s*왔|넣었)/.test(t)) return { intent: 'search', text: raw, names: (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*(누가|누구|안\s*담았).*$/, '') : l.name; }).filter(Boolean) };
+        // '양파 샀어야 했는데' → 못 샀다는 아쉬움이에요 → 장보기에 담을지 먼저 물어봐요.
+        if (/(샀|사\s*왔|사\s*놨|사\s*뒀)어야\s*(했|하)(는데|던|지|어)?/.test(t)) { var rn = (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*((샀|사\s*왔|사\s*놨|사\s*뒀)어야|(했|하)(는데|던|지|어)?$).*$/, '') : l.name; }).filter(Boolean); return { intent: 'confirm', text: raw, cmd: { intent: 'shop-add', text: raw, names: rn } }; }
         // '양파 안 담았어' → 장보기에 빠뜨렸다는 말일 수 있어요 → 장보기에 담을지 먼저 물어봐요.
         if (/(^|\s)안\s*담았/.test(t)) { var an = (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*(누가|누구|안\s*담았).*$/, '') : l.name; }).filter(Boolean); return { intent: 'confirm', text: raw, cmd: { intent: 'shop-add', text: raw, names: an } }; }
       }
