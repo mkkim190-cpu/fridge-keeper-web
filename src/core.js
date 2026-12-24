@@ -1395,6 +1395,8 @@
       // '양파 사야 하나'·'사야 되나' → 담을지 먼저 물어봐요('사야 돼'는 바로 담아요).
       if (r.intent === 'shop-add' && /(야|어)\s*(하나|되나|할까|될까)(요)?\s*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
       if (/^(eat|waste|freeze|move)$/.test(r.intent)) {
+        // '두부 먹었어야 했는데'·'버릴걸'·'다 먹었으면 좋겠다' → 아쉬움·바람이에요, 바꾸지 말고 지금 있는 걸 알려 줘요.
+        if (/(었|았|렸|썼|셨)어야\s*(했|하)|(버릴|먹을|얼릴|쓸)걸\s*[.!~]*$|(었|았|렸)으면\s*좋겠/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
         // '두부 버릴 뻔했어' → 버리지 않았어요, 그대로 둬요.
         if (/뻔\s*(했|하다|함)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
         // '두부 안 상했어'·'안 얼렸어'·'다 먹진 않았어' → 바꾸지 말고 지금 있는 걸 알려 줘요.
