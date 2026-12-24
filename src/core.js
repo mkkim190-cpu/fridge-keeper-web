@@ -1325,6 +1325,8 @@
       var bigClear = /^(shop-clear|shop-done-all|plan-clear|plan-empty|waste-expired)$/.test(r.intent) || (r.intent === 'timer' && r.op === 'cancel');
       if (bigClear) {
         // '장보기 지워졌어'·'식단 왜 지워졌어'·'사라졌어' → 시키는 말이 아니에요.
+        // 타이머가 '꺼졌어'면 지금 남은 타이머가 있는지 알려 주고, 목록·식단이면 되돌리는 방법을 알려 줘요.
+        if (r.intent === 'timer' && /(꺼졌|사라졌|없어졌|지워졌)/.test(t)) return { intent: 'timer', text: raw, op: 'ask' };
         if (/(지워졌|없어졌|사라졌|날아갔|비워졌|꺼졌)/.test(t)) return { intent: 'chat', kind: 'lost', text: raw };
         // '지우면 안 돼' → 그대로 두기
         if (/(지우|비우|끄|없애)면\s*안\s*(돼|되)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
