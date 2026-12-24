@@ -1391,6 +1391,8 @@
       if (r.intent === 'add') {
         // '양파 누가 샀어' → 묻는 말이에요, 냉장고에 넣지 않아요.
         if (/(누가|누구)\s*(샀|사\s*왔|넣었)/.test(t)) return { intent: 'search', text: raw, names: (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*(누가|누구|안\s*담았).*$/, '') : l.name; }).filter(Boolean) };
+        // '두부 국에 넣을 거야' → 요리할 계획이에요, 냉장고에 새로 넣지 않아요.
+        if (/(국|찌개|탕|볶음|샐러드|요리|반찬|김밥|라면|전|무침|조림)에\s*(넣을|쓸)\s*(거|예정|게|래)/.test(t)) return { intent: 'search', text: raw, names: (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*\S*(국|찌개|탕|볶음|샐러드|요리|반찬|김밥|라면|전|무침|조림)에\s.*$/, '') : l.name; }).filter(Boolean) };
         // '양파 샀어야 했는데' → 못 샀다는 아쉬움이에요 → 장보기에 담을지 먼저 물어봐요.
         if (/(샀|사\s*왔|사\s*놨|사\s*뒀)어야\s*(했|하)(는데|던|지|어)?/.test(t)) { var rn = (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*((샀|사\s*왔|사\s*놨|사\s*뒀)어야|(했|하)(는데|던|지|어)?$).*$/, '') : l.name; }).filter(Boolean); return { intent: 'confirm', text: raw, cmd: { intent: 'shop-add', text: raw, names: rn } }; }
         // '양파 안 담았어' → 장보기에 빠뜨렸다는 말일 수 있어요 → 장보기에 담을지 먼저 물어봐요.
@@ -1400,7 +1402,7 @@
       if (r.intent === 'shop-add' && /(야|어)\s*(하나|되나|할까|될까)(요)?\s*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
       if (/^(eat|waste|freeze|move)$/.test(r.intent)) {
         // '두부 먹었어야 했는데'·'버릴걸'·'다 먹었으면 좋겠다' → 아쉬움·바람이에요, 바꾸지 말고 지금 있는 걸 알려 줘요.
-        if (/(었|았|렸|썼|셨)어야\s*(했|하)|(버릴|먹을|얼릴|쓸)걸\s*[.!~]*$|(었|았|렸)으면\s*좋겠|(었|았|렸|썼|셨)(으면|다면)\s*[.!~?？]*$/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
+        if (/(었|았|렸|썼|셨)어야\s*(했|하)|(버릴|먹을|얼릴|쓸)걸\s*[.!~]*$|(었|았|렸)으면\s*좋겠|(었|았|렸|썼|셨)(으면|다면)\s*[.!~?？]*$|(을|릴|일|쓸|먹을|버릴|얼릴)\s*예정/.test(t)) return { intent: 'search', text: raw, names: r.names || [] };
         // '두부 버릴 뻔했어' → 버리지 않았어요, 그대로 둬요.
         if (/뻔\s*(했|하다|함)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
         // '두부 안 상했어'·'안 얼렸어'·'다 먹진 않았어' → 바꾸지 말고 지금 있는 걸 알려 줘요.
