@@ -2432,6 +2432,7 @@
   function renderStats() {
     var thisMonth = today.slice(0, 7);
     var st = C.monthlyStats(state.history, ui.month);
+    var monthWord = ui.month === thisMonth ? '이달' : Number(String(ui.month).slice(5, 7)) + '월';
     var html = '<div class="month-nav">' +
       '<button class="icon-btn" data-action="month" data-step="-1" aria-label="이전 달">' + icon('left') + '</button>' +
       '<h1 class="view-title" aria-live="polite">' + esc(C.formatMonth(ui.month)) + '</h1>' +
@@ -2466,21 +2467,21 @@
     if (cookedRows.length) {
       var cookCount = {};
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
-      html += '<div class="panel"><h3>이달에 해 먹은 요리</h3><div class="chips wrap">' +
+      html += '<div class="panel"><h3>' + monthWord + '에 해 먹은 요리</h3><div class="chips wrap">' +
         Object.keys(cookCount).sort(function (a, b) { return cookCount[b] - cookCount[a]; }).map(function (n) {
           return '<span class="chip static">' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</span>';
         }).join('') + '</div></div>';
     }
 
     if (!st.total) {
-      html += '<div class="empty"><strong>이달에는 기록이 없어요</strong><p class="row-tip">재료를 다 먹거나 버리면 여기에 쌓여요' + infoTip('무엇을 자주 버리는지 보고 다음 장보기 양을 줄여 보세요.') + '</p></div>';
+      html += '<div class="empty"><strong>' + monthWord + '에는 기록이 없어요</strong><p class="row-tip">재료를 다 먹거나 버리면 여기에 쌓여요' + infoTip('무엇을 자주 버리는지 보고 다음 장보기 양을 줄여 보세요.') + '</p></div>';
       return html;
     }
 
 
     if (st.wasted && pct >= 30) {
       var worst = st.topWasted[0];
-      html += '<p class="tip">이달에는 ' + pct + '%를 버렸어요. 가장 많이 버린 재료는 <strong>' + esc(worst.name) + '</strong>' +
+      html += '<p class="tip">' + monthWord + '에는 ' + pct + '%를 버렸어요. 가장 많이 버린 재료는 <strong>' + esc(worst.name) + '</strong>' +
         C.josa(worst.name, '이에요', '예요') + (worst.count > 1 ? '(' + worst.count + '번)' : '') + '. 다음 장보기 때 양을 줄이거나 냉동 보관을 고려해 보세요.</p>';
     }
 
