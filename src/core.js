@@ -1932,6 +1932,20 @@
           }
           // '계란 7분 삶았어'·'라면 끓였어'처럼 수를 말하지 않고 요리했다고 하면 하나만 쓴 걸로 봐요(다 먹은 걸로 지우지 않게).
           if (intent === 'eat' && names.length === 1 && !extra.amount && !extra.half && !extra.little && /(삶았|끓였|구웠|부쳤|볶았|쪘어|데쳤|프라이)/.test(t) && !/(다\s|전부|모두)/.test(t)) extra.amount = 1;
+          // 여러 재료에 양이 따로 붙었으면('계란 두 개랑 우유 반 먹었어') 재료마다 양을 적어 둬요(다 지우지 않게).
+          if ((intent === 'eat' || intent === 'waste') && names.length > 1) {
+            var KNE = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+            var posE = names.map(function (n) { var w = String(n).split(' ').pop(); var at = t.indexOf(n); if (at < 0) at = t.indexOf(w); return { n: n, w: at === t.indexOf(n) ? n : w, at: at }; }).filter(function (p) { return p.at >= 0; }).sort(function (a2, b2) { return a2.at - b2.at; });
+            var eachE = {};
+            posE.forEach(function (p, i) {
+              var seg = t.slice(p.at + p.w.length, i + 1 < posE.length ? posE[i + 1].at : t.length);
+              if (/^\s*(이|가|을|를|은|는|도)?\s*반(\s|$|만|쯤|정도|개|모|병|팩|봉|단|통|컵|공기)/.test(seg)) { eachE[p.n] = { half: true }; return; }
+              var mE = seg.match(/^\s*(이|가|을|를|은|는|도)?\s*([0-9]+(?:\.[0-9]+)?|한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|덩이|조각|알|컵|잔|판|줄|장|g|kg|그램)?(?=\s|$|,|랑|이랑|하고|와|과|만|씩|도|은|는|을|를|이|가)/);
+              if (mE) { eachE[p.n] = { amount: KNE[mE[2]] || Number(mE[2]), unit: mE[3] || null }; return; }
+              eachE[p.n] = { all: true };
+            });
+            if (Object.keys(eachE).some(function (k) { return !eachE[k].all; })) extra.each = eachE;
+          }
           return out(intent, Object.assign(extra, { names: names }));
         case 'plan-meals':
           return out('plan-meals', Object.assign(extra, {

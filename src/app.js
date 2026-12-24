@@ -3655,6 +3655,23 @@
           return false;
         }
         var action = cmd.intent === 'eat' ? 'consumed' : 'wasted';
+        // 재료마다 양이 따로 있으면('계란 두 개랑 우유 반 먹었어') 하나씩 줄이고, 양을 안 말한 건 다 쓴 걸로 봐요.
+        if (cmd.each && picked.length > 1) {
+          var eachKey = function (x) { var k = Object.keys(cmd.each).filter(function (n) { return itemsByName(n).indexOf(x) >= 0; })[0]; return k ? cmd.each[k] : { all: true }; };
+          var plan = picked.map(function (x) {
+            var e = eachKey(x), q = Number(x.qty) || 0;
+            var use = e.half ? q / 2 : e.amount || null;
+            return { x: x, use: use, gone: e.all || use === null || use >= q };
+          });
+          closeSheet(true);
+          commit(function () {
+            plan.forEach(function (pl) {
+              if (pl.gone) { state.items = state.items.filter(function (y) { return y.id !== pl.x.id; }); state.history.push(historyEntry(pl.x, action)); }
+              else { var r2 = C.applyUse(pl.x, pl.use); state.items = state.items.map(function (y) { return y.id === pl.x.id ? r2.item : y; }); }
+            });
+          }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') });
+          return true;
+        }
         // 일부만 먹었으면 그만큼만 줄여요.
         if ((cmd.amount || cmd.half || cmd.little || cmd.frac) && picked.length === 1) {
           var one = picked[0];
