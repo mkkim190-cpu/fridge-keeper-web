@@ -1272,7 +1272,7 @@
     if (!inRecipes.length) {
       // '감자로 뭐 해먹지'의 '감자로'를 '감자전'으로 고쳐 듣지 않게: 말한 재료 이름으로 시작하는 요리는 오타 맞추기에서 빼요.
       var said = inItems.concat(inPresets);
-      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return m.length >= 2 && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }), (ctx.presets || []).reduce(function (acc, p) { return acc.concat([p.name], p.aliases || []); }, []));
+      var fr = fuzzyNames(t, recipeNames.filter(function (n) { return !said.some(function (m) { return (m.length >= 2 || new RegExp('(^|\\s)' + m + '(와|과|랑|이랑|하고|,|\\s)').test(t)) && n.indexOf(m) === 0 && t.indexOf(n) < 0; }); }), (ctx.presets || []).reduce(function (acc, p) { return acc.concat([p.name], p.aliases || []); }, []));
       if (fr.names.length) { inRecipes = fr.names; t = fr.text; }
     }
     var inShop = mentionedNames(t, shopNames);
@@ -1881,7 +1881,7 @@
           names = names.filter(function (n) { return !/^(다|전부|모두|싹|몽땅)(\s|$)/.test(n); });
           // '김치찌개에 대파 넣었어': 요리 이름 속 '김치'는 쓴 재료가 아니에요(다른 재료가 따로 있을 때만 빼요)
           if (names.length > 1) {
-            var standalone = names.filter(function (n) { var e = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(e + '(은|는|이|가|을|를|도|만|랑|이랑|하고|좀)?(?![가-힣])').test(t); });
+            var standalone = names.filter(function (n) { var e = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(e + '(은|는|이|가|을|를|도|만|랑|이랑|하고|와|과|좀)?(?![가-힣])').test(t); });
             if (standalone.length) names = standalone;
           }
           // 냉장고에 없는 재료면 이름에 붙은 수·말끝('요거트 1개', '콜라 1캔 마셨어')을 떼요.
