@@ -1563,6 +1563,8 @@
       if (FOOD_TIMER_RE.test(t) && /(시간\s*재|재\s*줘|타이머|알려\s*줘|맞춰)/.test(t) && !/(몇\s*분|얼마나)\s*(걸려|삶아|끓여)/.test(t) && !/(기한|유통|소비|언제까지|남았|몇\s*개|레시피|요리법|만드는\s*(법|방법))/.test(t)) return 'timer';
       // '15분 알람 맞춰 줘'·'10분 알림' → 타이머(시간이 붙은 알람은 타이머예요)
       if (/(\d+|한|두|세|십|이십|삼십)\s*(분|초|시간)\s*(짜리)?\s*(알람|알림)\s*(맞춰|해|설정|켜|좀|$)/.test(t) && !/(유통|기한|장보기)/.test(t)) return 'timer';
+      // '몇 분 남았어'·'남은 시간 알려 줘'(재료 이름 없이) → 타이머 남은 시간
+      if (!inItems.length && !inPresets.length && !inRecipes.length && /^(몇\s*(분|초)\s*(이나|정도)?\s*남|남은\s*시간\s*(알려|얼마|몇|좀|$))/.test(t)) return 'timer';
       if (/타이머/.test(t) || (/(분|초|시간|반)\s*(뒤|후|있다가)\s*(에)?\s*(알려|알람|불러|깨워|말해)/.test(t)) || /(분|초)\s*(만)?\s*재\s*(줘|어)/.test(t)) return 'timer';
       // '계란으로 할 수 있는 거'·'냉장고 털기'·'간단한 거' → 요리 추천
       if ((inItems.length || inPresets.length) && /(으로|로)\s*(할|만들|해\s*먹을)\s*수\s*있/.test(t)) return 'recommend-with';
@@ -1963,7 +1965,7 @@
         case 'saved-ask':
           return out('saved-ask', extra);
         case 'timer': {
-          if (/(꺼|끄|취소|그만|멈춰|중지|없애)/.test(t)) return out('timer', Object.assign(extra, { op: 'cancel' }));
+          if (/(꺼|끄|끌|취소|그만|멈춰|중지|없애|지워|됐어|필요\s*없|끝\s*$|끝내)/.test(t)) return out('timer', Object.assign(extra, { op: 'cancel' }));
           if (/(남았|남은|얼마|몇\s*분)/.test(t) && !/\d+\s*(분|초)/.test(t)) return out('timer', Object.assign(extra, { op: 'ask' }));
           var KN = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10, '십오': 15, '이십': 20, '삼십': 30, '사십': 40, '십': 10 };
           var num = function (u) {
