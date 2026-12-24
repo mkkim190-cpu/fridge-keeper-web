@@ -2051,27 +2051,29 @@
           if (intent === 'eat' || intent === 'waste') {
             if (intent === 'eat' && /(줬어|줬다|주었어|드렸어|나눠\s*줬|선물했)/.test(t)) extra.gave = true;
             if (intent === 'eat' && /꺼냈|꺼내\s*먹었/.test(t)) extra.took = true;
+            // '사과 다섯 개 중에 두 개 먹었어'는 뒤의 두 개만, '1/2 먹었어'는 '2분의 1'로 봐요. '하나만'의 '만'은 떼요.
+            var tq = t.replace(/^(.*\s)?\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장)?\s*중에?\s+(?=\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장|\s))/, '$1').replace(/(\d+)\s*\/\s*(\d+)/, '$2분의 $1').replace(/(하나|둘|셋|넷)(만|씩|정도|쯤)(?=\s|$)/, '$1');
             // 고기 '한 근'(600g)·'반 근'(300g), '2키로'(kg)
-            var geunM = t.match(/(^|\s)([0-9]+(?:\.[0-9]+)?|한|두|세|네|반)\s*근(\s|$)/), kgM = t.match(/([0-9]+(?:\.[0-9]+)?)\s*(키로|킬로|kg)/i);
-            var cm = geunM || kgM ? null : t.match(/([0-9]+(?:\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
+            var geunM = tq.match(/(^|\s)([0-9]+(?:\.[0-9]+)?|한|두|세|네|반)\s*근(\s|$)/), kgM = tq.match(/([0-9]+(?:\.[0-9]+)?)\s*(키로|킬로|kg)/i);
+            var cm = geunM || kgM ? null : tq.match(/([0-9]+(?:\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
             // '두부 반 모'·'반 개'·'반 봉지' → 한 개의 반(0.5)이에요. 단위 없이 '반 먹었어'는 남은 것의 반.
-            var halfU = geunM || kgM || cm || /남았|남음|남겨/.test(t) ? null : t.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)(\s|$)/);
+            var halfU = geunM || kgM || cm || /남았|남음|남겨/.test(tq) ? null : tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)(\s|$)/);
             if (halfU) { extra.half = true; extra.halfUnit = halfU[2]; }
             else
             if (geunM) { extra.amount = geunM[2] === '반' ? 300 : (/^[0-9]/.test(geunM[2]) ? parseFloat(geunM[2]) : KO_NUM[geunM[2]]) * 600; extra.amountUnit = 'g'; }
             else if (kgM) { extra.amount = parseFloat(kgM[1]); extra.amountUnit = 'kg'; }
-            else if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : ({ '한두': 2, '두세': 3, '서너': 4, '너댓': 5, '네다섯': 5, '대여섯': 6 }[cm[1]] || KO_NUM[cm[1]]); extra.amountUnit = cm[2] === '잔' ? '컵' : cm[2]; if (extra.amount && new RegExp(cm[0] + '\\s*반(\\s|$)').test(t)) extra.amount += 0.5; }
+            else if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : ({ '한두': 2, '두세': 3, '서너': 4, '너댓': 5, '네다섯': 5, '대여섯': 6 }[cm[1]] || KO_NUM[cm[1]]); extra.amountUnit = cm[2] === '잔' ? '컵' : cm[2]; if (extra.amount && new RegExp(cm[0] + '\\s*반(\\s|$)').test(tq)) extra.amount += 0.5; }
             // '하나 반'·'두 개 반' → 1.5·2.5, '3분의 1 썼어'·'반의 반 남았어' → 비율(남았다고 하면 나머지를 쓴 것)
-            else if (/(^|\s)(하나|둘|셋|넷)\s*반(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)\s*반/)[2]] + 0.5;
-            else if (/(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/.test(t) || /반의\s*반/.test(t)) {
-              var frM = t.match(/(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/);
+            else if (/(^|\s)(하나|둘|셋|넷)\s*반(\s|$)/.test(tq)) extra.amount = KO_NUM[tq.match(/(^|\s)(하나|둘|셋|넷)\s*반/)[2]] + 0.5;
+            else if (/(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/.test(tq) || /반의\s*반/.test(tq)) {
+              var frM = tq.match(/(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/);
               var frV = frM ? ({ '일': 1, '한': 1, '하나': 1, '이': 2 }[frM[2]] || Number(frM[2])) / ({ '두': 2, '세': 3, '네': 4 }[frM[1]] || Number(frM[1])) : 0.25;
-              if (frV > 0 && frV < 1) extra.frac = /남았|남음|남겨/.test(t) ? Math.round((1 - frV) * 100) / 100 : Math.round(frV * 100) / 100;
+              if (frV > 0 && frV < 1) extra.frac = /남았|남음|남겨/.test(tq) ? Math.round((1 - frV) * 100) / 100 : Math.round(frV * 100) / 100;
             }
-            else if (/(^|\s)반\s*판/.test(t)) extra.amount = 0.5;
-            else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔|송이|마리|공기|컵|덩이|조각|알|판|줄)?\s*(만|정도|쯤|가량)?\s*(먹|마셨|마심|썼|버렸|넣었|사용)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기|송이|마리)?\s*(정도|쯤)?\s*남)/.test(t)) extra.half = true;
-            else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
-            else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(t)) extra.little = true;
+            else if (/(^|\s)반\s*판/.test(tq)) extra.amount = 0.5;
+            else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔|송이|마리|공기|컵|덩이|조각|알|판|줄)?\s*(만|정도|쯤|가량)?\s*(먹|마셨|마심|썼|버렸|넣었|사용)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기|송이|마리)?\s*(정도|쯤)?\s*남)/.test(tq)) extra.half = true;
+            else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(tq)) extra.amount = KO_NUM[tq.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
+            else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(tq)) extra.little = true;
             // '계란 깨졌어'처럼 수를 말하지 않고 깨졌다고 하면 하나만 버린 걸로 봐요.
             // '계란 다 깨졌어'·'전부 깨졌어'는 모두 버린 거예요.
             else if (intent === 'waste' && /(깨졌|깨뜨렸|깨트렸|깨져)/.test(t) && !/(^|\s)(다|전부|모두|몽땅|싹)\s*(깨|박살)/.test(t)) extra.amount = 1;
