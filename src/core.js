@@ -1635,6 +1635,8 @@
       if (!inRecipes.length && (inItems.length || inPresets.length) && /(요리|반찬|음식|메뉴)/.test(t) && /(알려|뭐|추천|있어|있나|들어간|넣은|넣는|쓰는|활용)/.test(t) && !/(얼마|몇|언제|기한|장보기)/.test(t)) return 'recommend-with';
       if (!inRecipes.length && /(먹고\s*싶|땡겨|땡긴다|당긴다|반찬\s*뭐|뭐\s*하지|뭐\s*해\s*줄까)/.test(t)) return 'recommend';
       // 목록 읽어 주기: '장보기 뭐 있어', '살 거 뭐야', '냉장고에 뭐 있어', '배지 몇 개야'
+      // '뭐 남았어'·'냉동실 목록'·'냉장실에 뭐 들었어' → 냉장고 목록 읽기
+      if (!inItems.length && !inShop.length && !inRecipes.length && (/^뭐\s*(남았|남아\s*있|있더라)/.test(t) || /^(냉동실|냉장실|실온|상온|냉장고)\s*(재료\s*)?(목록|리스트)\s*(좀\s*)?(보여|알려|읽어|말해)?/.test(t) || /^(냉동실|냉장실|실온|상온)\s*(에|엔|에는)?\s*뭐\s*(들었|들어\s*있)/.test(t))) return 'list-ask:fridge';
       if (/(뭐\s*있|뭐야|뭐\s*남|무엇|읽어|말해\s*줘|알려\s*줘|몇\s*개)/.test(t) && !inItems.length && !inShop.length) {
         if (/(장보기|살\s*거|살\s*것|쇼핑)/.test(t)) return 'list-ask:shopping';
         if (/(배지|뱃지|메달)/.test(t)) return 'list-ask:badges';
