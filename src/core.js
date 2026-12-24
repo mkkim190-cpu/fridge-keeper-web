@@ -1345,6 +1345,14 @@
       // '썼나'·'샀니'처럼 받침 ㅆ으로 끝난 말 + 나/니/냐도 묻는 말이에요.
       var qm2 = t.match(/([가-힣])(나|니|냐)(요)?\s*$/);
       if (qm2 && (qm2[1].charCodeAt(0) - 0xAC00) % 28 === 20) strongQ = true;
+      if (r.intent === 'add') {
+        // '양파 누가 샀어' → 묻는 말이에요, 냉장고에 넣지 않아요.
+        if (/(누가|누구)\s*(샀|사\s*왔|넣었)/.test(t)) return { intent: 'search', text: raw, names: (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*(누가|누구|안\s*담았).*$/, '') : l.name; }).filter(Boolean) };
+        // '양파 안 담았어' → 장보기에 빠뜨렸다는 말일 수 있어요 → 장보기에 담을지 먼저 물어봐요.
+        if (/(^|\s)안\s*담았/.test(t)) { var an = (r.lines || []).map(function (l) { return typeof l === 'string' ? l.replace(/\s*(누가|누구|안\s*담았).*$/, '') : l.name; }).filter(Boolean); return { intent: 'confirm', text: raw, cmd: { intent: 'shop-add', text: raw, names: an } }; }
+      }
+      // '양파 사야 하나'·'사야 되나' → 담을지 먼저 물어봐요('사야 돼'는 바로 담아요).
+      if (r.intent === 'shop-add' && /(야|어)\s*(하나|되나|할까|될까)(요)?\s*$/.test(t)) return { intent: 'confirm', text: raw, cmd: r };
       if (/^(eat|waste|freeze|move)$/.test(r.intent)) {
         // '두부 버릴 뻔했어' → 버리지 않았어요, 그대로 둬요.
         if (/뻔\s*(했|하다|함)/.test(t)) return { intent: 'chat', kind: 'nevermind', text: raw };
