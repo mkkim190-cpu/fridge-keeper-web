@@ -1617,7 +1617,7 @@
       if (/^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) && !/(샀|넣|버렸|원)/.test(t) && t.length <= 12) return 'chat';
       if (/^(잘했어|잘\s*했네|잘했다|최고야?|최고다|똑똑하네|대단해|좋아\s*좋아|짱이야?|굿\s*잡)/.test(t) && t.length <= 10) return 'chat';
       if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
-      if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게)/.test(t)) return 'theme';
+      if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게|(검은|까만|블랙|하얀|흰|화이트)\s*(화면|모드|테마|색)|테마|^눈\s*(이\s*)?(부셔|부시|아파))/.test(t)) return 'theme';
       if (/(글씨|글자|폰트|화면)/.test(t) && /(크게|키워|확대|잘\s*안\s*보|작게|줄여|원래|보통)/.test(t)) return /(작게|줄여|원래|보통)/.test(t) ? 'text-normal' : 'text-big';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
       if (inRecipes.length && (/(식단에|식단으로)/.test(t) || /(내일|모레|글피|오늘|주말|요일|아침에|점심에|저녁에|아침으로|점심으로|저녁으로)/.test(t)) && /(넣|해\s*줘|로\s*해|으로\s*해|바꿔|정해|할래)/.test(t)) return 'plan-set';
@@ -1981,7 +1981,7 @@
           return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || foodLabel || ((/(삶|끓|익|데우|데울|데워|돌려|돌릴|구워|구울|찔|쪄|볶|튀겨|불려|재워)/.test(t) && (inItems[0] || inPresets[0])) || null) }));
         }
         case 'theme':
-          return out('theme', Object.assign(extra, { theme: /(자동|원래|휴대폰\s*(설정)?\s*(대로|따라))/.test(t) ? 'auto' : /((다크|야간)\s*모드|어둡|어두운)/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));
+          return out('theme', Object.assign(extra, { theme: /(자동|원래|(휴대폰|폰|시스템)\s*(설정)?\s*(대로|따라|에\s*맞춰))/.test(t) ? 'auto' : /((다크|야간|블랙)\s*모드|어둡|어두운|검은|까만|블랙|눈\s*(이\s*)?(부셔|부시|아파))/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));
         case 'soon-set': {
           var sdM = t.match(/([1-7])\s*일/), sdW = { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '이레': 7 };
           var sdK = Object.keys(sdW).filter(function (w) { return t.indexOf(w) >= 0; })[0];
