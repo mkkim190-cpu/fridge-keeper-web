@@ -4491,6 +4491,7 @@
         // '장보기 지워졌어'·'식단 왜 지워졌어' → 지우지 않고, 실수였다면 되돌리는 방법을 알려 줘요.
         if (cmd.kind === 'lost') { voiceSay('answer', '🧊 방금 지운 거라면 "되돌려 줘"라고 말해 주세요. 바로 전으로 돌려 놓을게요.', { say: '방금 지운 거라면 되돌려 줘라고 말해 주세요.', next: ['되돌려 줘'] }); return true; }
         // '장보기 지우는 법'·'어떻게 지워' → 지우지 않고 어떻게 말하면 되는지만 알려 줘요.
+        if (cmd.kind === 'outside') { voiceSay('answer', '🍽️ 밖에서 먹은 건 냉장고에서 빼지 않았어요. 집 냉장고 걸 먹었다면 "' + esc(cmd.example) + '"라고 말해 주세요.', { say: '밖에서 먹은 건 냉장고에서 빼지 않았어요.' }); return true; }
         if (cmd.kind === 'howto') { voiceSay('answer', '🧊 지우고 싶을 때 "' + esc(cmd.example) + '"라고 말하면 돼요. 지금은 아무것도 지우지 않았어요.', { say: cmd.example + '라고 말하면 돼요.' }); return true; }
         if (cmd.kind === 'nevermind') { voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' }); return true; }
         var hi = cmd.kind === 'hello' ? '안녕하세요! 냉장고 지킴이예요. 무엇을 도와 드릴까요?' :
