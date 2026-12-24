@@ -1923,7 +1923,8 @@
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(t)) extra.amount = KO_NUM[t.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
             else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(t)) extra.little = true;
             // '계란 깨졌어'처럼 수를 말하지 않고 깨졌다고 하면 하나만 버린 걸로 봐요.
-            else if (intent === 'waste' && /(깨졌|깨뜨렸|깨트렸|깨져)/.test(t)) extra.amount = 1;
+            // '계란 다 깨졌어'·'전부 깨졌어'는 모두 버린 거예요.
+            else if (intent === 'waste' && /(깨졌|깨뜨렸|깨트렸|깨져)/.test(t) && !/(^|\s)(다|전부|모두|몽땅|싹)\s*(깨|박살)/.test(t)) extra.amount = 1;
             // 계란 '한 판'·'반 판'은 개수로 바꿔요(한 판 = 30개). 냉장고에 '판'으로 적어 둔 계란이면 그대로 둬요.
             if (extra.amount && /판/.test(t) && /(계란|달걀)/.test(t)) {
               var eggItem = (ctx.items || []).filter(function (x) { return /(계란|달걀)/.test(x.name); })[0];
