@@ -958,7 +958,9 @@
     // 레시피는 없고 재료만 아는 요리: 'dish:김밥'
     if (/^dish:/.test(key || '')) {
       var dl = D.DISH_PARTS.filter(function (l) { return l.split('|')[0] === key.slice(5); })[0];
-      return dl ? { id: key, name: key.slice(5), minutes: 0, ingredients: dl.split('|')[1].split(','), seasonings: [], steps: [] } : null;
+      // 재료만 알던 요리에 만드는 법이 생기면(잡채·멸치볶음…) 예전 기록도 그 요리로 이어 줘요.
+      if (!dl) return D.RECIPES.filter(function (r) { return r.name === key.slice(5); })[0] || null;
+      return { id: key, name: key.slice(5), minutes: 0, ingredients: dl.split('|')[1].split(','), seasonings: [], steps: [] };
     }
     var list = allRecipes().concat(ui.chef.results);
     for (var i = 0; i < list.length; i++) if (list[i].id === key) return list[i];
@@ -1215,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍳', title: '요리가 26가지 늘었어요', text: '배추된장국·고구마맛탕·잡채·깻잎찜·볶음우동처럼 흔한 재료로 하는 요리를 더했어요', view: 'recipes' },
     { emoji: '🎨', title: '우리 재료 그림이 생겼어요', text: '두부·김치·대파·콩나물·간장처럼 이모지에 없던 재료를 귀엽게 그려 넣었어요', view: 'fridge' },
     { emoji: '🛒', title: '장 보며 하는 말을 더 알아들어요', text: '"식빵 안 팔더라", "휴지 필요 없어졌어", "두부 부쳐 먹고 반 남았어"처럼 편하게 말해 보세요', action: 'voice-open' },
     { emoji: '🍗', title: '남은 음식을 말로 넣어요', text: '"치킨 남아서 냉장고에 넣었어", "밥 두 공기 남아서 얼렸어"처럼 말하면 기한까지 적어요. "남은 음식 뭐 있어"도 돼요', action: 'voice-open' },
