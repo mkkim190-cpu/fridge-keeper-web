@@ -3580,6 +3580,37 @@
 
   /** 들은 말(그리고 다른 후보들)을 기능으로 실행해요. */
   function runVoice(text, alts) {
+    // '두부 말고 우유였어': 10분 안에 말로 한 마지막 일을 되돌리고 고친 말로 다시 해요(그 뒤에 다른 일을 했으면 안 해요).
+    var top = undoStack[undoStack.length - 1];
+    if (top && top.said && Date.now() - top.saidAt < 600000) {
+      var fixed = C.voiceFix(text, top.said, voiceCtx());
+      if (fixed !== null) {
+        if (!fixed) { doVoice({ intent: 'undo', text: text }); return; }
+        undoStack = undoStack.slice(0, -1);
+        var keepV = state.voice; state = JSON.parse(top.before); state.voice = keepV; persist(); render();
+        if (!runVoiceText(fixed)) showToast('앞에 한 일은 되돌렸어요' + (top.msg ? ': ' + top.msg.slice(0, 40) : '.'));
+        return;
+      }
+    }
+    // 바로잡는 말인데 바로잡을 일이 없으면(시간이 지났거나 그 뒤에 다른 일을 했으면) 이유를 알려 줘요.
+    if (/\S\s*(말고|아니고|아니라)\s+\S+(였어|이었어|이야|야)(요)?[\s.!~]*$/.test(text) && C.splitVoice(text, voiceCtx()).length === 1 && C.parseVoiceCommand(text, voiceCtx()).intent === 'unknown') {
+      voiceSay('answer', '방금 말한 일만 바로잡을 수 있어요. 앞의 일은 먼저 되돌린 뒤 다시 말해 주세요.', undoStack.length ? { buttons: [['voice-try', '↩️ 되돌리기', '취소']] } : undefined);
+      return;
+    }
+    runVoiceText(text, alts);
+  }
+
+  /** 말을 실행하고, 무언가 바뀌었으면 바로잡을 수 있게 되돌리기 기록에 말을 적어 둬요(바뀌었으면 true). */
+  function runVoiceText(text, alts) {
+    var old = undoStack.slice();
+    runVoiceParts(text, alts);
+    var now = undoStack[undoStack.length - 1];
+    if (!now || old.indexOf(now) >= 0) return false; // '취소'로 줄어든 것은 새 일이 아니에요
+    now.said = String(text || ''); now.saidAt = Date.now();
+    return true;
+  }
+
+  function runVoiceParts(text, alts) {
     var parts = C.splitVoice(text, voiceCtx());
     if (parts.length > 1) { runVoiceBatch(text, parts); return; }
     // 나눈 뒤 하나만 남으면(겹치는 일을 뺀 경우) 남은 말로 해요.
@@ -4952,7 +4983,7 @@
       '</div>';
     var topic = ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : null;
     if (topic) body += '<p class="voice-topic row-tip"><span class="pill">💬 ' + esc(topic.join(', ')) + ' 이야기 중</span>' +
-      infoTip('2분 안에는 재료 이름 없이 "두 개 먹었어", "그거 얼려줘"처럼 말해도 알아들어요.', '이어 말하기') + '</p>';
+      infoTip('2분 안에는 재료 이름 없이 "두 개 먹었어", "그거 얼려줘"처럼 말해도 알아들어요. 잘못 말했으면 "두부 말고 우유였어"라고 하면 고쳐요.', '이어 말하기') + '</p>';
     if (r) {
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {

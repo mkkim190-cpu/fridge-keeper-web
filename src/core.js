@@ -2664,6 +2664,70 @@
       .replace(/\s*(?:다\s*)?(먹었으면|썼으면|떨어졌으면)\s+(?=(장보기|사야))/, ' ');
   }
 
+  var FIX_VERB = { '먹은': '먹었어', '마신': '마셨어', '버린': '버렸어', '상한': '상했어', '얼린': '얼렸어', '산': '샀어', '쓴': '썼어' };
+  var FIX_NUM = { '하나': 1, '한': 1, '둘': 2, '두': 2, '셋': 3, '세': 3, '넷': 4, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+  /**
+   * 방금 말한 일(last)을 바로잡는 말이면 고친 문장을 돌려줘요. 바로잡는 말이 아니면 null, 그냥 취소면 ''.
+   * '두부 먹었어' 다음에 '두부 말고 우유였어' → '우유 먹었어', '먹은 거 아니고 버린 거야' → '두부 버렸어', '두 개 아니고 세 개야'
+   */
+  function voiceFix(text, last, ctx) {
+    var t = String(text || '').replace(/[.!~,]+/g, ' ').replace(/\s+/g, ' ').trim();
+    var l = String(last || '').replace(/[.!~]+\s*$/, '').trim();
+    if (!t || !l || /[?？]/.test(t)) return null;
+    var names = [];
+    ((ctx && ctx.items) || []).forEach(function (i) { names.push(i.name); });
+    ((ctx && ctx.presets) || []).forEach(function (p) { names.push(p.name); names = names.concat(p.aliases || []); });
+    var known = function (w) { return mentionedNames(w, names).length > 0; };
+    var VERB = /(먹었|마셨|버렸|상했|얼렸|썼|샀|넣었)(어|다|음)?(요)?$/;
+    var lv = VERB.exec(l);
+    // 앞말 속 낱말 하나를 바꿔 끼우기(낱말 처음에서만). 받침이 달라지면 조사도 맞춰요.
+    var swap = function (a, b) {
+      var at = (' ' + l).indexOf(' ' + a);
+      if (!a || at < 0) return null;
+      var tail = l.slice(at + a.length), j = /^(을|를|은|는|이|가)(?=\s|$)/.exec(tail);
+      if (j) { var pr = { '을': ['을', '를'], '를': ['을', '를'], '은': ['은', '는'], '는': ['은', '는'], '이': ['이', '가'], '가': ['이', '가'] }[j[1]]; tail = josa(b, pr[0], pr[1]) + tail.slice(1); }
+      return l.slice(0, at) + b + tail;
+    };
+    // '두부 먹은 거 취소하고 우유 먹은 걸로 해줘' / '두부 먹은 거 취소'
+    var m = /^(?:(.+?)\s+)?(먹은|마신|버린|상한|얼린|산|쓴)\s*(?:거|것|건)\s*(?:는|은)?\s*(?:취소|되돌려|없던\s*걸로)\S*(?:\s*(?:해\s*줘|줘|하고))?(?:\s+(.+?)\s+(먹은|마신|버린|상한|얼린|산|쓴)\s*(?:걸로|거로|것으로|거야)(?:\s*(?:해\s*줘|바꿔\s*줘|해|부탁해))?)?(?:요)?$/.exec(t);
+    if (m) {
+      if (m[1] && l.indexOf(m[1].replace(/(을|를|은|는)$/, '')) < 0) return null;
+      return m[3] ? m[3] + ' ' + FIX_VERB[m[4]] : '';
+    }
+    // '먹은 거 아니고 버렸어'·'먹은 게 아니라 버린 거야' → 재료는 그대로, 한 일만 바꿔요
+    m = /^(?:아니\s+)?(?:(\S+)\s+)?(먹은|마신|버린|상한|얼린|산|쓴)\s*(?:거|게|것|것이)\s*(?:아니고|아니라|말고)\s+(?:(먹은|마신|버린|상한|얼린|산|쓴)\s*(?:거|것)(?:야|예요|에요|임|였어)?|((?:먹었|마셨|버렸|상했|얼렸|샀|썼)(?:어|다|음)?(?:요)?))$/.exec(t);
+    if (m) return lv && (!m[1] || l.indexOf(m[1].replace(/(을|를|은|는)$/, '')) >= 0) ? l.slice(0, lv.index) + (m[3] ? FIX_VERB[m[3]] : m[4]) : null;
+    var a, b;
+    m = /^(?:(?:아니|아니야|잘못\s*말했어)\s+)?(.+?)(?:이|가)?\s*(?:말고|아니고|아니라)\s+(.+)$/.exec(t);
+    if (m) { a = m[1]; b = m[2]; } else {
+      // '아니 우유'·'잘못 말했어 우유야': 앞말에 재료가 하나일 때만
+      m = /^(?:아니|아니야|아니\s*아니|잘못\s*말했어|잘못\s*말했네)\s+(\S+)$/.exec(t);
+      var had = m ? mentionedNames(l, names) : [];
+      if (!m || had.length !== 1 || l.indexOf(had[0]) < 0) return null;
+      a = had[0]; b = m[1];
+    }
+    // 끝에 같은 동사를 또 말했으면 떼고 봐요('두부 말고 우유 먹었어'). 다른 동사면 새로 하는 말이에요.
+    var bv = VERB.exec(b);
+    if (bv) { if (!lv || lv[1] !== bv[1] || bv.index < 2) return null; b = b.slice(0, bv.index).trim(); }
+    else b = b.replace(/(이었어|였어|이에요|예요|이야|야|임|요)$/, '').trim();
+    if (!b || b.split(' ').length > 3 || /(줘|까|자|래)$/.test(b)) return null;
+    b = b.replace(/(을|를)$/, '');
+    var NUM = /^(\d+(?:\.\d+)?|하나|둘|셋|넷|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|팩|병|봉지|봉|통|캔|단|마리|알|장|g|그램|kg|키로)?$/;
+    var na = NUM.exec(a), nb = NUM.exec(b);
+    if (na || nb) {
+      if (!na || !nb) return null;
+      var val = function (x) { return FIX_NUM[x[1]] || Number(x[1]); };
+      var unit = nb[2] || na[2] || '개', put = val(nb) + unit, hit = null;
+      l.replace(/(^|\s)(\d+(?:\.\d+)?|하나|둘|셋|넷|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|팩|병|봉지|봉|통|캔|단|마리|알|장|g|그램|kg|키로)?(?=\s|$)/g, function (m0, sp, n, u, at) { if (!hit && val([0, n]) === val(na)) hit = [at + sp.length, m0.length - sp.length, u]; return m0; });
+      if (hit) return l.slice(0, hit[0]) + val(nb) + (nb[2] || hit[2] || unit) + l.slice(hit[0] + hit[1]);
+      // 수를 말하지 않았던 일이면 동사 앞에 넣어요: '두부 샀어' → '두부 2모 샀어'
+      return lv && !/\d/.test(l) ? l.slice(0, lv.index).replace(/(^|\s)다\s*$/, '$1').trim() + ' ' + put + ' ' + l.slice(lv.index) : null;
+    }
+    if (/까지$/.test(b) && !/까지$/.test(a)) b = b.replace(/까지$/, '');
+    if (known(a) !== known(b)) return null;
+    return swap(a, b);
+  }
+
   /** '우유는 1월 5일까지고 두부는 내일까지야': 재료마다 기한이 다르면 하나씩 나눠요. 아니면 null. */
   function splitExpiries(t, ctx) {
     if (!ctx || !ctx.today || /[?？]|(언제|며칠|알려|보여|뭐|먹을|먹자|해\s*먹|식단|요리|알림)/.test(t)) return null;
@@ -4187,7 +4251,7 @@
     parseSpokenDate: parseSpokenDate,
     parseVoiceCommand: parseVoiceCommand,
     voiceLearnKey: voiceLearnKey,
-    splitVoice: splitVoice,
+    splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
