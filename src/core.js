@@ -1875,6 +1875,30 @@
     return Object.assign(r, { at: pl.at, text: text });
   }
 
+  var GROUP_CAT = { '채소': '채소', '야채': '채소', '과일': '과일', '고기': '육류', '육류': '육류', '해산물': '해산물', '생선': '해산물', '유제품': '유제품', '반찬': '반찬·김치', '음료': '음료', '음료수': '음료', '간식': '간식' };
+  /**
+   * '두부 빼고 채소 다 버렸어'·'냉장실에 있는 거 다 얼려 줘'처럼 한 묶음을 말한 것 → 어떤 것들인지 보여 주고 물어보는 명령. 상관없으면 null
+   */
+  function groupSay(t, ctx) {
+    if (!ctx.presets || t.length > 60 || /[?？\d]|장보기|쇼핑|살 ?거/.test(t)) return null;
+    t = t.replace(/^((?:.+ )?(?:냉장실|냉동실|냉동고|팬트리))(?:을|를)? (비웠|비워|치웠|치워|정리했|정리해)/, '$1 다 $2'); // '냉장실 비웠어'
+    var m = /^(?:(.+?)(?:만|은|는)? ?(?:빼고|말고|남기고|제외하고)(?:는)? )?(?:(냉장실|냉동실|냉동고|실온|팬트리|냉장고)(?:에|에서)? ?(?:있는|있던|들어 ?있는)? ?)?(?:(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료수?|간식)(?:은|는|을|를|들)?|거|것|재료|음식)? ?(?:(?:나머지(?:는|를)? ?)?(?:다|전부|모두|싹)(?: 다)?) (.+)$/.exec(t);
+    if (!m || !(m[1] || m[2] || m[3])) return null;
+    var v = m[4], act, to = null, mv = /^(?:(냉동실|냉동고|냉장실|실온|팬트리)(?:에|로|으로) ?(?:옮겨|옮겼|넣어|넣었|보내|보냈|둬|뒀)|(얼려|얼렸))(?: ?(?:줘|주세요|둬|놔)|어|어요|다|음)*$/.exec(v);
+    if (mv) { act = mv[2] || /냉동/.test(mv[1]) ? 'freeze' : 'move'; to = act === 'move' ? (mv[1] === '냉장실' ? 'fridge' : 'pantry') : null; }
+    else if (/^(?:먹었|해치웠|마셨|썼)(?:어|어요|다|음)$/.test(v)) act = 'eat';
+    else if (/^(?:버렸|상했|썩었)(?:어|어요|다|음)$/.test(v)) act = 'waste';
+    else if (/^(?:지워|비워|치워|정리해|비웠|치웠|정리했)(?: ?(?:줘|주세요)|어|어요|다)*$/.test(v)) act = 'both';
+    else return null;
+    var keep = m[1] ? foodList(m[1].trim(), ctx) : [], loc = { '냉장실': 'fridge', '냉동실': 'freezer', '냉동고': 'freezer', '실온': 'pantry', '팬트리': 'pantry' }[m[2]] || null, cat = m[3] ? GROUP_CAT[m[3]] : null;
+    if (!keep || (m[1] && !keep.length)) return null;
+    // 묶음 이름만 말했으면('고기 다 먹었어') 그 이름의 재료가 있을 때는 그 재료 이야기예요. '냉장고 다 비웠어'는 따로 들어요.
+    if (!m[1] && !loc && (!cat || m[3] === '고기' || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(m[3]); }))) return null;
+    // '두부 빼고 다 먹었어'처럼 묶음이 없는 말은 원래 규칙이 들어요.
+    if (!loc && !cat && act !== 'move') return null;
+    return { intent: 'except-ask', names: keep, act: act, to: to, loc: loc, cat: cat, catWord: m[3] || '', done: /얼렸|옮겼|넣었|보냈|뒀/.test(v), text: t };
+  }
+
   var LEFT_AMT = '(?:[0-9]+(?:\\.[0-9]+)?|한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열|반)(?: ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|조각|줄|송이|포기|판|토막|덩이|인분|g|그램|kg|키로|킬로|ml|L|리터))?(?: 반)?';
   /**
    * 남은 양을 말한 것 → 재료마다 'OO 두 개 남았어'로 나눈 말들. 상관없으면 null
@@ -1894,6 +1918,11 @@
     if ((m = new RegExp('^' + NAME + ' (?:' + LEFT_AMT + ') ?(?:에서|중에서?|중) (' + LEFT_AMT + ')(?:만|를|을|가|이)? ' + DID).exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' ' + m[3]];
     // '우유 두 팩 사고 하나 먹었어'·'계란 한 판 사서 두 개 먹었어' → 산 것을 넣고 먹은 만큼 빼요
     if ((m = new RegExp('^' + NAME + ' (' + LEFT_AMT + ') (?:사고|사서|사 ?와서|샀는데|사 ?왔는데) (?:벌써 |바로 |거기서 |그중에 )?(' + LEFT_AMT + ')(?:만|를|을|는|은)? ((?:먹었|썼|마셨)(?:어|어요|다|음|습니다))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 샀어', m[1] + ' ' + m[3] + ' ' + m[4]];
+    // '감자랑 양파 두 개씩 있어' → 집에 있는 것이면 각각 그 개수로
+    if (/씩 있(?:어|어요|음)$/.test(t) && (m = new RegExp('^(.+?) ' + LEFT_AMT + '씩 있(?:어|어요|음)$').exec(t))) {
+      var each = foodList(m[1], ctx);
+      return each && each.length > 1 && each.every(function (n) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n); }); }) ? [t.replace(/ 있(?:어|어요|음)$/, ' 남았어')] : null;
+    }
     // 집에 있는 재료 여럿을 '있어'로 말하면 그 개수로 맞춰요
     if (/ 있(?:어|어요|음)$/.test(t) && !/남아 ?있/.test(t)) {
       var t2 = t.replace(/(?:만)? 있(?:어|어요|음)$/, ' 남았어'), l2 = amtList(t2.replace(/ 남았어$/, ''), food);
@@ -2067,7 +2096,8 @@
    * '두부 빼고 전부 지워 줘' → 묻기 / '대파 빼고 장보기 다 지워 줘' → 대파만 남기기 / '두부는 그대로 두고 계란 먹었어' → 계란만
    */
   function exceptSay(text, ctx) {
-    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), grp = groupSay(t, ctx);
+    if (grp) return grp;
     if (!ctx.presets || /[?？]/.test(t) || !/(빼고|말고|남기고|제외하고|외에|두고|밖에)/.test(t)) return text;
     var foods = function (s) { return foodList(String(s).replace(/(?:만|은|는|을|를)$/, '').trim(), ctx); }, m;
     // '두부 빼고 다 얼렸어'·'두부 빼고 전부 냉동실로 옮겨 줘' → 나머지를 얼릴지 물어봐요

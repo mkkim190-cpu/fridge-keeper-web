@@ -1022,6 +1022,23 @@
     return e;
   }
 
+  /** 우유·고기·두부처럼 실온에 두면 안 되는 재료인지 */
+  function mustChill(x) {
+    var pr = C.foodPreset(x.name, D.PRESETS, x);
+    return !!pr && x.location !== 'pantry' && /^(육류|해산물|유제품|달걀·두부|반찬·김치)$/.test(pr.category) && !/계란|달걀/.test(x.name);
+  }
+
+  /** 자리를 옮기면 바뀌는 것(자리와 기한) */
+  function moveChange(x, to) {
+    var ex = x.expiresAt;
+    if (to === 'freezer') { var pz = C.foodPreset(x.name, D.PRESETS, x), fx = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx }; }
+    // 얼린 걸 냉장으로 꺼내면(해동) 이틀 안에 먹도록 기한을 당겨요.
+    if (x.location === 'freezer' && to === 'fridge') { var lim = C.addDays(today, 2); if (!ex || ex > lim) ex = lim; }
+    // 냉장 보관해야 하는 걸 실온에 두면 오늘 안에 먹도록 기한을 당겨요.
+    if (to === 'pantry' && mustChill(x) && (!ex || ex > today)) ex = today;
+    return { location: to, expiresAt: ex };
+  }
+
   function canFreeze(item) {
     if (!item || item.location === 'freezer') return false;
     var p = C.foodPreset(item.name, D.PRESETS, item);
@@ -4348,10 +4365,6 @@
         return true;
       }
       case 'move': {
-        var mustChill = function (x) {
-          var pr = C.foodPreset(x.name, D.PRESETS, x);
-          return !!pr && x.location !== 'pantry' && /^(육류|해산물|유제품|달걀·두부|반찬·김치)$/.test(pr.category) && !/계란|달걀/.test(x.name);
-        };
         var mv = names.map(function (n) {
           // 같은 재료가 냉장·냉동에 나뉘어 있으면 옮길 수 있는 쪽을 골라요('해동'은 냉동실 것).
           var all = itemsToEdit(n);
@@ -4367,12 +4380,7 @@
         closeSheet(true);
         commit(function () {
           mm.forEach(function (m) {
-            var x = m.x, nx = Object.assign({}, x, { location: cmd.to });
-            // 얼린 걸 냉장으로 꺼내면(해동) 이틀 안에 먹도록 기한을 당겨요.
-            if (x.location === 'freezer' && cmd.to === 'fridge') { var lim = C.addDays(today, 2); if (!nx.expiresAt || nx.expiresAt > lim) nx.expiresAt = lim; }
-            // 우유·고기·두부처럼 냉장 보관해야 하는 걸 실온에 두면 오늘 안에 먹도록 기한을 당겨요.
-            if (cmd.to === 'pantry' && mustChill(x) && (!nx.expiresAt || nx.expiresAt > today)) nx.expiresAt = today;
-            m.change = { location: nx.location, expiresAt: nx.expiresAt };
+            m.change = moveChange(m.x, cmd.to);
           });
           state.items = movedItems(mm);
         }, { msg: '🎙️ ' + movedNames(mm) + C.josa(movedNames(mm), '을', '를') + ' ' + toLabel + '으로 옮겼어요.' + (cmd.to === 'pantry' && mv.some(function (x) { return mustChill(x) && (!x.expiresAt || x.expiresAt > today); }) ? ' 실온에서는 금방 상해서 기한을 오늘로 당겼어요.' : '') + (mv.some(function (x) { return x.location === 'freezer'; }) && cmd.to === 'fridge' ? ' 해동한 건 이틀 안에 드세요.' : '') });
@@ -4394,8 +4402,7 @@
         if (!fm) return false;
         if (fm.length === 1 && !fm[0].use) { freezeItem(fm[0].x.id); return true; }
         fm.forEach(function (m) {
-          var pz = C.foodPreset(m.x.name, D.PRESETS, m.x), ex = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30);
-          m.change = { location: 'freezer', expiresAt: m.x.expiresAt && m.x.expiresAt > ex ? m.x.expiresAt : ex };
+          m.change = moveChange(m.x, 'freezer');
         });
         var fNames = movedNames(fm), fRest = fm.filter(function (m) { return m.use; });
         closeSheet(true);
@@ -4587,19 +4594,21 @@
       case 'except-ask': {
         var kept = [];
         names.forEach(function (n) { kept = kept.concat(itemsByName(n)); });
-        var others = state.items.filter(function (x) { return kept.indexOf(x) < 0 && (cmd.act !== 'freeze' || (cmd.done ? x.location !== 'freezer' : canFreeze(x))); });
+        var catOf = function (x) { var cp = C.foodPreset(x.name, D.PRESETS, x); return x.category || (cp && cp.category) || ''; };
+        var inGroup = state.items.filter(function (x) { return (!cmd.loc || x.location === cmd.loc) && (!cmd.cat || catOf(x) === cmd.cat); });
+        var others = inGroup.filter(function (x) { return kept.indexOf(x) < 0 && (cmd.act === 'freeze' ? (cmd.done ? x.location !== 'freezer' : canFreeze(x)) : cmd.act === 'move' ? x.location !== cmd.to && (cmd.done || cmd.to !== 'pantry' || !mustChill(x)) : true); });
         var kn = names.join(', '), oNames = others.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
-        if (!oNames.length) { voiceSay('answer', esc(kn) + ' 말고 ' + (cmd.act === 'freeze' ? '얼릴' : '다른') + ' 재료가 없어요.'); return true; }
-        if (cmd.act === 'freeze') {
-          var fzQ = kn + C.josa(kn, '은', '는') + ' 그대로 두고 ' + oNames.length + '가지를 ' + (cmd.done ? '얼린 걸로 적을까요?' : '얼릴까요?');
-          voiceSay('answer', '🧊 ' + esc(fzQ) + '<br><small>' + esc(oNames.join(', ')) + '</small>', { buttons: [['voice-try', '🧊 네, 얼려요', oNames.join(', ') + (cmd.done ? ' 얼렸어' : ' 얼려 줘')]], say: fzQ });
-          return true;
-        }
-        var exQ = kn + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'both' ? '정리할까요? 어떻게 했는지 골라 주세요.' : (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?');
-        var exB = [];
-        if (cmd.act !== 'waste') exB.push(['voice-try', cmd.act === 'both' ? '😋 다 먹었어요' : '😋 네, 먹었어요', oNames.join(', ') + ' 다 먹었어']);
-        if (cmd.act !== 'eat') exB.push(['voice-try', cmd.act === 'both' ? '🗑️ 버렸어요' : '🗑️ 네, 버렸어요', oNames.join(', ') + ' 버렸어']);
-        voiceSay('answer', esc(exQ) + '<br><small>' + esc(oNames.join(', ')) + '</small>', { buttons: exB, say: exQ });
+        var where = (cmd.loc ? locLabels()[cmd.loc] + ' ' : '') + (cmd.catWord || '');
+        if (!inGroup.length) { voiceSay('answer', '냉장고에 적힌 ' + esc(where.trim() || '') + ' 재료가 없어요.'); return true; }
+        if (!oNames.length) { voiceSay('answer', esc(where.trim() ? where.trim() + ' 중에 ' : '') + (kn ? esc(kn) + ' 말고 ' : '') + (cmd.act === 'freeze' ? '얼릴' : cmd.act === 'move' ? '옮길' : '다른') + ' 재료가 없어요.'); return true; }
+        var ids = ':' + others.map(function (x) { return x.id; }).join(','), cnt = oNames.length + '가지를 ';
+        var lead = kn ? kn + C.josa(kn, '은', '는') + ' 그대로 두고 ' + (where ? where.trim() + ' ' : '나머지 ') : where ? where.trim() + ' ' : '';
+        var toW = cmd.to === 'pantry' ? '실온' : '냉장';
+        var exQ = lead + cnt + (cmd.act === 'freeze' ? (cmd.done ? '얼린 걸로 적을까요?' : '얼릴까요?') : cmd.act === 'move' ? toW + '으로 옮길까요?' : cmd.act === 'both' ? '정리할까요? 어떻게 했는지 골라 주세요.' : (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?');
+        var exB = cmd.act === 'freeze' ? [['voice-group', '🧊 네, 얼려요', 'freezer' + ids]] : cmd.act === 'move' ? [['voice-group', '📦 네, 옮겨요', cmd.to + ids]] : [];
+        if (/^(eat|both)$/.test(cmd.act)) exB.push(['voice-group', cmd.act === 'both' ? '😋 다 먹었어요' : '😋 네, 먹었어요', 'consumed' + ids]);
+        if (/^(waste|both)$/.test(cmd.act)) exB.push(['voice-group', cmd.act === 'both' ? '🗑️ 버렸어요' : '🗑️ 네, 버렸어요', 'wasted' + ids]);
+        voiceSay('answer', (cmd.act === 'freeze' ? '🧊 ' : '') + esc(exQ) + '<br><small>' + esc(oNames.join(', ')) + '</small>', { buttons: exB, say: exQ });
         return true;
       }
       case 'item-remove': {
@@ -6268,6 +6277,19 @@
       var p = String(el.dataset.value || '').split(':');
       if (p[0] === 'delete') ACTIONS['delete-item']({ dataset: { id: p[1] } });
       else { closeSheet(true); finishItem(p[1], p[0]); }
+    },
+    // 한 묶음을 한 번에('두부 빼고 채소 다 버렸어'). 이름이 같은 재료가 다른 자리에 있어도 보여 준 것만 바꿔요.
+    'voice-group': function (el) {
+      var gp = String(el.dataset.value || '').split(':'), gi = (gp[1] || '').split(',');
+      var gs = state.items.filter(function (x) { return gi.indexOf(x.id) >= 0; });
+      if (!gs.length) return;
+      var gn = gs.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; }), gone = /^(consumed|wasted)$/.test(gp[0]);
+      var gw = gn.slice(0, 3).join(', ') + (gn.length > 3 ? ' 등 ' + gn.length + '가지' : ''), gl = gw + C.josa(gw, '을', '를');
+      closeSheet(true);
+      commit(function () {
+        state.items = gone ? state.items.filter(function (x) { return gs.indexOf(x) < 0; }) : state.items.map(function (x) { return gs.indexOf(x) < 0 ? x : Object.assign({}, x, moveChange(x, gp[0])); });
+        if (gone) gs.forEach(function (x) { state.history.push(historyEntry(x, gp[0])); });
+      }, { msg: '🎙️ ' + gl + (gp[0] === 'wasted' ? ' 버렸어요.' : gone ? ' 다 먹었어요.' : ' ' + { freezer: '냉동실로', fridge: '냉장으로', pantry: '실온으로' }[gp[0]] + ' 옮겼어요.') });
     },
     'voice-settings': function () { closeSheet(true); openSettings(); },
     'voice-plan-make': function () { closeSheet(true); setView('plan'); ACTIONS['plan-make'](); },
