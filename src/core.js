@@ -1520,7 +1520,32 @@
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
-    return splitLines(sameFood(r, tidy, ctx || {}), ctx || {});
+    return splitLines(absentAsk(sameFood(r, tidy, ctx || {}), text, ctx || {}), ctx || {});
+  }
+
+  /**
+   * 냉장고에 없는 음식을 말했을 때.
+   * '전복 두 마리 얼렸어' → 냉동실에 넣기 / '치킨 남았어'·'참치마요 만들었어' → 냉장고에 넣을지 버튼으로 묻기(put)
+   */
+  function absentAsk(r, text, ctx) {
+    if (!r || !/^(unknown|search)$/.test(r.intent) || !ctx.presets) return r;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/남(았|겼)(어|어요|나|나요)\?$/, '남$1어').replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var m = /^(\S+(?: \S+)?? ?)((?: ?(?:[0-9]+|한|두|세|네|다섯|반) ?(?:개|마리|토막|조각|팩|봉지|봉|통|그릇|접시|인분|모|단|판)?)?)(?: ?(?:좀|조금|많이|다))? (얼렸|얼려 ?(?:놨|뒀|놓았|두었)|냉동했|냉동해 ?(?:놨|뒀)|남았|남겼|만들었|끓였)(?:어|어요|다|음|습니다|는데|네)$/.exec(t);
+    if (!m) return r;
+    var name = m[1].trim().replace(/(?:을|를|은|는|이|가|도)$/, function (x, i, all) { return foodPreset(all, ctx.presets) ? x : ''; });
+    if (/로 /.test(name)) return r; // '두부로 찌개 끓였어'
+    var n = normalize(name), ice = /^(얼|냉동)/.test(m[3]);
+    if (n.length < 2 || /^(생수|얼음)$/.test(n) || (ctx.items || []).some(function (it) { return normalize(it.name).indexOf(n) >= 0 || canonical(it.name, ctx.synonyms) === canonical(name, ctx.synonyms); })) return r;
+    var own = ownFood(name, ctx.presets), p = own || findPreset(name, ctx.presets);
+    var dish = COOKED.test(n) || COOKED_IF_HOME.test(n) || COOKED_IF_MADE.test(n) || (ctx.recipes || []).some(function (q) { return normalize(q.name) === n; }) || /마요$|라이스$/.test(n);
+    if (!p && !dish) return r;
+    // '라면 끓였어'는 먹었다는 말에 가까워요. 두고 먹는 국·찌개·반찬만 물어요.
+    if (/^(만들|끓)/.test(m[3]) && !COOKED.test(n) && !COOKED_IF_HOME.test(n) && !/마요$/.test(n)) return r;
+    // 이름 일부만 아는 음식이면('핸드폰 케이크'…) 그대로 둬요.
+    if (!own && !dish && !presetKeys(p).some(function (k) { return n.slice(-k.length) === k; })) return r;
+    var q = m[2].trim().replace(/^(한|두|세|네|다섯) ?/, function (x, w) { return KO_NUM[w]; }).replace(/ /g, '').replace(/토막|조각|접시|판/, '개').replace(/^반.*/, '');
+    if (ice) return { intent: 'add', lines: [name + (q ? ' ' + q : '')], location: 'freezer', text: r.text };
+    return { intent: 'search', names: [name], put: dish && /남/.test(m[3]) ? '남은 ' + name : name + (q ? ' ' + q : ''), made: !/남/.test(m[3]), text: r.text };
   }
 
   /** '꽃게 2마리 두부' → '꽃게 2마리', '두부' / '회 한 접시' → '회 1팩' */

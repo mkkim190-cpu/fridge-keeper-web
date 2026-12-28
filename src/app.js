@@ -4298,6 +4298,11 @@
         names.forEach(function (n) { itemsByName(n).forEach(function (x) { if (rows.indexOf(x) < 0) rows.push(x); }); });
         if (!rows.length) {
           var nm = names[0] || '';
+          if (cmd.put) {
+            var putQ = (cmd.made ? esc(nm) + C.josa(nm, '을', '를') + ' 냉장고에 넣을까요?' : esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요. 지금 넣을까요?');
+            voiceSay('answer', '🍱 ' + putQ, { say: putQ, buttons: [['voice-try', '📥 냉장고에 넣기', cmd.put + ' 냉장고에 넣어 줘'], ['voice-try', '🧊 냉동실에 넣기', cmd.put + ' 냉동실에 넣어 줘']], next: [] });
+            return true;
+          }
           voiceSay('answer', nm ? esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요.' : '어떤 재료를 찾을까요?', nm ? { buttons: inShoppingList(nm) ? [] : [['voice-shop', '🛒 장보기에 담기', nm]], next: [nm + ' 샀어'] } : null);  // 없는 재료엔 '얼려줘'·'먹었어' 대신 '샀어'만 이어서
           return true;
         }
