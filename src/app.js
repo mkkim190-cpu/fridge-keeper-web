@@ -967,6 +967,30 @@
     return null;
   }
 
+  /** 식단 한 칸의 요리. 직접 적은 메뉴도 재료를 아는 요리면 돌려줘요. 사 먹기로 한 칸(out)은 빼요 */
+  function dayRecipe(d) {
+    if (!d) return null;
+    if (d.recipeId) return findRecipe(d.recipeId);
+    if (!d.label || d.out === d.label) return null;
+    var own = allRecipes().filter(function (r) { return C.normalize(r.name) === C.normalize(d.label); })[0];
+    if (own) return own;
+    var dn = C.dishByName(d.label, D.DISH_PARTS);
+    return dn ? findRecipe('dish:' + dn) : null;
+  }
+  /** 식단을 지금 냉장고로 따라가 본 결과(지난 날은 빼고) */
+  function planSim(plan) {
+    var extra = [];
+    var days = plan.days.map(function (d) {
+      if (d.date < today) return { date: d.date, recipeId: null };
+      if (d.recipeId || !d.label) return d;
+      var r = dayRecipe(d);
+      if (!r) return d;
+      if (/^dish:/.test(r.id) && !extra.some(function (x) { return x.id === r.id; })) extra.push(r);
+      return Object.assign({}, d, { recipeId: r.id });
+    });
+    return C.simulatePlan(allRecipes().concat(extra), state.items, days, soonDays(), D.SYNONYMS);
+  }
+
   // 그림문자를 제 칸보다 크게 그리는 기기(아이폰·맥)에서는 뒤 글자와의 틈을 더 넓혀요. 처음 한 번만 재요.
   var airGap = null;
   function airy(html) {
@@ -1236,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍲', title: '적어 둔 메뉴도 재료 챙기기', text: '식단에 감자탕·찜닭을 적으면 없는 재료를 보여 주고 장보기에 함께 담아요', view: 'plan' },
     { emoji: '🔎', title: '파먹기에서 더 많은 요리 찾기', text: '찜닭·감자탕처럼 레시피가 없던 요리도 검색하면 재료와 없는 것을 보여 드려요', view: 'recipes' },
     { emoji: '🍱', title: '도시락과 간단한 한 끼', text: '"내일 도시락 뭐 싸지", "내일 아침은 간단하게"라고 하면 어울리는 요리를 골라 식단에 넣어요', view: 'plan' },
     { emoji: '🍗', title: '아는 요리 91가지 더', text: '"찜닭 재료 사야 돼", "감자탕 만드는 법"처럼 말하면 들어가는 재료를 알려 드려요', view: 'shopping' },
@@ -1671,7 +1696,7 @@
   function todaysPick() {
     var plan = activePlan();
     var todayPlan = plan ? plan.days.filter(function (d) { return d.date === today && (d.recipeId || d.label) && !d.done; })[0] : null;
-    var planned = todayPlan && todayPlan.recipeId ? findRecipe(todayPlan.recipeId) : null;
+    var planned = dayRecipe(todayPlan), pName = planned ? todayPlan.label || planned.name : '';
     if (todayPlan && !planned && todayPlan.label) {
       return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + (C.dishEmoji(todayPlan.label) || '🍽️') + '</span><div class="pick-txt"><span class="pick-label">오늘 ' + (mealLabel(todayPlan) || '식단') + '</span>' +
         '<strong>' + esc(todayPlan.label) + '</strong><span class="hint">직접 적어 둔 메뉴예요</span></div>' +
@@ -1679,8 +1704,8 @@
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
     if (planned) {
-      return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(planned.name) + '</span><div class="pick-txt"><span class="pick-label">오늘 ' + (mealLabel(todayPlan) || '식단') + '</span>' +
-        '<strong>' + esc(planned.name) + '</strong><span class="hint">' + planned.minutes + '분, 재료 ' + esc(planned.ingredients.join(', ')) + '</span></div>' +
+      return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(pName) + '</span><div class="pick-txt"><span class="pick-label">오늘 ' + (mealLabel(todayPlan) || '식단') + '</span>' +
+        '<strong>' + esc(pName) + '</strong><span class="hint">' + (planned.minutes ? planned.minutes + '분, ' : '') + '재료 ' + esc(planned.ingredients.join(', ')) + '</span></div>' +
         '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + plan.days.indexOf(todayPlan) + '">요리했어요</button>' +
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
@@ -2002,7 +2027,7 @@
       days: res.days.map(function (d) {
         var p = prev[planKey(d)];
         if (p && p.done) return { date: d.date, meal: d.meal, recipeId: p.recipeId, label: p.label, done: true, locked: p.locked, skip: [] };
-        if (p && p.locked && p.label && !p.recipeId) return { date: d.date, meal: d.meal, recipeId: null, label: p.label, done: false, locked: true, skip: [] };
+        if (p && p.locked && p.label && !p.recipeId) return { date: d.date, meal: d.meal, recipeId: null, label: p.label, out: p.out, done: false, locked: true, skip: [] };
         return { date: d.date, meal: d.meal, recipeId: d.recipeId, done: false, locked: !!(p && p.locked), skip: [] };
       })
     };
@@ -2096,9 +2121,7 @@
       return html;
     }
 
-    var sim = C.simulatePlan(allRecipes(), state.items, plan.days.map(function (d) {
-      return d.date < today ? { date: d.date, recipeId: null } : d;
-    }), soonDays(), D.SYNONYMS);
+    var sim = planSim(plan);
     var shop = C.planShopping(sim.days, D.SYNONYMS, state.items);
     var toBuy = shop.filter(function (x) { return !inShoppingList(x.name); });
     var remaining = Object.keys(plan.days.reduce(function (a, d) { if (d.date >= today) a[d.date] = 1; return a; }, {})).length;
@@ -2153,16 +2176,17 @@
     var lab = planDowLabel(d.date);
     var past = d.date < today;
     var isToday = d.date === today;
-    var r = d.recipeId ? findRecipe(d.recipeId) : null;
+    var r = dayRecipe(d), known = !!d.recipeId || (!!r && !/^dish:/.test(r.id)), dish = r && d.label ? d.label : r ? r.name : '';
     var meal = mealLabel(d);
     var cls = 'day' + (isToday ? ' is-today' : '') + (past ? ' is-past' : '') + (d.done ? ' is-done' : '') + (sameDay ? ' same-day' : '');
     var html = '<li class="' + cls + '">' +
       '<div class="day-date"' + (sameDay ? ' aria-hidden="true"' : '') + '><span class="dow">' + lab.dow + '</span><span class="dnum">' + lab.num + '</span>' + (isToday && !sameDay ? '<span class="today-tag">오늘</span>' : '') + '</div>' +
       '<div class="day-body">' + (meal ? '<span class="meal-tag meal-' + esc(d.meal || 'dinner') + '">' + meal + '</span>' : '');
     if (!r && d.label) {
-      html += '<div class="day-title"><strong>' + (C.dishEmoji(d.label) || '🍽️') + ' ' + esc(d.label) + '</strong>' + (d.locked && !d.done ? '<span class="pill mine">고정</span>' : '') + (d.done ? '<span class="pill ok">먹음</span>' : '') + infoTip('레시피에 없는 메뉴를 직접 적어 둔 칸이에요. 재료 계산에는 넣지 않아요. 채우기를 누르면 요리로 바꿔요.') + '</div>';
+      html += '<div class="day-title"><strong>' + (C.dishEmoji(d.label) || '🍽️') + ' ' + esc(d.label) + '</strong>' + (d.locked && !d.done ? '<span class="pill mine">고정</span>' : '') + (d.done ? '<span class="pill ok">먹음</span>' : '') + infoTip((d.out === d.label ? '사 먹기로 한 메뉴예요.' : '레시피에 없는 메뉴를 직접 적어 둔 칸이에요.') + ' 재료 계산에는 넣지 않아요. 채우기를 누르면 요리로 바꿔요.') + '</div>';
       if (!past && !d.done) {
         html += '<div class="day-actions">' + (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">먹었어요</button>' : '') +
+          (d.out === d.label ? '<button class="btn btn-sm" data-action="plan-out" data-index="' + i + '">🍳 해 먹을래요</button>' : '') +
           '<button class="btn btn-sm" data-action="plan-fill" data-index="' + i + '">채우기</button>' +
           '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button></div>';
       } else if (past && !d.done) html += '<div class="day-actions"><button class="btn btn-sm" data-action="plan-cook" data-index="' + i + '">먹었어요</button></div>';
@@ -2175,7 +2199,7 @@
       }
       return html + '</div></li>';
     }
-    html += '<div class="day-title"><strong>' + esc(r.name) + '</strong><span class="meta">' + r.minutes + '분</span>' +
+    html += '<div class="day-title"><strong>' + esc(dish) + '</strong>' + (known ? '<span class="meta">' + r.minutes + '분</span>' : '') +
       (d.locked && !d.done ? '<span class="pill mine">고정</span>' : '') +
       (d.done ? '<span class="pill ok">해 먹음</span>' : '') + '</div>';
     if (!d.done && !past && s) {
@@ -2189,6 +2213,7 @@
         return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
       }).join('') + '</ul>';
       html += '<div class="day-foot">';
+      if (!known) html += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(dish) + '" target="_blank" rel="noopener" aria-label="만개의레시피에서 보기 (새 창)">만개의레시피 ↗</a>';
       if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + stepWithTimers(x, r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) + '</details>';
       html += '<div class="day-actions">' +
         (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">요리했어요</button>' : '') +
@@ -2196,6 +2221,7 @@
         // 자주 안 쓰는 버튼은 ⋯ 를 눌러야 보여요.
         (ui.planMore === i
           ? '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button>' +
+            (d.label ? '<button class="btn btn-sm btn-ghost" data-action="plan-out" data-index="' + i + '">🛵 사 먹을래요</button>' : '') +
             '<button class="btn btn-sm btn-ghost" data-action="plan-lock" data-index="' + i + '" aria-pressed="' + d.locked + '">' + (d.locked ? '고정 풀기' : '고정') + '</button>' +
             '<button class="btn btn-sm btn-ghost" data-action="plan-clear" data-index="' + i + '">비우기</button>'
           : '<button class="btn btn-sm btn-ghost plan-more" data-action="plan-more" data-index="' + i + '" aria-label="다른 버튼 더 보기">⋯</button>') +
@@ -2716,7 +2742,7 @@
         s.keys.forEach(function (k) {
           var pi = s.planDate ? planDayIndex(s.planDate) : -1;
           if (pi < 0) {
-            state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && (s.at ? d.date === s.at : d.date >= today) && d.recipeId === k) pi = i; });
+            state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && (s.at ? d.date === s.at : d.date >= today) && (d.recipeId === k || (d.label && (dayRecipe(d) || {}).id === k))) pi = i; });
           }
           if (pi >= 0) state.plan.days[pi].done = true;
         });
@@ -5242,7 +5268,7 @@
         var pr = findRecipe(pd.recipeId);
         var when = dayWord(cmd.day) + (mealLabel(pd) ? ' ' + mealLabel(pd) : '');
         if (cmd.intent === 'plan-swap') { closeSheet(true); setView('plan'); ACTIONS['plan-swap']({ dataset: { index: String(pi) } }); return true; }
-        if (cmd.intent === 'plan-cooked' && !pr) { closeSheet(true); commit(function () { state.plan.days[pi] = Object.assign({}, state.plan.days[pi], { done: true }); }, { msg: '🎙️ ' + pd.label + ' 맛있게 드셨어요!' }); return true; }
+        if (cmd.intent === 'plan-cooked' && !dayRecipe(pd)) { closeSheet(true); commit(function () { state.plan.days[pi] = Object.assign({}, state.plan.days[pi], { done: true }); }, { msg: '🎙️ ' + pd.label + ' 맛있게 드셨어요!' }); return true; }
         if (cmd.intent === 'plan-cooked') { closeSheet(true); ACTIONS['plan-cook']({ dataset: { index: String(pi) } }); return true; }
         var dish = pr ? pr.name : (pd.label || '?');
         var tail = C.josa(when, '은', '는') + ' ';
@@ -6942,7 +6968,7 @@
     'voice-cook': function (el) {
       // 오늘 식단의 그 요리면 식단에도 '해 먹음'으로 표시돼요.
       var plan = activePlan();
-      var pd = plan ? plan.days.filter(function (d) { return d.date === today && d.recipeId === el.dataset.value && !d.done; })[0] : null;
+      var pd = plan ? plan.days.filter(function (d) { return d.date === today && (dayRecipe(d) || {}).id === el.dataset.value && !d.done; })[0] : null;
       ui.cookStep = null;
       closeSheet(true);
       openCookSheet(el.dataset.value, pd ? planKey(pd) : undefined);
@@ -7409,6 +7435,11 @@
       var d = state.plan.days[Number(el.dataset.index)];
       commit(function () { d.locked = !d.locked; });
     },
+    // 적어 둔 메뉴를 사 먹기로 하면 재료 계산에서 빼요. 메뉴를 바꾸면 저절로 풀리게 이름을 적어 둬요.
+    'plan-out': function (el) {
+      var d = state.plan.days[Number(el.dataset.index)], on = d.out !== d.label;
+      commit(function () { d.out = on ? d.label : undefined; }, { msg: on ? '🛵 ' + d.label + C.josa(d.label, '은', '는') + ' 사 먹는 걸로 할게요. 재료는 안 세요.' : '🍳 ' + d.label + ' 재료를 챙길게요.' });
+    },
     'plan-clear': function (el) {
       var d = state.plan.days[Number(el.dataset.index)];
       commit(function () { d.recipeId = null; d.label = undefined; d.locked = true; }, { msg: C.formatShortDate(d.date) + ' ' + (mealLabel(d) ? mealLabel(d) + ' ' : '') + '메뉴를 비웠어요.' });
@@ -7419,16 +7450,15 @@
     },
     'plan-cook': function (el) {
       var d = state.plan && state.plan.days[Number(el.dataset.index)];
-      if (d && d.recipeId) openCookSheet(d.recipeId, planKey(d));
+      var dr = dayRecipe(d);
+      if (dr) openCookSheet(dr.id, planKey(d));
       // 직접 적은 메뉴('치킨')는 재료를 쓰지 않으니 먹었다고만 표시해요
       else if (d && d.label && !d.done) commit(function () { d.done = true; }, { msg: (C.dishEmoji(d.label) || '🍽️') + ' ' + d.label + ' 맛있게 드셨어요!' });
     },
     'plan-shop': function () {
       var plan = activePlan();
       if (!plan) return;
-      var sim = C.simulatePlan(allRecipes(), state.items, plan.days.map(function (d) {
-        return d.date < today ? { date: d.date, recipeId: null } : d;
-      }), soonDays(), D.SYNONYMS);
+      var sim = planSim(plan);
       var names = C.planShopping(sim.days, D.SYNONYMS, state.items).map(function (x) { return x.name; }).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {

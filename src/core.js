@@ -127,6 +127,15 @@
     return /[ㄱ-ㅎ]/.test(q) && /^[ㄱ-ㅎa-z0-9]+$/.test(q) && chosung(t).indexOf(q) >= 0;
   }
 
+  /** 이름이 딱 맞는 재료만 아는 요리의 대표 이름('뼈해장국' → '감자탕'). 없으면 null */
+  function dishByName(name, table) {
+    var k = normalize(name), hit = null;
+    if (k) (table || []).forEach(function (l) {
+      var c = l.split('|');
+      if (!hit && [c[0]].concat(c[2] ? c[2].split(',') : []).some(function (n) { return normalize(n) === k; })) hit = c[0];
+    });
+    return hit;
+  }
   /** 재료만 아는 요리(DISH_PARTS)를 이름·다른 이름·첫소리로 찾아요. 딱 맞는 것, 앞이 같은 것 순서 */
   function findDishes(q, table) {
     var k = normalize(q);
@@ -7068,6 +7077,7 @@
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     findDishes: findDishes,
+    dishByName: dishByName,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,

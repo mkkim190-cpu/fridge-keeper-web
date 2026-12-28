@@ -1844,3 +1844,4 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 재료만 아는 요리(검색했을 때만) */
 .dish-only { margin: 20px 4px 10px; font-size: 15px; font-weight: 700; }
 .dish-only:first-child { margin-top: 4px; }
+.day-foot a.btn { text-decoration: none; }
