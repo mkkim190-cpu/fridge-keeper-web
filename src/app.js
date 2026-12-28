@@ -4483,10 +4483,11 @@
         var others = state.items.filter(function (x) { return kept.indexOf(x) < 0; });
         var kn = names.join(', '), oNames = others.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
         if (!oNames.length) { voiceSay('answer', esc(kn) + ' 말고 다른 재료가 없어요.'); return true; }
-        var did = cmd.act === 'waste' ? '버렸어' : '다 먹었어';
-        voiceSay('answer', esc(kn) + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?<br><small>' + esc(oNames.join(', ')) + '</small>', {
-          buttons: [['voice-try', cmd.act === 'waste' ? '🗑️ 네, 버렸어요' : '😋 네, 먹었어요', oNames.join(', ') + ' ' + did]],
-          say: kn + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?' });
+        var exQ = kn + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'both' ? '정리할까요? 어떻게 했는지 골라 주세요.' : (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?');
+        var exB = [];
+        if (cmd.act !== 'waste') exB.push(['voice-try', cmd.act === 'both' ? '😋 다 먹었어요' : '😋 네, 먹었어요', oNames.join(', ') + ' 다 먹었어']);
+        if (cmd.act !== 'eat') exB.push(['voice-try', cmd.act === 'both' ? '🗑️ 버렸어요' : '🗑️ 네, 버렸어요', oNames.join(', ') + ' 버렸어']);
+        voiceSay('answer', esc(exQ) + '<br><small>' + esc(oNames.join(', ')) + '</small>', { buttons: exB, say: exQ });
         return true;
       }
       case 'item-remove': {
@@ -5094,6 +5095,17 @@
       case 'shop-clear': {
         var left = state.shopping.length;
         if (!left) { voiceSay('answer', '장보기 목록이 이미 비어 있어요.'); return true; }
+        // '대파 빼고 장보기 다 지워 줘' → 대파는 남겨요. 목록에 없는 이름이면 지우지 않고 알려 줘요.
+        if (cmd.except && cmd.except.length) {
+          var kk = cmd.except.map(function (n) { return C.canonical(n, D.SYNONYMS); });
+          var stayS = state.shopping.filter(function (x) { return kk.indexOf(C.canonical(x.name, D.SYNONYMS)) >= 0 || kk.indexOf(C.canonical(shopBase(x.name), D.SYNONYMS)) >= 0; });
+          var en = cmd.except.join(', ');
+          if (!stayS.length) { voiceSay('answer', esc(en) + C.josa(en, '은', '는') + ' 장보기 목록에 없어서 아무것도 지우지 않았어요.'); return true; }
+          if (stayS.length === left) { voiceSay('answer', '장보기에는 ' + esc(en) + '만 있어요.'); return true; }
+          closeSheet(true);
+          commit(function () { state.shopping = stayS; }, { msg: '🎙️ 장보기에서 ' + en + '만 남기고 ' + (left - stayS.length) + '개를 지웠어요.' });
+          return true;
+        }
         closeSheet(true);
         commit(function () { state.shopping = []; }, { msg: '🎙️ 장보기 목록 ' + left + '개를 모두 지웠어요.' });
         return true;

@@ -1518,6 +1518,43 @@
   }
 
   /**
+   * '빼고·말고·남기고'가 든 말을 거꾸로 듣지 않게. 바로 할 일(명령)이나 바꾼 문장을 돌려주고, 상관없는 말이면 받은 그대로 돌려줘요.
+   * '두부 빼고 전부 지워 줘' → 묻기 / '대파 빼고 장보기 다 지워 줘' → 대파만 남기기 / '두부는 그대로 두고 계란 먹었어' → 계란만
+   */
+  function exceptSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
+    if (!ctx.presets || /[?？]/.test(t) || !/(빼고|말고|남기고|제외하고|외에|두고|밖에)/.test(t)) return text;
+    var foods = function (s) { return foodList(String(s).replace(/(?:만|은|는|을|를)$/, '').trim(), ctx); }, m;
+    // '계란 두 개밖에 안 먹었어' → 두 개만 먹었어
+    if ((m = /^(.+ (?:[0-9]+|한|두|세|네|다섯|여섯) ?(?:개|알|모|팩|봉지|봉|병|캔|조각|장|마리|g|그램)|.+ (?:하나|둘|셋|넷))밖에 안 (먹었|마셨|썼|버렸|샀)(어|어요|다|음)$/.exec(t))) return m[1] + '만 ' + m[2] + m[3];
+    // '두부 하나 빼고 다 먹었어' → 하나 남았어요
+    if ((m = /^(.+) (하나|둘|셋|넷)만? ?(?:빼고|제외하고|남기고) (?:(?:다|전부|모두|싹) )?((?:먹|썼|버렸|마셨).+)$/.exec(t)) && foods(m[1])) {
+      var one = (ctx.items || []).filter(function (it) { return canonical(it.name, ctx.synonyms) === canonical(foods(m[1])[0], ctx.synonyms); })[0];
+      return m[1] + ' ' + { '하나': 1, '둘': 2, '셋': 3, '넷': 4 }[m[2]] + (one && one.unit && !/^(k?g|m?l)$/i.test(one.unit) ? one.unit : '개') + ' 남기고 다 ' + m[3];
+    }
+    // 장보기는 재료가 아닌 것(휴지)도 남길 수 있어요. '다'가 없어도 '비워 줘'면 같은 말이에요.
+    if ((m = /^(?:(?:장보기|쇼핑 ?목록|살 ?거)(?: ?목록)?(?:에서|에|은|는)? )?(.+?)(?:만|은|는)? ?(?:빼고|말고|남기고|제외하고)(?:는)? (?:(?:장보기|쇼핑 ?목록|살 ?거)(?: ?목록)?(?:에서|은|는|을)? )?(?:(?:나머지(?:는)?|다|전부|모두|싹) )*(?:지워|비워|없애|삭제해).*$/.exec(t)) && /장보기|쇼핑 ?목록|살 ?거/.test(t) && !/\d/.test(m[1])) {
+      var left = foods(m[1]) || m[1].split(/(?:이랑|랑|하고|,|과|와) /).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (left.length && left.every(function (x) { return !/ /.test(x) || foods(x); })) return { intent: 'shop-clear', except: left, text: text };
+    }
+    m = /^(?:(장보기|쇼핑 ?목록|살 ?거)(?: ?목록)?(?:에서|에|은|는)? )?(.+?) ?(?:빼고|말고|남기고|남겨 ?두고|제외하고|외에)(?:는|도)? (?:(장보기|쇼핑 ?목록|살 ?거)(?: ?목록)?(?:에서|은|는|을)? )?(?:나머지(?:는|를)? )?(?:다|전부|모두|싹|나머지(?:는|를)?)(?: 다| 전부)? ?(.+)$/.exec(t);
+    var keep = m && !/\d|(?:^| )(?:한|두|세|네|하나|둘|셋|넷|반)(?: |$)/.test(m[2]) && foods(m[2]);
+    if (keep && keep.length) {
+      if ((m[1] || m[3]) && /^(지워|지우|비워|없애|삭제)/.test(m[4])) return { intent: 'shop-clear', except: keep, text: text };
+      if (/^샀(어|어요|다|음)$/.test(m[4])) return { intent: 'shop-done-all', except: keep, text: text };
+      if (/^(지워|지우|비워|없애|삭제|치워|정리해)/.test(m[4])) return { intent: 'except-ask', names: keep, act: 'both', text: text };
+      if (/ ?외에/.test(t) && /^(먹었|썼|버렸|해치웠)/.test(m[4])) return { intent: 'except-ask', names: keep, act: /^버렸/.test(m[4]) ? 'waste' : 'eat', text: text };
+      return text;
+    }
+    // '두부는 그대로 두고 계란 먹었어'·'두부 말고 우유 냉동실로 옮겨 줘' → 뒤엣것만
+    if ((m = /^(.+?)(?:은|는)? (?:그대로 |놔 ?|냅 ?|그냥 )(?:두고|놔두고) (.+)$/.exec(t)) && foods(m[1]) && !/^(다|전부|모두|나머지)/.test(m[2])) return m[2];
+    if ((m = /^(.+?)(?:은|는)? 말고 (.+(?:얼려|얼렸|옮겨|옮겼).*)$/.exec(t)) && foods(m[1]) && !/^(다|전부|모두|나머지)/.test(m[2])) return m[2];
+    // '김치 빼고 볶음밥 해 먹었어' → 냉장고에서 김치를 빼라는 말이 아니에요
+    if ((m = /^(.+?)(?:은|는|만)? 빼고 (\S+(?: \S+)?? (?:(?:해|만들어|끓여|볶아|비벼) ?(?:먹었|마셨)|만들어|만들자|해 ?줘).*)$/.exec(t)) && foods(m[1]) && !/식단|추천|요리|메뉴|레시피|반찬|저녁|점심|아침|거(?: |$)/.test(m[2]) && !cookSkip(t, ctx) && !WITHOUT_RE.test(t)) return { intent: 'unknown', text: text };
+    return text;
+  }
+
+  /**
    * 누가 누구에게 줬는지: '옆집에서 사과 줬어' → 받은 것, '옆집에 사과 줬어'·'계란 2개 나눠 줬어'(냉장고에 있을 때) → 준 것.
    * 계란을 떨어뜨렸다는 말은 깨졌다는 말로 봐요.
    */
@@ -1549,6 +1586,9 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    var exc = exceptSay(text, ctx || {});
+    if (exc && exc.intent) return exc;
+    if (exc !== text) { var er = parseVoiceCommand(exc, ctx); if (er) er.text = text; return er; }
     var given = giveSay(text, ctx || {});
     if (given !== text) { var gr = parseVoiceCommand(given, ctx); if (gr) gr.text = text; return gr; }
     var absentGift = giveAbsent(text, ctx || {});
@@ -3729,7 +3769,9 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
-    text = giveSay(text, ctx || {});
+    var exc = exceptSay(text, ctx || {});
+    if (exc && exc.intent) return [String(text).trim()];
+    text = giveSay(exc, ctx || {});
     if (giveAbsent(text, ctx || {})) return [String(text).trim()];
     var t = plainSay(hangulDates(String(text || '').trim()), ctx || {});
     if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {}) || gentleAsk(t, ctx || {}) || fixAsk(t, ctx || {})) return [t];
