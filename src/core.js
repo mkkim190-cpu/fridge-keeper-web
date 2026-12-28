@@ -981,6 +981,44 @@
     return { ym: ty + '-' + pad(n), label: (ty === y ? '' : ty === y - 1 ? '작년 ' : ty + '년 ') + n + '월' };
   }
 
+  /**
+   * 기간을 콕 집어 묻는 말: '지난달에 뭐 샀어'·'11월에 산 거'·'지난주에 뭐 해 먹었어'·'3일 안에 먹을 거 뭐야'.
+   * → { intent, span: { from, to, label } }, 아니면 null. (어제·그제처럼 이미 아는 말은 원래 길로)
+   */
+  var ASK_TAIL = '\\s*(?:들)?\\s*(?:은|는|이|가|만|을|좀)?\\s*(?:다\\s*)?(?:(?:뭐|뭔|무엇|있|알려|보여|말해|몇|목록).*)?[?？.!~]*$';
+  var PAST_RE = /^(내가\s*|우리\s*)?((?:이번|요번|지난|저번)\s*주|(?:이번|요번|지난|저번|지지난|저저번)\s*달|[0-9]{1,2}\s*일\s*전|(?:작년\s*|올해\s*|(?:20)?[0-9]{2}\s*년\s*)?[0-9]{1,2}\s*월(?!\s*[0-9]))\s*(?:에|에는|엔|에\s*내가)?\s+(.+)$/;
+  var DUE_RE = new RegExp('^((?:[0-9]{1,2}\\s*일|하루|이틀|사흘|나흘|닷새|열흘|보름|(?:일|이|한|두|[12])\\s*주일?|한\\s*달)\\s*(?:안에?|이내에?|내에|내로)|(?:이번|다음)\\s*주\\s*(?:안에?|까지|중에?|에)|(?:이번\\s*|다음\\s*)?주말\\s*까지|(?:이번\\s*주\\s*|다음\\s*주\\s*)?[월화수목금토일]\\s*요일\\s*까지|(?:오늘|내일|모레|글피)\\s*까지|[0-9]{1,2}\\s*월\\s*[0-9]{1,2}\\s*일\\s*까지|(?:오늘|내일|모레)(?=\\s*(?:유통|기한|상|끝)))\\s*' +
+    '(?:다\\s*|꼭\\s*|빨리\\s*)?(?:(?:유통\\s*)?기한\\s*(?:이|은)?\\s*)?(?:먹을|먹어야\\s*(?:할|하는|될|되는|돼는)|써야\\s*(?:할|하는|될|되는)|해치워야\\s*(?:할|하는|될|되는)|상하는|상할|끝나는|지나는|인)\\s*(?:거|것|게|재료)' + ASK_TAIL);
+  function periodAsk(t, today) {
+    var m = DUE_RE.exec(t), w, from, to;
+    if (m) {
+      w = m[1].replace(/\s+/g, ' ');
+      var next = /다음/.test(w), sunday = addDays(weekStart(today), 6);
+      if (/주(\s*(안|까지|중|에)|$)/.test(w) && /^(이번|다음)/.test(w)) { to = addDays(sunday, next ? 7 : 0); if (next && /에$/.test(w) && !/안에/.test(w)) from = addDays(sunday, 1); }
+      else if (/^(하루|이틀|사흘|나흘|닷새|열흘|보름)/.test(w)) to = addDays(today, KO_DAYS[/^[가-힣]+/.exec(w)[0]]);
+      else if (/^[0-9]+\s*일/.test(w)) to = addDays(today, parseInt(w, 10));
+      else if (/^(일|이|한|두|[12])\s*주/.test(w)) to = addDays(today, /^(이|두|2)/.test(w) ? 14 : 7);
+      else if (/^한\s*달/.test(w)) to = addMonths(today, 1);
+      else to = parseSpokenDate(w, today);
+      if (!to) return null;
+      if (/^(오늘|내일|모레)$/.test(w)) from = to;
+      return { intent: 'alerts', span: { from: from || null, to: to, label: w } };
+    }
+    m = PAST_RE.exec(t);
+    if (!m) return null;
+    var rest = m[3];
+    var bought = /^(뭐|뭘|무엇을?)\s*(샀|사\s*왔)/.test(rest) || new RegExp('^(?:산|사\\s*온|장\\s*본)\\s*(?:거|것|재료)' + ASK_TAIL).test(rest);
+    var ate = !bought && (/^(뭐|뭘|무엇을?)\s*(해\s*|만들어\s*)?(먹었|만들었|요리했)/.test(rest) || new RegExp('^(?:다\\s*|해\\s*)?먹은\\s*(?:거|것|재료|요리|음식)' + ASK_TAIL).test(rest));
+    if (!bought && !ate) return null;
+    w = m[2].replace(/\s+/g, ' ');
+    var vm = voiceMonth(w, today), ws = weekStart(today);
+    if (/일 ?전/.test(w)) { from = to = addDays(today, -parseInt(w, 10)); w = parseInt(w, 10) + '일 전'; }
+    else if (/주$/.test(w)) { var last = /(지난|저번)/.test(w); from = last ? addDays(ws, -7) : ws; to = last ? addDays(ws, -1) : today; w = last ? '지난주' : '이번 주'; }
+    else if (vm) { from = vm.ym + '-01'; to = lastDayOfMonth(vm.ym); w = vm.label; }
+    else { from = today.slice(0, 8) + '01'; to = today; w = '이번 달'; }
+    return { intent: bought ? 'bought-ask' : 'cook-ask', span: { from: from, to: to, label: w } };
+  }
+
   /** 한글로 받아 적은 날짜를 숫자로: '일월 오일' → '1월 5일', '이천이십칠년' → '2027년', '이십일까지' → '20일까지'. */
   var HAN_DIGIT = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '칠': 7, '팔': 8, '구': 9 };
   function hanNumber(w) { // 1~99
@@ -1652,6 +1690,8 @@
       var li = learned[lk];
       return buildIntent(li, true);
     }
+    var asked = ctx.today ? periodAsk(t, ctx.today) : null;
+    if (asked) return Object.assign({ text: raw }, asked);
     return guardIntent(buildIntent(detect(), false));
 
     // 바꾸는 말이라도 '~지 마'면 아무것도 안 하고, '~할까?', '~해야 돼?'처럼 물으면 먼저 물어봐요.

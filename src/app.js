@@ -3607,6 +3607,15 @@
     });
     return idx;
   }
+  /** 이름별로 몇 번인지 세서 많은 순으로. */
+  function countNames(list) {
+    var n = {}, out = [];
+    list.forEach(function (x) { if (!n[x.name]) { n[x.name] = 0; out.push(x.name); } n[x.name] += 1; });
+    return out.map(function (k) { return { name: k, n: n[k] }; }).sort(function (a, b) { return b.n - a.n; });
+  }
+  function nameList(counts, max) {
+    return counts.slice(0, max).map(function (c) { return c.name + (c.n > 1 ? ' ' + c.n + '번' : ''); }).join(', ') + (counts.length > max ? ' 외 ' + (counts.length - max) + '개' : '');
+  }
   function dayWord(day) {
     var dw = '일월화수목금토'.charAt(new Date(C.addDays(today, day) + 'T00:00:00').getDay()) + '요일';
     if (day >= 14 || day < -6) return C.formatDate(C.addDays(today, day)); // 먼 날은 날짜로
@@ -3998,6 +4007,18 @@
         voiceSay('answer', '😋 ' + (cmd.name ? esc(cmd.name) + ' ' : '') + '맛있게 드셨어요! 냉장고 재료는 그대로 뒀어요. 얼마였는지 말하면 가계부에 적어 드려요 (예: "' + (cmd.name ? esc(cmd.name) + ' ' : '배달 ') + '9000원").');
         return true;
       case 'cook-ask': {
+        if (cmd.span) {
+          var cs = cmd.span, inS = function (d) { return typeof d === 'string' && d >= cs.from && d <= cs.to; };
+          var dishes = countNames((state.cooked || []).filter(function (c) { return inS(c.at); }));
+          var outsS = countNames((state.purchases || []).filter(function (p) { return inS(p.at) && /(배달|외식)/.test(p.name); }));
+          var ateS = countNames(state.history.filter(function (h) { return h.action === 'consumed' && inS(h.at); }));
+          var dishT = nameList(dishes, 5), outT = nameList(outsS, 3), ateT = nameList(ateS, 5);
+          var csMsg = cs.label + '에 ' + (dishes.length ? dishT + C.josa(dishT, '을', '를') + ' 해 먹었어요.' : '해 먹은 기록은 없어요.') +
+            (outsS.length ? ' 사 먹은 건 ' + outT + C.josa(outT, '이에요', '예요') + '.' : '') +
+            (ateS.length ? ' 다 먹은 재료는 ' + ateT + C.josa(ateT, '이에요', '예요') + '.' : '');
+          voiceSay('answer', '🍳 ' + esc(csMsg), { buttons: [['voice-nav', '기록 보기', 'stats']], say: csMsg });
+          return true;
+        }
         // 해 먹은 기록(state.cooked)으로 대답해요.
         var logs = (state.cooked || []).slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
         var monthN = logs.filter(function (c) { return String(c.at).slice(0, 7) === today.slice(0, 7); }).length;
@@ -4684,6 +4705,17 @@
         return true;
       }
       case 'bought-ask': {
+        if (cmd.span) {
+          var bs2 = cmd.span, inB = function (d) { return typeof d === 'string' && d >= bs2.from && d <= bs2.to; };
+          // 냉장고에 남은 것 + 가계부에 적힌 것(배달·외식은 빼요). 같은 날 같은 이름은 한 번만 세요.
+          var bSeen = {}, bAll = state.items.filter(function (it) { return inB(it.boughtAt); }).map(function (it) { return { name: it.name, at: it.boughtAt }; })
+            .concat(state.purchases.filter(function (p) { return inB(p.at) && !/(배달|외식)/.test(p.name); }))
+            .filter(function (x) { var k = x.at + '|' + C.normalize(x.name); if (bSeen[k]) return false; bSeen[k] = 1; return true; });
+          var bCount = countNames(bAll), bText = nameList(bCount, 8);
+          var bMsg2 = bCount.length ? bs2.label + '에 산 건 ' + bText + C.josa(bText, '이에요', '예요') + '.' : bs2.label + '에 산 기록이 없어요.';
+          voiceSay('answer', '🛒 ' + esc(bMsg2) + (bCount.length ? infoTip('냉장고에 남아 있는 재료와 가계부에 값을 적은 것만 보여요. 값을 안 적고 다 먹은 재료는 빠질 수 있어요.') : ''), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: bMsg2 });
+          return true;
+        }
         var bFrom = cmd.period === 'today' ? today : cmd.period === 'yesterday' ? C.addDays(today, -1) : cmd.period === 'twodays' ? C.addDays(today, -2) : C.addDays(today, -6);
         var bTo = cmd.period === 'yesterday' ? bFrom : cmd.period === 'twodays' ? bFrom : today;
         var bWhen = { today: '오늘', yesterday: '어제', twodays: '그제', week: '이번 주에' }[cmd.period] || '이번 주에';
@@ -4951,6 +4983,19 @@
         return true;
       }
       case 'alerts': {
+        if (cmd.span) {
+          var ds = cmd.span, late = 0;
+          var due = fridgeItems().filter(function (x) {
+            if (!x.expiresAt) return false;
+            if (x.expiresAt < today) { late += 1; return false; }
+            return x.expiresAt <= ds.to && (!ds.from || x.expiresAt >= ds.from);
+          }).sort(function (a, b) { return a.expiresAt < b.expiresAt ? -1 : a.expiresAt > b.expiresAt ? 1 : 0; });
+          var dWord = function (x) { var d = C.daysLeft(x, today); return x.name + '(' + (d === 0 ? '오늘' : d === 1 ? '내일' : d + '일 남음') + ')'; };
+          var dText = due.slice(0, 6).map(dWord).join(', ') + (due.length > 6 ? ' 외 ' + (due.length - 6) + '개' : '');
+          var dMsg = (due.length ? ds.label + ' 먹을 건 ' + due.length + '개예요. ' + dText + '.' : ds.label + ' 기한이 끝나는 재료는 없어요.') + (late ? ' 이미 지난 것도 ' + late + '개 있어요.' : '');
+          voiceSay('answer', '⏰ ' + esc(dMsg), { buttons: [['voice-nav', '냉장고 보기', 'fridge']], say: dMsg, next: due.length ? ['이걸로 뭐 해먹지'] : ['냉장고에 뭐 있어'] });
+          return true;
+        }
         closeSheet(true); setView('fridge'); ui.alertsOpen = true; render(); window.scrollTo(0, 0);
         // 화면만 바꾸지 않고 급한 것 세 가지를 말로도 알려 줘요.
         var urg = fridgeItems().slice().sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); }).slice(0, 3);
