@@ -2469,6 +2469,45 @@
     return r;
   }
 
+  var DUE_DAY = '(?:(?:(?:20)?[0-9]{2}년 ?)?[0-9]{1,2}월 ?(?:[0-9]{1,2}일|말|초|중순)|[0-9]{1,2}/[0-9]{1,2}|[0-9]{1,2}일|오늘|내일 ?모레|내일|모레|글피|(?:(?:이번|다음) ?주 ?)?[월화수목금토일]요일|(?:이번|다음) ?주말|다음 ?달)';
+  var DUE_LEN = '(?:하루|이틀|사흘|나흘|닷새|열흘|보름|일주일|[0-9]{1,2}일|(?:한|두|[1-4]) ?(?:주일?|달))';
+  /**
+   * 재료마다 다른 기한을 이어 말한 것 → 재료마다 한 문장씩. 상관없으면 null
+   * '두부 1월 3일이고 우유는 5일이야' · '우유는 이틀 두부는 하루 늘려 줘' · '우유 3일 남고 두부 하루 남았어' · '우유랑 두부 샀는데 우유는 1월 5일까지야'
+   */
+  function dueSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (!ctx.presets || t.length > 90 || /[?？]/.test(t) || !/[0-9일이틀흘루름달주레늘말피]|어제|그제/.test(t)) return null;
+    var food = function (w) { var l = foodList(w, ctx); return l && l.length === 1; }, NM = '(\\S+?)(?:은|는|이|가)?(?: (?:유통 ?|소비 ?)?기한(?:은|는|이|을)?)?';
+    // body를 '재료 기간' 꼴로 끝까지 자르기. 하나라도 어긋나면 null
+    var cut = function (body, unit, tail) {
+      var re = new RegExp('^' + NM + ' (' + unit + ')' + tail + '(?:,? ?그리고)?,?(?: |$)'), out = [], k;
+      while (body) { if (!(k = re.exec(body)) || !food(k[1])) return null; out.push([k[1], k[2]]); body = body.slice(k[0].length); }
+      return out.length ? out : null;
+    };
+    var month = function (l) { var mo = null; return l.map(function (p) { var k = /([0-9]{1,2}월)/.exec(p[1]); if (k) mo = k[1]; else if (mo && /^[0-9]{1,2}일$/.test(p[1])) return [p[0], mo + ' ' + p[1]]; return p; }); };
+    var DT = '(?:까지)?(?:이고|이며|고|이야|야|이에요|예요|임|로)?', l;
+    // 산 것 + 그중 하나의 기한
+    if ((m = /^(.+?) (샀는데|사 ?왔는데|샀고|사 ?왔고) (.+)$/.exec(t)) && (l = cut(m[3], DUE_DAY, DT)) && /까지|기한|월 ?[0-9]/.test(m[3])) {
+      var add = parseVoiceCommand(m[1] + ' 샀어', ctx);
+      l = month(l);
+      if (add && add.intent === 'add' && (add.lines || []).length > 1 && l.every(function (p) { return add.lines.some(function (x) { return x.split(' ')[0] === p[0]; }); })) {
+        return add.lines.map(function (x) { var d = l.filter(function (p) { return x.split(' ')[0] === p[0]; })[0]; return x + (d ? ' ' + d[1] + '까지' : '') + ' 샀어'; });
+      }
+    }
+    // '우유 1월 5일까지고 두 팩 샀어'
+    if ((m = new RegExp('^' + NM + ' (' + DUE_DAY + ')까지(?:이고|고|인데) (' + LEFT_AMT + ') ((?:샀|사 ?왔|넣었)(?:어|어요|다|음))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[3] + ' ' + m[2] + '까지 ' + m[4]];
+    if (/(샀|왔|넣|먹|버|사야|담)/.test(t)) return null;
+    if ((m = /^(.+?)(?:만큼|씩)? ?((?:늘려|연장해|미뤄|당겨|줄여)(?: ?(?:줘|주세요))?|늘었어|미뤘어)$/.exec(t)) && (l = cut(m[1], DUE_LEN, '(?:은|만)?(?:이고|고)?(?: (?:늘리고|미루고|연장하고|당기고|줄이고))?')) && l.length > 1 && !/당기|줄이|늘리|미루|연장하/.test(m[1])) return l.map(function (p) { return p[0] + ' 기한 ' + p[1] + ' ' + m[2]; });
+    if (/남(?:았어|았어요|았다|음|았음)$/.test(t) && (l = cut(t, DUE_LEN, ' ?남(?:고|았고|았는데|았어|았어요|았다|음|았음)')) && l.length > 1) return l.map(function (p) { return p[0] + ' 기한 ' + p[1] + ' 남았어'; });
+    if ((l = cut(t, DUE_DAY, DT)) && l.length > 1) return month(l).map(function (p) { return p[0] + ' ' + p[1] + '까지야'; });
+    if ((m = new RegExp('^' + NM + ' (' + DUE_DAY + '|어제|그저께|그제)까지(?:였어|였는데|이었어|였네|였음)$').exec(t)) && food(m[1])) {
+      var bk = m[2] === '어제' ? 1 : /^그/.test(m[2]) ? 2 : 0, bd = bk && ctx.today ? addDays(ctx.today, -bk).split('-').map(Number) : null;
+      return [m[1] + ' 기한 ' + (bd ? bd[0] + '년 ' + bd[1] + '월 ' + bd[2] + '일' : m[2]) + '까지야'];
+    }
+    return null;
+  }
+
   /**
    * 사이말 없이 이어 말한 재료와 시장 단위를 고쳐요. 상관없으면 받은 그대로.
    * '고기 상추 사야 돼' → '고기, 상추 …' ('고기 만두'·'과일 주스'처럼 한 이름일 수 있는 건 그대로) / '쌀 한 말' → 1말, '마늘 한 접 사야 돼' → 100통
@@ -4520,6 +4559,8 @@
 
   function splitVoice(text, ctx) {
     text = gapSay(text, ctx || {});
+    var due = dueSay(text, ctx || {});
+    if (due) return due;
     if (pretendAsk(text, ctx || {}) || recordAsk(text, ctx || {})) return [String(text).trim()];
     var shp = shopSay(text, ctx || {});
     if (shp && shp.intent) return [String(text).trim()];
