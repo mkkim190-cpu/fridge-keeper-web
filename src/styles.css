@@ -1791,3 +1791,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 요리 재료 중 있지만 기한이 지난 것 */
 .ing.stale { color: var(--bad-text, var(--bad)); font-weight: 600; }
+
+/* 빈 냉장고: 집에 있는 재료 눌러 고르기 */
+.empty .empty-chips .chip { min-height: 40px; }
+.empty .empty-chips .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 2px var(--accent); }
+.starter-go { width: 100%; max-width: 320px; }

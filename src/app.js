@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧊', title: '빈 냉장고를 한 번에 채우기', text: '냉장고가 비어 있을 때 집에 있는 재료를 눌러 고르면 한 번에 넣어요', view: 'fridge' },
     { emoji: '🍎', title: '하나만 상했을 때는 하나만', text: '"사과 하나가 썩었어"는 하나만 버리고, "간장 다 써 가"는 장보기에 담아요', view: 'fridge' },
     { emoji: '🧾', title: '구매내역을 더 잘 읽어요', text: '카스, 참이슬, 메로나, 비비고 육개장, 도시락김처럼 상표로 적힌 상품도 알맞은 이름과 기한으로 넣어요', view: 'fridge' },
     { emoji: '⏳', title: '기한 지난 재료를 따로 알려 줘요', text: '요리 재료에서 냉장고에 있지만 기한이 지난 것은 "없음" 대신 "기한 지남"으로 보여요', view: 'recipes' },
@@ -1484,6 +1485,9 @@
         '<span>쇼핑몰 주문목록, 마트 영수증 사진으로 한 번에</span></span>' + icon('right') + '</button>';
     }
 
+    // 비어 있을 땐 고르고 찾을 게 없으니 탭과 검색줄을 숨겨요.
+    if (!items.length) return html + '<div id="fridge-results" class="group">' + renderFridgeResults() + '</div>';
+
     html += '<div class="seg" role="group" aria-label="보관 위치">' +
       segBtn('all', '전체', sum.total) +
       D.LOCATIONS.map(function (l) { return segBtn(l.key, l.label, sum.byLocation[l.key]); }).join('') +
@@ -1635,16 +1639,26 @@
     return '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
   }
 
+  /** 빈 냉장고에서 눌러 고르는, 집마다 흔히 있는 재료 */
+  var STARTER = ['계란', '우유', '김치', '두부', '대파', '양파', '감자', '마늘', '돼지고기', '사과', '햄', '참치캔', '라면', '쌀', '고추장', '된장', '간장', '참기름'];
+  var STARTER_QTY = { '계란': '10개', '양파': '3개', '감자': '3개', '사과': '3개', '라면': '3봉' };
+
   function renderFridgeResults() {
     var items = fridgeItems();
     var filtered = C.filterItems(items, { location: ui.location, category: ui.category, query: ui.query, status: ui.status }, today, soonDays());
     var list = C.sortItems(filtered, ui.sort, today);
 
     if (!items.length) {
-      return '<div class="empty"><strong>냉장고가 비어 있어요</strong><p>장 본 재료를 넣어 두면 유통기한이 가까운 순서로 알려 드려요.</p>' +
-        '<div class="empty-actions"><button class="btn btn-primary" data-action="add-item">' + icon('plus') + '첫 재료 넣기</button>' +
-        '<button class="btn" data-action="voice-open">🎤 말로 넣기</button></div>' +
-        '<p class="empty-eg">예: “우유랑 계란 샀어”</p></div>';
+      var picked = ui.starter || [];
+      return '<div class="empty"><strong>냉장고가 비어 있어요</strong><p class="row-tip"><span>집에 있는 걸 눌러 골라 주세요.</span>' +
+        infoTip('흔한 양과 오늘 산 기준의 기한으로 넣어요. 산 지 좀 됐다면 넣은 뒤 재료를 눌러 고쳐 주세요.', '골라 넣기 안내') + '</p>' +
+        '<div class="chips wrap empty-chips">' + STARTER.map(function (n) {
+          var pr = C.findPreset(n, D.PRESETS);
+          return '<button type="button" class="chip" data-action="starter-pick" data-value="' + esc(n) + '" aria-pressed="' + (picked.indexOf(n) >= 0) + '">' + (pr && pr.emoji ? foodPic(pr.name, pr.emoji) + ' ' : '') + esc(n) + '</button>';
+        }).join('') + '</div>' +
+        (picked.length ? '<button class="btn btn-primary starter-go" data-action="starter-add">' + picked.length + '개 냉장고에 넣기</button>' : '') +
+        '<div class="empty-actions"><button class="btn" data-action="add-item">' + icon('plus') + '직접 적기</button>' +
+        '<button class="btn" data-action="voice-open">🎤 말로 넣기</button></div></div>';
     }
     if (!list.length) {
       return '<div class="empty"><strong>조건에 맞는 재료가 없어요</strong><p>검색어나 거르기 조건을 바꿔 보세요.</p>' +
@@ -1761,6 +1775,7 @@
 
   /** 산 것을 냉장고 재료로 바꿔 본 결과 */
   function stockPlan(done) { return C.stockShopping(done, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, base: shopBase }); }
+  function stockItem(c) { return C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', fridgeId: targetFridge(), addedAt: Date.now() }); }
   /** 코너별로 묶을지: 직접 고르지 않았으면 6개부터 묶어요. 장 보며 체크하는 동안 순서가 바뀌지 않게 산 것까지 세요. */
   function shopGrouped() { return typeof state.settings.shopGroup === 'boolean' ? state.settings.shopGroup : state.shopping.length >= 6; }
 
@@ -1966,12 +1981,12 @@
       '<div class="seg meals" role="group" aria-label="식단에 넣을 끼니">' + ['breakfast', 'lunch', 'dinner'].map(function (m) {
         return '<button data-action="plan-meal" data-value="' + m + '" aria-pressed="' + (planMealsSetting().indexOf(m) >= 0) + '">' + C.MEAL_LABEL[m] + '</button>';
       }).join('') + '</div>' + infoTip('식단에 넣을 끼니를 골라요. 아침은 15분, 점심은 25분 안에 되는 요리를 먼저 골라요.', '끼니 고르기') +
-      (plan ? '' : '<button class="btn btn-primary" data-action="plan-make">식단 짜기</button>') + '</div>';
+      (plan || !state.items.length ? '' : '<button class="btn btn-primary" data-action="plan-make">식단 짜기</button>') + '</div>';
 
     if (!plan) {
       html += '<div class="empty"><strong>아직 식단이 없어요</strong><p>' +
         (state.items.length ? '식단 짜기를 누르면 지금 냉장고 재료로 ' + n + '일치 ' + planMealsSetting().map(function (m) { return C.MEAL_LABEL[m]; }).join('·') + ' 메뉴를 만들어요.' : '냉장고에 재료를 넣으면 그 재료로 식단을 짜 드려요.') +
-        '</p></div>';
+        '</p>' + startFillBtn() + '</div>';
       return html;
     }
 
@@ -2191,6 +2206,8 @@
     html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
       '<input id="recipe-q" type="search" placeholder="요리·재료 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
+    // 재료가 없어 보여 줄 요리가 없으면 거르기 칩도 숨겨요.
+    if (!state.items.length && !matches.length && ui.recipeFilter === 'all') return html + '<div id="recipe-results">' + renderRecipeResults() + '</div>';
     html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.filter(function (f) { return f.key === 'hide' ? (state.settings.hides || []).length || ui.recipeFilter === 'hide' : f.key !== 'fav' || (state.settings.favs || []).length || ui.recipeFilter === 'fav'; }).map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
@@ -2203,6 +2220,9 @@
     html += '<div id="recipe-results">' + renderRecipeResults() + '</div>';
     return html;
   }
+
+  /** 재료가 하나도 없을 때 다른 화면에서 냉장고로 가는 버튼 */
+  function startFillBtn() { return state.items.length ? '' : '<button class="btn btn-primary" data-action="start-fill">' + icon('plus') + '재료 넣으러 가기</button>'; }
 
   var RECIPE_PAGE = 10;
   function renderRecipeResults() {
@@ -2223,7 +2243,7 @@
         : ui.recipeFilter === 'fav' ? '요리 카드의 ♡를 누르면 여기에 모여요.'
         : ui.recipeFilter === 'mine' ? '‘레시피 쓰기’로 우리 집 요리를 적거나, AI 셰프 추천을 저장하면 여기에 모여요.'
           : '검색어나 거르기 조건을 바꿔 보세요.';
-      return '<div class="empty"><strong>맞는 요리가 없어요</strong><p>' + why + '</p></div>';
+      return '<div class="empty"><strong>' + (state.items.length ? '맞는 요리가 없어요' : '재료부터 넣어 볼까요?') + '</strong><p>' + why + '</p>' + startFillBtn() + '</div>';
     }
     // 한꺼번에 다 펼치면 너무 길어요. 10개씩 보여 주고, 거르기나 검색을 바꾸면 처음부터 다시 세요.
     var sig = [ui.recipeFilter, ui.recipeTaste || '', q, ui.recipeFocus || ''].join('|');
@@ -6430,7 +6450,7 @@
     $('today-label').textContent = formatDate(today) + ' · 오늘';
     view.innerHTML = C.airyEmoji(saveBanner() + RENDERERS[ui.view]());
     sizeFab();
-    $('fab').hidden = ui.view !== 'fridge';
+    $('fab').hidden = ui.view !== 'fridge' || !fridgeItems().length;
     renderTabs();
     updateBell();
 
@@ -6830,13 +6850,27 @@
       var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
     },
+    'start-fill': function () { setView('fridge'); },
+    'starter-pick': function (el) {
+      var n = el.dataset.value, on = (ui.starter || []).indexOf(n) >= 0;
+      ui.starter = on ? ui.starter.filter(function (x) { return x !== n; }) : (ui.starter || []).concat([n]);
+      render();
+    },
+    'starter-add': function () {
+      var plan = stockPlan((ui.starter || []).map(function (n) { return { id: n, name: n, qty: STARTER_QTY[n] || '' }; }));
+      if (!plan.items.length) return;
+      ui.starter = [];
+      commit(function () {
+        plan.items.forEach(function (c) { state.items.push(stockItem(c)); });
+      }, { msg: '🧊 재료 ' + plan.items.length + '개를 냉장고에 넣었어요. 기한이 다르면 재료를 눌러 고쳐 주세요.' });
+    },
     'shop-stock-all': function () {
       var plan = stockPlan(state.shopping.filter(function (s) { return s.done; }));
       if (!plan.items.length) { showToast('냉장고에 넣을 재료가 없어요.'); return false; }
       var gone = plan.goods.concat(plan.items.map(function (c) { return c.shopId; }));
       commit(function () {
         plan.items.forEach(function (c) {
-          state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', fridgeId: targetFridge(), addedAt: Date.now() }));
+          state.items.push(stockItem(c));
         });
         state.shopping = state.shopping.filter(function (s) { return gone.indexOf(s.id) < 0; });
       }, { msg: '🧊 ' + buyWords(plan.items.map(function (c) { return c.name; })) + C.josa(plan.items.length > 3 ? '개' : plan.items[plan.items.length - 1].name, '을', '를') + ' 냉장고에 넣었어요.' + (plan.unknown.length ? ' ' + buyWords(plan.unknown) + C.josa(plan.unknown.length > 3 ? '개' : plan.unknown[plan.unknown.length - 1], '은', '는') + ' 몰라서 남겨 뒀어요.' : '') });
