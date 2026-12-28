@@ -4645,6 +4645,11 @@
         voiceSay('answer', '🚚 ' + esc(inN + inJ + ' 아직 안 왔으니 냉장고에는 넣지 않을게요. ' + inSay), { say: inSay });
         return true;
       }
+      case 'nonfood': {
+        var nfN = names[0] || '그건', nfSay = nfN + C.josa(nfN, '은', '는') + ' 음식이 아니라서 냉장고에 넣지 않았어요.';
+        voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
+        return true;
+      }
       case 'keep-as-is': {
         var kaN = names.join(', ');
         var kaHas = names.some(function (n) { return itemsByName(n).length; });
