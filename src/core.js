@@ -1875,6 +1875,26 @@
     return Object.assign(r, { at: pl.at, text: text });
   }
 
+  var COOK_AND = { '끓이고': '끓였어', '만들고': '만들었어', '볶고': '볶았어', '부치고': '부쳤어', '비비고': '비볐어', '싸고': '쌌어' };
+  /** '된장찌개 끓이고 우유 버렸어' → ['된장찌개 끓였어', '우유 버렸어']. 아니면 null */
+  function cookThen(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), m = /^(.+?) (끓이고|만들고|볶고|부치고|비비고|싸고)(?: 나서)?,? (?!싶|있|말|나서)(.+)$/.exec(t);
+    if (!m || !ctx.recipes || !ctx.presets || t.length > 60 || /[?？]/.test(t)) return null;
+    var first = m[1] + ' ' + COOK_AND[m[2]], whole = parseVoiceCommand(t, ctx);
+    if (whole.intent === 'cook' && whole.more || parseVoiceCommand(first, ctx).intent !== 'cook') return null;
+    var rest = splitVoice(m[3].replace(/^남은 (?=\S+ (?:다 )?(?:버|먹|얼|썼))/, ''), ctx);
+    return rest.every(function (p) { return !/^(?:unknown|nav|recipe|recommend|help)$/.test(p.intent || parseVoiceCommand(p, ctx).intent); }) ? [first].concat(rest) : null;
+  }
+
+  /** '된장찌개 끓이고 남은 건 냉장고에 넣었어'·'카레 해 먹고 남은 거 얼렸어' → 요리 기록에 남은 음식까지 골라 둬요. 아니면 null */
+  function cookLeft(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    var m = /^(.+?) (끓이고|만들고|볶고|부치고|비비고|싸고|(?:해|끓여|만들어|볶아|부쳐|싸) ?먹고)(?: 나서)? 남은 ?(?:거|건|것|걸|거는|것은|것을|음식|음식은)(?:은|는)? (?:다 )?(?:(냉장고|냉장실|냉동실|냉동고)에 )?(?:다 )?(넣었|넣어 ?(?:놨|뒀|두었)|보관했|얼렸|얼려 ?(?:놨|뒀))(?:어|어요|다|음|습니다)[.!~]*$/.exec(t);
+    if (!m || !ctx.recipes || !ctx.presets || !m[3] && !/얼/.test(m[4])) return null;
+    var r = parseVoiceCommand(m[1] + ' ' + (COOK_AND[m[2]] || m[2].replace(/먹고$/, '먹었어')), ctx);
+    return r && r.intent === 'cook' && r.recipeId ? Object.assign(r, { leftover: /냉동/.test(m[3] || '') || /얼/.test(m[4]) ? 'freezer' : 'fridge', text: text }) : null;
+  }
+
   /** '어제 두부 먹고 우유 버렸어' → 나눈 말마다 '어제'를 붙여요. 뒤에 '오늘'처럼 다른 날을 말하면 거기부터는 안 붙여요. */
   function pastParts(text, ctx) {
     var pl = pastLead(text, ctx), own = false;
@@ -2068,7 +2088,7 @@
 
   function parseVoiceCommand(text, ctx) {
     text = measureSay(spaceFix(text, ctx || {}));
-    var past = pastSay(text, ctx || {});
+    var past = pastSay(text, ctx || {}) || cookLeft(text, ctx || {});
     if (past) return past;
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = orderSay(text, ctx || {});
@@ -4300,9 +4320,11 @@
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
     text = multiSay(measureSay(spaceFix(text, ctx || {})), ctx || {});
-    if (pastSay(text, ctx || {})) return [String(text).trim()];
+    if (pastSay(text, ctx || {}) || cookLeft(text, ctx || {})) return [String(text).trim()];
     var pp = pastParts(text, ctx || {});
     if (pp) return pp;
+    var ctn = cookThen(text, ctx || {});
+    if (ctn) return ctn;
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});

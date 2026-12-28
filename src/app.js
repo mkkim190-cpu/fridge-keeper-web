@@ -2287,7 +2287,7 @@
 
   /* ---------- 시트: 요리했어요 ---------- */
 
-  function openCookSheet(key, planDate, skip, more, at) {
+  function openCookSheet(key, planDate, skip, more, at, leftover) {
     var rs = [key].concat(more || []).map(findRecipe).filter(Boolean);
     if (!rs.length) return;
     // 두 요리에 함께 쓴 재료는 양을 더해요.
@@ -2304,7 +2304,7 @@
     // 지난 날 식단을 '해 먹었어요'로 적으면 그날 기록이에요.
     var pday = String(planDate || '').slice(0, 10);
     if (!at && C.isISODate(pday) && pday < today) at = pday;
-    ui.sheet = { type: 'cook', at: at || null, keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
+    ui.sheet = { type: 'cook', at: at || null, keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: leftover || 'none', returnFocus: document.activeElement };
     renderSheet();
   }
 
@@ -3848,7 +3848,20 @@
     var stackAt = undoStack.length;
     ui.voiceBatch = [];
     try {
-      parts.forEach(function (p) { runVoiceOne(p); });
+      // 요리는 쓴 재료를 고르는 창이 열리니 맨 나중에. 요리가 둘이면 한 창에 모아요.
+      var ctxB = voiceCtx(), cooks = [];
+      parts.forEach(function (p) {
+        var pc = C.parseVoiceCommand(p, ctxB);
+        if (pc.intent === 'cook' && pc.recipeId && !pc.read) cooks.push(pc); else runVoiceOne(p);
+      });
+      if (cooks.length) {
+        var c0 = Object.assign({}, cooks[0]);
+        c0.more = cooks.slice(1).reduce(function (a, c) { return a.concat([c.recipeId], c.more || []); }, (c0.more || []).slice()).filter(function (id, i, a) { return id !== c0.recipeId && a.indexOf(id) === i; });
+        c0.skip = cooks.reduce(function (a, c) { return a.concat(c.skip || []); }, []);
+        cooks.forEach(function (c) { if (c.at) c0.at = c.at; if (c.leftover) c0.leftover = c.leftover; });
+        doVoice(c0);
+        cooks.forEach(function (c) { logVoice(c.text || text, 'cook', true); });
+      }
     } finally {
       var msgs = ui.voiceBatch;
       ui.voiceBatch = null;
@@ -5295,7 +5308,7 @@
         }
         if (cmd.read) { ui.cookStep = { id: cmd.recipeId, i: 0 }; voiceStep(); return true; }
         closeSheet(true);
-        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at);
+        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at, cmd.leftover);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
         return true;
       }
