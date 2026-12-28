@@ -1487,6 +1487,8 @@
   function parseVoiceCommand(text, ctx) {
     var tidy = tidyBuy(text, ctx || {}), r = parseVoiceTidy(tidy, ctx);
     if (r && tidy !== text && r.text === tidy) r.text = text;
+    // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
+    if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
     return r;
   }
 
@@ -1526,7 +1528,7 @@
     return s === s0 ? text : s;
   }
 
-  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -1607,6 +1609,88 @@
     return again && again.intent === 'shop-add' ? Object.assign(again, { text: raw }) : null;
   }
 
+  /** '두부랑 우유 기한 내일까지' → { names: ['두부','우유'], rest: '기한 내일까지' } */
+  function leadFood(t, ctx) {
+    var w = t.split(' ');
+    for (var i = Math.min(w.length - 1, 4); i >= 1; i--) { var n = foodList(w.slice(0, i).join(' '), ctx); if (n) return { names: n, rest: w.slice(i).join(' ') }; }
+    return null;
+  }
+
+  var SPAN = '([0-9]+\\s*일|하루|이틀|사흘|나흘|닷새|엿새|열흘|보름|일주일|[0-9]+\\s*주일?|(?:한|두|세)\\s*주일?|한\\s*달)';
+  function spanDays(x) {
+    x = String(x || '').replace(/\s+/g, '');
+    if (KO_DAYS[x]) return KO_DAYS[x];
+    if (x === '일주일') return 7;
+    if (x === '한달') return 30;
+    var m = /^([0-9]+|한|두|세)(일|주)/.exec(x);
+    return m ? (Number(m[1]) || KO_NUM[m[1]]) * (m[2] === '주' ? 7 : 1) : 0;
+  }
+  /** 지난 날을 말한 것 → 날짜: 오늘·어제·그저께·3일 전·일주일 전·12월 25일. 두 달보다 오래됐거나 모르면 null */
+  function pastDate(text, today) {
+    var t = String(text || ''), m;
+    if (/그저께|그제|엊그제/.test(t)) return addDays(today, -2);
+    if (/어제/.test(t)) return addDays(today, -1);
+    if ((m = new RegExp(SPAN + '\\s*전').exec(t))) return addDays(today, -spanDays(m[1]));
+    if ((m = /([0-9]{1,2})\s*월\s*([0-9]{1,2})\s*일/.exec(t))) {
+      var y = Number(today.slice(0, 4)), md = '-' + pad(Number(m[1])) + '-' + pad(Number(m[2])), d = y + md;
+      if (isISODate(d) && d > today) d = (y - 1) + md;
+      return isISODate(d) && d >= addDays(today, -60) ? d : null;
+    }
+    return /오늘|방금|아까/.test(t) ? today : null;
+  }
+
+  /** 기한·수량·자리·뜯은 날을 고치는 말 가운데 다르게 들리기 쉬운 것 */
+  function fixAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    if (!ctx.today || !t || /[?？]$/.test(t)) return null;
+    var lead = leadFood(t, ctx);
+    if (!lead) return null;
+    var names = lead.names, rest = lead.rest, today = ctx.today, m;
+    var out = function (intent, extra) { return Object.assign({ intent: intent, names: names, text: raw }, extra || {}); };
+    var say = function (x) { return Object.assign(parseVoiceRaw(names.join(', ') + ' ' + x, ctx), { text: raw }); };
+    var EXP = '(?:(?:유통|소비)?\\s*기한(?:이|은)?\\s*)';
+    // '기한 이틀 지났어'는 이틀 전이에요(이틀 뒤가 아니에요).
+    if ((m = new RegExp('^' + EXP + '?' + SPAN + '(?:이나|정도|쯤)?\\s*(?:지났|넘었|지남|넘음)(?:어|다|네|음|어요)?$').exec(rest))) return out('expiry', { date: addDays(today, -spanDays(m[1])) });
+    // '말일까지'·'내년 1월까지'·'다음 달 말까지' → 그달 마지막 날
+    if ((m = new RegExp('^' + EXP + '?(이번\\s*달|다음\\s*달|내년|올해)?\\s*(?:([0-9]{1,2})\\s*월)?\\s*(말일|말)?\\s*까지(?:야|이야|래|이래|예요|로\\s*(?:해|바꿔|고쳐).*)?$').exec(rest)) && (m[2] || m[3] || /달/.test(m[1] || ''))) {
+      var ty = Number(today.slice(0, 4)), tm = Number(today.slice(5, 7)), mo = m[2] ? Number(m[2]) : tm + (/다음/.test(m[1] || '') ? 1 : 0), yy = ty + (/내년/.test(m[1] || '') ? 1 : 0);
+      if (mo > 12) { mo -= 12; yy++; }
+      if (m[2] && !m[1] && mo < tm) yy++;
+      if (mo >= 1) return out('expiry', { date: addDays(addMonths(yy + '-' + pad(mo) + '-01', 1), -1) });
+    }
+    if (/^[0-9]{1,2}\s*월\s*[0-9]{1,2}\s*일(?:로|으로)\s*(?:바꿔|고쳐|수정|해)/.test(rest)) { var cd = parseSpokenDate(rest, today); if (cd) return out('expiry', { date: cd }); }
+    if ((m = new RegExp('^' + EXP + '(?:20)?([0-9]{2})?([0-9]{2})([0-9]{2})(?:이야|야|까지)?$').exec(rest))) {
+      var nd = (m[1] ? '20' + m[1] : today.slice(0, 4)) + '-' + m[2] + '-' + m[3];
+      if (isISODate(nd) && !m[1] && nd < addDays(today, -60)) nd = (Number(today.slice(0, 4)) + 1) + nd.slice(4);
+      if (isISODate(nd)) return out('expiry', { date: nd });
+    }
+    // 수량(냉장고에 있는 재료만)
+    var has = names.some(function (n) { return (ctx.items || []).some(function (x) { return x.name === n || x.name.indexOf(n) >= 0; }); });
+    var CNT = '((?:[0-9]+(?:\\.[0-9]+)?|하나|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(?:개|모|팩|봉지?|병|통|캔|단|마리|송이|포기|그램|g|kg|ml)?)';
+    if (has && (m = new RegExp('^(?:이제\\s*)?' + CNT + '\\s*밖에\\s*(?:없|안\\s*남)').exec(rest))) return say(m[1].replace(/^(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)(?=\s*\S)/, function (n) { return KO_NUM[n]; }) + ' 남았어');
+    if (has && (m = new RegExp('^' + CNT + '(?:가|이)?\\s*(?:아니고|아니라|말고)\\s*' + CNT + '\\s*(?:야|이야|있어|남았어|예요|이에요)$').exec(rest))) return say(m[2].replace(/^(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)(?=\s*\S)/, function (n) { return KO_NUM[n]; }) + ' 남았어');
+    var it = (ctx.items || []).filter(function (x) { return x.name === names[0]; })[0];
+    if (names.length === 1 && (m = /^(반|한|두|세)\s*(판|근)\s*(?:있어|남았어|있다|남았다|남음)$/.exec(rest))) {
+      var q = { '반': 0.5, '한': 1, '두': 2, '세': 3 }[m[1]];
+      if (m[2] === '판' && /계란|달걀/.test(names[0])) return say(q * 30 + '개 남았어');
+      if (m[2] === '근' && it && it.unit === 'g') return say(q * (/고기|삼겹|목살|갈비|등심|안심|사태/.test(names[0]) ? 600 : 400) + '그램 남았어');
+    }
+    // 자리
+    if ((m = /^(냉동|냉장|실온)(?:실|고)?(?:으로|로)$/.exec(rest)) || (m = /^(?:냉동|냉장|실온)(?:실|고)?(?:이|가)?\s*(?:말고|아니고|아니라)\s*(냉동|냉장|실온)(?:실|고)?(?:에|으로|로)?\s*(?:있어|있는데|뒀어|넣었어|옮겨\s*줘?)?$/.exec(rest))) return say(m[1] + (m[1] === '실온' ? '으로' : '실로') + ' 옮겨 줘');
+    if (/^냉장(?:고|실)(?:로|으로)\s*(?:내려|내렸|꺼내)/.test(rest)) return say('냉장실로 옮겨 줘');
+    if (/^김치\s*냉장고(?:로|에|으로)\s*옮/.test(rest) && !(ctx.fridges || []).some(function (f) { return /김치/.test(f); })) return say('냉장실로 옮겨 줘');
+    // 뜯은 날·산 날
+    if (/^(?:아직\s*)?안\s*(?:뜯었|열었|땄)(?:어|다|음|어요|는데)$/.test(rest)) return out('opened', { undo: true });
+    if ((m = new RegExp('^(?:뜯은|개봉한|연)\\s*지\\s*' + SPAN + '(?:이나|정도|쯤)?\\s*(?:됐|지났|되었|넘었)').exec(rest))) return out('opened', { date: addDays(today, -spanDays(m[1])) });
+    if (/^\S.*\s(?:뜯었|개봉했|열었|땄)(?:어|다|음|어요)$/.test(rest)) { var od = pastDate(rest, today); if (od && od < today) return out('opened', { date: od }); }
+    if ((m = new RegExp('^산\\s*지\\s*' + SPAN + '(?:이나|정도|쯤)?\\s*(?:됐|지났|되었|넘었)').exec(rest))) return out('bought-set', { date: addDays(today, -spanDays(m[1])) });
+    if (/^(?:산|구입|구매)\s*(?:날짜?|날|일)(?:가|이|은|는)?\s+\S/.test(rest) || /\S\s*(?:에\s*)?산\s*(?:거|것|건데|거야|거예요|겁니다|거임)(?:야|예요|이야)?$/.test(rest)) { var bd = pastDate(rest, today); if (bd) return out('bought-set', { date: bd }); }
+    // '찌개용이라고 적어 줘'
+    if (names.length === 1 && (m = /^(.{1,40}?)(?:이라고|라고)\s*(?:적어|메모해|메모|써)\s*(?:줘|둬|놔)?(?:요)?$/.exec(rest)) && !/(사|사야\s*(?:된|한)?다?|사오|사\s*오)(?:라|다|자)?$/.test(m[1])) return out('memo-set', { memo: m[1].replace(/^메모(?:에|는)?\s*/, '') });
+    return null;
+  }
+
   /** 먹거나 버렸다는 뜻이 아닌데 그렇게 들리는 말('두부 까먹었어'·'두부 덜 먹었어'·'다 먹었는지 확인해 줘'). 냉장고를 바꾸지 않아요. */
   function gentleAsk(text, ctx) {
     var raw = String(text || '').trim();
@@ -1618,9 +1702,9 @@
     var on = (o1 || o2) && foodList((o1 || o2)[1], ctx);
     if (on) return { intent: 'chat', kind: 'outside', text: raw, example: on[0] + ' 먹었어' };
     // 재료 이름과 나머지 말로 나눠요.
-    var w = t.split(' '), names = null, rest = '';
-    for (var i = Math.min(w.length - 1, 4); i >= 1 && !names; i--) { names = foodList(w.slice(0, i).join(' '), ctx); rest = w.slice(i).join(' '); }
-    if (!names) return null;
+    var lead = leadFood(t, ctx);
+    if (!lead) return null;
+    var names = lead.names, rest = lead.rest;
     if (/^(?:사는\s*(?:거|걸|것)(?:을)?\s*)?(?:또\s*)?(?:까먹었|빼\s*먹었|깜빡했|잊어버렸|잊었)(?:어|다|네|음|어요)$/.test(rest)) return out(/^사는/.test(rest) ? 'shop-add' : 'search', names);
     if (/^먹는\s*(?:거|걸|것)(?:을)?\s*(?:까먹었|깜빡했|잊어버렸|잊었)/.test(rest)) return out('keep-as-is', names);
     if (/^(?:덜|별로\s*안)\s*(?:먹었|마셨|썼)(?:어|다|네|음|어요)$/.test(rest)) return out('keep-as-is', names);
@@ -3266,7 +3350,7 @@
 
   function splitVoice(text, ctx) {
     var t = hangulDates(String(text || '').trim());
-    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {}) || gentleAsk(t, ctx || {})) return [t];
+    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {}) || gentleAsk(t, ctx || {}) || fixAsk(t, ctx || {})) return [t];
     // '두부 다 먹었는데 또 샀어' → 먹고, 새로 넣기
     var again = /^(.+?)\s+(?:다\s*)?(먹었|마셨|썼|버렸)(?:는데|고|어서|지만)\s+(?:또|다시|새로)\s*(?:하나\s*)?(?:샀|사\s*왔)(?:어|다|음|어요|습니다)?[\s.!~]*$/.exec(t);
     if (again && foodList(again[1], ctx || {})) return [again[1] + ' 다 ' + again[2] + '어', again[1] + ' 샀어'];
@@ -4948,6 +5032,7 @@
     shoppingText: shoppingText,
     dishEmoji: dishEmoji,
     cookedLine: cookedLine,
+    pastDate: pastDate,
     foodPreset: foodPreset,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,

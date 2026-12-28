@@ -1088,13 +1088,14 @@
     }, { msg: prefix + '기한 지난 ' + gone.map(function (x) { return x.name; }).join(', ') + C.josa(gone[gone.length - 1].name, '을', '를') + ' 버린 것으로 정리했어요.' });
   }
 
-  function markOpened(op) {
-    var od = C.openedDays(op.name), oexp = od ? C.addDays(today, od) : null;
+  function markOpened(op, on) {
+    on = on || today;
+    var od = C.openedDays(op.name), oexp = od ? C.addDays(on, od) : null;
     var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
     commit(function () {
       var x = state.items.find(function (y) { return y.id === op.id; }); if (!x) return;
-      x.openedAt = today; if (pull) x.expiresAt = oexp;
-    }, { msg: '🫙 ' + op.name + ' 뜯은 날을 적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + C.formatDate(oexp) + '까지로 당겼어요.' : '') });
+      x.openedAt = on; if (pull) x.expiresAt = oexp;
+    }, { msg: '🫙 ' + op.name + ' 뜯은 날을 ' + (on === today ? '' : C.formatDate(on) + C.josa(C.formatDate(on), '으로', '로') + ' ') + '적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + C.formatDate(oexp) + '까지로 당겼어요.' : '') });
   }
 
   /** 장보기에 있거나 이미 사 둔(산 것) 재료 — 추천에서 빼요. */
@@ -3868,10 +3869,13 @@
               var pr = c.source !== '남은 음식' && C.findPreset(c.name, D.PRESETS);
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
             }
+            // '두부 어제 샀어' → 산 날은 어제, 기한도 어제부터 세요.
+            var bought = /(샀|사\s*왔)/.test(cmd.text || '') && C.pastDate(cmd.text, today) || today;
+            if (bought < today && exp) exp = C.addDays(exp, C.daysBetween(today, bought));
             if (cmd.expiresAt) exp = cmd.expiresAt; // '우유 샀어 금요일까지'
             var fresh = C.normalizeItem({
               name: c.name, emoji: c.emoji, category: c.category, location: loc, qty: c.qty, unit: c.unit,
-              boughtAt: today, expiresAt: exp, memo: '', source: c.source === '남은 음식' ? c.source : undefined, fridgeId: addFridge, addedAt: Date.now()
+              boughtAt: bought, expiresAt: exp, memo: '', source: c.source === '남은 음식' ? c.source : undefined, fridgeId: addFridge, addedAt: Date.now()
             });
             state.items.push(fresh); freshIds.push(fresh.id);
           });
@@ -4390,8 +4394,23 @@
         var opRank = function (x) { return (x.openedAt ? 2 : 0) + (x.expiresAt && x.expiresAt < today ? 1 : 0); };
         var op = itemsByName((cmd.names || [])[0] || '').slice().sort(function (a, b) { return opRank(a) - opRank(b) || String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0];
         if (!op) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        if (cmd.undo) {
+          var ou = itemsByName(cmd.names[0]).filter(function (x) { return x.openedAt; })[0];
+          if (!ou) { voiceSay('answer', '👌 ' + esc(op.name) + C.josa(op.name, '은', '는') + ' 안 뜯은 걸로 되어 있어요.'); return true; }
+          closeSheet(true);
+          commit(function () { state.items = state.items.map(function (x) { return x.id === ou.id ? Object.assign({}, x, { openedAt: '' }) : x; }); }, { msg: '🎙️ ' + ou.name + ' 뜯은 날을 지웠어요. 기한은 그대로예요.' });
+          return true;
+        }
         closeSheet(true);
-        markOpened(op);
+        markOpened(op, cmd.date);
+        return true;
+      }
+      case 'bought-set': {
+        var bs = names.map(function (n) { return itemsToEdit(n)[0]; }).filter(Boolean);
+        if (!bs.length) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        closeSheet(true);
+        commit(function () { state.items = state.items.map(function (x) { return bs.indexOf(x) >= 0 ? Object.assign({}, x, { boughtAt: cmd.date }) : x; }); },
+          { msg: '🎙️ ' + bs.map(function (x) { return x.name; }).join(', ') + ' 산 날을 ' + C.formatDate(cmd.date) + C.josa(C.formatDate(cmd.date), '으로', '로') + ' 적었어요.' });
         return true;
       }
       case 'item-open': {
