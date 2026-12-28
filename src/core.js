@@ -4429,6 +4429,34 @@
    * opts: { presets, nonFood, today, source, seen: {키: true} }
    * 반환: { items: 후보[], unmatched: 식재료로 못 알아본 상품명[], skipped: 생활용품 등 뺀 개수 }
    */
+  // 상품명에서 음식 이름 뒤에 붙는 말: '삼치 순살', '문어 다리', '크로플 생지'
+  var PRODUCT_TAIL = /^(순살|손질|다리|앞다리|몸통|세트|양념|생물|냉동|냉장|구이용|찜용|국거리|슬라이스|모둠|혼합|특대|특|대|중|소|국산|국내산|수입산|유기농|무농약|햇|반마리|한마리|팩|봉|박스|선물세트|대용량|소용량|실속|못난이|가정용)$/;
+  /**
+   * 영수증·주문내역의 상품명에서 기본 재료에 없는 음식 찾기: '제주 천혜향 2kg' → 천혜향, '노르웨이 생연어회 300g' → 연어회
+   * 이름이 상품명의 끝에 있을 때만 봐요('올리브 비누'·'문어 인형'·'치킨무'에 걸리지 않게).
+   */
+  function productFood(title, presets) {
+    var more = (presets || []).more;
+    if (!more) return null;
+    var w = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\d[\d.,]*\s*(?:kg|g|ml|l|개입|개|입|구|마리|팩|봉지|봉|병|통|캔|단|모|줄|미|인분|호|cm|롤|박스|세트)?(?=\s|$|[,xX*])/gi, ' ').split(/[\s,/]+/).filter(Boolean);
+    while (w.length > 1 && (PRODUCT_TAIL.test(w[w.length - 1]) || !/[가-힣]/.test(w[w.length - 1]))) w.pop();
+    var last = normalize(w[w.length - 1] || ''), best = null, len = 0;
+    more.forEach(function (row) {
+      var c = row.split('|');
+      if (/^(설렁탕|죽)$/.test(c[0])) return; // 파는 국·탕·죽은 실온에 오래 두는 게 많아서 직접 고르게 둬요.
+      [c[0]].concat(c[6] ? c[6].split(' ') : []).forEach(function (k) {
+        var n = normalize(k);
+        if (n.length > len && (last === n || (n.length >= 2 && last.slice(-n.length) === n))) { len = n.length; best = moreFood(k, more, true); }
+      });
+    });
+    if (!best) return null;
+    // 기본 재료도 끝말이 맞으면 기본 재료가 먼저예요('모짜렐라 치즈' → 치즈). 단, 더 길게 맞은 쪽이 이겨요('고구마줄기').
+    var p = bestPresetMatch(title, presets), pl = 0;
+    if (p) presetKeys(p).forEach(function (k) { if (last.slice(-k.length) === k) pl = Math.max(pl, k.length); });
+    if (p && headPreset(w.join(' '), presets) === p) pl = 99;
+    return pl >= len ? null : best;
+  }
+
   function buildImportCandidates(rows, opts) {
     var today = opts.today;
     var seen = opts.seen || {};
@@ -4440,7 +4468,7 @@
       var title = String((row && row.title) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (!title) return;
       if (row.food === false || isNonFood(title, opts.nonFood)) { skipped += 1; return; }
-      var preset = matchProduct(title, opts.presets, opts.nonFood) ||
+      var preset = productFood(title, opts.presets) || matchProduct(title, opts.presets, opts.nonFood) ||
         (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
         (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
       if (!preset) {
@@ -5142,6 +5170,7 @@
     longExpiry: longExpiry,
     moreFood: moreFood,
     ownFood: ownFood,
+    productFood: productFood,
     slotKey: slotKey, planPut: planPut, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
