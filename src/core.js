@@ -1484,7 +1484,7 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -1563,6 +1563,36 @@
       !/^(오늘|내일|모레|주말|이번주|다음주|아침|점심|저녁|밤|애들?|아이들?|아기|아이가|애가|아기가|남편|아내|신랑|엄마|아빠|손님|강아지|내가|나)(에|이|가)?$/.test(dish)) return null;
     var again = parseVoiceRaw(m[2], ctx);
     return again && again.intent === 'shop-add' ? Object.assign(again, { text: raw }) : null;
+  }
+
+  /** 먹거나 버렸다는 뜻이 아닌데 그렇게 들리는 말('두부 까먹었어'·'두부 덜 먹었어'·'다 먹었는지 확인해 줘'). 냉장고를 바꾸지 않아요. */
+  function gentleAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var out = function (intent, names, extra) { return Object.assign({ intent: intent, names: names, text: raw }, extra || {}); };
+    var OUTSIDE = '(?:급식|시식\\s*코너|시식|마트|친구(?:네)?(?:\\s*집)?|시댁|친정|이모네|고모네|할머니\\s*댁|식당|가게)';
+    var o1 = new RegExp('^' + OUTSIDE + '(?:에서|에|으로)\\s+(.+?)\\s+(?:먹었|마셨|나왔|먹고\\s*왔)(?:어|다|음|어요)$').exec(t);
+    var o2 = new RegExp('^(.+?)\\s+' + OUTSIDE + '에서\\s+(?:먹었|마셨|먹고\\s*왔)(?:어|다|음|어요)$').exec(t);
+    var on = (o1 || o2) && foodList((o1 || o2)[1], ctx);
+    if (on) return { intent: 'chat', kind: 'outside', text: raw, example: on[0] + ' 먹었어' };
+    // 재료 이름과 나머지 말로 나눠요.
+    var w = t.split(' '), names = null, rest = '';
+    for (var i = Math.min(w.length - 1, 4); i >= 1 && !names; i--) { names = foodList(w.slice(0, i).join(' '), ctx); rest = w.slice(i).join(' '); }
+    if (!names) return null;
+    if (/^(?:사는\s*(?:거|걸|것)(?:을)?\s*)?(?:또\s*)?(?:까먹었|빼\s*먹었|깜빡했|잊어버렸|잊었)(?:어|다|네|음|어요)$/.test(rest)) return out(/^사는/.test(rest) ? 'shop-add' : 'search', names);
+    if (/^먹는\s*(?:거|걸|것)(?:을)?\s*(?:까먹었|깜빡했|잊어버렸|잊었)/.test(rest)) return out('keep-as-is', names);
+    if (/^(?:덜|별로\s*안)\s*(?:먹었|마셨|썼)(?:어|다|네|음|어요)$/.test(rest)) return out('keep-as-is', names);
+    if (/^(?:다\s*)?(?:먹|마시|쓰|버리)(?:은|신|ㄴ|린)?\s*(?:적|일)(?:이|은)?\s*없(?:어|다|는데|어요)$/.test(rest) || /^(?:다\s*)?(?:먹은|마신|쓴|버린|(?:먹었|마셨|썼|버렸)다고\s*(?:한|말한))\s*(?:적|일)(?:이|은)?\s*없(?:어|다|는데|어요)$/.test(rest)) return out('keep-as-is', names, { wrong: true });
+    if (/(?:먹었|마셨|썼|버렸)(?:는지\s*(?:좀\s*)?(?:확인|봐|알려|기억)|나\s*(?:좀\s*)?(?:확인|알려|기억))/.test(rest) || /^(?:먹었던|마셨던|버렸던)\s*(?:(?:거|것)\s*)?(?:기록|보여|알려|언제)/.test(rest)) return out('search', names);
+    if (/^다\s*(?:먹|마시|쓰)으?려면\s/.test(rest)) return out('item-ask', names);
+    if (/^있으면\s*(?:빼고|말고)/.test(rest) || /^(?:하나|한\s*\S+)만\s*있으면\s*(?:돼|되는데|충분)/.test(rest) || /^(?:\S+에\s*)?두고\s*왔/.test(rest)) return out('search', names);
+    if (/^안\s*사\s*왔(?:어|다|네|음|어요)$/.test(rest)) return out('shop-keep', names);
+    if (/^다\s*(?:먹|마시|쓰)기\s*전에\s*(?:사야|사\s*둬야|사\s*놔야)/.test(rest)) return out('shop-add', names);
+    var as = /^(?:다\s*)?(먹|마시|쓰|버리|버)(?:은|신|ㄴ|린)?\s*(?:걸로|것으로|거로)\s*(?:해|처리해|기록해|바꿔)/.exec(rest) || /^(?:다\s*)?(먹은|마신|쓴|버린)\s*(?:걸로|것으로|거로)\s*(?:해|처리해|기록해|바꿔)/.exec(rest);
+    if (as) return parseVoiceRaw(names.join(', ') + ' ' + ({ '먹': '먹었어', '마': '마셨어', '쓰': '썼어', '쓴': '썼어', '버': '버렸어' }[as[1].charAt(0)] || '먹었어'), ctx);
+    // '빼 놨어'는 냉장고에서 꺼내 둔 거예요(지운 게 아니에요).
+    if (/^빼\s*(?:놨|놓았|뒀|두었)(?:어|다|음|어요)$/.test(rest)) return parseVoiceRaw(names.join(', ') + ' 꺼내 놨어', ctx);
+    return null;
   }
 
   /** 보관 기한을 찾을 때 쓰는 재료 정보. 조리한 음식이면 재료(계란·카레가루)가 아니라 음식 기한(냉장 3일)을 줘요. */
@@ -3194,7 +3224,10 @@
 
   function splitVoice(text, ctx) {
     var t = hangulDates(String(text || '').trim());
-    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {})) return [t];
+    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {}) || gentleAsk(t, ctx || {})) return [t];
+    // '두부 다 먹었는데 또 샀어' → 먹고, 새로 넣기
+    var again = /^(.+?)\s+(?:다\s*)?(먹었|마셨|썼|버렸)(?:는데|고|어서|지만)\s+(?:또|다시|새로)\s*(?:하나\s*)?(?:샀|사\s*왔)(?:어|다|음|어요|습니다)?[\s.!~]*$/.exec(t);
+    if (again && foodList(again[1], ctx || {})) return [again[1] + ' 다 ' + again[2] + '어', again[1] + ' 샀어'];
     t = untangle(t, ctx);
     if (/\n/.test(t)) return t.split('\n');
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
