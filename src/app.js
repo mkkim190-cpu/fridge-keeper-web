@@ -4199,10 +4199,10 @@
         commit(function () {
           state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: C.addDays(today, -(cmd.daysAgo || 0)), source: '직접' });
           boughtList.forEach(function (c) {
-            state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', fridgeId: targetFridge(), addedAt: Date.now() }));
+            state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', unitPrice: boughtList.length === 1 ? cmd.amount / (Number(c.qty) || 1) : null, fridgeId: targetFridge(), addedAt: Date.now() }));
           });
           if (boughtList.length) state.shopping = state.shopping.filter(function (sh) { return sh.done || !boughtList.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); }); });
-        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (boughtList.length ? ' 냉장고에도 넣었어요.' : '') });
+        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') });
         return true;
       }
       case 'budget': {

@@ -2369,8 +2369,33 @@
             })[0];
             if (dish && dish !== kind[0]) return out('spend', Object.assign(extra, { amount: amount, name: dish.indexOf(kind[0]) === 0 ? dish : dish + ' ' + kind[0], foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
           }
-          var foods = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i; }).slice(0, 2);
-          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + ' 장보기' : /(산|사\s*온|장\s*본)\s*(거|것|재료)|장\s*(보는|봐|보기|봤|본)/.test(t) ? '마트 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foods.length && /(샀|사\s*왔|사왔|구매)/.test(t) && !/(어제|그저께|그제|지난)/.test(t) ? foods.slice() : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
+          var foodsAll = inItems.concat(inPresets).filter(function (n, i, arr) { return arr.indexOf(n) === i && !arr.some(function (m) { return m !== n && m.indexOf(n) >= 0 && t.split(n).length <= t.split(m).length; }); });
+          // 말한 이름이 그대로 있으면 그것만: '돼지고기'에 '돼지고기 앞다리살'까지 넣지 않고, 그냥 '고기'를 돼지고기로 바꾸지 않아요.
+          foodsAll = foodsAll.filter(function (n) {
+            if (t.indexOf(n) >= 0) return true;
+            return !(/고기/.test(n) && /(^|\s)고기/.test(t)) && !foodsAll.some(function (m) { return m !== n && t.indexOf(m) >= 0 && (n.indexOf(m) >= 0 || m.indexOf(n) >= 0); });
+          }).sort(function (a, b) { return t.indexOf(a) - t.indexOf(b); });
+          var foods = foodsAll.slice(0, 2);
+          // '1500원씩 두 모' → 3000원
+          var perM = foodsAll.length === 1 && amount ? t.match(/원\s*씩\s+(.+)$/) : null, perN = perM && voicePart(' ' + perM[1]);
+          if (perN && perN.amount > 1) amount = amount * perN.amount; else perN = null;
+          var spendName = null, bought = /(샀|사\s*왔|사왔|구매)/.test(t);
+          // '고기 3만 2천원어치 샀어'처럼 목록에 없는 이름도 가계부에 남겨요.
+          if (!kind && !foods.length && (bought || /(^|\s)(고기|생선|과일|나물|채소|야채|버섯)\s/.test(t))) {
+            var before = t.match(/^(.*?)\s*(?:[0-9][0-9,.]*|[일이삼사오육칠팔구십백천만]+)\s*(?:[0-9만천백]|\s)*원/);
+            var nmS = before ? before[1].replace(/(^|\s)(오늘|어제|그저께|그제|아까|방금|\S*에서)(?=\s|$)/g, ' ').replace(/\s(\d+(\.\d+)?|한|두|세|네|다섯)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|근|망|박스|kg|g|키로|그램)$/, '').replace(/\s+/g, ' ').trim() : '';
+            if (/^[가-힣a-zA-Z]{2,8}( [가-힣a-zA-Z]{2,8})?$/.test(nmS) && !/(산\s*거|한\s*거|것|거|총|전부|다|합쳐서|모두|했어|장)$/.test(nmS)) spendName = nmS;
+          }
+          // '사과 5개 만 원에 샀어' → 냉장고에도 5개로 넣게 양을 붙여 둬요.
+          var foodPos = foodsAll.map(function (n) { return { n: n, at: t.indexOf(n) }; }).sort(function (a, b) { return a.at - b.at; });
+          var foodLines = foodPos.map(function (f, i) {
+            var pq = perN || (f.at < 0 ? null : voicePart(' ' + t.slice(f.at + f.n.length, i + 1 < foodPos.length ? foodPos[i + 1].at : t.length).trim().replace(/(개|모|단|봉지|봉|팩|병|캔|통|마리|판|kg|g)에(?=\s)/, '$1').replace(/(이랑|랑|하고|와|과|,)$/, '')
+              .replace(/(\d+(?:\.\d+)?|한|두|세|네|반)\s*근(?=\s|$)/, function (m0, k) { return ({ '반': 0.5, '한': 1, '두': 2, '세': 3, '네': 4 }[k] || Number(k)) * 600 + 'g'; })));
+            if (!pq || !pq.amount) return f.n;
+            if (pq.unit === '판' && /(계란|달걀)/.test(f.n)) return f.n + ' ' + pq.amount * 30 + '개';
+            return f.n + ' ' + pq.amount + (pq.unit || '개');
+          });
+          return out('spend', Object.assign(extra, { amount: amount, name: kind ? kind[0] : foods.length ? foods.join('·') + (foodsAll.length > 2 ? ' 등' : '') + ' 장보기' : /(산|사\s*온|장\s*본)\s*(거|것|재료)|장\s*(보는|봐|보기|봤|본)/.test(t) ? '마트 장보기' : spendName ? spendName + ' 장보기' : '지출', foods: (!kind || /장보기/.test(kind[0])) && foodsAll.length && bought && !/(어제|그저께|그제|지난)/.test(t) ? foodLines : null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
         case 'budget':
           return out('budget', Object.assign(extra, { amount: amount }));
         case 'recipe-shop': case 'recipe-can':
@@ -2419,6 +2444,17 @@
     if (/빼고\s*(다|전부|모두|나머지)/.test(t)) return [t];
     // '두부 1모 넣고 끓였어'는 넣기가 아니라 요리에 쓴 거라 나누지 않아요.
     if (/넣고\s+(\S+\s+)?(끓였|볶았|구웠|부쳤|쪘|무쳤|비볐|말았|만들었|해\s*먹었|조렸|졸였|삶았|튀겼)/.test(t)) return [t];
+    // '우유 5천원이랑 계란 7천원 샀어' → 값이 여러 개면 하나씩 나눠 적어요.
+    if (!/(예산|식비|한도|합쳐|총|할인|깎|원\s*에서|중에|남았|거슬러)/.test(t)) {
+      var WON = /((?:[0-9][0-9,.]*|[일이삼사오육칠팔구십백천만]+)(?:\s*(?:[0-9]+|[만천백]))*\s*원)(어치|짜리|에|이고|이랑|하고|,|어치랑|어치하고)*\s+(그리고\s+)?/g;
+      var cuts = t.replace(WON, '$1\n').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      var verbS = /^(샀어|샀다|썼어|사\s*왔어|사왔어)(요)?[.!~]*$/.test(cuts[cuts.length - 1] || '') ? cuts.pop() : '';
+      if (cuts.length > 1 && cuts.every(function (x) { return /원$/.test(x) && !/^([0-9]|[일이삼사오육칠팔구십백천만]+\s*원)/.test(x) && !/고\s/.test(x); })) {
+        var dayS = (cuts[0].match(/^(오늘|어제|그저께|그제)\s/) || [''])[0];
+        var bills = cuts.map(function (x, i) { return (i && dayS ? dayS : '') + x + (verbS ? ' ' + verbS : ''); });
+        if (bills.every(function (x) { var z = parseVoiceCommand(x, ctx); return z.intent === 'spend' && z.amount; })) return bills;
+      }
+    }
     var marked = t
       .replace(/(\S*?)(었고|았고|했고|렸고|웠고|셨고)(\s+|,\s*)(그리고\s+)?/g, function (m, a, b) { return a + b.slice(0, -1) + '\n'; })
       .replace(/(\S+고)(\s+|,\s*)(?!(싶|있|말|나서|보니))(그리고\s+)?/g, function (m, w) { return CLAUSE_END[w] ? CLAUSE_END[w] + '\n' : m; })
