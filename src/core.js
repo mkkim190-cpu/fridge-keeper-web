@@ -1520,7 +1520,23 @@
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
-    return sameFood(r, tidy, ctx || {});
+    return splitLines(sameFood(r, tidy, ctx || {}), ctx || {});
+  }
+
+  /** '꽃게 2마리 두부' → '꽃게 2마리', '두부' / '회 한 접시' → '회 1팩' */
+  function splitLines(r, ctx) {
+    if (!r || r.intent !== 'add' || !r.lines || !(ctx.presets || []).more) return r;
+    var out = [];
+    r.lines.forEach(function (l) {
+      if (typeof l !== 'string') { out.push(l); return; }
+      var rest = l.trim(), m;
+      while ((m = /^(\S+(?:\s\S+)?\s\d+(?:\.\d+)?(?:개|마리|팩|봉지|봉|병|통|캔|단|모|송이|포기|g|kg))\s+([가-힣]\S*)(.*)$/.exec(rest)) && (ownFood(m[2], ctx.presets) || foodList(m[2], ctx))) { out.push(m[1]); rest = m[2] + m[3]; }
+      m = /^(.+?)\s+(한|두|세|네)\s*(접시|상자|박스|그릇|세트)$/.exec(rest);
+      var own = m && ownFood(m[1], ctx.presets);
+      out.push(own ? m[1] + ' ' + KO_NUM[m[2]] + own.unit : rest);
+    });
+    r.lines = out;
+    return r;
   }
 
   // 뒤에 붙으면 다른 음식이 되는 말: 고추+장, 새우+젓, 감자+전 (청양고추·딸기우유처럼 앞에 붙는 건 같은 재료로 봐요)
@@ -1822,9 +1838,41 @@
   }
 
   /** 보관 기한을 찾을 때 쓰는 재료 정보. 조리한 음식이면 재료(계란·카레가루)가 아니라 음식 기한(냉장 3일)을 줘요. */
+  /**
+   * 기본 재료에 없는 음식의 기한·종류·그림(data.js MORE_FOODS). 이름은 말한 그대로 써요.
+   * exact면 이름이 똑같을 때만, 아니면 끝말로도 찾아요: '간장치킨' → 치킨
+   */
+  function moreFood(name, more, exact) {
+    var h = headWord(name), n = normalize(h), best = null, len = 0;
+    if (!n) return null;
+    more.forEach(function (row) {
+      var c = row.split('|');
+      [c[0]].concat(c[6] ? c[6].split(' ') : []).forEach(function (k) {
+        k = normalize(k);
+        if (k === n) { best = c; len = 99; }
+        else if (!exact && k.length >= 2 && k.length > len && n.slice(-k.length) === k) { best = c; len = k.length; }
+      });
+    });
+    return best ? { name: h, aliases: [], emoji: best[1], category: best[2], location: best[3], days: Number(best[4]), unit: best[5], more: true } : null;
+  }
+
+  /** 기본 재료보다 이 표가 더 맞는 이름: 똑같은 이름이거나, '간장치킨'(간장이 아니라 치킨)처럼 끝말이 여기 있을 때 */
+  function ownFood(name, presets) {
+    var more = (presets || []).more;
+    if (!more) return null;
+    var exact = moreFood(name, more, true);
+    if (exact) return exact;
+    var p = findPreset(name, presets), n = normalize(headWord(name));
+    if (p && !headPreset(name, presets) && !presetKeys(p).some(function (k) { return n.slice(-k.length) === k; })) return moreFood(name, more);
+    return null;
+  }
+
   function foodPreset(name, presets, item, text) {
     var left = (item && item.source === LEFTOVER) || /^남은\s+\S|\s남은\s*(것|거)$/.test(String(name || '').trim());
-    if (!left && !cookedLine(name, text).dish) return findPreset(name, presets);
+    var more = !left && (presets || []).more;
+    var own = more && ownFood(name, presets);
+    if (own) return own;
+    if (!left && !cookedLine(name, text).dish) return findPreset(name, presets) || (more ? moreFood(name, more) : null);
     return { name: String(name).trim(), aliases: [], emoji: dishEmoji(name), category: '반찬·김치', location: 'fridge', days: 3, unit: '그릇', dish: true };
   }
 
@@ -5092,6 +5140,8 @@
     checkOrder: checkOrder,
     checkDue: checkDue,
     longExpiry: longExpiry,
+    moreFood: moreFood,
+    ownFood: ownFood,
     slotKey: slotKey, planPut: planPut, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,

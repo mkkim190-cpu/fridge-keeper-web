@@ -821,7 +821,7 @@
   // 그림이 비어 있으면 이름으로 자주 쓰는 재료를 찾아 그 그림을 써요(예전에 그림 없이 들어간 '우유' 📦 → 🥛).
   function emojiFor(item) {
     if (item.emoji) return item.emoji;
-    var p = C.findPreset(item.name, D.PRESETS);
+    var p = C.foodPreset(item.name, D.PRESETS, item);
     return (p && p.emoji) || D.categoryEmoji(item.category);
   }
 
@@ -1686,7 +1686,7 @@
   }
 
   function shopRow(s) {
-    var preset = C.findPreset(s.name, D.PRESETS);
+    var preset = C.foodPreset(s.name, D.PRESETS, null, '샀어');
     var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + esc(preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
@@ -2906,13 +2906,13 @@
       list = C.searchPresets(name, D.PRESETS, 6);
       // '계란국'을 적었는데 계란(21일)을 권하지 않게, 음식이면 음식 기한을 먼저 보여 줘요.
       var dish = C.foodPreset(name, D.PRESETS);
-      if (dish && dish.dish) list = [dish].concat(list.filter(function (p) { return [p.name].concat(p.aliases || []).some(function (k) { return C.normalize(k).indexOf(C.normalize(name)) === 0; }); }));
+      if (dish && (dish.dish || dish.more)) list = [dish].concat(list.filter(function (p) { return [p.name].concat(p.aliases || []).some(function (k) { return C.normalize(k).indexOf(C.normalize(name)) === 0; }); }));
       title = '눌러서 보관 정보 채우기';
     }
     if (!list.length) return '';
     return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap' + (String(name || '').trim() ? '' : ' chips-popular') + '">' +
       list.map(function (p) {
-        return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '"' + (p.dish ? ' data-dish="1"' : '') + '>' +
+        return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '"' + (p.dish || p.more ? ' data-dish="1"' : '') + '>' +
           esc(p.emoji + ' ' + p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
       }).join('') + '</div>';
   }
@@ -3053,7 +3053,7 @@
       if (guess) d.category = guess.category;
     }
     if (!d.emoji) {
-      var preset = C.findPreset(d.name, D.PRESETS);
+      var preset = C.foodPreset(d.name, D.PRESETS, d);
       d.emoji = preset && preset.category === d.category ? preset.emoji : '';
     }
     var editing = !!s.id;
@@ -3848,13 +3848,17 @@
         // '남은 김치찌개'·'남은 치킨' 같은 남은 음식은 재료 이름으로 바꾸지 않고 그대로, 냉장 3일로 넣어요.
         // 직접 만든 음식('카레'·'계란국')도 카레가루나 계란의 긴 기한을 쓰지 않게 같은 길로 가요.
         var cookedDish = {};
-        addLines = addLines.map(function (l) { var c = C.cookedLine(l, cmd.text || ''); if (c.dish) cookedDish[c.name] = 1; return c.name; });
+        addLines = addLines.map(function (l) { var c = C.cookedLine(l, cmd.text || ''); if (c.dish && !C.ownFood(c.name, D.PRESETS)) cookedDish[c.name] = 1; return c.name; });
         var isLeft = function (l) { return /^남은\s+\S/.test(String(l).trim()) || cookedDish[l]; };
         var leftovers = addLines.filter(isLeft).map(function (l) {
           var nm = String(l).trim().replace(/\s+\d+(\.\d+)?\s*\S*$/, '');
           return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: 1, unit: '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
         });
         addLines = addLines.filter(function (l) { return !isLeft(l); });
+        // '회'·'치킨'·'꽃게'처럼 기본 재료에 없는 음식은 이름 그대로, 그 음식의 기한으로 넣어요.
+        var foodOf = function (l) { return String(l).trim().replace(/\s*\d+(\.\d+)?\s*[가-힣a-zA-Z]{0,3}\s*(반)?\s*$/, ''); };
+        var ownFoods = addLines.filter(function (l) { return C.ownFood(foodOf(l), D.PRESETS); });
+        addLines = addLines.filter(function (l) { return ownFoods.indexOf(l) < 0; });
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
         var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
@@ -3865,11 +3869,17 @@
           var w = String(l).trim();
           if (/^[가-힣a-zA-Z]{2,10}$/.test(w) && !res.items.some(function (c) { return w.indexOf(c.name) >= 0 || String(c.name).indexOf(w) >= 0; }) && unknownLines.indexOf(w) < 0 && !C.findPreset(w, D.PRESETS) && !(D.NON_FOOD || []).some(function (nf) { return w.indexOf(nf) >= 0; })) unknownLines.push(w);
         });
-        (addLines.length ? unknownLines : []).forEach(function (title) {
+        (addLines.length ? unknownLines : []).concat(ownFoods).forEach(function (title) {
           var q = C.parseQuantity(title);
-          var nm = String(title).replace(/\s*\d+(\.\d+)?\s*(개|g|그램|kg|ml|L|리터|팩|봉지|봉|병|통|캔|단|모)?\s*(반)?\s*$/i, '').trim();
+          var nm = String(title).replace(/\s*\d+(\.\d+)?\s*(개|g|그램|kg|ml|L|리터|팩|봉지|봉|병|통|캔|단|모|마리|송이|포기|그릇|줄|판|상자|박스)?\s*(반)?\s*$/i, '').trim();
           if (!nm || nm.length > 12 || /\s/.test(nm) && nm.split(' ').length > 2) return;
           var gq = q.size ? q.size.value : (q.count || 1), gu = q.size ? q.size.unit : '개';
+          var mf = C.moreFood(nm, D.MORE_FOODS);
+          if (mf) {
+            var mu = /\d\s*([가-힣a-zA-Z]{1,3})\s*$/.exec(title), mz = cmd.location === 'freezer' || (!cmd.location && mf.location === 'freezer');
+            list.push({ name: nm, emoji: mf.emoji, category: mf.category, location: cmd.location || mf.location, qty: gq, unit: q.size ? gu : (mu && mu[1]) || mf.unit, expiresAt: C.addDays(today, mz ? C.presetShelfDays(mf, 'freezer') : mf.days) });
+            return;
+          }
           list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 7), guessed: true });
         });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
@@ -3886,7 +3896,7 @@
             var loc = cmd.location || c.location;
             var exp = c.expiresAt;
             if (loc === 'freezer' && c.location !== 'freezer') {
-              var pr = c.source !== '남은 음식' && C.findPreset(c.name, D.PRESETS);
+              var pr = c.source !== '남은 음식' && C.foodPreset(c.name, D.PRESETS, null, '샀어');
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
             }
             // '두부 어제 샀어' → 산 날은 어제, 기한도 어제부터 세요.
