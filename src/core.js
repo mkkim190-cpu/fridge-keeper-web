@@ -4377,7 +4377,7 @@
           if (!secs && /반\s*시간/.test(t)) secs = 1800;
           var foodLabel = null;
           for (var fi = 0; fi < FOOD_TIMERS.length; fi++) { if (FOOD_TIMERS[fi][0].test(t)) { if (!secs) secs = FOOD_TIMERS[fi][1]; foodLabel = FOOD_TIMERS[fi][2]; break; } }
-          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || foodLabel || ((/(삶|끓|익|데우|데울|데워|돌려|돌릴|구워|구울|찔|쪄|볶|튀겨|불려|재워)/.test(t) && (inItems[0] || inPresets[0])) || null) }));
+          return out('timer', Object.assign(extra, { op: secs > 0 ? 'set' : 'ask', seconds: Math.min(secs, 4 * 3600), label: inRecipes[0] || foodLabel || (/^(밥|국|찌개|탕|면|국수|고기|빵|떡|만두|파스타|물|육수|오븐|찜기)(?:은|는)?\s/.exec(t) || [])[1] || ((/(삶|끓|익|데우|데울|데워|돌려|돌릴|구워|구울|찔|쪄|볶|튀겨|불려|재워)/.test(t) && (inItems[0] || inPresets[0])) || null) }));
         }
         case 'theme':
           return out('theme', Object.assign(extra, { theme: /(자동|원래|(휴대폰|폰|시스템)\s*(설정)?\s*(대로|따라|에\s*맞춰))/.test(t) ? 'auto' : /((다크|야간|블랙)\s*모드|어둡|어두운|검은|까만|블랙|눈\s*(이\s*)?(부셔|부시|아파))/.test(t) && !/(꺼|끄|그만)/.test(t) ? 'dark' : 'light' }));

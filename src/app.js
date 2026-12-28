@@ -204,7 +204,7 @@
     if (!LN) return Promise.resolve();
     var cfg = state.settings.notify || {};
     return LN.getPending().then(function (res) {
-      var ids = ((res && res.notifications) || []).filter(function (n) { return n.id !== TIMER_NOTE_ID; }).map(function (n) { return { id: n.id }; });
+      var ids = ((res && res.notifications) || []).filter(function (n) { return n.id < TIMER_NOTE_ID || n.id >= TIMER_NOTE_ID + TIMER_MAX; }).map(function (n) { return { id: n.id }; });
       return ids.length ? LN.cancel({ notifications: ids }) : null;
     }).catch(function () { /* 예약된 알림이 없으면 넘어갑니다 */ }).then(function () {
       if (!cfg.enabled) return null;
@@ -1206,6 +1206,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⏰', title: '타이머를 여러 개 함께 켜요', text: '"밥 타이머 20분", "국 5분 타이머"처럼 5개까지 함께 재요. "밥 타이머 꺼줘"라고 하면 그것만 꺼요', action: 'voice-open' },
     { emoji: '🧺', title: '장 본 걸 한 번에 말해요', text: '"시금치 두 단 콩나물 한 봉지 샀어"는 따로따로, "버섯이랑 상추 샀는데 버섯은 1월 5일까지야"는 버섯만 기한을 적어요', action: 'voice-open' },
     { emoji: '🧊', title: '고기만 골라 한꺼번에 얼려요', text: '"냉장실에 있는 고기 다 얼려 줘"처럼 묶어서 옮겨요. "삼겹살 600그램 사서 반은 얼렸어"는 300g씩 나눠 넣어요', action: 'voice-open' },
     { emoji: '📖', title: '지난 기록을 물어보세요', text: '"우유 언제 샀더라", "이번 달에 우유 몇 번 샀어", "지난달에 뭐 버렸어", "우유 언제 뜯었어"', action: 'voice-open' },
@@ -2538,8 +2539,9 @@
     // 새로고침해도 돌고 있던 타이머를 이어 가요.
     try {
       var saved = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
-      if (saved && saved.end > Date.now() + 1000) timerStart(saved.total, saved.label, false, saved.end);
-      else if (saved) localStorage.removeItem(TIMER_KEY);
+      // 예전 버전은 타이머 하나만 적어 뒀어요. 자리(slot)는 예약된 알림 번호와 이어져 있어 그대로 살려요.
+      [].concat(saved || []).forEach(function (t) { if (t && t.end > Date.now() + 1000) timerStart(t.total, t.label, false, t.end, t.slot || 0); });
+      if (saved && !cookTimers.length) localStorage.removeItem(TIMER_KEY);
     } catch (e) { /* 무시 */ }
   }, 0);
   if (typeof document !== 'undefined') {
@@ -3532,11 +3534,12 @@
 
   // ⏰ 요리 타이머: "타이머 10분", "3분 뒤에 알려줘". 화면 아래에 남은 시간이 떠요.
   var TIMER_NOTE_ID = 7777;
-  var cookTimer = null;
+  var TIMER_MAX = 5; // 밥·국·계란처럼 여러 개를 함께 재요
+  var cookTimers = [], timerTick = null;
   var TIMER_KEY = 'fridge-keeper/timer';
   function timerSave() {
     try {
-      if (cookTimer) localStorage.setItem(TIMER_KEY, JSON.stringify({ end: cookTimer.end, total: cookTimer.total, label: cookTimer.label }));
+      if (cookTimers.length) localStorage.setItem(TIMER_KEY, JSON.stringify(cookTimers.map(function (t) { return { slot: t.slot, end: t.end, total: t.total, label: t.label }; })));
       else localStorage.removeItem(TIMER_KEY);
     } catch (e) { /* 무시 */ }
   }
@@ -3588,22 +3591,32 @@
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60);
     return [h ? h + '시간' : '', m ? m + '분' : '', s ? s + '초' : ''].filter(Boolean).join(' ') || '0초';
   }
-  function timerLeft() { return cookTimer ? Math.max(0, (cookTimer.end - Date.now()) / 1000) : 0; }
+  function timerLeft(t) { return Math.max(0, (t.end - Date.now()) / 1000); }
+  function timerName(t) { return (t.label ? t.label + ' ' : '') + timerWords(t.total); }
   function timerPill() {
     var el = document.getElementById('timer-pill');
-    if (!cookTimer) { if (el) el.remove(); return; }
+    if (!cookTimers.length) { if (el) el.remove(); return; }
     if (!el) {
       el = document.createElement('div');
       el.id = 'timer-pill';
-      el.className = 'timer-pill';
-      el.setAttribute('role', 'timer');
+      el.className = 'timer-stack';
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', '켜진 타이머');
       document.body.appendChild(el);
     }
-    var label = (cookTimer.label ? cookTimer.label + ' ' : '') + timerText(timerLeft());
-    if (el.dataset.label !== label) {
-      el.dataset.label = label;
-      el.innerHTML = '<span aria-hidden="true">⏰</span><b>' + esc(label) + '</b><button type="button" data-action="timer-cancel" aria-label="타이머 끄기">✕</button>';
+    // 버튼을 누르는 중에 갈아 끼우지 않게, 타이머가 늘거나 줄 때만 다시 그리고 평소엔 시간만 바꿔요.
+    var key = cookTimers.map(function (t) { return t.slot + ':' + t.end; }).join();
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.innerHTML = cookTimers.map(function (t) {
+        return '<div class="timer-pill" role="timer"><span aria-hidden="true">⏰</span><b>' + (t.label ? '<span class="timer-label">' + esc(t.label) + '</span> ' : '') + '<span data-slot="' + t.slot + '"></span></b>' +
+          '<button type="button" data-action="timer-cancel" data-value="' + t.slot + '" aria-label="' + esc(timerName(t)) + ' 타이머 끄기">✕</button></div>';
+      }).join('');
     }
+    cookTimers.forEach(function (t) {
+      var b = el.querySelector('[data-slot="' + t.slot + '"]'), x = timerText(timerLeft(t));
+      if (b && b.textContent !== x) b.textContent = x;
+    });
   }
   function timerBeep() {
     try {
@@ -3621,27 +3634,33 @@
       setTimeout(function () { try { ac.close(); } catch (e) { /* 무시 */ } }, 1500);
     } catch (e) { /* 소리를 못 내도 괜찮아요 */ }
   }
-  function timerStop(silent) {
-    if (!cookTimer) return;
-    clearInterval(cookTimer.tick);
-    var LN = plugin('LocalNotifications');
-    if (LN) { try { LN.cancel({ notifications: [{ id: TIMER_NOTE_ID }] }).catch(function () {}); } catch (e) { /* 무시 */ } }
-    cookTimer = null;
+  /** 켜진 타이머를 목록에서 빼고, 하나도 안 남으면 시계도 멈춰요. */
+  function timerDrop(t) {
+    cookTimers = cookTimers.filter(function (x) { return x !== t; });
+    if (!cookTimers.length) { clearInterval(timerTick); timerTick = null; }
     timerSave();
     timerPill();
-    if (!silent) showToast('타이머를 껐어요.');
   }
-  function timerDone() {
-    var t = cookTimer;
-    clearInterval(t.tick);
-    cookTimer = null;
-    timerSave();
-    timerPill();
-    var msg = '⏰ ' + (t.label ? t.label + ' ' : '') + timerWords(t.total) + ' 타이머가 끝났어요!';
+  function timerStop(t, silent) {
+    if (!t) return;
+    var LN = plugin('LocalNotifications');
+    if (LN) { try { LN.cancel({ notifications: [{ id: TIMER_NOTE_ID + t.slot }] }).catch(function () {}); } catch (e) { /* 무시 */ } }
+    timerDrop(t);
+    if (!silent) showToast((t.label ? t.label + ' ' : '') + '타이머를 껐어요.');
+  }
+  function timerDone(t) {
+    timerDrop(t);
+    var msg = '⏰ ' + timerName(t) + ' 타이머가 끝났어요!';
     timerBeep();
     try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) { /* 무시 */ }
     showToast(msg);
     if (t.spoken) { var was = ui.voiceSpeak; ui.voiceSpeak = true; speakOut(msg); ui.voiceSpeak = was; }
+  }
+  /** 말 속에서 가리키는 타이머들: '밥 타이머', '5분 타이머'. 가리키는 게 없으면 빈 목록 */
+  function timersNamed(text) {
+    var t = String(text || '').replace(/\s+/g, '');
+    var by = cookTimers.filter(function (x) { return x.label && t.indexOf(x.label.replace(/\s+/g, '')) >= 0; });
+    return by.length ? by : cookTimers.filter(function (x) { return new RegExp('(^|[^0-9])' + timerWords(x.total).replace(/\s+/g, '')).test(t); });
   }
   /** 👩‍🍳 말로 요리하기: 만드는 법을 한 단계씩 읽어 줘요. "다음", "이전", "다시". */
   function voiceStep() {
@@ -3677,20 +3696,26 @@
     voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b>' + dots + (missNote ? '<p class="hint">🛒 ' + esc(missNote) + '</p>' : '') + '<span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
       { buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
-  function timerStart(sec, label, spoken, endAt) {
-    timerStop(true);
-    cookTimer = { end: endAt || Date.now() + sec * 1000, total: sec, label: label || null, spoken: !!spoken };
-    cookTimer.tick = setInterval(function () { if (timerLeft() <= 0) timerDone(); else timerPill(); }, 500);
+  function timerStart(sec, label, spoken, endAt, slot) {
+    // 같은 이름, 같은 시간을 또 누르면 처음부터 다시 재요. 다른 타이머는 그대로 둬요.
+    cookTimers.filter(function (x) { return !endAt && x.total === sec && x.label === (label || null); }).forEach(function (x) { timerStop(x, true); });
+    var used = cookTimers.map(function (x) { return x.slot; });
+    if (slot === undefined || used.indexOf(slot) >= 0) for (slot = 0; used.indexOf(slot) >= 0;) slot++;
+    if (slot >= TIMER_MAX) { showToast('타이머는 ' + TIMER_MAX + '개까지 켤 수 있어요. 하나를 끄고 다시 맞춰 주세요.'); return false; }
+    var t = { slot: slot, end: endAt || Date.now() + sec * 1000, total: sec, label: label || null, spoken: !!spoken };
+    cookTimers = cookTimers.concat([t]).sort(function (a, b) { return a.end - b.end; });
+    if (!timerTick) timerTick = setInterval(function () { cookTimers.slice().forEach(function (x) { if (timerLeft(x) <= 0) timerDone(x); }); timerPill(); }, 500);
     timerSave();
     timerPill();
-    if (endAt) return; // 새로고침 뒤 이어 가기: 앱 알림은 이미 예약돼 있어요.
+    if (endAt) return true; // 새로고침 뒤 이어 가기: 앱 알림은 이미 예약돼 있어요.
     // 안드로이드 앱: 화면을 꺼도 알림이 오게 예약해 둬요.
     var LN = plugin('LocalNotifications');
     if (LN) {
       try {
-        LN.schedule({ notifications: [{ id: TIMER_NOTE_ID, title: '⏰ 타이머 끝', body: (label ? label + ' ' : '') + timerWords(sec) + '이 지났어요.', schedule: { at: new Date(cookTimer.end), allowWhileIdle: true }, smallIcon: 'ic_stat_fridge' }] }).catch(function () {});
+        LN.schedule({ notifications: [{ id: TIMER_NOTE_ID + slot, title: '⏰ 타이머 끝', body: (label ? label + ' ' : '') + timerWords(sec) + '이 지났어요.', schedule: { at: new Date(t.end), allowWhileIdle: true }, smallIcon: 'ic_stat_fridge' }] }).catch(function () {});
       } catch (e) { /* 무시 */ }
     }
+    return true;
   }
 
   function voiceData() {
@@ -5204,19 +5229,27 @@
         return true;
       }
       case 'timer': {
+        var tmNamed = timersNamed(cmd.text), tmAll = /(다|모두|전부|전체|싹)/.test(String(cmd.text || '').replace(/타이머/g, ''));
         if (cmd.op === 'cancel') {
-          if (!cookTimer) { voiceSay('answer', '켜진 타이머가 없어요.'); return true; }
-          timerStop(true);
-          voiceSay('answer', '⏰ 타이머를 껐어요.', { say: '타이머를 껐어요.' });
+          if (!cookTimers.length) { voiceSay('answer', '켜진 타이머가 없어요.'); return true; }
+          if (cookTimers.length > 1 && !tmAll && tmNamed.length !== 1) {
+            voiceSay('answer', '⏰ 어떤 타이머를 끌까요?', { say: '어떤 타이머를 끌까요?', next: ['타이머 다 꺼줘'], buttons: cookTimers.map(function (t) { return ['voice-timer-off', timerName(t), String(t.slot)]; }) });
+            return true;
+          }
+          var tmOff = tmNamed.length === 1 && !tmAll ? tmNamed : cookTimers.slice();
+          tmOff.forEach(function (t) { timerStop(t, true); });
+          var tmMsg = tmOff.length > 1 ? '타이머 ' + tmOff.length + '개를 모두 껐어요.' : (tmOff[0].label ? tmOff[0].label + ' ' : '') + '타이머를 껐어요.';
+          voiceSay('answer', '⏰ ' + esc(tmMsg), { say: tmMsg });
           return true;
         }
         if (cmd.op === 'ask') {
-          if (cookTimer) { var lw = timerWords(Math.ceil(timerLeft())); voiceSay('answer', '⏰ ' + lw + ' 남았어요.', { say: lw + ' 남았어요.' }); }
-          else voiceSay('answer', '켜진 타이머가 없어요. "타이머 10분"처럼 말해 보세요.', { say: '몇 분으로 맞출까요? 타이머 10분처럼 말해 보세요.' });
+          if (!cookTimers.length) { voiceSay('answer', '켜진 타이머가 없어요. "타이머 10분"처럼 말해 보세요.', { say: '몇 분으로 맞출까요? 타이머 10분처럼 말해 보세요.' }); return true; }
+          var tmAsk = (tmNamed.length ? tmNamed : cookTimers).map(function (t) { return (t.label ? t.label + ' ' : cookTimers.length > 1 ? timerWords(t.total) + ' 타이머 ' : '') + timerWords(Math.ceil(timerLeft(t))); }).join(', ') + ' 남았어요.';
+          voiceSay('answer', '⏰ ' + esc(tmAsk), { say: tmAsk });
           return true;
         }
-        timerStart(cmd.seconds, cmd.label, ui.voiceSpeak);
         var tw = timerWords(cmd.seconds);
+        if (!timerStart(cmd.seconds, cmd.label, ui.voiceSpeak)) { voiceSay('answer', '타이머는 ' + TIMER_MAX + '개까지 켤 수 있어요. 하나를 끄고 다시 말해 주세요.'); return false; }
         voiceSay('answer', '⏰ ' + (cmd.label ? esc(cmd.label) + ' ' : '') + tw + ' 타이머를 맞췄어요. 끝나면 알려 드릴게요.', { say: tw + ' 타이머를 맞췄어요.' });
         return true;
       }
@@ -6353,7 +6386,7 @@
     'voice-step': function (el) { doVoice({ intent: 'step', op: el.dataset.value, text: '' }); },
     'voice-step-timer': function (el) {
       var parts = el.dataset.value.split('|');
-      timerStart(Number(parts[0]), parts[1] || null, true);
+      if (!timerStart(Number(parts[0]), parts[1] || null, true)) return;
       voiceSay('answer', '⏰ ' + esc(timerWords(Number(parts[0]))) + ' 타이머를 맞췄어요. 끝나면 알려 드릴게요.', { buttons: [['voice-step', '다음 단계', 'next']], say: timerWords(Number(parts[0])) + ' 타이머를 맞췄어요.' });
     },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
@@ -6600,10 +6633,16 @@
       ACTIONS['show-recipe'](el);
     },
     'cook-open': function (el) { openCookSheet(el.dataset.key); },
-    'timer-cancel': function () { timerStop(false); },
+    'timer-cancel': function (el) { timerStop(cookTimers.filter(function (t) { return String(t.slot) === el.dataset.value; })[0], false); },
+    'voice-timer-off': function (el) {
+      var t = cookTimers.filter(function (x) { return String(x.slot) === el.dataset.value; })[0];
+      if (!t) { voiceSay('answer', '그 타이머는 벌써 끝났어요.'); return; }
+      timerStop(t, true);
+      voiceSay('answer', '⏰ ' + esc(timerName(t)) + ' 타이머를 껐어요.', { say: '타이머를 껐어요.' });
+    },
     'timer-step': function (el) {
       var sec = Number(el.dataset.value);
-      timerStart(sec, el.dataset.label || null, false);
+      if (!timerStart(sec, el.dataset.label || null, false)) return;
       showToast('⏰ ' + (el.dataset.label ? el.dataset.label + ' ' : '') + timerWords(sec) + ' 타이머를 맞췄어요.');
     },
     'theme-set': function (el) { setTheme(el.dataset.value); renderSheet(); },

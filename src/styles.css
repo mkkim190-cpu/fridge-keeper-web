@@ -1299,7 +1299,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 /* 아침·점심·저녁 식단 */
 .plan-controls .seg.meals button { min-width: 48px; }
 .meal-tag { display: inline-block; align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-bottom: 4px; }
-.meal-breakfast { background: var(--butter-soft); color: #9a6b00; }
+.meal-breakfast { background: var(--butter-soft); color: #8A5F00; }
 .meal-lunch { background: var(--accent-soft); color: var(--accent-text); }
 .meal-dinner { background: #f1e9ff; color: #6b46b5; }
 .day.same-day { margin-top: -6px; }
@@ -1496,15 +1496,20 @@ html.big-text body { zoom: 1.12; }
 html.big-text .brand-date { white-space: nowrap; }
 
 /* ⏰ 요리 타이머: 탭바 위에 작은 알약 */
-.timer-pill {
+.timer-stack {
   position: fixed; z-index: 45; left: var(--gutter-l);
   bottom: calc(var(--tab-h) + 80px + env(safe-area-inset-bottom, 0px));
+  right: var(--gutter-r); display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; /* 알약 사이 빈 곳은 뒤 화면이 눌리게 */
+}
+.timer-pill {
+  pointer-events: auto;
   display: inline-flex; align-items: center; gap: 8px;
   padding: 8px 8px 8px 14px; border-radius: 999px;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line);
   box-shadow: 0 6px 20px rgba(0,0,0,.12); font-size: 15px;
 }
-.timer-pill b { font-variant-numeric: tabular-nums; }
+.timer-pill b { display: inline-flex; gap: 5px; font-variant-numeric: tabular-nums; }
+.timer-label { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timer-pill button { border: 0; background: var(--surface-2); color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 13px; cursor: pointer; }
 .step-timer { display: inline; border: 0; padding: 1px 7px; margin: 0 1px; border-radius: 999px; background: var(--accent-soft, rgba(44,207,195,.16)); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .step-start { margin-top: 8px; }
@@ -1727,3 +1732,5 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .ledger-head { flex-wrap: wrap; }
 .ledger-head > .seg { flex: 0 1 auto; }
 .ledger-head .ledger-btns { margin-left: auto; }
+/* 흰 카드 위의 입력 칸은 회색으로: 어디를 누를지 보이게 */
+.panel .input, .panel .select { background-color: var(--surface-2); }
