@@ -1521,11 +1521,25 @@
     var bad = spoilAsk(text, ctx || {});
     if (bad && bad.intent) return bad;
     if (!bad && /\s엎질렀(어|네|다|음|어요)?[\s.!~]*$/.test(String(text || ''))) bad = String(text).replace(/엎질렀/, '엎었');
-    var tidy = tidyBuy(plainSay(bad || text, ctx || {}), ctx || {}), r = parseVoiceTidy(tidy, ctx);
+    var tidy = tidyBuy(plainSay(bad || buyCount(text), ctx || {}), ctx || {}), r = parseVoiceTidy(tidy, ctx);
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
     return splitLines(absentAsk(sameFood(keepAmount(r, bad || text, ctx || {}), tidy, ctx || {}), text, ctx || {}), ctx || {});
+  }
+
+  /** 샀다는 말의 수량 셈: '한 근 반' → 900g, '고등어 한 손' → 2마리, '마늘 한 접' → 100개, '2+1' → 3개, '두어 개' → 2개, '4개입' → 4개 */
+  function buyCount(text) {
+    var t = String(text || '');
+    if (!/(샀|사\s*왔|사왔|받았|넣었|넣어|주문했|시켰)/.test(t)) return text;
+    var N = '([0-9]+|한|두|세|네|다섯)', n = function (x) { return Number(x) || KO_NUM[x]; };
+    return t.replace(new RegExp(N + '\\s*근\\s*반(?=\\s|$)', 'g'), function (m, x) { return n(x) * 600 + 300 + 'g'; })
+      .replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손(?=\\s|$)', 'g'), function (m, f, x) { return f + ' ' + n(x) * 2 + '마리'; })
+      .replace(new RegExp('((?:마늘|곶감|오이|감)\\S*)\\s+(반|' + N.slice(1, -1) + ')\\s*접(?=\\s|$)', 'g'), function (m, f, x) { return f + ' ' + (x === '반' ? 50 : n(x) * 100) + (/^마늘/.test(f) ? '통' : '개'); })
+      .replace(/(\s)(원|투)\s*플러스\s*원/g, function (m, s, a) { return s + (a === '원' ? '1' : '2') + '+1'; })
+      .replace(/(\s)([1-9])\s*(?:\+|플러스|더하기)\s*([1-3])(?:\s*(?:행사로|행사|으로|로))?(?=\s|$)/g, function (m, s, a, b) { return s + (Number(a) + Number(b)) + '개'; })
+      .replace(/(\s)두어\s*(개|봉지|봉|팩|병|캔|모|단|통|마리|송이|포기)(?=\s|$|이랑|랑|하고)/g, '$12$2')
+      .replace(/([가-힣])\s+([0-9]+)\s*(?:개입|구)(?=\s+(?:샀|사\s*왔|사왔|받았|넣))/g, '$1 $2개');
   }
 
   /** 남은 양을 냉장고에 적힌 단위로: '한 개 반' → 1.5, '반' → 지금의 반, '삼분의 일' → 지금의 1/3. 모르면 null */
@@ -3906,11 +3920,13 @@
       .replace(/\s+((?:\d{1,3}\s*[만천]|[일이삼사오육칠팔구]?[만천])(?:\s*(?:\d{1,4}|[일이삼사오육칠팔구]?)\s*[천백]?)?)\s*원(어치|에)?\s*$/, function (m0, w) { var won = parseWon(w + '원'); if (won && !tailPrice) tailPrice = won; return won ? '' : m0; });
     if ((m = t.match(/[,·]\s*(\d{1,3})\s*개\s*$/))) r.count = +m[1];
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
-    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통)\s*$/i))) r.count = +m[1];
+    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|개입|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통)\s*$/i))) r.count = +m[1];
     // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
     else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|망|박스|포대)\s*$/i))) { r.count = +m[1]; r.countUnit = m[2]; }
     // '두부 2모 반' → 2.5
     else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(?:개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|줄)\s*반\s*$/i))) r.count = +m[1] + 0.5;
+    // '두부 반 모'·'수박 반 통' → 0.5
+    else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+반\s*(?:개|단|모|봉지|봉|팩|병|통|마리|송이|포기|덩이)\s*$/i))) r.count = 0.5;
     // 계란 '한 판'·'2판'·'반판' → 30개씩(판은 거의 계란이에요)
     if (!/(피자|김|두부|떡)/.test(t) && (m = t.match(/(?:^|\s)(\d{1,2}|반)\s*판\s*$/))) { r.count = 1; r.pieces = m[1] === '반' ? 15 : 30 * Number(m[1]); }
     if ((m = t.match(/수량\s*:?\s*(\d{1,3})/))) r.count = +m[1];
