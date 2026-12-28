@@ -1206,6 +1206,10 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧺', title: '장 본 걸 한 번에 말해요', text: '"시금치 두 단 콩나물 한 봉지 샀어"는 따로따로, "버섯이랑 상추 샀는데 버섯은 1월 5일까지야"는 버섯만 기한을 적어요', action: 'voice-open' },
+    { emoji: '🧊', title: '고기만 골라 한꺼번에 얼려요', text: '"냉장실에 있는 고기 다 얼려 줘"처럼 묶어서 옮겨요. "삼겹살 600그램 사서 반은 얼렸어"는 300g씩 나눠 넣어요', action: 'voice-open' },
+    { emoji: '📖', title: '지난 기록을 물어보세요', text: '"우유 언제 샀더라", "이번 달에 우유 몇 번 샀어", "지난달에 뭐 버렸어", "우유 언제 뜯었어"', action: 'voice-open' },
+    { emoji: '🤔', title: '"두부 살까?" 물어보세요', text: '집에 있는지, 장보기에 이미 있는지 알려 줘요. "찌개 재료 사야 돼"는 어떤 찌개인지 골라 담아요', action: 'voice-open' },
     { emoji: '⚖️', title: '말한 양 그대로 적어요', text: '"돼지고기 1.5킬로 샀어"는 1.5kg, "새우 스무 마리 샀어"는 20마리로 적고, 얼마나 어디에 넣었는지 알려 줘요', action: 'voice-open' },
     { emoji: '🛒', title: '장보기는 이름만 눌러도 체크', text: '작은 네모 칸을 안 눌러도 돼요. "장보기 두 번째 거 샀어", "두부 빼고 다 얼려 줘"라고 말해도 돼요', view: 'shopping' },
     { emoji: '↩️', title: '잘못 말했으면 다시 말하면 돼요', text: '"두부 먹었어" 다음에 "두부 말고 우유였어", "먹은 거 아니고 버렸어", "두 개 아니고 세 개야"라고 하면 고쳐 적어요', action: 'voice-open' },
@@ -3477,8 +3481,13 @@
 
   /* ---------- 음성 명령: 마이크 하나로 모든 기능 ---------- */
 
-  var VOICE_EXAMPLES = ['우유랑 두부 넣어줘', '두부 다 먹었고 대파 장보기에 넣어줘', '장보기에 대파 추가', '배달 18000원 썼어', '오늘 뭐 먹지', '식단 짜줘'];
+  var VOICE_EXAMPLES = ['오늘 뭐 먹지', '곧 떨어지는 거 뭐 있어', '우유랑 두부 샀어', '배달 18000원 썼어'];
   var VOICE_HELP = D.VOICE_HELP;
+  // 물어보는 예시는 바로 하고, 냉장고·장보기·가계부를 바꾸는 예시(✏️)는 입력 칸에 채워 이름을 바꿔 보낼 수 있게 해요.
+  function voiceExample(x, ctx) {
+    var safe = (C.splitVoice(x, ctx) || [x]).every(function (p) { return D.VOICE_SAFE.indexOf(C.parseVoiceCommand(p, ctx).intent) >= 0; });
+    return '<button class="chip" data-action="' + (safe ? 'voice-try' : 'voice-fill') + '" data-value="' + esc(x) + '"' + (safe ? '' : ' aria-label="' + esc(x) + ' 입력 칸에 채우기"') + '>' + (safe ? '' : '<span aria-hidden="true">✏️</span> ') + esc(x) + '</button>';
+  }
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
     ['shop-add', '🛒 장보기 담기'], ['search', '🔎 재료 찾기'], ['spend', '💸 지출 적기'], ['spend-ask', '🐷 쓴 돈 묻기'], ['summary', '📊 요약 듣기'], ['today', '☀️ 오늘 브리핑'], ['list-ask', '📋 목록 듣기'], ['recommend', '🍳 요리 추천'],
@@ -5525,9 +5534,10 @@
       body += '<div class="voice-result is-' + esc(r.kind) + '">';
       if (r.kind === 'help') {
         // 주제별로 접어 둬요. 누르면 펼쳐지고, 예시를 누르면 바로 해 봐요.
-        body += '<p><strong>이렇게 말해 보세요</strong> <span class="hint">· 예시를 누르면 바로 해 봐요</span></p>' + VOICE_HELP.map(function (g, gi) {
+        var hc = voiceCtx();
+        body += '<p class="row-tip"><strong>이렇게 말해 보세요</strong>' + infoTip('예시를 누르면 바로 해 봐요. ✏️가 붙은 예시는 냉장고나 장보기를 바꾸는 말이라, 입력 칸에만 채워 줘요. 재료 이름을 바꿔서 보내 보세요.', '예시 쓰는 법') + '</p>' + VOICE_HELP.map(function (g, gi) {
           return '<details class="voice-help"' + (gi === 0 ? ' open' : '') + '><summary>' + g[0] + '</summary><div class="chips wrap">' + g[1].map(function (x) {
-            return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
+            return voiceExample(x, hc);
           }).join('') + '</div></details>';
         }).join('');
       } else if (r.html) body += '<div>' + r.html + '</div>';
@@ -5545,8 +5555,9 @@
       }
       body += '</div>';
     } else if (!s.listening && !s.heard) {
-      body += '<div class="chips wrap voice-ex">' + VOICE_EXAMPLES.slice(0, 4).map(function (x) {
-        return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">' + esc(x) + '</button>';
+      var exCtx = voiceCtx();
+      body += '<div class="chips wrap voice-ex">' + VOICE_EXAMPLES.map(function (x) {
+        return voiceExample(x, exCtx);
       }).join('') + '</div>';
     }
     body += '<form class="add-row voice-form" id="voice-form" autocomplete="off"><input class="input" id="voice-text" placeholder="말 대신 적어도 돼요" maxlength="120" enterkeyhint="send">' +
@@ -6306,6 +6317,13 @@
       renderSheet();
     },
     'voice-try': function (el) { runVoice(el.dataset.value); },
+    'voice-fill': function (el) {
+      var box = $('voice-text');
+      if (!box) return;
+      box.value = el.dataset.value;
+      box.focus();
+      box.scrollIntoView({ block: 'center' });
+    },
     'sweep-expired': function () { var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; }); if (gone.length) sweepExpired(gone, '🧹 '); },
     'voice-confirm': function () { var pc = ui.pendingCmd; ui.pendingCmd = null; if (pc) { ui.voiceIntent = pc.intent; doVoice(pc); } },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
