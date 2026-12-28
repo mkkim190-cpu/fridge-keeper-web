@@ -912,6 +912,52 @@
     return { days: out, unusedUrgent: unusedUrgentItems(opts.items, usedItems, opts.start, opts.days, opts.soonDays) };
   }
 
+  /**
+   * 지금 재료로 못 채운 끼니를, 조금만 더 사면 되는 요리로 채워요. 한 번 산 재료는 다른 끼니에도 써요.
+   * opts: { recipes, pickFrom, items, days(식단 칸), today, soonDays, synonyms, priceOf(이름), listed(이름)=장보기에 이미 있나,
+   *         money=쓸 수 있는 돈(없으면 null), only=그 칸 하나만 }
+   * 반환: { fills: [{index, recipeId}], buy: [새로 살 재료], cost, left: 못 채운 칸 수 }
+   */
+  function fillByShopping(opts) {
+    var byId = {}, pool = clonePool(opts.items), used = [], buy = [], cost = 0, spent = 0, fills = [], left = 0, bought = {};
+    opts.recipes.forEach(function (r) { byId[r.id] = r; });
+    var key = function (n) { var k = canonical(n, opts.synonyms); return k === '밥' ? '쌀' : k; };
+    var rice = opts.items.some(function (it) { return !(Number(it.qty) <= 0) && (key(it.name) === '쌀' || /즉석밥|햇반/.test(it.name)); });
+    if (rice) bought['쌀'] = true;
+    opts.days.forEach(function (d) { if (d.recipeId) used.push(d.recipeId); });
+    // 이미 정한 끼니가 쓸 재료부터 빼 두고, 그 끼니 때문에 살 재료는 같이 써요.
+    opts.days.forEach(function (d) {
+      var r = d.recipeId && byId[d.recipeId];
+      if (!r || d.done || d.date < opts.today) return;
+      var m = matchRecipes([r], pool, d.date, opts.soonDays, opts.synonyms)[0];
+      (m ? m.missing : r.ingredients).forEach(function (n) {
+        if (!bought[key(n)] && !opts.listed(n)) spent += opts.priceOf(n);
+        bought[key(n)] = true;
+      });
+      if (m) consumePool(pool, m.have);
+    });
+    opts.days.forEach(function (d, i) {
+      if (d.recipeId || d.label || d.done || d.date < opts.today) return;
+      if (opts.only !== undefined && opts.only !== i) return;
+      var cap = MEAL_MAX_MINUTES[d.meal], best = null;
+      matchRecipes(opts.pickFrom.filter(function (r) { return used.indexOf(r.id) < 0 && (d.skip || []).indexOf(r.id) < 0; }), pool, d.date, opts.soonDays, opts.synonyms).forEach(function (m) {
+        var fresh = m.missing.filter(function (n) { return !bought[key(n)] && !opts.listed(n); });
+        var price = fresh.reduce(function (a, n) { return a + opts.priceOf(n); }, 0);
+        if (opts.money !== null && opts.money !== undefined && price > 0 && spent + cost + price > opts.money) return;
+        // 아침·점심은 빨리 되는 요리를 먼저, 그다음은 돈이 덜 들고 있는 재료를 많이 쓰는 요리
+        var rank = price + (cap && m.recipe.minutes > cap ? 100000 : 0) - m.have.length * 300 - m.urgentCount * 1000;
+        if (!best || rank < best.rank) best = { m: m, fresh: fresh, price: price, rank: rank };
+      });
+      if (!best) { left++; return; }
+      used.push(best.m.recipe.id);
+      best.fresh.forEach(function (n) { if (!bought[key(n)]) buy.push(key(n) === '쌀' ? '쌀' : n); bought[key(n)] = true; });
+      cost += best.price;
+      consumePool(pool, best.m.have);
+      fills.push({ index: i, recipeId: best.m.recipe.id });
+    });
+    return { fills: fills, buy: buy, cost: cost, left: left };
+  }
+
   /** 식단 기간 안에 기한이 끝나는데 어느 요리에도 안 쓰이는 재료 */
   function unusedUrgentItems(items, usedItems, start, days, soonDays) {
     var last = addDays(start, days - 1);
@@ -2708,7 +2754,22 @@
    * 몇 달·몇 년짜리 기한과 직접 만든 음식. 명령, 바꿔 쓴 문장(배열), 상관없으면 null
    * '고추장 유통기한 1년이야' · '김치 6개월 남았어' · '김치 기한 두 달 늘려줘' / '장조림 만들었어' → 넣을까요? · '밥 해서 얼렸어' → 냉동실에 · '김장했어' → 김치 담갔어
    */
+  /** '빈 끼니 채워줘', '장 봐서 식단 채워줘' */
+  var FILL_WORD = '(?:채워|메꿔|메워|채우|메꾸)';
+  function planGapSay(text) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~?？]+$/, '');
+    var ok = new RegExp('^(?:(?:장 ?봐서|장보고|조금 ?사서) )?(?:(?:식단|메뉴)(?:표)?(?:에|의|에서)? ?)?(?:(?:비어 ?있는|비어있는|빈|남은|못 ?채운) ?(?:끼니|칸|날|데|곳|자리|식단|메뉴)(?:들)?|식단|끼니)(?:을|를|도|은|는)? (?:(?:다|전부|모두|마저|좀|나머지|알아서) )*' + FILL_WORD + '(?: ?(?:줘|주세요|줄래|봐|넣어 ?줘|기|자))?$').test(t);
+    return ok ? { intent: 'plan-gap', text: String(text) } : null;
+  }
+
+  /** '목요일 저녁 채워줘'의 '채워줘'는 메뉴 이름이 아니라 그 끼니를 채워 달라는 말 */
+  function gapSet(cmd) {
+    if (!cmd || cmd.intent !== 'plan-set' || !new RegExp('^(?:(?:좀|마저|식단) )*' + FILL_WORD + ' ?(?:줘|주세요|줄래|봐)?$').test(cmd.name || '')) return cmd;
+    return { intent: 'plan-gap', day: cmd.day, meal: cmd.meal, text: cmd.text };
+  }
+
   function homeSay(text, ctx) {
+    if (!ctx.noHome && planGapSay(text)) return planGapSay(text);
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, l;
     if (!ctx.presets || !ctx.today || ctx.noHome || t.length > 60 || /[?？]/.test(t)) return null;
     if ((m = /^장보기에(?=[가-힣])(\S+) (있어|있나|있니)$/.exec(t)) && foodList(m[1], ctx)) return { intent: 'list-ask', what: 'shopping', item: foodList(m[1], ctx)[0], category: null, location: null, text: String(text).trim() };
@@ -2965,7 +3026,7 @@
     return s === s0 ? text : s;
   }
 
-  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(wholeDish(keepDa(parseVoiceRaw(text, ctx), text, ctx || {}), text, ctx || {}), ctx || {}); }
+  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(wholeDish(gapSet(keepDa(parseVoiceRaw(text, ctx), text, ctx || {})), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -6611,6 +6672,7 @@
     planMeals: planMeals,
     unusedUrgentItems: unusedUrgentItems,
     simulatePlan: simulatePlan,
+    fillByShopping: fillByShopping,
     planShopping: planShopping,
     stepAmount: stepAmount,
     reminderPlan: reminderPlan,

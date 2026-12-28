@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍽️', title: '빈 끼니를 장 봐서 채워요', text: '재료가 모자라 비어 있던 끼니를, 조금만 더 사면 되는 요리로 한 번에 채워요', view: 'plan' },
     { emoji: '🗓️', title: '가계부를 달력으로 봐요', text: '많이 쓴 날일수록 진하게 보여요. 날짜를 누르면 그날 쓴 것만 볼 수 있어요', view: 'stats' },
     { emoji: '🍳', title: '해 먹은 말을 더 잘 알아들어요', text: '“고구마 구워 먹었어”, “쏘야 해 먹었어”, “내일 카레 해 먹자”처럼 말해 보세요' , action: 'voice-open' },
     { emoji: '📅', title: '잘못 적힌 기한을 한 번에 고쳐요', text: '앱이 예전에 날수를 잘못 알고 적은 재료가 있으면 냉장고 화면에서 알려 드려요', view: 'fridge' },
@@ -1905,6 +1906,34 @@
     return hit ? hit.recipeId : null;
   }
 
+  /** 빈 끼니를 조금만 장 보면 되는 요리로 채워 본 결과. index를 주면 그 칸만, avoid는 뺄 요리 */
+  function planGapFill(index, avoid) {
+    var one = index !== undefined, bn = budgetNow();
+    var days = state.plan.days.map(function (d, i) {
+      return i === index ? { date: d.date, meal: d.meal, recipeId: null, skip: (d.skip || []).concat(avoid || []) } : d;
+    });
+    return C.fillByShopping({
+      recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, days: days, today: today, soonDays: soonDays(), synonyms: D.SYNONYMS,
+      priceOf: function (n) { var g = C.priceGuess(n, state.purchases); return g === null ? 3000 : g; },
+      listed: inShoppingList, money: bn && !one ? Math.max(0, bn.left) : null, only: index
+    });
+  }
+  function buyWords(list) { return list.slice(0, 3).join(', ') + (list.length > 3 ? ' 외 ' + (list.length - 3) + '개' : ''); }
+
+  function isGap(d) { return !!d && !d.recipeId && !d.label && !d.done && d.date >= today; }
+
+  /** 이어진 빈 끼니(2칸부터)는 카드 하나로 접어 보여 줘요. */
+  function planGapCard(from, to, withFill) {
+    var days = state.plan.days, a = planDowLabel(days[from].date), b = planDowLabel(days[to].date), n = to - from + 1;
+    var html = '<li class="day gap-card"><div class="day-date"><span class="dow">' + a.dow + '</span><span class="dnum">' + a.num + '</span></div><div class="day-body">' +
+      '<div class="day-title"><span class="free">빈 끼니 ' + n + '개</span>' + (a.num === b.num ? '' : '<span class="meta">' + b.num + ' (' + b.dow + ')까지</span>') +
+      infoTip('지금 냉장고 재료로는 채울 요리가 없는 끼니예요. 외식하거나 남은 음식을 먹는 날로 둬도 돼요. 장 봐서 채우기를 누르면 조금만 더 사면 되는 요리를 골라 넣어요.', '빈 끼니 안내') + '</div>';
+    var g = withFill ? planGapFill() : null;
+    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' · 약 ' + won(g.cost) : '더 살 것 없이 채울 수 있어요') + '</p>';
+    return html + '<div class="day-actions">' + (g && g.fills.length ? '<button class="btn btn-sm btn-primary" data-action="plan-gap-fill">' + (g.buy.length ? '장 봐서 채우기' : '채우기') + '</button>' : '') +
+      '<button class="btn btn-sm" data-action="plan-gap-open">하나씩 보기</button></div></div></li>';
+  }
+
   function planDowLabel(date) {
     var p = date.split('-').map(Number);
     return { dow: C.weekday(date), num: p[1] + '.' + p[2] };
@@ -1968,7 +1997,17 @@
     var pastN = plan.days.filter(function (d) { return d.date < today; }).length;
     var showPast = ui.planShowPast || pastN === plan.days.length;
     if (pastN && pastN < plan.days.length) html += '<button class="btn btn-sm btn-ghost past-toggle" data-action="plan-past" aria-expanded="' + (showPast ? 'true' : 'false') + '">' + (showPast ? '지난 식단 접기' : '지난 식단 ' + pastN + '개 보기') + '</button>';
-    html += '<ol class="days">' + plan.days.map(function (d, i) { return (!showPast && d.date < today) ? '' : planDayCard(d, i, sim.days[i], i > 0 && plan.days[i - 1].date === d.date); }).join('') + '</ol>';
+    html += '<ol class="days">';
+    var gapDone = false;
+    for (var i = 0; i < plan.days.length; i++) {
+      var d = plan.days[i], end = i;
+      if (!showPast && d.date < today) continue;
+      if (!ui.planGapOpen && isGap(d)) while (isGap(plan.days[end + 1])) end++;
+      if (end > i) { html += planGapCard(i, end, !gapDone); gapDone = true; i = end; continue; }
+      html += planDayCard(d, i, sim.days[i], i > 0 && plan.days[i - 1].date === d.date);
+    }
+    html += '</ol>';
+    if (ui.planGapOpen && plan.days.some(function (x, k) { return isGap(x) && isGap(plan.days[k + 1]); })) html += '<button class="btn btn-sm btn-ghost ledger-more" data-action="plan-gap-open">빈 끼니 접기</button>';
     return html;
   }
 
@@ -5459,6 +5498,18 @@
         }, pwT);
         return true;
       }
+      case 'plan-gap': {
+        if (!activePlan()) { voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
+        if (!cmd.meal && cmd.day === undefined) {
+          if (!activePlan().days.some(isGap)) { voiceSay('answer', '👍 식단에 빈 끼니가 없어요.', { say: '식단에 빈 끼니가 없어요.' }); return true; }
+          closeSheet(true); setView('plan'); ACTIONS['plan-gap-fill'](); return true;
+        }
+        var gDate = C.addDays(today, cmd.day || 0), gIdx = -1;
+        activePlan().days.forEach(function (d, i) { if (gIdx < 0 && d.date === gDate && (!cmd.meal || (d.meal || 'dinner') === cmd.meal) && isGap(d)) gIdx = i; });
+        if (gIdx < 0) { voiceSay('answer', dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '') + '에는 빈 끼니가 없어요.'); return true; }
+        closeSheet(true); setView('plan'); ACTIONS['plan-fill']({ dataset: { index: String(gIdx) } });
+        return true;
+      }
       case 'plan-shop': {
         if (!activePlan()) {
           voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']], say: '아직 식단이 없어요. 식단 짜줘 라고 말해 보세요.' });
@@ -6783,21 +6834,41 @@
       var d = state.plan.days[i];
       var cur = d.recipeId;
       var next = refillDay(i, cur ? [cur] : []);
+      var buy = [];
       if (!next) {
-        showToast('더 바꿀 만한 요리가 없어요. 직접 골라 보세요.');
-        return;
+        var g = planGapFill(i, cur ? [cur] : []);
+        if (!g.fills.length) { showToast('더 바꿀 만한 요리가 없어요. 직접 골라 보세요.'); return; }
+        next = g.fills[0].recipeId;
+        buy = g.buy;
       }
       var r = findRecipe(next);
       commit(function () {
         if (cur && d.skip.indexOf(cur) < 0) d.skip.push(cur);
         d.recipeId = next;
-      }, { msg: C.formatShortDate(d.date) + ' ' + (mealLabel(d) ? mealLabel(d) + ' ' : '') + '메뉴를 ' + (r ? r.name : '다른 요리') + C.josa(r ? r.name : '리', '으로', '로') + ' 바꿨어요.' });
+      }, { msg: C.formatShortDate(d.date) + ' ' + (mealLabel(d) ? mealLabel(d) + ' ' : '') + '메뉴를 ' + (r ? r.name : '다른 요리') + C.josa(r ? r.name : '리', '으로', '로') + ' 바꿨어요.' + (buy.length ? ' 살 것: ' + buyWords(buy) : '') });
     },
     'plan-fill': function (el) {
       var i = Number(el.dataset.index);
       var next = refillDay(i, []);
-      if (!next) { showToast('지금 재료로 채울 요리가 없어요. 직접 골라 보세요.'); return; }
-      commit(function () { state.plan.days[i].recipeId = next; state.plan.days[i].locked = false; });
+      var buy = [];
+      if (!next) {
+        var g = planGapFill(i);
+        if (!g.fills.length) { showToast('채울 만한 요리가 없어요. 직접 골라 보세요.'); return; }
+        next = g.fills[0].recipeId;
+        buy = g.buy;
+      }
+      var fr = findRecipe(next), fd = state.plan.days[i];
+      commit(function () { var d = state.plan.days[i]; d.recipeId = next; d.label = undefined; d.locked = false; },
+        { msg: C.formatShortDate(fd.date) + ' ' + (mealLabel(fd) ? mealLabel(fd) + '을 ' : '끼니를 ') + fr.name + C.josa(fr.name, '으로', '로') + ' 채웠어요.' + (buy.length ? ' 살 것: ' + buyWords(buy) : '') });
+    },
+    'plan-gap-open': function () { ui.planGapOpen = !ui.planGapOpen; render(); },
+    'plan-gap-fill': function () {
+      var g = planGapFill();
+      if (!g.fills.length) { showToast(g.left ? '채울 만한 요리가 없어요. 직접 골라 보세요.' : '빈 끼니가 없어요.'); return false; }
+      commit(function () {
+        g.fills.forEach(function (f) { var d = state.plan.days[f.index]; d.recipeId = f.recipeId; d.locked = false; });
+      }, { msg: '빈 끼니 ' + g.fills.length + '개를 채웠어요.' + (g.left ? ' ' + g.left + '개는 ' + (budget() ? '예산 때문에 ' : '') + '비워 뒀어요.' : '') + (g.buy.length ? ' 더 살 재료는 ' + g.buy.length + '개예요.' : '') });
+      return true;
     },
     'plan-pick': function (el) { openPlanPick(Number(el.dataset.index)); },
     'plan-pick-set': function (el) {
