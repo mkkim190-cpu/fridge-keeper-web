@@ -5295,6 +5295,12 @@
       case 'ledger-export': closeSheet(true); setView('stats'); ACTIONS['ledger-export'](); return true;
       case 'undo': {
         if (!undoStack.length) { voiceSay('answer', '되돌릴 일이 없어요.'); return true; }
+        // '두부 버렸다고 한 거 취소': 마지막 일이 두부가 아니면 엉뚱한 걸 되돌리지 않고 물어요.
+        var lastMsg = undoStack[undoStack.length - 1].msg;
+        if (names.length && lastMsg.indexOf(names[0]) < 0) {
+          voiceSay('answer', '마지막에 한 일은 ' + esc(names[0]) + C.josa(names[0], '이', '가') + ' 아니에요: “' + esc(lastMsg.split('. ')[0]) + '”', { say: '마지막에 한 일은 ' + names[0] + C.josa(names[0], '이', '가') + ' 아니에요.', buttons: [['voice-try', '↩️ 그래도 되돌리기', '되돌려줘']] });
+          return true;
+        }
         closeSheet(true);
         undoLast();
         return true;

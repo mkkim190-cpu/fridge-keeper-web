@@ -1593,6 +1593,38 @@
   }
 
   /**
+   * 고쳐 말하기: '두부 버렸다고 한 거 취소' → 되돌리기 / '두부 아니고 순두부야' → 이름 바꾸기 / '대파를 쪽파로 바꿔 줘' → 장보기에 있으면 바꿔 담기
+   */
+  function fixSay(text, ctx) {
+    if (!ctx.presets) return text;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (t.length > 50 || /[?？]$/.test(t)) return text;
+    var food = function (w) { return foodPreset(w, ctx.presets) ? w : (w = w.replace(/(?:을|를|은|는|이|가)$/, '')) && foodPreset(w, ctx.presets) ? w : null; };
+    var key = function (w) { return canonical(w, ctx.synonyms); };
+    var stock = function (w) { return (ctx.items || []).some(function (it) { return key(it.name) === key(w); }); };
+    var shop = function (w) { return (ctx.shopping || []).some(function (s) { return key(shopParts(s).name) === key(w); }); };
+    var N = '(?:[0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|하나|둘|셋|넷) ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|판|줄|g|kg)?';
+    if (/^(?:방금|아까|좀 ?전에|마지막에|마지막으로) (?:넣은|담은|말한|한|추가한|지운|뺀) ?(?:거|것|걸)(?:를|은)? (?:취소|지워|빼|되돌려)(?:해)?(?: ?줘)?(?:요)?$/.test(t)) return { intent: 'undo', text: text };
+    if ((m = /^(?:(?:방금|아까|좀 ?전에) )?(\S+) (?:(?:다 )?(?:먹은|마신|버린|산|얼린|넣은|담은|뺀|지운|쓴)|\S*(?:었|았|렸|샀|썼|셨)다고 (?:한|말한)) ?(?:거|것|걸)(?:를|은)? (?:취소|되돌려)(?:해)?(?: ?줘)?(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'undo', names: [food(m[1])], text: text };
+    if ((m = new RegExp('^(\\S+) ' + N + ' ?(?:이|가)? ?(?:아니고|아니라|말고) (' + N + ')(?:야|이야|예요|이에요)?$').exec(t)) && food(m[1]) && stock(food(m[1]))) return food(m[1]) + ' ' + m[2].replace(/^(하나|둘|셋|넷|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)(?= ?)/, function (w) { return { '하나': 1, '둘': 2, '셋': 3, '넷': 4, '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 }[w]; }).replace(/^(\d+) /, '$1').replace(/^(\d+)$/, '$1개') + '로 고쳐 줘';
+    if ((m = new RegExp('^(\\S+) ' + N + ' ?(?:아니고|아니라|말고) (' + N + ') (사야 ?(?:돼|해|겠다|겠어)|담아 ?줘)$').exec(t)) && food(m[1])) return shop(food(m[1])) ? '장보기 ' + food(m[1]) + ' ' + m[2] + '로 바꿔 줘' : food(m[1]) + ' ' + m[2] + ' ' + m[3];
+    if ((m = /^장보기(?:에| ?목록에) (\S+) (?:있어|있나|있지|있니)$/.exec(t)) && food(m[1])) return t + '?';
+    if ((m = /^(\S+) (?:이제 )?필요 ?없어졌(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 살 필요 없어';
+    // 이름 바꾸기·바꿔 담기
+    var a = null, b = null, buy = /^장보기/.test(t), say = false;
+    if ((m = /^(?:장보기(?:에서|에| ?목록에서)? )?(\S+?)(?:을|를) (\S+?)(?:으로|로) (?:바꿔|고쳐|변경해)(?: ?줘)?(?:요)?$/.exec(t))) { a = m[1]; b = m[2]; }
+    else if ((m = /^(\S+?) (?:대신에?|말고) (\S+?)(?:을|를)? (?:사야 ?(?:돼|해|겠다|겠어)|살래|살게|담아 ?줘)$/.exec(t))) { a = m[1]; b = m[2]; buy = true; }
+    else if ((m = /^(\S+?)(?:이|가)? ?(?:아니고|아니라|말고) (\S+?)(?:이야|야|이에요|예요)$/.exec(t))) { a = m[1]; b = m[2]; say = true; }
+    if (a && food(a) && food(b) && key(food(a)) !== key(food(b))) {
+      a = food(a); b = food(b);
+      if (shop(a) && !shop(b) && (buy || !stock(a))) return { intent: 'shop-swap', from: a, to: b, text: text };
+      if (buy && !say && !shop(a)) return /사야|살|담아/.test(t) ? b + ' 사야 돼' : text;
+      if (!buy && stock(a) && !stock(b)) return { intent: 'rename', names: [a], newName: b, text: text };
+    }
+    return text;
+  }
+
+  /**
    * 재료의 일부나 상태를 말한 것을 버리거나 먹은 일로 듣지 않게. 명령이나 바꾼 문장, 상관없으면 받은 그대로
    * '양파 껍질 버렸어'·'두부 물 갈아 줬어'·'시금치 다듬어 놨어' → 그대로 두기 / '감자 싹 났어'·'김치 시어졌어' → 어떻게 할지 알려 주기
    */
@@ -1611,6 +1643,7 @@
     if ((m = /^(\S+) (?:쉰|맛이? 간) (?:것|거) ?(?:같아|같은데|같네)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [(stock(food(m[1])) || (ctx.items || []).filter(function (it) { return normalize(it.name) === '남은' + normalize(food(m[1])); })[0] || { name: food(m[1]) }).name], ask: 'spoiled', text: text };
     // 싹·시듦·익음
     if ((m = new RegExp('^(\\S+) (?:다 |좀 |너무 |벌써 |조금 )*(?:(싹)이? ?났|(시들|물러졌|물렀|무르|까매졌|멍들|말랐|쭈글쭈글해졌)었?|(익|시어졌|시었|셔졌)었?)' + end).exec(t) || /^(\S+) (?:다 |좀 |너무 |벌써 )*()()(셔|시어|익었어)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [food(m[1])], ask: m[2] ? 'sprout' : m[4] && food(m[1]) === '김치' ? 'sour' : 'tired', text: text };
+    if ((m = /^(?:제일|가장) 오래된 (\S+) (버렸|버림).*$/.exec(t)) && food(m[1])) return food(m[1]) + ' 버렸어';
     if ((m = /^(\S+) (?:조금|요만큼|쪼끔|찔끔)밖에 (?:안 남았|없)(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 얼마 안 남았어';
     if ((m = /^(\S+?) ?(?:통|병|팩)?(?:이|가)? (?:텅 |다 )?비었(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 떨어졌어';
     if ((m = /^(\S+) (반|절반|조금) 남겨서 (?:냉장고|냉장실)에 (?:넣|다시 넣)었(?:어|어요|다)$/.exec(t)) && food(m[1]) && stock(food(m[1]))) return food(m[1]) + ' 반 남았어';
@@ -1751,7 +1784,8 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    var ny = stateSay(text, ctx || {});
+    var ny = fixSay(text, ctx || {});
+    if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return ny;
     if (ny !== text) { var nr = parseVoiceCommand(ny, ctx); if (nr) nr.text = text; return nr; }
@@ -3945,7 +3979,8 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
-    var ny = stateSay(text, ctx || {});
+    var ny = fixSay(text, ctx || {});
+    if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return [String(text).trim()];
     text = ny;
