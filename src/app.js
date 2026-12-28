@@ -990,6 +990,8 @@
     if (toast) { pushUndo(before, toast.msg); entry = undoStack[undoStack.length - 1]; }
     mutator();
     if (toast && ui.logDay && state.history.length + state.cooked.length > logs) toast.msg += ' 📅 ' + pastWord(ui.logDay) + ' 날짜로 적었어요.';
+    if (toast && ui.boughtDay) toast.msg += ' 📅 산 날은 ' + pastWord(ui.boughtDay) + '로 적었어요.';
+    ui.boughtDay = null;
     persist();
     render();
     if (toast && ui.voiceBatch) { ui.voiceBatch.push(toast.msg.replace(/^🎙️\s*/, '')); return; }
@@ -2299,6 +2301,9 @@
         if (sum < Number(it.qty)) { same.mode = 'n'; same.n = sum; } else same.mode = 'all';
       });
     });
+    // 지난 날 식단을 '해 먹었어요'로 적으면 그날 기록이에요.
+    var pday = String(planDate || '').slice(0, 10);
+    if (!at && C.isISODate(pday) && pday < today) at = pday;
     ui.sheet = { type: 'cook', at: at || null, keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
     renderSheet();
   }
@@ -2342,13 +2347,19 @@
         '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
     }).join('');
-    var body = '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
+    // 언제 해 먹었는지: 말로 다른 날을 골랐으면 그 날도 보여 줘요.
+    var days = ['', C.addDays(today, -1), C.addDays(today, -2)];
+    if (s.at && days.indexOf(s.at) < 0) days.push(s.at);
+    var dayRow = '<div class="seg cook-day" role="group" aria-label="언제 해 먹었는지">' + days.map(function (d) {
+      return '<button type="button" data-action="cook-day" data-value="' + d + '" aria-pressed="' + ((s.at || '') === d) + '">' + (d ? pastWord(d) : '오늘') + '</button>';
+    }).join('') + '</div>';
+    var body = dayRow + '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
       (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>') +
       '<div class="leftover"><p class="hint row-tip">🍱 남은 음식' + infoTip('남은 음식을 냉장고 목록에 넣어 두면 기한이 다가올 때 알려 줘요. 냉장은 3일, 냉동은 30일로 잡아요.', '남은 음식') + '</p>' +
       '<div class="seg" role="group" aria-label="남은 음식">' + [['none', '없어요'], ['fridge', '냉장 3일'], ['freezer', '냉동 30일']].map(function (o) {
         return '<button type="button" data-action="cook-leftover" data-value="' + o[0] + '" aria-pressed="' + (s.leftover === o[0]) + '">' + o[1] + '</button>';
       }).join('') + '</div></div>';
-    return sheetFrame((s.at ? pastWord(s.at) + ' ' : '') + s.name + ' 해 먹었어요', body,
+    return sheetFrame(s.name + ' 해 먹었어요', body,
       '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="cook-save">기록하기</button>');
   }
 
@@ -3965,7 +3976,8 @@
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
             }
             // '두부 어제 샀어' → 산 날은 어제, 기한도 어제부터 세요.
-            var bought = /(샀|사\s*왔)/.test(cmd.text || '') && C.pastDate(cmd.text, today) || today;
+            var bought = cmd.at || /(샀|사\s*왔)/.test(cmd.text || '') && C.pastDate(cmd.text, today) || today;
+            if (bought < today) ui.boughtDay = bought;
             if (bought < today && exp) exp = C.addDays(exp, C.daysBetween(today, bought));
             if (cmd.expiresAt) exp = cmd.expiresAt; // '우유 샀어 금요일까지'
             var fresh = C.normalizeItem({
@@ -6559,6 +6571,7 @@
     'shop-group': function () {
       commit(function () { state.settings.shopGroup = state.settings.shopGroup === false; }, { msg: state.settings.shopGroup === false ? '마트 코너별로 묶어 볼게요.' : '넣은 순서대로 볼게요.' });
     },
+    'cook-day': function (el) { ui.sheet.at = el.dataset.value || null; renderSheet(); },
     'cook-leftover': function (el) { ui.sheet.leftover = el.dataset.value; renderSheet(); },
     'chef-stop': function () { if (ui.chef.ctl) ui.chef.ctl.abort(); },
     'chef-save': function (el) {

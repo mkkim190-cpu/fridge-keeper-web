@@ -1703,3 +1703,4 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .setting-log > h3 { flex: 1 0 100%; }
 .setting-log > div, .setting-log > p { flex: 1 1 100%; }
 .more-settings > .setting { margin-bottom: 14px; }
+.cook-day { margin-bottom: 14px; }

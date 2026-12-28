@@ -1867,11 +1867,35 @@
    * 두 달보다 오래됐거나 날짜를 모르면 null (원래대로 들어요).
    */
   function pastSay(text, ctx) {
+    var pl = pastLead(text, ctx);
+    if (!pl || splitVoice(pl.rest, ctx).length !== 1) return null;
+    var r = parseVoiceCommand(pl.rest, ctx);
+    if (r && r.intent === 'search' && r.made) return Object.assign(r, { text: text }); // '엊그제 카레 만들었어' → 이름은 카레
+    if (!r || !/^(?:cook|eat|waste|add)$/.test(r.intent) || !(r.recipeId || (r.names || r.lines || []).length)) return null;
+    return Object.assign(r, { at: pl.at, text: text });
+  }
+
+  /** '어제 두부 먹고 우유 버렸어' → 나눈 말마다 '어제'를 붙여요. 뒤에 '오늘'처럼 다른 날을 말하면 거기부터는 안 붙여요. */
+  function pastParts(text, ctx) {
+    var pl = pastLead(text, ctx), own = false;
+    if (!pl) return null;
+    var parts = splitVoice(pl.rest, ctx);
+    if (parts.length < 2) return null;
+    return parts.map(function (p) {
+      if (typeof p !== 'string' || own || (own = /^(?:오늘|방금|아까|지금|내일)(?: |$)/.test(p) || !!pastLead(p, ctx))) return p;
+      return pastSay(pl.lead + p, ctx) ? pl.lead + p : p;
+    });
+  }
+
+  /** 앞에 지난 날이 붙은 지난 일: { at: 날짜, lead: '어제 ', rest: 나머지 말 }. 아니면 null */
+  function pastLead(text, ctx) {
     var td = ctx.today, t = String(text || '').replace(/\s+/g, ' ').trim(), m, at = null;
-    if (!td || !ctx.presets || t.length > 60 || /[?？]/.test(t)) return null;
+    if (!td || !ctx.presets || t.length > 60 || /[?？]|[0-9일이삼사오육칠팔구십백천만] ?원/.test(t)) return null; // 돈 쓴 말은 가계부가 날짜를 따로 들어요
     m = /^((?:지난 ?주|저번 ?주|지난|저번) )?(엊그저께|엊그제|그저께|그제|어저께|어젯밤|엊저녁|간밤|어제|(?:\d{1,2}|이틀|사흘|나흘|일주일|한 주) ?(?:일 )?전|\d{1,2}월 ?\d{1,2}일|(?:월|화|수|목|금|토|일)요일|크리스마스 ?이브|크리스마스|성탄절|\d{1,2}일 ?전)(?:날)?(?:에|에는|엔)? (.+)$/.exec(t);
     if (!m || /^(?:산|사 ?온|만든|만들어 ?둔|먹던|먹다|남은|남긴|넣은|넣어 ?둔|받은|끓인|해 ?둔|해 ?놓은|장 ?본|요리한|한|거|것|까지)(?: |$)/.test(m[3])) return null;
-    if (!/[았었했였렸셨웠볐쳤왔쌌꼈졌랐](?:어|어요|다|음|네|네요|지|습니다)[.!~]*$/.test(t)) return null;
+    // 받침이 ㅆ인 지난 말(먹었·샀·끓였)로 끝날 때만
+    var end = /([가-힣])(?:어|어요|다|음|네|네요|지|습니다)?[.!~]*$/.exec(t);
+    if (!end || !/ㅆ/.test(end[1].normalize('NFD').replace(/\u11BB/, 'ㅆ')) || /[겠있]/.test(end[1])) return null;
     var w = m[2], dw;
     if (/^(.)요일$/.test(w)) {
       dw = ('월화수목금토일'.indexOf(w[0]) - (new Date(td + 'T00:00:00Z').getUTCDay() + 6) % 7);
@@ -1880,11 +1904,8 @@
     else if (/^(?:크리스마스|성탄절)/.test(w)) at = pastDate(/이브/.test(w) ? '12월 24일' : '12월 25일', td);
     else if (/^(?:엊저녁|간밤|어)/.test(w) && !/^엊그/.test(w)) at = addDays(td, -1);
     else at = pastDate(w, td);
-    if (!at || at >= td || at < addDays(td, -60) || splitVoice(m[3], ctx).length !== 1) return null;
-    var r = parseVoiceCommand(m[3], ctx);
-    if (r && r.intent === 'search' && r.made) return Object.assign(r, { text: text }); // '엊그제 카레 만들었어' → 이름은 카레
-    if (!r || !/^(?:cook|eat|waste)$/.test(r.intent) || r.intent !== 'cook' && !(r.names || []).length) return null;
-    return Object.assign(r, { at: at, text: text });
+    if (!at || at >= td || at < addDays(td, -60)) return null;
+    return { at: at, lead: t.slice(0, t.length - m[3].length), rest: m[3] };
   }
 
   /** 요리 하나로 해 먹기보다 재료나 반찬으로 두고 먹는 것 */
@@ -4280,6 +4301,8 @@
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
     text = multiSay(measureSay(spaceFix(text, ctx || {})), ctx || {});
     if (pastSay(text, ctx || {})) return [String(text).trim()];
+    var pp = pastParts(text, ctx || {});
+    if (pp) return pp;
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
