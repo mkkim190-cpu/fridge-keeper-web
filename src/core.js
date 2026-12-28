@@ -696,6 +696,15 @@
     return { now: now, before: before, diff: now - before };
   }
 
+  /**
+   * 그림문자는 제 칸보다 크게 그려져 뒤 글자와 붙어 보여요. 화면에 그릴 HTML에서 그림문자 뒤 빈칸만 조금 넓은 칸으로 바꿔요.
+   * 태그 안(속성 값)과 입력칸 글은 그대로 둬요.
+   */
+  var EMOJI_GAP = /(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*) (?=\S)/gu;
+  function airyEmoji(html) {
+    return String(html).replace(/<textarea[\s\S]*?<\/textarea>|>[^<]+/gi, function (part) { return part[0] === '<' ? part : part.replace(EMOJI_GAP, '$1\u2002'); });
+  }
+
   /** 달력 칸(월요일 시작, 주별 보기와 같게): 앞뒤 빈 칸은 '' */
   function monthGrid(month) {
     var first = month + '-01', last = lastDayOfMonth(month), out = [];
@@ -6601,6 +6610,7 @@
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
     monthGrid: monthGrid,
+    airyEmoji: airyEmoji,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,

@@ -1773,3 +1773,5 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 .gap-card { background: none; border: 2px dashed var(--line); }
 .gap-buy { margin: 0; }
+
+.fab.fab-mini { border-radius: 27px; }

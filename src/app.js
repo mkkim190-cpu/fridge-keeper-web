@@ -6239,7 +6239,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet();
+    layer.innerHTML = C.airyEmoji(t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -6271,7 +6271,7 @@
   function showToast(msg, actions) {
     var el = $('toast');
     toastActions = actions || [];
-    el.innerHTML = '<span class="msg">' + esc(msg) + '</span>' +
+    el.innerHTML = C.airyEmoji('<span class="msg">' + esc(msg) + '</span>') +
       toastActions.map(function (a, i) { return '<button data-action="toast" data-index="' + i + '">' + esc(a.label) + '</button>'; }).join('');
     el.hidden = false;
     liftFab(el);
@@ -6336,7 +6336,8 @@
     if (focusId) { try { sel = [active.selectionStart, active.selectionEnd]; } catch (e) { sel = null; } }
 
     $('today-label').textContent = formatDate(today) + ' · 오늘';
-    view.innerHTML = saveBanner() + RENDERERS[ui.view]();
+    view.innerHTML = C.airyEmoji(saveBanner() + RENDERERS[ui.view]());
+    sizeFab();
     $('fab').hidden = ui.view !== 'fridge';
     renderTabs();
     updateBell();
@@ -6765,7 +6766,7 @@
       var from = ui.recipeShown || RECIPE_PAGE;
       ui.recipeShown = from + RECIPE_PAGE;
       var box = $('recipe-results');
-      box.innerHTML = renderRecipeResults();
+      box.innerHTML = C.airyEmoji(renderRecipeResults());
       // 새로 나온 첫 요리로 초점을 옮겨 이어서 볼 수 있게(화면은 움직이지 않아요)
       var next = box.querySelectorAll('.recipe')[from];
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
@@ -7076,21 +7077,21 @@
     if (t.dataset.bind === 'query') {
       ui.query = t.value;
       var box = $('fridge-results');
-      if (box) box.innerHTML = renderFridgeResults();
+      if (box) box.innerHTML = C.airyEmoji(renderFridgeResults());
       return;
     }
     if (t.dataset.bind === 'recipe-query') {
       ui.recipeQuery = t.value;
       ui.recipeFocus = null;
       var rb = $('recipe-results');
-      if (rb) rb.innerHTML = renderRecipeResults();
+      if (rb) rb.innerHTML = C.airyEmoji(renderRecipeResults());
       return;
     }
     if (t.dataset.bind === 'chef-wish') { ui.chef.wish = t.value; return; }
     if (t.dataset.bind === 'pick-query' && ui.sheet && ui.sheet.type === 'plan-pick') {
       ui.sheet.query = t.value;
       var pr = $('pick-results');
-      if (pr) pr.innerHTML = renderPlanPickList();
+      if (pr) pr.innerHTML = C.airyEmoji(renderPlanPickList());
       return;
     }
     if (t.hasAttribute('data-import-text') && ui.sheet && ui.sheet.type === 'import') { ui.sheet.text = t.value; return; }
@@ -7118,7 +7119,7 @@
         if (!ui.sheet.id && d.source === '남은 음식') d.source = '';
         if (ui.sheet.errors.name) { ui.sheet.errors.name = ''; t.classList.remove('is-invalid'); }
         var sug = $('name-suggest');
-        if (sug) sug.innerHTML = suggestHtml(t.value);
+        if (sug) sug.innerHTML = C.airyEmoji(suggestHtml(t.value));
       }
       if (f === 'category') d.emoji = '';
       if (f === 'expiresAt') { ui.sheet.autoExpiry = false; $('exp-hint').textContent = expiryHint(t.value); }
@@ -7232,15 +7233,19 @@
     }
   });
 
+  function atPageEnd() { return (window.scrollY || 0) + window.innerHeight >= document.documentElement.scrollHeight - 40; }
+  /** 넣기 버튼: 재료가 몇 개 없을 때(처음 쓰는 분)와 맨 끝에서만 글자까지 보여 주고, 평소엔 동그랗게 줄여 재료 줄을 덜 가려요. */
+  function sizeFab() { $('fab').classList.toggle('fab-mini', state.items.length > 5 && !atPageEnd()); }
+
   window.addEventListener('scroll', function () { if (tipOpen) hideTip(); }, true);
   (function () {
     var lastY = window.scrollY || 0, fabEl = document.getElementById('fab');
     window.addEventListener('scroll', function () {
       if (!fabEl) return;
       var y = window.scrollY || 0;
-      // 목록을 내려 볼 땐 '다 먹음' 버튼을 덮지 않게 비켜 있고, 올리면 작게, 맨 위와 맨 끝에선 크게 보여요.
-      var end = y + window.innerHeight >= document.documentElement.scrollHeight - 40, top = y < 120;
-      fabEl.classList.toggle('fab-mini', !top && !end);
+      // 목록을 내려 볼 땐 '다 먹음' 버튼을 덮지 않게 비켜 있고, 올리면 작게, 맨 끝에선 크게 보여요.
+      var end = atPageEnd(), top = y < 120;
+      sizeFab();
       if (top || end || y < lastY - 4) fabEl.classList.remove('fab-away');
       else if (y > lastY + 4) fabEl.classList.add('fab-away');
       lastY = y;
