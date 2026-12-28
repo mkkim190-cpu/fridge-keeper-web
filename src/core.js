@@ -4429,6 +4429,18 @@
    * opts: { presets, nonFood, today, source, seen: {키: true} }
    * 반환: { items: 후보[], unmatched: 식재료로 못 알아본 상품명[], skipped: 생활용품 등 뺀 개수 }
    */
+  // 음식 이름이 붙어도 음식이 아닌 물건: '감자칼', '우유 거품기', '딸기 인형'
+  var GOODS = /(칼|필러|커터기?|찜기|다지기|착즙기|거품기|절단기|재배기|제조기|구이기|탈수기|세척기|그라인더|그레이터|강판|절구|나이프|스쿱|스푼|집게|불판|오프너|따개|짜개|까기|깎이|걸이|거치대|디스펜서|포트|머신|메이커|기계|냉장고|필터|팬|틀|트레이|도시락통|김치통|반찬통|쌀통|보관통|양념통|설탕통|소금통|용기|종지|비닐|비누|인형|쿠션|키링|스티커|우산|코트|잠옷|이불|커튼|립밤|향초|디퓨저|수딩젤|액자|미끼|채비|낚싯대)$/;
+  /** 상품명이 물건 이름인지: 물건 이름 뒤에 음식이 또 나오면 음식이에요('스푼 커피'·'기계 국수'). */
+  function isGoods(title, presets) {
+    var w = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').split(/[\s,/]+/).filter(Boolean);
+    if (/^낚시/.test(w[0] || '') || /(^|\s)김밥\s?말이(\s|$)|씻는\s볼(\s|$)|(^|\s)(설탕|소금|쌀|김치|반찬|양념)\s통(\s|$)/.test(title)) return true;
+    for (var i = w.length - 1; i >= 0; i--) {
+      if (GOODS.test(w[i])) return !matchProduct(w.slice(i + 1).join(' '), presets) && !productFood(w.slice(i + 1).join(' '), presets);
+    }
+    return false;
+  }
+
   // 상품명에서 음식 이름 뒤에 붙는 말: '삼치 순살', '문어 다리', '크로플 생지'
   var PRODUCT_TAIL = /^(순살|손질|다리|앞다리|몸통|세트|양념|생물|냉동|냉장|구이용|찜용|국거리|슬라이스|모둠|혼합|특대|특|대|중|소|국산|국내산|수입산|유기농|무농약|햇|반마리|한마리|팩|봉|박스|선물세트|대용량|소용량|실속|못난이|가정용)$/;
   /**
@@ -4467,7 +4479,7 @@
     (rows || []).forEach(function (row) {
       var title = String((row && row.title) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (!title) return;
-      if (row.food === false || isNonFood(title, opts.nonFood)) { skipped += 1; return; }
+      if (row.food === false || isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)) { skipped += 1; return; }
       var preset = productFood(title, opts.presets) || matchProduct(title, opts.presets, opts.nonFood) ||
         (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
         (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
@@ -5171,6 +5183,7 @@
     moreFood: moreFood,
     ownFood: ownFood,
     productFood: productFood,
+    isGoods: isGoods,
     slotKey: slotKey, planPut: planPut, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
