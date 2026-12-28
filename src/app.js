@@ -6230,7 +6230,11 @@
   var ACTIONS = {
     'plan-past': function () { ui.planShowPast = !ui.planShowPast; render(); },
     tip: function (el) { showTip(el); },
-    nav: function (el) { setView(el.dataset.view); },
+    nav: function (el) {
+      // 읽고 지나갈 안내는 화면을 옮기면 치워요. '되돌리기'가 있는 안내는 남겨 둬요.
+      if (!toastActions.length) hideToast();
+      setView(el.dataset.view);
+    },
     'add-item': function () { openItemSheet(null); },
     'open-item': function (el) { openItemSheet(el.dataset.id); },
     'use-one': function (el) { useOne(el.dataset.id); },
@@ -7057,14 +7061,16 @@
   });
 
   window.addEventListener('scroll', function () { if (tipOpen) hideTip(); }, true);
-  // 아래로 내리는 동안엔 '재료 넣기' 버튼을 동그란 +로 줄여 재료 줄을 덜 가려요. 위로 올리면 다시 펼쳐요.
   (function () {
     var lastY = window.scrollY || 0, fabEl = document.getElementById('fab');
     window.addEventListener('scroll', function () {
       if (!fabEl) return;
       var y = window.scrollY || 0;
-      if (y > 120 && y > lastY + 4) fabEl.classList.add('fab-mini');
-      else if (y < lastY - 4 || y < 120) fabEl.classList.remove('fab-mini');
+      // 목록을 내려 볼 땐 '다 먹음' 버튼을 덮지 않게 비켜 있고, 올리면 작게, 맨 위와 맨 끝에선 크게 보여요.
+      var end = y + window.innerHeight >= document.documentElement.scrollHeight - 40, top = y < 120;
+      fabEl.classList.toggle('fab-mini', !top && !end);
+      if (top || end || y < lastY - 4) fabEl.classList.remove('fab-away');
+      else if (y > lastY + 4) fabEl.classList.add('fab-away');
       lastY = y;
     }, { passive: true });
   })();
