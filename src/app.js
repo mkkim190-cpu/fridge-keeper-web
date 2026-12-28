@@ -985,10 +985,11 @@
   }
 
   function commit(mutator, toast) {
-    var before = JSON.stringify(state);
+    var before = JSON.stringify(state), logs = state.history.length + state.cooked.length;
     var entry = null;
     if (toast) { pushUndo(before, toast.msg); entry = undoStack[undoStack.length - 1]; }
     mutator();
+    if (toast && ui.logDay && state.history.length + state.cooked.length > logs) toast.msg += ' 📅 ' + pastWord(ui.logDay) + ' 날짜로 적었어요.';
     persist();
     render();
     if (toast && ui.voiceBatch) { ui.voiceBatch.push(toast.msg.replace(/^🎙️\s*/, '')); return; }
@@ -1002,12 +1003,18 @@
     }
   }
 
+  /** 지난 날을 부르는 말: 어제·그저께·12월 25일 */
+  function pastWord(iso) {
+    return iso === C.addDays(today, -1) ? '어제' : iso === C.addDays(today, -2) ? '그저께' : Number(iso.slice(5, 7)) + '월 ' + Number(iso.slice(8)) + '일';
+  }
+
   function historyEntry(item, action) {
+    var day = ui.logDay || today; // '어제 우유 버렸어' → 어제 기록
     var price = item.unitPrice ? Math.round(item.unitPrice * Number(item.qty || 0)) : null;
-    var e = { id: C.uid(), name: item.name, emoji: emojiFor(item), category: item.category, action: action, at: today, ts: Date.now(), price: price || null };
+    var e = { id: C.uid(), name: item.name, emoji: emojiFor(item), category: item.category, action: action, at: day, ts: Date.now(), price: price || null };
     // 기한 3일 안쪽 재료를 먹었으면 '구한 재료'로 적어 둬요(아낀 돈 셈).
     if (action === 'consumed' && item.expiresAt) {
-      var left = C.daysLeft(item, today);
+      var left = C.daysLeft(item, day);
       if (left !== null && left <= 3) e.rescued = true;
     }
     return e;
@@ -2278,7 +2285,7 @@
 
   /* ---------- 시트: 요리했어요 ---------- */
 
-  function openCookSheet(key, planDate, skip, more) {
+  function openCookSheet(key, planDate, skip, more, at) {
     var rs = [key].concat(more || []).map(findRecipe).filter(Boolean);
     if (!rs.length) return;
     // 두 요리에 함께 쓴 재료는 양을 더해요.
@@ -2292,7 +2299,7 @@
         if (sum < Number(it.qty)) { same.mode = 'n'; same.n = sum; } else same.mode = 'all';
       });
     });
-    ui.sheet = { type: 'cook', keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
+    ui.sheet = { type: 'cook', at: at || null, keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
     renderSheet();
   }
 
@@ -2341,7 +2348,7 @@
       '<div class="seg" role="group" aria-label="남은 음식">' + [['none', '없어요'], ['fridge', '냉장 3일'], ['freezer', '냉동 30일']].map(function (o) {
         return '<button type="button" data-action="cook-leftover" data-value="' + o[0] + '" aria-pressed="' + (s.leftover === o[0]) + '">' + o[1] + '</button>';
       }).join('') + '</div></div>';
-    return sheetFrame(s.name + ' 해 먹었어요', body,
+    return sheetFrame((s.at ? pastWord(s.at) + ' ' : '') + s.name + ' 해 먹었어요', body,
       '<span class="spacer"></span><button class="btn" data-action="close-sheet">취소</button><button class="btn btn-primary" data-action="cook-save">기록하기</button>');
   }
 
@@ -2357,6 +2364,7 @@
     var finished = plan.filter(function (p) { return p.res.finished; }).length;
     var lowCook = plan.filter(function (p) { return !p.res.finished && lowAlertHit(p.item, p.res.item.qty); });
     closeSheet(true);
+    ui.logDay = s.at || null;
     commit(function () {
       plan.forEach(function (p) {
         if (p.res.finished) {
@@ -2366,11 +2374,11 @@
           state.items = state.items.map(function (x) { return x.id === p.item.id ? p.res.item : x; });
         }
       });
-      s.names.forEach(function (n) { state.cooked.push({ id: C.uid(), name: n, at: today }); });
+      s.names.forEach(function (n) { state.cooked.push({ id: C.uid(), name: n, at: s.at || today }); });
       if (s.leftover === 'fridge' || s.leftover === 'freezer') {
         state.items.push(C.normalizeItem({
           name: s.name + ' 남은 것', emoji: C.dishEmoji(s.names[0]), category: '반찬·김치', location: s.leftover, qty: 1, unit: '통',
-          boughtAt: today, expiresAt: C.addDays(today, s.leftover === 'freezer' ? 30 : 3), memo: '해 먹고 남은 음식',
+          boughtAt: s.at || today, expiresAt: C.addDays(s.at || today, s.leftover === 'freezer' ? 30 : 3), memo: '해 먹고 남은 음식',
           source: C.LEFTOVER, fridgeId: targetFridge(), addedAt: Date.now()
         }));
       }
@@ -2379,7 +2387,7 @@
         s.keys.forEach(function (k) {
           var pi = s.planDate ? planDayIndex(s.planDate) : -1;
           if (pi < 0) {
-            state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && d.date >= today && d.recipeId === k) pi = i; });
+            state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && (s.at ? d.date === s.at : d.date >= today) && d.recipeId === k) pi = i; });
           }
           if (pi >= 0) state.plan.days[pi].done = true;
         });
@@ -2390,6 +2398,7 @@
         (lowCook.length ? ' 🔔 ' + lowCook.map(function (p) { return p.item.name; }).join(', ') + C.josa(lowCook[lowCook.length - 1].item.name, '이', '가') + ' 정해 둔 개수 이하예요.' : ''),
       extra: lowCook.length === 1 ? addToShoppingAction(lowCook[0].item.name) : []
     });
+    ui.logDay = null;
   }
 
   /* ---------- 화면: 기록 ---------- */
@@ -3855,7 +3864,9 @@
     }
     var s = ui.sheet && ui.sheet.type === 'voice' ? ui.sheet : null;
     if (s) { s.heard = text; s.interim = ''; }
-    var done = doVoice(cmd);
+    var done;
+    ui.logDay = cmd.at || null;
+    try { done = doVoice(cmd); } finally { ui.logDay = null; }
     logVoice(text, cmd.intent, done !== false);
   }
 
@@ -5272,7 +5283,7 @@
         }
         if (cmd.read) { ui.cookStep = { id: cmd.recipeId, i: 0 }; voiceStep(); return true; }
         closeSheet(true);
-        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more);
+        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
         return true;
       }

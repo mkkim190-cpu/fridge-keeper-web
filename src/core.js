@@ -1862,6 +1862,31 @@
     return r ? { id: r.id, name: r.name } : null;
   }
 
+  /**
+   * 지난 날에 해 먹거나 버린 말: '어제 잡채 했어'·'토요일에 카레 해 먹었어'·'크리스마스에 스테이크 해 먹었어' → 그 말의 명령에 at(날짜)을 붙여요.
+   * 두 달보다 오래됐거나 날짜를 모르면 null (원래대로 들어요).
+   */
+  function pastSay(text, ctx) {
+    var td = ctx.today, t = String(text || '').replace(/\s+/g, ' ').trim(), m, at = null;
+    if (!td || !ctx.presets || t.length > 60 || /[?？]/.test(t)) return null;
+    m = /^((?:지난 ?주|저번 ?주|지난|저번) )?(엊그저께|엊그제|그저께|그제|어저께|어젯밤|엊저녁|간밤|어제|(?:\d{1,2}|이틀|사흘|나흘|일주일|한 주) ?(?:일 )?전|\d{1,2}월 ?\d{1,2}일|(?:월|화|수|목|금|토|일)요일|크리스마스 ?이브|크리스마스|성탄절|\d{1,2}일 ?전)(?:날)?(?:에|에는|엔)? (.+)$/.exec(t);
+    if (!m || /^(?:산|사 ?온|만든|만들어 ?둔|먹던|먹다|남은|남긴|넣은|넣어 ?둔|받은|끓인|해 ?둔|해 ?놓은|장 ?본|요리한|한|거|것|까지)(?: |$)/.test(m[3])) return null;
+    if (!/[았었했였렸셨웠볐쳤왔쌌꼈졌랐](?:어|어요|다|음|네|네요|지|습니다)[.!~]*$/.test(t)) return null;
+    var w = m[2], dw;
+    if (/^(.)요일$/.test(w)) {
+      dw = ('월화수목금토일'.indexOf(w[0]) - (new Date(td + 'T00:00:00Z').getUTCDay() + 6) % 7);
+      at = addDays(td, /주/.test(m[1] || '') ? dw - 7 : dw >= 0 ? dw - 7 : dw);
+    } else if (m[1]) return null;
+    else if (/^(?:크리스마스|성탄절)/.test(w)) at = pastDate(/이브/.test(w) ? '12월 24일' : '12월 25일', td);
+    else if (/^(?:엊저녁|간밤|어)/.test(w) && !/^엊그/.test(w)) at = addDays(td, -1);
+    else at = pastDate(w, td);
+    if (!at || at >= td || at < addDays(td, -60) || splitVoice(m[3], ctx).length !== 1) return null;
+    var r = parseVoiceCommand(m[3], ctx);
+    if (r && r.intent === 'search' && r.made) return Object.assign(r, { text: text }); // '엊그제 카레 만들었어' → 이름은 카레
+    if (!r || !/^(?:cook|eat|waste)$/.test(r.intent) || r.intent !== 'cook' && !(r.names || []).length) return null;
+    return Object.assign(r, { at: at, text: text });
+  }
+
   /** 요리 하나로 해 먹기보다 재료나 반찬으로 두고 먹는 것 */
   var KEPT_DISH = /^(삼겹살|깍두기|김장|오이소박이|장조림|멸치볶음|오이무침)$/;
 
@@ -1880,7 +1905,7 @@
     else if ((sk = /^(.+?)(?:은|는|을|를|만)? (?:빼고|없이|안 넣고) (\S.*)$/.exec(body))) { skip = foodList(sk[1], ctx); body = sk[2]; }
     if (!skip) return text;
     var words = dishFind(body, ctx) ? [body] : body.split(/(?:이랑|랑|하고|와|과|,) */).filter(Boolean), ds = words.map(function (w) { return dishFind(w, ctx) || dishFind(w + '이', ctx); });
-    if (words.length < 5 && ds.every(function (d, i) { return d && !stock(words[i]) && !stock(d.name) && !KEPT_DISH.test(d.name); }) && ds.some(function (d) { return d.parts; })) {
+    if (words.length < 5 && ds.every(function (d, i) { return d && !stock(words[i]) && !stock(d.name) && !KEPT_DISH.test(d.name); }) && ds.some(function (d, i) { return d.parts || /먹었/.test(m[2]) && normalize(d.name) !== normalize(words[i]); })) {
       var ids = ds.map(function (d) { return d.id || 'dish:' + d.name; });
       if (ids.some(function (x, i) { return ids.indexOf(x) !== i; })) return text;
       var out = { intent: 'cook', recipeId: ids[0], name: ds[0].name, read: false, text: text };
@@ -2022,6 +2047,8 @@
 
   function parseVoiceCommand(text, ctx) {
     text = measureSay(spaceFix(text, ctx || {}));
+    var past = pastSay(text, ctx || {});
+    if (past) return past;
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = orderSay(text, ctx || {});
     if (ny === text) ny = mealSay(text, ctx || {});
@@ -4252,6 +4279,7 @@
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
     text = multiSay(measureSay(spaceFix(text, ctx || {})), ctx || {});
+    if (pastSay(text, ctx || {})) return [String(text).trim()];
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
