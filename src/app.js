@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍝', title: '요리 종류로 물어보세요', text: '"파스타 해 먹자", "볶음밥 레시피"라고 하면 재료가 덜 모자란 요리부터 보여 줘요', action: 'voice-open' },
     { emoji: '🍽️', title: '빈 끼니를 장 봐서 채워요', text: '재료가 모자라 비어 있던 끼니를, 조금만 더 사면 되는 요리로 한 번에 채워요', view: 'plan' },
     { emoji: '🗓️', title: '가계부를 달력으로 봐요', text: '많이 쓴 날일수록 진하게 보여요. 날짜를 누르면 그날 쓴 것만 볼 수 있어요', view: 'stats' },
     { emoji: '🍳', title: '해 먹은 말을 더 잘 알아들어요', text: '“고구마 구워 먹었어”, “쏘야 해 먹었어”, “내일 카레 해 먹자”처럼 말해 보세요' , action: 'voice-open' },
@@ -5125,6 +5126,24 @@
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
         return true;
       }
+      case 'dish-kind': {
+        var dkAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return C.isDishKind(cmd.kind, x.recipe.name); })
+          .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
+        // 가진 재료가 하나도 없는 요리는 뒤에 붙여요.
+        okRecipes().forEach(function (r) { if (C.isDishKind(cmd.kind, r.name) && !dkAll.some(function (x) { return x.recipe.id === r.id; })) dkAll.push({ recipe: r, have: [], missing: r.ingredients, urgentCount: 0 }); });
+        var dkWord = cmd.kind === '면' ? '면 요리' : cmd.kind;
+        if (!dkAll.length) { voiceSay('answer', esc(dkWord) + ' 레시피는 아직 없어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']], say: dkWord + ' 레시피는 아직 없어요.' }); return true; }
+        var dkTop = dkAll.slice(0, 4), dkPlan = cmd.day || cmd.meal ? (cmd.day || '오늘') + ' ' + (cmd.meal || '저녁') : '';
+        var dkSay = dkWord + C.josa(dkWord, '은', '는') + ' ' + dkAll.length + '가지 있어요.' + (dkPlan ? ' 고르면 ' + dkPlan + ' 식단에 넣어요.' : '');
+        voiceSay('answer', C.dishEmoji(dkTop[0].recipe.name) + ' ' + esc(dkSay) + '<ul class="kind-list">' + dkTop.map(function (x) {
+          var n = x.recipe.name, go = dkPlan ? ['voice-try', dkPlan + '은 ' + n + C.josa(n, '으로', '로') + ' 해줘'] : ['voice-recipe', x.recipe.id];
+          return '<li><button data-action="' + go[0] + '" data-value="' + esc(go[1]) + '"><strong>' + esc(n) + '</strong> <span class="hint">' + (x.missing.length ? esc(x.missing.slice(0, 3).join(', ')) + (x.missing.length > 3 ? ' 외 ' + (x.missing.length - 3) + '개' : '') + ' 없음' : '재료 다 있음') + '</span></button></li>';
+        }).join('') + '</ul>', {
+          buttons: dkAll.length > 4 ? [['voice-kind-all', dkAll.length + '가지 모두 보기', dkWord]] : [],
+          say: dkSay + ' ' + dkTop.map(function (x) { return x.recipe.name; }).join(', ') + '.'
+        });
+        return true;
+      }
       case 'list-ask': {
         var listLine, listBtn;
         if (cmd.what === 'shopping') {
@@ -6544,6 +6563,7 @@
       render();
       openIds.forEach(function (id) { var a = document.getElementById(id); var d = a && a.querySelector('details'); if (d) d.open = true; });
     },
+    'voice-kind-all': function (el) { closeSheet(true); ui.recipeFilter = 'all'; ui.recipeTaste = null; ui.recipeFocus = null; ui.recipeQuery = el.dataset.value.replace(/ 요리$/, ''); if (ui.view === 'recipes') render(); else setView('recipes'); },
     'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
     'voice-item-do': function (el) {
       var p = String(el.dataset.value || '').split(':');

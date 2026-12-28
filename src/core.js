@@ -2686,7 +2686,30 @@
   var VERB_DISH = { '볶아': ['볶음'], '쪄': ['찜'], '조려': ['조림'], '무쳐': ['무침', '나물'], '구워': ['구이'], '부쳐': ['전'], '끓여': ['국', '탕', '찌개'] };
 
   /** 해 먹었다는 말 → 늘 잘 알아듣는 말로 바꿔요. '묵무침 해 먹었어'의 '해', '고구마 구워 먹었어'(맛탕 아님). 상관없으면 null */
+  /** 요리 종류: '파스타 해 먹자'·'볶음밥 레시피'는 재료가 아니라 그 종류의 요리를 찾는 말 */
+  var DISH_KINDS = {
+    '파스타': /파스타$|스파게티$/, '볶음밥': /볶음밥$/, '비빔밥': /비빔밥$/, '덮밥': /덮밥$/, '찌개': /찌개$/, '국': /(?:국|국밥)$/, '탕': /(?:[^맛음]탕|볶음탕)$/, '전': /전$/,
+    '볶음': /(?:볶음|볶이)$/, '조림': /조림$/, '무침': /무침$/, '찜': /찜$/, '구이': /구이$/, '샐러드': /샐러드$/, '국수': /(?:국수|냉면)$/, '면': /(?:국수|면|우동|파스타|스파게티|짜장)$/
+  };
+  function isDishKind(kind, name) { return !!DISH_KINDS[kind] && DISH_KINDS[kind].test(String(name || '').replace(/\s+/g, '')); }
+  function kindSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~?？]+$/, '');
+    if (ctx.noHome || !ctx.presets || t.length > 40) return null;
+    var m = new RegExp('^(?:(오늘|내일|모레|글피)(?:은|에|엔)? )?(?:(아침|점심|저녁)(?:은|에|엔|으로|에는)? )?(' + Object.keys(DISH_KINDS).join('|') + ')(?: ?(요리|종류))?(?:을|를|은|는|나|이나|로|으로)? ?(.*)$').exec(t);
+    if (!m) return null;
+    var tail = m[5], WANT = '(?:자|까|을까|을래|을래요|을까요|고 ?싶어|고 ?싶다|고 ?싶은데|어야지|어야겠다|을 ?거야)';
+    var cook = new RegExp('^(?:하나 |좀 )?(?:(?:해|끓여|만들어|부쳐|볶아|비벼|말아|쪄|졸여|무쳐|구워) ?먹' + WANT + '|(?:끓이|부치|만들|볶|비비|말|졸이|무치)(?:자|ㄹ까|까|고 ?싶어|고 ?싶다)|(?:끓일까|부칠까|만들까|볶을까|비빌까|할까|하자|해 ?볼까|해 ?보자)(?:요)?)$').test(tail);
+    var ask = /^(?:레시피|만드는 ?법|추천|(?:뭐 ?뭐|뭐|어떤 ?거|무슨 ?요리) ?(?:있어|있나|있지|할 ?수 ?있어|돼|되나)|보여|알려|찾아|골라)(?:.{0,10})$/.test(tail) || (!!m[4] && !tail);
+    // 냉장고에 그 이름의 음식(파는 김치전 등)이 있으면 '전 보여줘'는 원래 뜻대로 둬요.
+    if (!cook && !(ask && !(ctx.items || []).some(function (it) { return normalize(it.name) === m[3]; }))) return null;
+    return { intent: 'dish-kind', kind: m[3], day: m[1] || null, meal: m[2] || null, text: String(text) };
+  }
+
   function dishSay(text, ctx) {
+    var kind = kindSay(text, ctx);
+    if (kind) return kind;
+    // '직접 해 먹었어'만으로는 무엇인지 몰라요('직접 해'라는 재료로 적지 않아요).
+    if (/^(?:직접|혼자|같이|집에서|내가)(?: 직접)? (?:해|만들어|차려) ?먹었(?:어|어요|다|음|지)$/.test(String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''))) return { intent: 'unknown', text: String(text) };
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
     if (!ctx.presets || !ctx.recipes || ctx.noHome || t.length > 40 || /[?？]/.test(t)) return null;
     var ATE = '(?:먹었|먹음|먹었음|먹었네|먹었지|먹었다|먹었어|먹었어요|먹었습니다)$';
@@ -2719,6 +2742,13 @@
     // '김치 넣고 볶음밥 했어': 김치를 새로 넣은 게 아니에요.
     m = /^(\S+?)(?:을|를)? 넣고 (\S+?)(?:을|를)? (?:했|해 ?먹었|만들었|만들어 ?먹었)(?:어|어요|다|음|지|네)$/.exec(t);
     if (m && foodPreset(m[1], ctx.presets) && dish(m[2])) return [(dish(m[1] + m[2]) || dish(m[2])) + ' 만들었어'];
+    // '고기 재워 놨어'·'고기 볶고 양파 썰었어': 손질만 한 말이라 냉장고는 그대로 둬요.
+    m = /^(고기|생선|닭)(?:을|를)? (?:양념에 )?(?:재워|밑간해|양념해|해동해) ?(?:놨|뒀|놓았|두었)(?:어|어요|다|음|지)$/.exec(t);
+    if (m) return { intent: 'keep-as-is', names: [m[1]], text: String(text) };
+    var PREP = '(볶|썰|다지|다듬|씻|데치|까|손질하|재우|헹구|갈)', PREPED = '(?:볶았|썰었|다졌|다듬었|씻었|데쳤|깠|손질했|재웠|헹궜|갈았)';
+    m = new RegExp('^(\\S+?)(?:을|를|은|는)? ' + PREP + '고,? (\\S+?)(?:을|를|은|는|도)? ' + PREPED + '(?:어|어요|다|음|지)$').exec(t);
+    var ingr = function (w) { return /^(고기|생선|채소|야채)$/.test(w) || own(w) || !!foodPreset(w, ctx.presets); };
+    if (m && ingr(m[1]) && ingr(m[3])) return { intent: 'keep-as-is', names: [m[1], m[3]], text: String(text) };
     // '맥주 한잔 했어'
     m = /^(\S+?)(?:을|를|도)? (한|두|세) ?잔 ?(?:했|하고 ?왔|걸쳤|때렸)(?:어|어요|다|음|지|네)$/.exec(t);
     if (m && (own(m[1]) || foodPreset(m[1], ctx.presets))) return [m[1] + ' ' + m[2] + ' 잔 마셨어'];
@@ -2729,6 +2759,9 @@
     m = /^(?:(오늘|내일|모레|글피|[월화수목금토일]요일)(?:은|에|엔)? )?(?:(아침|점심|저녁)(?:은|에|엔|으로)? )?(\S+(?: \S+)?) 해 ?먹(?:자|을래|을래요|을 ?거야|을게|어야지|어야겠다|고 ?싶어|고 ?싶다)$/.exec(t);
     var want = m && dish(m[3].replace(/(?:을|를)$/, ''));
     if (!want && m) { var pre = ctx.recipes.filter(function (r) { return normalize(m[3]).length >= 2 && normalize(r.name).indexOf(normalize(m[3])) === 0; }); if (pre.length === 1 && !ctx.presets.some(function (p) { return p.name === m[3]; })) want = pre[0].name; }
+    // '두부 해 먹자' → 두부로 할 수 있는 요리 추천
+    var raw = m && !want && m[3].replace(/(?:을|를|로|으로)$/, '');
+    if (raw && !/ /.test(raw) && foodPreset(raw, ctx.presets) && !foodPreset(raw, ctx.presets).dish) return { intent: 'recommend', names: [raw], text: String(text) };
     if (want) return [m[1] || m[2] ? (m[1] || '오늘') + ' ' + (m[2] || '저녁') + '은 ' + want + josa(want, '으로', '로') + ' 해줘' : want + ' 레시피 보여줘'];
     return null;
   }
@@ -2773,6 +2806,8 @@
 
   /** '목요일 저녁 채워줘'의 '채워줘'는 메뉴 이름이 아니라 그 끼니를 채워 달라는 말 */
   function gapSet(cmd) {
+    // '맥주 한 잔 마셨어': 냉장고에 맥주가 없을 때도 이름은 '맥주'
+    if (cmd && cmd.intent === 'eat' && cmd.amount && cmd.names) cmd.names = cmd.names.map(function (n) { return String(n).replace(/ (?:한|두|세|네|[0-9]+) ?(?:잔|캔|병|컵|개|봉|팩)$/, ''); });
     if (!cmd || cmd.intent !== 'plan-set' || !new RegExp('^(?:(?:좀|마저|식단) )*' + FILL_WORD + ' ?(?:줘|주세요|줄래|봐)?$').test(cmd.name || '')) return cmd;
     return { intent: 'plan-gap', day: cmd.day, meal: cmd.meal, text: cmd.text };
   }
@@ -4735,7 +4770,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -5905,7 +5940,7 @@
   function productFood(title, presets) {
     var more = (presets || []).more;
     if (!more) return null;
-    var w = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\d[\d.,]*\s*(?:kg|g|ml|l|개입|개|입|구|마리|팩|봉지|봉|병|통|캔|단|모|줄|미|인분|호|cm|롤|박스|세트)?(?=\s|$|[,xX*])/gi, ' ').split(/[\s,/]+/).filter(Boolean);
+    var w = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\d[\d.,]*\s*(?:kg|g|ml|l|개입|개|입|구|마리|팩|봉지|봉|병|통|캔|단|모|줄|미|매|장|인분|호|cm|롤|박스|세트)?(?=\s|$|[,xX*])/gi, ' ').split(/[\s,/]+/).filter(Boolean);
     while (w.length > 1 && (PRODUCT_TAIL.test(w[w.length - 1]) || !/[가-힣]/.test(w[w.length - 1]))) w.pop();
     var last = normalize(w[w.length - 1] || ''), best = null, len = 0;
     more.forEach(function (row) {
@@ -6610,6 +6645,7 @@
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
     monthGrid: monthGrid,
+    isDishKind: isDishKind,
     airyEmoji: airyEmoji,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
