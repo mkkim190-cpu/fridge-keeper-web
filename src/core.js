@@ -58,10 +58,10 @@
   function weekday(s) { return WEEKDAYS[(((dayNumber(s) + 4) % 7) + 7) % 7]; }
 
   /** '12월 20일 (토)' */
-  function formatDate(s) {
+  function formatDate(s, today) {
     if (!isISODate(s)) return '';
     var p = s.split('-').map(Number);
-    return p[1] + '월 ' + p[2] + '일 (' + weekday(s) + ')';
+    return (today && s > addDays(today, 300) ? p[0] + '년 ' : '') + p[1] + '월 ' + p[2] + '일 (' + weekday(s) + ')';
   }
 
   /** 목록용 짧은 표기: '12.20(일)' */
@@ -1518,6 +1518,51 @@
   }
 
   /**
+   * 유통기한 말의 날짜를 또렷하게 바꿔요. 없는 날짜면 명령(date-bad)을 돌려줘요.
+   * '유통기한 5일이야' → 5일까지(5일 뒤가 아니에요), '다다음 주 월요일'·'두 달 남았어' → 그 날짜, '어제까지였어' → 어제 날짜
+   */
+  function dateSay(text, ctx) {
+    var t = String(text || ''), td = ctx.today;
+    if (!ctx.presets || !td || t.length > 60 || !/(기한|까지)/.test(t)) return text;
+    var full = function (iso) { return Number(iso.slice(0, 4)) + '년 ' + Number(iso.slice(5, 7)) + '월 ' + Number(iso.slice(8)) + '일'; };
+    var KO = Object.assign({}, KO_NUM, { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6 }), num = function (x) { return Number(x) || KO[x]; };
+    // '2028.3.5'·'28-03-05' → 2028년 3월 5일
+    t = t.replace(/(^|[^0-9.])((?:20)?[2-4]\d)\s?([.\/-])\s?(\d{1,2})\s?\3\s?(\d{1,2})\.?(?![0-9])(야)?/, function (m, b, y, sep, mo, da, ya) { return b + (y.length === 2 ? '20' + y : y) + '년 ' + Number(mo) + '월 ' + Number(da) + '일' + (ya ? '이야' : ''); });
+    // 2월 30일·13월 5일: 비슷한 날로 지어내지 않고 다시 물어요
+    var bad = /(?:^|[^0-9])(?:(\d{4}|\d{2})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(t);
+    if (bad) {
+      var y = bad[1] ? Number(bad[1].length === 2 ? '20' + bad[1] : bad[1]) : 2028, mo = Number(bad[2]), da = Number(bad[3]); // 해를 안 말하면 윤년 기준
+      if (mo < 1 || mo > 12 || da < 1 || da > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return { intent: 'date-bad', said: (bad[1] ? bad[1] + '년 ' : '') + mo + '월 ' + da + '일', text: text };
+    }
+    var s = t.replace(/다다음\s*주\s*(월|화|수|목|금|토|일)\s*요일/g, function (m, w) {
+      var dw = new Date(td + 'T00:00:00Z').getUTCDay();
+      return full(addDays(td, -((dw + 6) % 7) + 14 + '월화수목금토일'.indexOf(w)));
+    }).replace(/(그저께|그제|어제)\s*까지\s*(?:였|이었)/, function (m, w) { return full(addDays(td, w === '어제' ? -1 : -2)) + '이었'; })
+      .replace(/까지인데\s+(?=(?:.+\s)?(?:샀|사\s*왔|넣))/, '까지 ');
+    // '유통기한 5일이야' → 5일까지야
+    s = s.replace(/(기한\s*(?:은|이)?\s*)(\d{1,2})\s*일\s*(?:이야|이에요|예요|이네|이래|이래요|입니다|임)(?=[\s.!~]*$)/, '$1$2일까지야');
+    // '2주·두 달·백일·반년 남았어'
+    s = s.replace(/(기한\s*(?:은|이)?\s*)(?:약\s*|한\s+(?=\d))?(?:(\d+|한|두|세|네|다섯|여섯|일|이|삼|사|오|육)\s*(주일|주|달|개월|년)|(백\s*일)|(반\s*년))\s*(?:정도\s*|쯤\s*)?(?:남았|남음|남아|있어|뒤|후)\S*(?=[\s.!~]*$)/, function (m, h, n, u, hund, half) {
+      var k = n && num(n), d = hund ? addDays(td, 100) : half ? addMonths(td, 6) : /주/.test(u) ? addDays(td, k * 7) : addMonths(td, u === '년' ? k * 12 : k);
+      return h + full(d) + '까지야';
+    });
+    return s === String(text || '') ? text : s;
+  }
+
+  /** 해까지 말한 날짜('2028년 3월 5일까지'): 해를 떼고 알아들은 뒤 말한 해를 그대로 적어요. 아니면 null */
+  function yearSay(text, ctx) {
+    var t = String(text || ''), re = /((?:20)?\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, all = t.match(re);
+    if (!ctx.presets || !ctx.today || !all || all.length !== 1 || !/(기한|까지)/.test(t)) return null;
+    var m = re.exec(t), iso = (m[1].length === 2 ? '20' + m[1] : m[1]) + '-' + pad(Number(m[2])) + '-' + pad(Number(m[3]));
+    if (!isISODate(iso)) return null;
+    var r = parseVoiceCommand(t.replace(m[0], Number(m[2]) + '월 ' + (Number(m[2]) === 2 && Number(m[3]) === 29 ? 28 : Number(m[3])) + '일'), ctx);
+    if (!r || !(r.date || r.expiresAt)) return null;
+    if (r.date) r.date = iso; else r.expiresAt = iso;
+    r.text = text;
+    return r;
+  }
+
+  /**
    * '빼고·말고·남기고'가 든 말을 거꾸로 듣지 않게. 바로 할 일(명령)이나 바꾼 문장을 돌려주고, 상관없는 말이면 받은 그대로 돌려줘요.
    * '두부 빼고 전부 지워 줘' → 묻기 / '대파 빼고 장보기 다 지워 줘' → 대파만 남기기 / '두부는 그대로 두고 계란 먹었어' → 계란만
    */
@@ -1586,6 +1631,11 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    var ds = dateSay(text, ctx || {});
+    if (ds && ds.intent) return ds;
+    if (ds !== text) { var dr = parseVoiceCommand(ds, ctx); if (dr) dr.text = text; return dr; }
+    var yr = yearSay(text, ctx || {});
+    if (yr) return yr;
     var exc = exceptSay(text, ctx || {});
     if (exc && exc.intent) return exc;
     if (exc !== text) { var er = parseVoiceCommand(exc, ctx); if (er) er.text = text; return er; }
@@ -3769,6 +3819,9 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
+    var ds = dateSay(text, ctx || {});
+    if (ds && ds.intent) return [String(text).trim()];
+    text = ds;
     var exc = exceptSay(text, ctx || {});
     if (exc && exc.intent) return [String(text).trim()];
     text = giveSay(exc, ctx || {});
