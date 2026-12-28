@@ -1592,6 +1592,73 @@
     return text;
   }
 
+  // 재료 이름에 붙여 말하기 쉬운 말의 앞부분
+  var GLUED = /^(?:(?:다|또|더|안|못|반)(?=$|먹|마셨|마신|버[렸린]|샀|얼[렸린]|썼|태웠|쏟았|끓였|남[았은겨겼]|떨어)|먹|마[셨신]|마시|버[렸린릴리]|샀|사야|사 ?[와왔]|살 ?(?:필요|까|게|래)|얼[렸린려릴리]|썼|넣|떨어졌|떨어지|남[았은겨겼]|끓[였여]|태웠|쏟았|뜯었|옮겼|옮겨|담[았아]|빼고|빼 ?줘|없[어는었네다]|있[어는었네다]|상했|상한|쉬었|썩었|깨졌|깨트|깨뜨|시들|물러|꺼[내냈]|녹[여였이]|해동|구[웠워]|볶[았아]|삶[았아]|데[쳤쳐]|무[쳤쳐]|부[쳤쳐]|했|해 ?먹|만들[었어]|필요|괜히|말고 ?|아니[고라]|대신|줬|받[았은]|왔|보내|썰[었어]|씻[었어]|깎[았아]|다듬|손질|양념해|언제|어디|몇|얼마|유통|거의|조금)/;
+
+  function foodWords(ctx) {
+    var set = {}, put = function (w) { w = String(w || '').trim(); if (w.length >= 2 && !/\s/.test(w)) set[w] = 1; };
+    (ctx.presets || []).forEach(function (p) { put(p.name); (p.aliases || []).forEach(put); });
+    ((ctx.presets || []).more || []).forEach(function (r) { var c = r.split('|'); put(c[0]); (c[6] || '').split(' ').forEach(put); });
+    (ctx.recipes || []).forEach(function (r) { put(r.name); });
+    (ctx.nonFood || []).forEach(put);
+    return set;
+  }
+  var foodWordsOf = null, foodWordsSet = null;
+
+  /**
+   * 마이크가 붙여 적은 띄어쓰기를 고르게: '두부 다먹은줄 알았어' → '두부 다 먹은 줄 알았어', '우유샀어' → '우유 샀어', '두부랑우유' → '두부랑 우유'
+   * 재료 이름과 그 뒤에 오는 말을 아는 때만 띄워요('감자볶음'·'김치만두'는 그대로).
+   */
+  function spaceFix(text, ctx) {
+    if (!ctx.presets || typeof text !== 'string' || text.length > 80 || /\n/.test(text)) return text;
+    if (foodWordsOf !== ctx.presets) { foodWordsOf = ctx.presets; foodWordsSet = foodWords(ctx); }
+    var known = function (w) { return foodWordsSet[w] === 1 || w.length > 1 && THINGS.test(w) || (ctx.items || []).some(function (it) { return it.name === w; }); };
+    // '두부2 우유1'처럼 이름과 숫자만 적은 목록은 그대로 두고, 말로 끝나는 문장만 숫자를 띄워요.
+    var talk = /(?:어|요|다|줘|아|지|까|네|래|음|해|와|돼|라|자|야|취소)[\s.!?~]*$/.test(text) && / |[가-힣][0-9]+[가-힣]{2,}/.test(text) || /[0-9]개? ?(?:가 )?아니/.test(text);
+    var words = text.split(' '), CNT = /^(?:개|팩|모|병|봉|단|통|마리|판|캔|알|줄|상자|박스|망|포기|송이|근|장|쪽|조각|컵|그릇|인분)/;
+    var out = words.map(function (w, at) {
+      var after1 = words[at + 1] || '';
+      var tail = (/[\s.!?~,]+$/.exec(w) || [''])[0], b = w.slice(0, w.length - tail.length), m;
+      if (b.length < 3 || known(b)) return w;
+      // '마트에서우유'·'두부랑우유'
+      if ((m = /^(.*?(?:에서|이랑|랑|하고|으로|택배로|선물로|길에|지나가다|엄마가|아빠가|할머니가|이모가|시어머니가|먹을|오늘|내일|어제|올 ?때))([가-힣]{2,})$/.exec(b)) && !known(m[1])) {
+        var rest = m[2].replace(/(?:이랑|랑|하고|을|를|은|는|이|가|도)$/, '');
+        if (known(m[2]) || known(rest)) return m[1] + ' ' + m[2] + tail;
+      }
+      for (var i = b.length - 1; i >= 2; i--) {
+        if (!known(b.slice(0, i))) continue;
+        var r = b.slice(i), j = (/^(?:이랑|랑|하고|을|를|은|는|이|가|도)(?=.)/.exec(r) || [''])[0], after = r.slice(j.length);
+        if (talk && /^[0-9]+(?:\.[0-9]+)?[가-힣a-zA-Z]/.test(r)) return b.slice(0, i) + ' ' + r + tail;
+        if (GLUED.test(r)) return b.slice(0, i) + ' ' + r + tail;
+        // '우유팩 버렸어'·'김치국물 버렸어': 재료를 버린 게 아니에요. '계란두 개'·'볶음밥해 먹었어'·'두부산 거'
+        if (/^(?:껍질|껍데기|국물|물|팩|봉지|뿌리|씨)$/.test(r) && /^(?:다 ?)?(?:버렸|버려|버리|갈아|갈았|따라)/.test(after1) || /^(?:껍질|껍데기|국물|물|팩)(?:버렸|버려|갈아|갈았|따라)/.test(r)) return b.slice(0, i) + ' ' + r + tail;
+        if (/^(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|반)$/.test(r) && CNT.test(after1) || /^(?:하나|둘|셋)(?:만|는|를)?$/.test(r) && after1) return b.slice(0, i) + ' ' + r + tail;
+        if (/^(?:해|싸)$/.test(r) && /^(?:먹|줬|갔)/.test(after1) || r === '산' && /^(?:거|것)/.test(after1) || /^(?:살|먹을|쓸)$/.test(r) && /^필요/.test(after1) || r === '어제') return b.slice(0, i) + ' ' + r + tail;
+        if (j && GLUED.test(after)) return b.slice(0, i) + j + ' ' + after + tail;
+        break;
+      }
+      return w;
+    }).join(' ');
+    var DO = '(?:먹[었은을고다]|마[셨신실]|마시고|버[렸린릴]|버리고|얼[렸린릴]|얼리고|샀|썼|쓴|태웠|쏟았|끓였|떨어졌|남았|비웠)';
+    return out
+      .replace(new RegExp('((?:[0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:개|팩|모|병|봉지|봉|단|통|마리|판|캔|알|줄))(?=' + DO + '|썩었|상했|깨졌)', 'g'), '$1 ')
+      .replace(new RegExp('(^| )(다|또|더|새로|괜히|거의|안|못)(?=' + DO + ')', 'g'), '$1$2 ')
+      .replace(/(먹은|마신|버린|얼린|쓴|산|있는|없는|한)줄(?= ?(?:알|모르))/g, '$1 줄').replace(/ 줄(?=알|모르)/g, ' 줄 ').replace(/(알았는데|알고)(?=있|없|안|또|샀)/g, '$1 ')
+      .replace(/(먹을|마실|버릴|얼릴|쓸|살)필요/g, '$1 필요').replace(/필요(?=없)/g, '필요 ')
+      .replace(/(먹은|마신|버린|얼린|쓴|산|상한|쉰|한|담은|넣은|뺀)(것|거|듯)(?=$| |같|을|를|은|취소|지워)/g, '$1 $2').replace(/ (것|거)(?=같|취소|지워)/g, ' $1 ')
+      .replace(/을수도/g, '을 수도').replace(/수도(?=있)/g, '수도 ').replace(/지도(?=몰라|모르)/g, '지도 ')
+      .replace(/(빼고|빼놓고)(?=[가-힣])/g, '$1 ').replace(/말고(?=[가-힣])(?!기)/g, '말고 ').replace(/(아니고|아니라)(?=[가-힣0-9])/g, '$1 ').replace(/대신(?=[가-힣])(?!에)/g, '대신 ')
+      .replace(/(냉장고|냉장실|냉동실|냉동고|장보기|오븐|도시락|전자레인지)에(?=넣|담|있|옮)/g, '$1에 ')
+      .replace(/(오는|퇴근하는|지나는)길에/g, '$1 길에').replace(/(샀는데|사서|샀고|먹고|마시고|버리고|남겨서|상해서|먹어서|마셔서|떨어져서)(?=[가-힣])(?!서|요)/g, '$1 ')
+      .replace(/(^| )(껍질|껍데기|국물|물|팩)(?=버렸|버려|갈아|갈았)/g, '$1$2 ')
+      .replace(/(^| )(하나|[0-9]+ ?개|(?:한|두|세|네|다섯|열) 개)(?=더(?: |$)|빼|줄여|추가|사야|사 )/g, '$1$2 ').replace(/ 중에(?=[0-9가-힣])/g, ' 중에 ')
+      .replace(/((?:었|았|렸|했|셨|썼|샀)다고)(?=한|했)/g, '$1 ').replace(/(으니까|니까)(?=지워|빼)/g, '$1 ')
+      .replace(/^(옷|책|집|꽃|약|차|폰)(?=샀|사야)/, '$1 ').replace(/^(비|눈|문자|전화|편지|카톡|택배)(?=왔)/, '$1 ')
+      .replace(new RegExp('(^| )(하나|둘|반|나머지|[0-9]+ ?[a-zA-Z가-힣]{1,2}|(?:한|두|세|네|다섯) ?(?:개|팩|모|병|봉지|통|마리))(은|는|만|도|를|을)?(?=' + DO + '|먹고|상했|상한|썩었|깨졌|사서)', 'g'), '$1$2$3 ')
+      .replace(/사서(?=[0-9])/g, '사서 ').replace(/(마셨고|먹었고|버렸고|샀고|있고|없고|넣고)(?=[가-힣]{2,})(?!서|요)/g, '$1 ').replace(/([가-힣]{2,}[은는])(?=있고|없고|냉동|냉장)/g, '$1 ')
+      .replace(/ 먹다남은/g, ' 먹다 남은').replace(/^먹다남은/, '먹다 남은').replace(/ {2,}/g, ' ');
+  }
+
   /**
    * 한 재료에 여러 일을 말하면 재료 이름을 채워 나눠요. 상관없으면 받은 그대로
    * '우유 두 개 샀는데 하나는 마셨어' → '우유 두 개 샀고 우유 하나 마셨어' / '돼지고기 반은 먹고 반은 얼렸어' → '돼지고기 반 먹고 나머지는 얼렸어'
@@ -1838,6 +1905,7 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    text = spaceFix(text, ctx || {});
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
@@ -4033,7 +4101,7 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
-    text = multiSay(text, ctx || {});
+    text = multiSay(spaceFix(text, ctx || {}), ctx || {});
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
