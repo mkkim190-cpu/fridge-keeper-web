@@ -1236,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍗', title: '아는 요리 91가지 더', text: '"찜닭 재료 사야 돼", "감자탕 만드는 법"처럼 말하면 들어가는 재료를 알려 드려요', view: 'shopping' },
     { emoji: '🌅', title: '새해·명절 음식 챙기기', text: '떡국, 삼계탕, 팥죽처럼 그날 먹는 음식을 며칠 전에 알려 주고 재료도 담아 드려요', view: 'fridge' },
     { emoji: '➕', title: '재료 넣기 버튼이 가운데로', text: '이제 재료 줄의 버림·다 먹음 버튼을 가리지 않아요', view: 'fridge' },
     { emoji: '🎁', title: '올해 돌아보기', text: '많이 해 먹은 요리와 다 먹은 재료, 나는 어떤 냉장고지기였는지 기록 탭에서 보세요', view: 'stats' },
