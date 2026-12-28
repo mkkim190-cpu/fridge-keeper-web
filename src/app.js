@@ -4500,6 +4500,7 @@
         if (cmd.kind === 'lost') { voiceSay('answer', '🧊 방금 지운 거라면 "되돌려 줘"라고 말해 주세요. 바로 전으로 돌려 놓을게요.', { say: '방금 지운 거라면 되돌려 줘라고 말해 주세요.', next: ['되돌려 줘'] }); return true; }
         // '장보기 지우는 법'·'어떻게 지워' → 지우지 않고 어떻게 말하면 되는지만 알려 줘요.
         if (cmd.kind === 'which') { voiceSay('answer', '🤔 어떤 재료인지 말해 주세요. 예: "' + esc(cmd.example) + '"', { say: '어떤 재료인지 말해 주세요.' }); return true; }
+        if (cmd.kind === 'used') { voiceSay('answer', '🍳 사서 바로 쓴 건 냉장고를 바꾸지 않았어요. 남은 게 있으면 "' + esc(cmd.example) + '"처럼 말해 주세요.', { say: '사서 바로 쓴 건 냉장고를 바꾸지 않았어요. 남은 게 있으면 말해 주세요.' }); return true; }
         if (cmd.kind === 'outside') { voiceSay('answer', '🍽️ 밖에서 먹은 건 냉장고에서 빼지 않았어요. 집 냉장고 걸 먹었다면 "' + esc(cmd.example) + '"라고 말해 주세요.', { say: '밖에서 먹은 건 냉장고에서 빼지 않았어요.' }); return true; }
         if (cmd.kind === 'howto') { voiceSay('answer', '🧊 지우고 싶을 때 "' + esc(cmd.example) + '"라고 말하면 돼요. 지금은 아무것도 지우지 않았어요.', { say: cmd.example + '라고 말하면 돼요.' }); return true; }
         if (cmd.kind === 'nevermind') { voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' }); return true; }

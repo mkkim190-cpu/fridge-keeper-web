@@ -1164,6 +1164,8 @@
     var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim()
       // 자주 틀리는 맞춤법: 찌게→찌개, 복음→볶음
       .replace(/찌게/g, '찌개').replace(/복음/g, '볶음')
+      .replace(/(삶아|구워|끓여|부쳐|볶아|튀겨|쪄|데쳐|데워|갈아)서\s+(다\s*)?(먹었|마셨)/, '$1 $2$3') // '삶아서 먹었어' → '삶아 먹었어'
+      .replace(/\s(갈아|썰어|다져)\s*넣었(어|다|음|네)(요)?(\s*[.!~]*)$/, ' 썼어$4') // '감자 2개 갈아 넣었어' → 요리에 쓴 것
       // 어림수 '서너 개'·'한두 팩'은 큰 쪽(4개·2팩)으로, '10개쯤'·'열 개 정도'의 쯤·정도는 떼요.
       .replace(/(^|\s)(한두|두세|서너|너댓|네다섯|대여섯)\s*(?=(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망))/g, function (m, sp, w) { return sp + { '한두': '두', '두세': '세', '서너': '네', '너댓': '다섯', '네다섯': '다섯', '대여섯': '여섯' }[w] + ' '; })
       .replace(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망)\s*(쯤|정도|가량|남짓)(?=\s|$)/g, '$1$2')
@@ -1327,6 +1329,21 @@
     // '송이만 썼어'의 '이만'은 돈이 아니에요: 수는 낱말 처음부터여야 해요.
     var hasWon = /원/.test(t) || (/(^|\s)[0-9영공일이삼사오육칠팔구십백천만]+\s*(만|천)\s*(썼|들|나갔|결제|냈|줬|짜리|어치|정도|$)/.test(t) && amount >= 1000);
 
+    // '계란 10개 사서 삶았어': 산 걸 바로 쓴 거라 원래 있던 계란은 줄이지 않아요. '10개 사서 3개 먹었어'는 남은 7개만 넣어요.
+    var known = inItems.length ? inItems : inPresets;
+    var bu = !hasWon && !/[?？]|장보기|냉장고에|냉동실에/.test(t) && t.match(/^(.*\S)\s+(사서|사\s*와서|사다가|사\s*가지고)\s+(.*(먹었|마셨|썼|삶았|구웠|끓였|부쳤|볶았|튀겼|쪘|무쳤|데쳤|깨졌|깨뜨렸|버렸|쏟았)(어|다|음|네)?\s*[.!~]*)$/);
+    var buName = bu && (known[0] || bu[1].replace(/\s*([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*\S{1,2}$/, '').trim());
+    if (bu && buName && buName.split(' ').length <= 2) {
+      var CNT = /([0-9]+|하나|한|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|줄|판|장|조각)/;
+      var bn = bu[1].match(CNT), un = bu[3].match(CNT);
+      var num = function (m) { return /^[0-9]/.test(m[1]) ? Number(m[1]) : KO_NUM[m[1]]; };
+      if (bn && un && bn[2] === un[2] && num(bn) > num(un)) return { intent: 'add', text: raw, lines: [buName + ' ' + (num(bn) - num(un)) + bn[2]], location: null };
+      return { intent: 'chat', kind: 'used', text: raw, example: buName + ' 2개 샀어' };
+    }
+    // '계란 3개 삶아 줘'·'삶아 둘게'는 부탁·계획이라 넣지도 빼지도 않아요. '삶아 놨어'도 있던 재료면 새로 산 게 아니에요.
+    var COOKED = '(삶아|구워|끓여|부쳐|볶아|튀겨|쪄|무쳐|데쳐|데워|졸여|조려|썰어|다듬어|갈아)';
+    if (known.length && !inRecipes.length && !/(분|초|시간)(\s|만|동안|간|정도)/.test(t) && (new RegExp(COOKED + '\\s*(줘|주세요|줄래|둘게|놓을게|줄게|먹을게)(요)?\\s*[.!~]*$').test(t) ||
+      (inItems.length && new RegExp(COOKED + '\\s*(놨|뒀|놓았|두었)(어|다|음|네)?(요)?\\s*[.!~]*$').test(t)))) return { intent: 'search', text: raw, names: known.slice() };
     // '양파도', '감자가'처럼 뒤에 붙은 조사는 아는 재료 이름일 때만 떼요('포도'는 그대로).
     var knownName = function (n) { return (ctx.presets || []).some(function (p) { return p.name === n; }) || (ctx.items || []).some(function (x) { return x.name === n; }); };
     var dropJosa = function (line) {
