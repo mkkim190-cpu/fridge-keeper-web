@@ -1516,11 +1516,39 @@
   function parseVoiceCommand(text, ctx) {
     var pretend = pretendAsk(text, ctx || {});
     if (pretend) return pretend;
-    var tidy = tidyBuy(plainSay(text, ctx || {}), ctx || {}), r = parseVoiceTidy(tidy, ctx);
+    var bad = spoilAsk(text, ctx || {});
+    if (bad && bad.intent) return bad;
+    if (!bad && /\s엎질렀(어|네|다|음|어요)?[\s.!~]*$/.test(String(text || ''))) bad = String(text).replace(/엎질렀/, '엎었');
+    var tidy = tidyBuy(plainSay(bad || text, ctx || {}), ctx || {}), r = parseVoiceTidy(tidy, ctx);
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
     return splitLines(absentAsk(sameFood(r, tidy, ctx || {}), text, ctx || {}), ctx || {});
+  }
+
+  /**
+   * '된장찌개 상했어'·'미역국 쉬었어'·'우유 맛이 갔어'·'우유 엎질렀어'
+   * 요리 이름이면 그 음식을 바로 가리키고(요리하자는 말로 듣지 않게), 재료면 늘 알아듣는 말로 바꾼 문장을 돌려줘요.
+   */
+  function spoilAsk(text, ctx) {
+    if (!ctx.presets) return null;
+    var raw = String(text || ''), t = raw.replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var m = /^(\S+(?: \S+)??) (?:(?:다|좀|벌써|또|완전히?) )?(?:(상했|쉬었|쉬어 ?버렸|엎었|엎질렀|쏟았)(?:어|네|다|음|어요|습니다|나 ?봐|나 ?봐요)|((?:맛이 ?(?:좀 )?(?:갔|이상)|쉰 ?내 ?나|냄새 ?(?:가 ?)?(?:나|이상)|미끌미끌|미끌거|끈적|진득|(?:상|쉬)?[한쉰] ?(?:것|거) ?같)\S*))$/.exec(t);
+    if (!m) return null;
+    var name = m[1].replace(/(?:에서|에|이|가|은|는|도|을|를)$/, function (x, i, all) { return foodPreset(all, ctx.presets) ? x : ''; }), n = normalize(name);
+    var item = (ctx.items || []).filter(function (it) { var k = normalize(it.name); return k === n || k === '남은' + n; })[0];
+    var plain = n.replace(/^남은/, '');
+    if (/(김치|깍두기|동치미|요거트|식초)$/.test(n)) return null; // 신 김치는 상한 게 아니에요.
+    var dish = COOKED.test(plain) || COOKED_IF_HOME.test(plain) || (ctx.recipes || []).some(function (q) { return normalize(q.name) === plain; });
+    // '냉동볶음밥'처럼 재료 표에 있는 이름은 재료와 같은 길로 가요.
+    if (dish && (ctx.presets || []).some(function (x) { return presetKeys(x).indexOf(plain) >= 0; })) dish = false;
+    if (item && (dish || /^남은/.test(item.name))) return m[2] ? { intent: 'waste', names: [item.name], text: raw } : { intent: 'item-ask', names: [item.name], ask: 'spoiled', text: raw };
+    if (dish) return { intent: 'search', names: [name], gone: true, text: raw };
+    // '나 좀 쉬었어'는 음식 이야기가 아니에요.
+    if (/^쉬/.test(m[2] || '') && !item && !foodList(name, ctx) && !foodPreset(name, ctx.presets)) return { intent: 'unknown', text: raw };
+    if (!item && !foodList(name, ctx)) return null;
+    if (m[2]) return /^(쉬|엎질)/.test(m[2]) ? name + (/^쉬/.test(m[2]) ? ' 상했어' : ' 엎었어') : null;
+    return /^(맛이 ?(좀 )?갔|쉰|미끌|끈적|진득)/.test(m[3]) && !/같/.test(m[3]) ? name + ' 냄새가 이상해' : null;
   }
 
   /**
@@ -3090,7 +3118,7 @@
               if (frV > 0 && frV < 1) extra.frac = /남았|남음|남겨/.test(tq) ? Math.round((1 - frV) * 100) / 100 : Math.round(frV * 100) / 100;
             }
             else if (/(^|\s)반\s*판/.test(tq)) extra.amount = 0.5;
-            else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔|송이|마리|공기|컵|덩이|조각|알|판|줄)?\s*(만|정도|쯤|가량)?\s*(먹|마셨|마심|썼|버렸|넣었|사용)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기|송이|마리)?\s*(정도|쯤)?\s*남)/.test(tq)) extra.half = true;
+            else if (/(반\s*(개|모|병|팩|통|단|포기|봉지|봉|통|캔|송이|마리|공기|컵|덩이|조각|알|판|줄)?\s*(만|정도|쯤|가량)?\s*(먹|마셨|마심|썼|버렸|넣었|사용|쏟|엎|흘렸)|절반|반만\s*남|(^|\s)반\s*(개|모|병|팩|통|봉지|단|포기|송이|마리)?\s*(정도|쯤)?\s*남)/.test(tq)) extra.half = true;
             else if (/(^|\s)(하나|둘|셋|넷)(\s|$)/.test(tq)) extra.amount = KO_NUM[tq.match(/(^|\s)(하나|둘|셋|넷)(\s|$)/)[2]];
             else if (/(조금|약간|살짝|일부|좀\s*썼)/.test(tq)) extra.little = true;
             else if (/(여러|몇|많이)\s*(개|모|봉지|봉|팩|병|알|줄|장|마리|송이|조각)/.test(tq) && !/[?？]|몇\s*개\s*(남|있)/.test(tq)) extra.vague = true;
