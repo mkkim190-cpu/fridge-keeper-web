@@ -1303,9 +1303,9 @@
   }
 
   /** 양을 말하지 않고 요리했을 때 쓴 양: 보통 하나, g·ml이나 하나뿐인 통·병(김치·고추장)은 절반 */
-  function cookedUse(item) {
+  function cookedUse(item, small) {
     var q = Number(item.qty) || 0;
-    return isBulkUnit(item.unit) || (q <= 1 && /^(통|병)$/.test(item.unit || '')) ? q / 2 : 1;
+    return isBulkUnit(item.unit) || (q <= 1 && (small ? /^(통|병|팩|봉지?|단|갑)$/ : /^(통|병)$/).test(item.unit || '')) ? q / 2 : 1;
   }
 
   /** 말할 때 쓸 만한 이름들: '돼지고기 앞다리살' → 그대로, '앞다리살', '돼지고기' / '유기농 계란' → '계란' */
@@ -1549,6 +1549,42 @@
     return s === String(text || '') ? text : s;
   }
 
+  /**
+   * 요리에 쓴 재료를 새로 넣거나 전부 지우지 않게. 상관없는 말이면 null
+   * '양파 하나 넣고 볶음밥 했어'·'계란말이 계란 3개로 했어' → 쓴 만큼 빼기 / '라면에 계란 넣어 먹었어'·'라면 끓였어' → 한 번 쓸 만큼만 / '식당에서 된장찌개 먹었어' → 외식
+   */
+  function cookSay(text, ctx) {
+    if (!ctx.presets) return null;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (t.length > 50 || /[?？]|(안|못) /.test(t)) return null;
+    var isDish = function (w) { var n = normalize(w); return (ctx.recipes || []).some(function (q) { return normalize(q.name) === n; }) || COOKED.test(n) || COOKED_IF_HOME.test(n) || /(볶음밥|비빔밥|김밥|덮밥|카레|샐러드|샌드위치|토스트|스파게티|파스타|라면|국수|우동|떡볶이|부침개|전|찜|말이|프라이)$/.test(n); };
+    var stock = function (w) { var k = canonical(w, ctx.synonyms), n = normalize(w); return (ctx.items || []).filter(function (it) { return canonical(it.name, ctx.synonyms) === k || normalize(it.name).indexOf(n) === 0; })[0]; };
+    var done = '(?:했|해 ?먹었|만들었|만들어 ?먹었|끓였|끓여 ?먹었|볶았|볶아 ?먹었|부쳤|부쳐 ?먹었|구웠|구워 ?먹었)(?:어|어요|다|음|습니다)$';
+    // 밖에서 먹은 요리는 냉장고 재료를 쓰지 않았어요
+    if ((m = /^(?:(?:오늘|어제|점심에|저녁에|아침에) )?(?:밖|식당|분식집|맛집|가게|휴게소|구내식당|급식실|카페|포장마차|친구네|친구 ?집|시댁|친정|본가)에서 (\S+(?: \S+)?) 먹(?:었|고 왔)(?:어|어요|다|음|습니다)$/.exec(t)) || (m = /^(\S+(?: \S+)?) (?:밖|식당|분식집|휴게소)에서 먹(?:었|고 왔)(?:어|어요|다|음|습니다)$/.exec(t))) {
+      var out = m[1].replace(/(?:을|를)$/, '');
+      return isDish(out) && !stock(out) ? { intent: 'eat-out', name: out, text: text } : null;
+    }
+    var AMT = '(?:[0-9]+(?:\\.[0-9]+)?|한|두|세|네|다섯|여섯|반) ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|조각|줄|g|그램|kg)(?: ?반)?|하나|둘|셋|넷|반';
+    var use = new RegExp('^(.+ (?:' + AMT + ')) ?(?:으로|로|넣고|넣어서|넣어|써서|가지고) (\\S+(?: \\S+)?) ' + done).exec(t), pre = null;
+    if (!use && (pre = new RegExp('^(\\S+) (.+ (?:' + AMT + ')) ?(?:으로|로|넣고|넣어서|넣어|써서|가지고) ' + done).exec(t))) use = [pre[0], pre[2], pre[1]];
+    if (use && isDish(use[2].replace(/(?:을|를)$/, '')) && (foodPreset(use[1].split(' ')[0].replace(/(?:을|를)$/, ''), ctx.presets) || stock(use[1].split(' ')[0]))) {
+      var r = parseVoiceCommand(use[1] + ' 썼어', ctx);
+      if (r && /^(eat|search)$/.test(r.intent)) { r.text = text; return r; }
+    }
+    // 양을 말하지 않으면 한 번 쓸 만큼만
+    var one = (m = /^(\S+)에 (?:다가? )?(\S+?)(?:을|를|도)? (?:넣어|얹어|올려|곁들여|타)서? ?(?:먹었|마셨|끓였)(?:어|어요|다|음|습니다)$/.exec(t)) && !/(냉장|냉동|실온|통|장|함)/.test(m[1]) ? m[2] : (m = /^(라면|국수|소면|우동|파스타|스파게티|만두|냉동만두|떡국떡|칼국수)(?:을|를)? (?:하나 )?(?:끓였|삶았)(?:어|어요|다|음|습니다)$/.exec(t)) ? m[1] : null;
+    // 라면도 냉장고에 있으면 라면과 계란을 하나씩
+    if (one && m && m[2] === one && stock(one) && stock(m[1]) && stock(m[1]) !== stock(one)) {
+      var ea = {}, a1 = stock(m[1]).name, b1 = stock(one).name;
+      ea[a1] = { cooked: true, small: true }; ea[b1] = { cooked: true, small: true };
+      return { intent: 'eat', names: [a1, b1], each: ea, cooked: true, text: text };
+    }
+    if (one && stock(one)) return { intent: 'eat', names: [stock(one).name], amount: 1, cooked: true, small: true, text: text };
+    if ((m = /^(우유|두유|요거트|요구르트)에 (\S+) (?:타|넣어|말아|부어)서? ?먹었(?:어|어요|다|음)$/.exec(t)) && stock(m[1])) return { intent: 'eat', names: [stock(m[1]).name], amount: 1, cooked: true, small: true, text: text };
+    return null;
+  }
+
   /** 해까지 말한 날짜('2028년 3월 5일까지'): 해를 떼고 알아들은 뒤 말한 해를 그대로 적어요. 아니면 null */
   function yearSay(text, ctx) {
     var t = String(text || ''), re = /((?:20)?\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, all = t.match(re);
@@ -1636,6 +1672,8 @@
     if (ds !== text) { var dr = parseVoiceCommand(ds, ctx); if (dr) dr.text = text; return dr; }
     var yr = yearSay(text, ctx || {});
     if (yr) return yr;
+    var ck = cookSay(text, ctx || {});
+    if (ck) return ck;
     var exc = exceptSay(text, ctx || {});
     if (exc && exc.intent) return exc;
     if (exc !== text) { var er = parseVoiceCommand(exc, ctx); if (er) er.text = text; return er; }
@@ -3822,6 +3860,7 @@
     var ds = dateSay(text, ctx || {});
     if (ds && ds.intent) return [String(text).trim()];
     text = ds;
+    if (cookSay(text, ctx || {})) return [String(text).trim()];
     var exc = exceptSay(text, ctx || {});
     if (exc && exc.intent) return [String(text).trim()];
     text = giveSay(exc, ctx || {});

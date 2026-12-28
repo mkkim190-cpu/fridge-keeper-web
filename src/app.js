@@ -3951,8 +3951,8 @@
             // 몇 개인지 모르거나('여러 개') 단위가 달라 얼마인지 모르면('1봉'인데 '5개') 지우지 말고 물어봐요.
             var ask = (e.vague && q > 1) || (amt && fit === null);
             if (amt && fit !== null) amt = fit;
-            if (e.little) { if (q > 1) amt = 1; else amt = q / 2; }
-            if (e.cooked) amt = C.cookedUse(x);
+            if (e.little) { if (/^(g|kg|ml|L)$/.test(x.unit || '')) amt = Math.round(q / 4 * 100) / 100; else if (q > 1) amt = 1; else amt = q / 2; }
+            if (e.cooked) amt = C.cookedUse(x, e.small);
             var use = e.half ? (e.halfUnit && uo(e.halfUnit) === xu ? 0.5 : q / 2) : e.frac ? Math.round(q * e.frac * 100) / 100 : amt || null;
             if (ask) return { x: x, ask: true };
             return { x: x, use: use, gone: e.all || use === null || use >= q };
@@ -3981,8 +3981,10 @@
         if ((cmd.amount || cmd.half || cmd.little || cmd.frac) && picked.length === 1) {
           var one = picked[0];
           // '조금 썼어': 여러 개면 하나, 하나뿐이면 반만 줄여요.
+          // '돼지고기 조금 먹었어'(400g): 1g만 빼지 않고 얼마나인지 물어요.
+          if (cmd.little && /^(g|kg|ml|L)$/.test(one.unit || '')) return doVoice({ intent: 'search', names: names, count: action === 'wasted' ? 'waste' : 'eat', text: cmd.text });
           if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
-          if (cmd.cooked) cmd.amount = C.cookedUse(one);
+          if (cmd.cooked) cmd.amount = C.cookedUse(one, cmd.small);
           // '만두 5개 먹었어'인데 냉장고엔 '1봉'으로 적혀 있으면 단위가 달라서 몇 봉인지 모르니 다 지우지 말고 물어봐요.
           var unitOf = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : u; };
           // '1키로 먹었어'인데 g로 적혀 있으면 1000g, '300그램'인데 kg면 0.3kg
