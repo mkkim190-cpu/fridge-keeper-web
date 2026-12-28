@@ -141,7 +141,7 @@
 
   /** 냉장고 재료 이름이 레시피 재료에 해당하는지 */
   // 맛우유·차·주스처럼 종류가 여러 가지인 재료는 말한 이름('바나나우유', '유자차')을 그대로 써요.
-  var KEEP_ALIAS = { '맛우유': true, '차': true, '주스': true };
+  var KEEP_ALIAS = { '맛우유': true, '차': true, '주스': true, '과자': true, '잼': true, '소스': true, '드레싱': true };
   function keptName(preset, title) {
     if (!KEEP_ALIAS[preset.name]) return preset.name;
     var t = normalize(title), best = '';
@@ -155,6 +155,8 @@
     if (!a || !b) return false;
     // '맛우유'(바나나우유)는 이름에 '우유'가 들어 있어도 요리용 우유가 아니에요.
     if (b === '우유' && /맛우유|바나나우유|딸기우유|초코우유|커피우유/.test(a)) return false;
+    // '감자칩'·'딸기잼'·'김치만두'·'땅콩버터'도 요리에 쓸 감자·딸기·김치·버터가 아니에요.
+    if (a !== b && /(만두|칩|깡|과자|잼|주스|소스|드레싱|전분|빵|땅콩버터|아이스크림)$/.test(a) && a.lastIndexOf(b) + b.length < a.length || a === '땅콩버터' && b === '버터') return false;
     return a === b || (b.length >= 2 && a.indexOf(b) >= 0);
   }
 
@@ -169,6 +171,20 @@
    * 두 글자 이상 키는 포함 여부로, 한 글자 키('무', '파', '김')는 낱말이 똑같을 때만 맞춥니다.
    * 그래서 '파우치'가 '대파'로, '무료배송'이 '무'로 잡히지 않습니다.
    */
+  // 상품명은 끝말이 진짜 이름이에요: '김치 만두'는 만두, '감자칩'은 과자, '마늘 빵'은 빵.
+  var HEAD_NAMES = [
+    [/(만두|교자|딤섬)$/, '냉동만두'], [/(식빵|바게트|빵|크루아상|머핀|카스테라)$/, '식빵'], [/주스$/, '주스'], [/김밥$/, '김밥'],
+    [/(깡|칩|과자|스낵|쿠키|크래커|젤리|양파링|팝콘|비스킷)$/, '과자'], [/볶음밥$/, '냉동볶음밥'], [/떡볶이$/, '떡볶이'], [/피자$/, '냉동피자'],
+    [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림']
+  ];
+  function headPreset(name, presets) {
+    // 꼬리표([비비고])와 뒤의 양·포장 말(1봉, 350g, 대용량)을 떼고 끝말을 봐요.
+    var h = String(name || '').replace(/\[[^\]]*\]/g, ' ').split(/[,(\d]/)[0].replace(/\s+(대용량|소용량|세트|묶음|한|두|세|네|x)?\s*$/i, '');
+    h = normalize(h);
+    var hit = HEAD_NAMES.filter(function (x) { return x[0].test(h); })[0];
+    return hit ? presets.filter(function (p) { return p.name === hit[1]; })[0] || null : null;
+  }
+
   function bestPresetMatch(name, presets) {
     var n = normalize(name);
     if (!n) return null;
@@ -184,7 +200,7 @@
         if (hit && k.length > bestLen) { best = p; bestLen = k.length; }
       });
     });
-    return exact || best;
+    return exact || headPreset(name, presets) || best;
   }
 
   /** 입력한 이름에 가장 잘 맞는 기본 재료 정보(보관 기간 등)를 찾습니다. */
@@ -1050,6 +1066,23 @@
   }
 
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
+  // '감자칩'의 감자, '딸기잼'의 딸기, '감자전분'의 감자전은 그 재료(요리)를 말한 게 아니에요.
+  var COMPOUND_TAIL = /^(만두|칩|깡|과자|쿠키|잼|주스|소스|전분|드레싱|식빵|빵|젤리|아이스크림)/;
+  /** '감자'라고 했는데 냉장고에 '감자칩'만 있으면 그건 감자가 아니에요. */
+  function tailOnly(itemName, word) {
+    var n = normalize(itemName), w = normalize(word), at = n.indexOf(w);
+    return at >= 0 && at + w.length < n.length && COMPOUND_TAIL.test(n.slice(at + w.length));
+  }
+  // 띄어 말한 상품 이름은 붙여요: '김치 만두' → '김치만두', '사과 주스' → '사과주스'(재료 두 개로 듣지 않게)
+  function joinCompound(t) {
+    return String(t || '').replace(/(^|\s)(김치|고기|새우|감자|부추|갈비)\s+만두/g, '$1$2만두')
+      .replace(/(^|\s)(사과|오렌지|포도|토마토|당근|자몽|감귤|레몬)\s+주스/g, '$1$2주스')
+      .replace(/(^|\s)(토마토|크림|로제|파스타|스파게티|스테이크|칠리|핫|돈까스)\s+소스/g, '$1$2소스')
+      .replace(/(^|\s)(딸기|블루베리|사과|포도|무화과|복숭아)\s+잼/g, '$1$2잼')
+      .replace(/(^|\s)(감자|옥수수)\s+전분/g, '$1$2전분').replace(/(^|\s)(참깨|오리엔탈|발사믹|샐러드)\s+드레싱/g, '$1$2드레싱')
+      .replace(/(^|\s)(땅콩|피넛)\s+버터/g, '$1$2버터').replace(/(^|\s)(감자|고구마)\s+칩/g, '$1$2칩');
+  }
+
   function mentionedNames(text, names) {
     var n = normalize(text);
     // 띄어 쓴 자리: '새우 유통기한'의 '우 유'를 '우유'로 듣지 않게(낱말 가운데서 시작해 띄어쓰기를 넘는 건 빼요)
@@ -1070,7 +1103,9 @@
       if (!k) return;
       var at = n.indexOf(k);
       while (at >= 0) {
-        var clash = used.some(function (r) { return at < r[1] && at + k.length > r[0]; }) || (!/\s/.test(name) && crossesMid(at, k.length));
+        var clash = used.some(function (r) { return at < r[1] && at + k.length > r[0]; }) || (!/\s/.test(name) && crossesMid(at, k.length)) ||
+          (!gapBefore[at + k.length] && COMPOUND_TAIL.test(n.slice(at + k.length)) && !COMPOUND_TAIL.test(k)) || (/전$/.test(k) && n[at + k.length] === '분') ||
+          (k === '버터' && /(땅콩|피넛)$/.test(n.slice(0, at)));
         if (!clash) { used.push([at, at + k.length]); if (out.indexOf(name) < 0) out.push(name); break; }
         at = n.indexOf(k, at + 1);
       }
@@ -1204,7 +1239,7 @@
 
   function parseVoiceCommand(text, ctx) {
     ctx = ctx || {};
-    var raw = String(text || '').trim();
+    var raw = joinCompound(String(text || '').trim());
     var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim()
       // 자주 틀리는 맞춤법: 찌게→찌개, 복음→볶음
       .replace(/찌게/g, '찌개').replace(/복음/g, '볶음')
@@ -1330,7 +1365,7 @@
     // '고기 얼려줘'처럼 이름 일부만 말해도 냉장고 재료를 찾아요.
     if (!inItems.length) {
       var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
-      inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0; }); }).slice(0, 3);
+      inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0 && !tailOnly(n, w); }); }).slice(0, 3);
     }
     // '귤 얼려줘'처럼 한 글자 재료는, 냉장고 이름에 낱말로 들어 있을 때만('유기농 귤') 찾아요('귤' ≠ '귤잼'은 아님).
     if (!inItems.length) {
@@ -2674,9 +2709,12 @@
     // 영수증 줄 끝 금액('… 2개 5,980')은 떼고 봐요. 그래야 '2개'가 수량으로 읽혀요.
     var tailPrice = null;
     t = t.replace(/\s+(\d{1,3}(?:,\d{3})+)\s*원?\s*$/, function (m0, n) { tailPrice = toNumber(n); return ''; });
+    // 쉼표 없는 값('2모 3000원')과 말로 쓴 값('5개 만원', '만 2천원')도 떼고 봐요. 값이 가운데 있어도('3000원 2모') 같아요.
+    t = t.replace(/\s+(\d{3,7}|(?:\d{1,3}(?:,\d{3})+))\s*원(어치|에)?(?=\s|$)/, function (m0, n) { if (!tailPrice) tailPrice = toNumber(n); return ''; })
+      .replace(/\s+((?:\d{1,3}\s*[만천]|[일이삼사오육칠팔구]?[만천])(?:\s*(?:\d{1,4}|[일이삼사오육칠팔구]?)\s*[천백]?)?)\s*원(어치|에)?\s*$/, function (m0, w) { var won = parseWon(w + '원'); if (won && !tailPrice) tailPrice = won; return won ? '' : m0; });
     if ((m = t.match(/[,·]\s*(\d{1,3})\s*개\s*$/))) r.count = +m[1];
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
-    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*개\s*$/i))) r.count = +m[1];
+    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통)\s*$/i))) r.count = +m[1];
     // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
     else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|망|박스|포대)\s*$/i))) { r.count = +m[1]; r.countUnit = m[2]; }
     // '두부 2모 반' → 2.5
@@ -2856,12 +2894,36 @@
    * 주문목록 화면에서 복사한 글을 상품 줄 단위로 나눕니다.
    * 날짜 줄은 아래 상품들의 날짜가 되고, 가격·수량·옵션 줄은 바로 위 상품에 붙습니다.
    */
+  /** '오이 3개 2000원 상추 1봉 1500원'·'두부 2모 + 우유 1팩'처럼 [이름 양 값]이 되풀이되는 줄만 나눠요. 하나라도 어긋나면 null. */
+  function splitNameAmounts(line, presets, nonFood) {
+    var UNIT = '(?:개입|개|구|입|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|망|박스|kg|g|ml|L|l)';
+    var amtW = new RegExp('^(?:\\d+(?:\\.\\d+)?|한|두|세|네)' + UNIT + '$'), wonW = /^(?:\d{1,3}(?:,\d{3})+|\d{3,7}|\d*[만천]+(?:\d*[천백])?)원(?:어치|에)?$/;
+    var words = line.replace(/\s*[,，、]\s+|\s+[+&\/]\s+/g, ' ').replace(/(^|\s)(\d+(?:\.\d+)?|한|두|세|네)\s+(?=(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|망|박스|kg|g)(?:\s|$))/g, '$1$2').trim().split(/\s+/);
+    var isName = function (w) {
+      if (!/^[가-힣]+$/.test(w)) return false;
+      var pr = matchProduct(w, presets, nonFood);
+      return !!pr && (normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }));
+    };
+    var segs = [], cur = null;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (cur && (amtW.test(w) || wonW.test(w))) { cur.push(w); continue; }
+      if (cur && cur.length === 1 || !isName(w)) return null;
+      cur = [w]; segs.push(cur);
+    }
+    if (segs.length < 2 || cur.length === 1) return null;
+    return segs.map(function (x) { return x.join(' '); });
+  }
+
   /**
    * 손으로 친 목록 한 줄을 재료별로 나눕니다.
    * '대파 2, 두부, 우유 1L' → 쉼표로, '대파 두부 우유' → 낱말마다 재료 이름일 때만 띄어쓰기로.
    * 가격(15,900원)이 든 줄이나 상품명('국산콩 두부 300g')은 그대로 둡니다.
    */
   function splitTypedList(line, presets, nonFood) {
+    line = joinCompound(line);
+    var strict = splitNameAmounts(line, presets, nonFood);
+    if (strict) return strict;
     if (/원|₩/.test(line) || /\d,\d{3}/.test(line)) return [line];
     var parts;
     if (/[,，、]/.test(line)) {
