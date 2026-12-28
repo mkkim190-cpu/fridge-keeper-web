@@ -922,6 +922,9 @@
     return !(p && D.NO_FREEZE.indexOf(p.name) >= 0);
   }
 
+  /** '7개예요'·'2팩이에요'·'100g이에요' */
+  function isQty(q) { return q + (/[a-zA-Z]$/.test(q) ? '이에요.' : C.josa(q, '이에요.', '예요.')); }
+
   /** 말한 양만 옮길 때 몇 개를 옮길지: { all } | { use } | { ask } */
   function partOf(item, part) {
     var qty = Number(item.qty) || 0, iu = item.unit === '봉지' ? '봉' : item.unit || '';
@@ -951,7 +954,7 @@
     var plan = list.map(function (x) { return { x: x, p: partOf(x, part) }; });
     var bad = plan.filter(function (k) { return k.p.ask; })[0];
     if (bad) {
-      voiceSay('unknown', esc(bad.x.name) + C.josa(bad.x.name, '은', '는') + ' 지금 ' + C.formatQty(bad.x.qty, bad.x.unit) + '이에요. 그 단위로 다시 말해 주세요. 아직 아무것도 옮기지 않았어요. 예: “' + esc(bad.x.name) + ' ' + C.formatQty(/^(g|ml)$/.test(bad.x.unit) ? 100 : 1, bad.x.unit) + ' ' + verb + '”');
+      voiceSay('unknown', esc(bad.x.name) + C.josa(bad.x.name, '은', '는') + ' 지금 ' + isQty(C.formatQty(bad.x.qty, bad.x.unit)) + ' 그 단위로 다시 말해 주세요. 아직 아무것도 옮기지 않았어요. 예: “' + esc(bad.x.name) + ' ' + C.formatQty(/^(g|ml)$/.test(bad.x.unit) ? 100 : 1, bad.x.unit) + ' ' + verb + '”');
       return null;
     }
     return plan.map(function (k) { return { x: k.x, use: k.p.use || 0 }; });
@@ -3747,6 +3750,7 @@
           }
           // '두부 반 모 먹었어'인데 두부가 '모'로 적혀 있으면 남은 것의 반이 아니라 0.5모만 줄여요.
           if (cmd.half && cmd.halfUnit && unitOf(cmd.halfUnit) === unitOf(one.unit)) { cmd.half = false; cmd.amount = 0.5; cmd.amountUnit = one.unit; }
+          if (cmd.leftHalf && unitOf(cmd.leftHalf) === unitOf(one.unit) && Number(one.qty) > 0.5) { cmd.half = false; cmd.amount = Number(one.qty) - 0.5; cmd.amountUnit = one.unit; }
           var use = cmd.half ? Number(one.qty) / 2 : cmd.frac ? Math.round(Number(one.qty) * cmd.frac * 100) / 100 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);
@@ -3775,13 +3779,19 @@
         var its = [];
         names.forEach(function (nm) { var f = itemsByName(nm)[0]; if (f && its.indexOf(f) < 0) its.push(f); });
         var it = its[0] || null;
-        if (it && cmd.extendDays && its.length === 1) cmd.date = C.addDays(it.expiresAt && it.expiresAt > today ? it.expiresAt : today, cmd.extendDays);
+        if (it && cmd.clear) {
+          closeSheet(true);
+          var cn = its.map(function (x) { return x.name; }).join(', ');
+          commit(function () { state.items = state.items.map(function (x) { return its.indexOf(x) >= 0 ? Object.assign({}, x, { expiresAt: '' }) : x; }); }, { msg: '🎙️ ' + cn + ' 유통기한을 지웠어요.' });
+          return true;
+        }
+        if (it && cmd.extendDays && its.length === 1) cmd.date = C.addDays(it.expiresAt && (cmd.extendDays < 0 || it.expiresAt > today) ? it.expiresAt : today, cmd.extendDays);
         var newDate = {};
-        its.forEach(function (x) { newDate[x.id] = cmd.extendDays ? C.addDays(x.expiresAt && x.expiresAt > today ? x.expiresAt : today, cmd.extendDays) : cmd.date; });
+        its.forEach(function (x) { newDate[x.id] = cmd.extendDays ? C.addDays(x.expiresAt && (cmd.extendDays < 0 || x.expiresAt > today) ? x.expiresAt : today, cmd.extendDays) : cmd.date; });
         if (!it || (!cmd.date && !cmd.extendDays)) { voiceSay('unknown', '어느 재료의 기한을 언제로 할지 말해 주세요. 예: "두부 유통기한 내일까지"'); return false; }
         closeSheet(true);
         var expLabel = its.map(function (x) { return x.name; }).join(', ');
-        var expTail = cmd.extendDays && its.length > 1 ? ' ' + cmd.extendDays + '일씩 늘렸어요.' : ' ' + C.formatDate(newDate[it.id]) + C.josa(C.formatDate(newDate[it.id]), '으로', '로') + ' 바꿨어요.';
+        var expTail = cmd.extendDays && its.length > 1 ? ' ' + Math.abs(cmd.extendDays) + '일씩 ' + (cmd.extendDays < 0 ? '당겼어요.' : '늘렸어요.') : ' ' + C.formatDate(newDate[it.id]) + C.josa(C.formatDate(newDate[it.id]), '으로', '로') + ' 바꿨어요.';
         commit(function () {
           state.items = state.items.map(function (x) { return newDate[x.id] ? Object.assign({}, x, { expiresAt: newDate[x.id] }) : x; });
         }, { msg: '🎙️ ' + expLabel + ' 유통기한을' + expTail });
@@ -3831,6 +3841,25 @@
       case 'qty-set': {
         var qi = names.length ? itemsByName(names[0])[0] : null;
         if (!qi) { voiceSay('unknown', '어느 재료인지 못 찾았어요.'); return false; }
+        if (cmd.each) {
+          var qs = cmd.each.map(function (e) { return { x: itemsByName(e.name)[0], qty: e.qty, unit: e.unit }; }).filter(function (e) { return e.x; });
+          closeSheet(true);
+          commit(function () {
+            state.items = state.items.map(function (x) { var e = qs.filter(function (k) { return k.x.id === x.id; })[0]; return e ? Object.assign({}, x, { qty: e.qty, unit: e.unit || x.unit }) : x; });
+          }, { msg: '🎙️ ' + qs.map(function (e) { return e.x.name + ' ' + C.formatQty(e.qty, e.unit || e.x.unit); }).join(', ') + ' 남은 걸로 고쳤어요.' });
+          return true;
+        }
+        if (cmd.change) {
+          var had = Number(qi.qty) || 0, pt = partOf(Object.assign({}, qi, { qty: 1e9 }), cmd.change);
+          if (pt.ask) { voiceSay('unknown', esc(qi.name) + C.josa(qi.name, '은', '는') + ' 지금 ' + isQty(C.formatQty(had, qi.unit)) + ' 그 단위로 다시 말해 주세요. 아직 아무것도 바꾸지 않았어요.'); return false; }
+          var by = cmd.change.half ? had / 2 : pt.use, to = Math.round((had + cmd.sign * by) * 100) / 100;
+          // 다 빼는 거면 먹었는지 버렸는지 물어봐요.
+          if (to <= 0) return doVoice({ intent: 'item-remove', names: [qi.name], text: cmd.text });
+          closeSheet(true);
+          commit(function () { state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: to }) : x; }); },
+            { msg: '🎙️ ' + qi.name + ' ' + C.formatQty(by, qi.unit) + (cmd.sign < 0 ? ' 뺐어요. ' : ' 더했어요. ') + '이제 ' + C.formatQty(to, qi.unit) + ' 있어요.' });
+          return true;
+        }
         if (cmd.plus) cmd.qty = (Number(qi.qty) || 0) + cmd.plus;
         closeSheet(true);
         commit(function () {

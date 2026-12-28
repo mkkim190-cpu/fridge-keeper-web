@@ -1172,6 +1172,18 @@
     return w ? { amount: N[w[1]], unit: '' } : null;
   }
 
+  /** '계란 5개랑 감자 2개 남았어' → [{ name, qty, unit }] (양을 말한 재료만, '3개씩'은 모두에게). */
+  function remainOf(names, t) {
+    var list = names.map(function (n) { return { name: n, at: t.indexOf(n) }; }).filter(function (x) { return x.at >= 0; }).sort(function (a, b) { return a.at - b.at; });
+    var each = /씩/.test(t), last = null;
+    list.forEach(function (x, i) {
+      var seg = t.slice(x.at + x.name.length, i + 1 < list.length ? list[i + 1].at : t.length).trim().replace(/(이랑|랑|하고|와|과|,)$/, '');
+      x.part = voicePart(' ' + seg);
+      if (i === list.length - 1) last = x.part;
+    });
+    return list.map(function (x) { var p = x.part || (each ? last : null); return p && p.amount ? { name: x.name, qty: p.amount, unit: p.unit } : null; }).filter(Boolean);
+  }
+
   /** '계란이랑 감자 하나씩'·'양파, 당근 각각 3개' → 마지막에만 붙은 양을 모든 재료에 붙여요. */
   function shareEachAmount(lines, raw) {
     if (!/(씩|각각)(\s|$)/.test(raw)) return lines;
@@ -1531,7 +1543,15 @@
       // '이번 주에 계란 몇 개 먹었어'·'몇 개 썼어'는 묻는 말이에요 → 지우지 말고 지금 몇 개 있는지 알려 줘요.
       if (inItems.length && /몇\s*(개|번|봉지?|모|팩|병|알|캔|그램|g)?\s*(이나|나|를|씩)?\s*(먹었|썼|마셨|사용했)/.test(t)) return 'search';
       // '계란 1개 남기고 다 먹었어' → 그만큼 남은 걸로 바꾸기
-      if (inItems.length === 1 && /(\d+|한|두|세|네|하나|둘|셋|넷)\s*(개|모|봉지?|팩|병|알|캔|g|그램)?\s*(만\s*)?남기고\s*(다|전부|나머지)?\s*(먹었|썼|마셨|버렸)/.test(t)) return 'qty-set';
+      if (inItems.length === 1 && /(\d+|한|두|세|네|하나|둘|셋|넷)\s*(개|모|봉지?|팩|병|알|캔|g|그램)?\s*(만\s*)?(남기고|빼고)\s*(다|전부|나머지)?\s*(먹었|썼|마셨|버렸)/.test(t)) return 'qty-set';
+      var elsewhere = /(장보기|장바구니|카트|쇼핑|레시피|식단|가계부|예산|타이머|[0-9만천]\s*원)/.test(t), exp0 = /(기한|유통|소비\s*기한|날짜|\d\s*일)/.test(t);
+      // '계란 2개 빼 줘'·'수량 하나 줄여 줘'·'하나 늘려 줘' → 그만큼만 빼거나 더하기
+      if (inItems.length === 1 && !elsewhere && !exp0 && !/잘못/.test(t) && voicePart(t) && /(빼|줄여|줄이|늘려|늘리|올려)\s*(줘|주세요|줄래|봐|기)?\s*[.!~]*$/.test(t)) return 'qty-adj';
+      // '계란 5개랑 감자 2개 남았어'·'3개씩 남았어' → 재료마다
+      if (inItems.length && !elsewhere && !exp0 && /(남았어|남음|남았다|남았네|남아\s*있어)\s*[.!~]*$/.test(t) && !/(얼마|몇|먹|썼|버렸)/.test(t) && inItems.length > 1 && remainOf(inItems, t).length > 1) return 'qty-each';
+      // '두부 기한 없애 줘'
+      if (inItems.length && /기한\s*(을|은|좀)?\s*(없애|지워|삭제|빼)\s*(줘|주세요|줄래)?\s*[.!~]*$/.test(t)) return 'expiry';
+      if (!inItems.length && !inShop.length && /^(아까|방금)\s*(그거|그것|그건|한\s*말|말한\s*거)\s*(좀\s*)?(취소|되돌려|되돌리|물러|없던)/.test(t)) return 'undo';
       if (inShop.length && /(장바구니|카트)\s*에\s*(담았|넣었|담음|넣음)/.test(t) && !/[?？]/.test(t)) return 'shop-done';
       // '대파 샀는데 모레까지야'·'양파 사 왔어 유통기한 3일' → 넣기(기한 말을 묻는 말로 듣던 것)
       if ((inPresets.length || inItems.length) && /(샀|사\s*왔|사왔|사\s*옴)/.test(t) && /(까지|기한|(일주일|하루|이틀|사흘|열흘|보름|한\s*달|[0-9]+\s*일)\s*(정도\s*)?(가(\s|$)|간대|간다))/.test(t) && !/[?？]|(언제|몇|얼마|뭐|어디|버렸|먹었|썼|장보기|레시피)/.test(t)) return 'add';
@@ -2125,6 +2145,9 @@
             var geunM = tq.match(/(^|\s)([0-9]+(?:\.[0-9]+)?|한|두|세|네|반)\s*근(\s|$)/), kgM = tq.match(/([0-9]+(?:\.[0-9]+)?)\s*(키로|킬로|kg)/i);
             var cm = geunM || kgM ? null : tq.match(/([0-9]+(?:\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
             // '두부 반 모'·'반 개'·'반 봉지' → 한 개의 반(0.5)이에요. 단위 없이 '반 먹었어'는 남은 것의 반.
+            // '두부 반 모 남았어' → 0.5모만 남게(나머지를 먹은 것)
+            var leftU = tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)\s*(만|이|가)?\s*(남았|남음|남겨|남아)/);
+            if (leftU) extra.leftHalf = leftU[2];
             var halfU = geunM || kgM || cm || /남았|남음|남겨/.test(tq) ? null : tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)(\s|$)/);
             if (halfU) { extra.half = true; extra.halfUnit = halfU[2]; }
             else
@@ -2281,6 +2304,11 @@
         }
         case 'item-ask':
           return out('item-ask', Object.assign(extra, { names: (inItems.length ? inItems : inPresets).slice(0, 1), ask: /(얼려|얼릴|냉동해도|냉동할까)/.test(t) ? 'freeze' : /(기한|날짜)\s*(이|은|도)?\s*(지났|넘었|지난)/.test(t) ? 'expired' : /(곰팡|냄새\s*(가\s*)?(이상|나|고약|시큼)|맛이?\s*(이상|시큼|써)|끈적|물러|색이?\s*(변|이상))/.test(t) ? 'spoiled' : /(어디|보관|(상온|실온|밖|냉장고|냉장실|베란다)에\s*(둬도|놔도|두어도))/.test(t) ? 'where' : /(몇\s*(개|봉|병|팩|단|모|통|알|장)?\s*(남았|있|먹었|썼|마셨)|얼마나\s*있|얼마\s*남았)/.test(t) ? 'qty' : /(언제까지|기한\s*(이\s*)?언제|며칠|얼마나\s*남았)/.test(t) ? 'until' : 'keep' }));
+        case 'qty-adj':
+          return out('qty-set', Object.assign(extra, { names: inItems.slice(0, 1), change: voicePart(t), sign: /(늘려|늘리|올려)/.test(t) ? 1 : -1 }));
+        case 'qty-each':
+          var rem = remainOf(inItems, t);
+          return out('qty-set', Object.assign(extra, { names: rem.map(function (x) { return x.name; }), each: rem }));
         case 'qty-set': {
           var KQ = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 };
           var qm = t.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|g|그램|kg|ml|장|알|줄)/);
@@ -2307,6 +2335,11 @@
           return out('plan-set', Object.assign(extra, { recipeId: (ctx.recipes || []).filter(function (r) { return r.name === inRecipes[0]; })[0].id, name: inRecipes[0],
             day: voiceDay(t, ctx.today), meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : /저녁/.test(t) ? 'dinner' : null }));
         case 'expiry':
+          if (/기한\s*(을|은|좀)?\s*(없애|지워|삭제|빼)/.test(t)) return out('expiry', Object.assign(extra, { names: inItems.slice(), clear: true }));
+          if (/(줄여|앞당겨|당겨)/.test(t) && /(하루|이틀|사흘|나흘|일주일|\d+\s*일(?!\s*(로|까지)))/.test(t)) {
+            var cut = /이틀/.test(t) ? 2 : /사흘/.test(t) ? 3 : /나흘/.test(t) ? 4 : /하루/.test(t) ? 1 : /일주일/.test(t) ? 7 : Number(t.match(/(\d+)\s*일/)[1]);
+            return out('expiry', Object.assign(extra, { names: inItems.slice().sort(function (x, y) { return t.indexOf(x) - t.indexOf(y); }), extendDays: -cut }));
+          }
           if (/(늘려|연장|미뤄|더\s*(줘|해))/.test(t)) {
             var ext = /이틀/.test(t) ? 2 : /사흘/.test(t) ? 3 : /하루/.test(t) ? 1 : /일주일/.test(t) ? 7 : Number((t.match(/(\d+)\s*일/) || [])[1]) || 1;
             return out('expiry', Object.assign(extra, { names: inItems.slice().sort(function (x, y) { return t.indexOf(x) - t.indexOf(y); }), extendDays: ext }));
