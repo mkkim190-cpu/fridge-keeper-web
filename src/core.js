@@ -1484,7 +1484,49 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+  function parseVoiceCommand(text, ctx) {
+    var tidy = tidyBuy(text, ctx || {}), r = parseVoiceTidy(tidy, ctx);
+    if (r && tidy !== text && r.text === tidy) r.text = text;
+    return r;
+  }
+
+  /**
+   * 사거나 사야 한다는 말에 붙는 군말('꼭'·'싸길래'·'인터넷으로'·'드디어')을 떼고 말끝을 고르게 해요.
+   * 안 떼면 '두부 꼭'이나 '두부 싸길래'라는 재료가 생겨요.
+   */
+  function tidyBuy(text, ctx) {
+    var t = String(text || ''), s0 = t.replace(/\s+/g, ' ').trim();
+    if (!s0 || /[?？]\s*$/.test(s0) || s0.length > 60 || /\n/.test(t) || /(^|\s)(뭐|뭘|무엇|무슨|얼마|언제|어디|누가|몇|왜|어떤|아무)/.test(s0)) return text;
+    var s = s0, END = '(?=[\\s.!~]*$)';
+    // 말끝
+    s = s.replace(new RegExp('(?:사|사다|쟁여|채워)\\s*(?:놨|놓았|뒀|두었)(?:어|다|음|어요|습니다)' + END), '샀어')
+      .replace(new RegExp('\\s(?:배송이?|택배로|택배가?|배달이?|배달로)\\s*(?:왔|도착했)(?:어|다|음|네|어요)' + END), ' 샀어')
+      .replace(new RegExp('\\s받아\\s*왔(?:어|다|음|어요)' + END), ' 샀어')
+      .replace(new RegExp('\\s(?:주문해야|시켜야|구해야|사다\\s*놔야|사\\s*놓아야)\\s*(?:해|돼|겠다|겠어|하는데|되는데|지)(?:요)?' + END), ' 사야 해')
+      .replace(new RegExp('\\s(?:좀\\s*)?사\\s*(?:오래|오라고\\s*(?:해\\s*줘|했어|하네|하셨어|전해\\s*줘))(?:요)?' + END), ' 사야 해')
+      .replace(new RegExp('\\s(?:까먹지|잊지|잊어버리지|깜빡하지)\\s*(?:말고|않고)\\s*(?:꼭\\s*)?사(?:\\s*와|자)?(?:\\s*줘)?' + END), ' 사야 해')
+      .replace(new RegExp('\\s사서\\s*(?:가야|와야|들어가야)\\s*(?:해|돼)(?:요)?' + END), ' 사야 해')
+      .replace(new RegExp('\\s(?:살|장볼|장\\s*볼)?\\s*목록에\\s*(?:올려|적어|써)\\s*(?:줘|놔|둬)(?:요)?' + END), ' 장보기에 넣어 줘')
+      .replace(new RegExp('(\\s)샀는데\\s+(?:너무\\s*|좀\\s*|진짜\\s*|엄청\\s*)?(?:비싸|비쌌|싸|쌌|맛있|맛없|싱싱|좋|크|작|괜찮)\\S*(?:\\s*(?:보여|보이더라|보이네|같아))?' + END), '$1샀어');
+    var buy = /(샀|사\s*왔|구매했|주문했|시켰)(어|다|음|네|어요|습니다|지)[\s.!~]*$/.test(s), need = /(사야|사\s*와야|필요)\s*\S*(\s*\S+)?[\s.!~]*$|사\s*와(\s*줘)?[\s.!~]*$|사다\s*줘[\s.!~]*$/.test(s);
+    if (!buy && !need) return s === s0 ? text : s;
+    var known = {};
+    (ctx.presets || []).forEach(function (p) { presetKeys(p).forEach(function (k) { known[k] = 1; }); });
+    (ctx.items || []).forEach(function (it) { known[normalize(it.name)] = 1; });
+    var V = '(?=\\s*(?:\\S+\\s+){0,2}(?:샀|사\\s*왔|구매했|주문했|시켰|사야|사\\s*와|사다|필요))';
+    s = s.replace(/^(?:드디어|결국|마침내|그냥|일단|이번에|아 맞다|맞다|참)\s+(?=\S+\s+\S)/, '')
+      .replace(/^(?:이따가?\s*)?(?:집에\s*)?(?:올|갈|들어올)\s*때\s+(?=\S+\s+\S)/, '')
+      .replace(new RegExp('\\s(?:너무\\s*|엄청\\s*)?(?:싸길래|싸서|비싸도|비싸게|비싸지만|비싼데|맛있어\\s*보여서|맛있어\\s*보이길래|좋아\\s*보여서|싱싱하길래|싱싱해서|먹고\\s*싶어서|생각나서)' + V), '')
+      .replace(new RegExp('\\s(?:인터넷|온라인|유기농|국산|수입산|떨이|덤|행사|대용량|소포장|낱개|묶음|냉장)으?로' + V), '')
+      .replace(new RegExp('\\s(?:제일\\s*|가장\\s*|좀\\s*|더\\s*)?(?:싼|비싼|큰|작은|좋은|싱싱한|신선한|맛있는|새)\\s*(?:걸로|거로|것으로|놈으로|거|것|걸|놈)' + V), '')
+      .replace(new RegExp('\\s(?:꼭|반드시|무조건|진짜|빨리|얼른|넉넉히|넉넉하게|잔뜩|많이많이|(?:잊지|까먹지|깜빡하지)\\s*(?:말고|않고)|(?:세일|할인|행사)하면|(?:집에\\s*)?없으니까|없어서|떨어져서|다\\s*먹어서|급하게|급해서)' + V), '')
+      .replace(new RegExp('(?:이랑|랑|하고|와|과)\\s*(?:다른|이것저것|여러\\s*가지)\\s*(?:거|것|걸|재료)?(?:도|들)?' + V), '')
+      // '마카롱도 샀어' → 마카롱(포도처럼 '도'로 끝나는 이름은 그대로)
+      .replace(/(^|\s)([가-힣]{2,9})도(?=\s+(?:샀|사\s*왔|사야|필요))/, function (m, a, n) { return known[normalize(n + '도')] || known[normalize(n)] || /포$/.test(n) ? m : a + n; });
+    return s === s0 ? text : s;
+  }
+
+  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -3228,6 +3270,13 @@
     // '두부 다 먹었는데 또 샀어' → 먹고, 새로 넣기
     var again = /^(.+?)\s+(?:다\s*)?(먹었|마셨|썼|버렸)(?:는데|고|어서|지만)\s+(?:또|다시|새로)\s*(?:하나\s*)?(?:샀|사\s*왔)(?:어|다|음|어요|습니다)?[\s.!~]*$/.exec(t);
     if (again && foodList(again[1], ctx || {})) return [again[1] + ' 다 ' + again[2] + '어', again[1] + ' 샀어'];
+    t = tidyBuy(t, ctx || {});
+    // '두부 사야 해 그리고 우유도' → 뒤에 이름만 있으면 앞말과 같은 뜻이에요.
+    var more = /^(\S.*?)\s*(샀어|사\s*왔어|사야\s*(?:해|돼)|버렸어|먹었어|담아\s*줘|넣어\s*줘)(?:요)?[,.]?\s+(?:그리고|또|아\s*그리고|아\s*맞다|참)\s+(.+?)(?:도|이랑|랑)?(?:요)?[\s.!~]*$/.exec(t);
+    if (more && foodList(more[3].replace(/도(?=\s|$)/g, ''), ctx || {})) return splitVoice(more[1] + ' ' + more[2], ctx).concat(splitVoice(foodList(more[3].replace(/도(?=\s|$)/g, ''), ctx || {}).join(', ') + (/장보기|장바구니/.test(more[1]) ? ' 장보기에 ' : ' ') + more[2], ctx));
+    // '바나나 두 개 샀는데 하나는 얼렸어' → 하나는 냉장, 하나는 냉동
+    var half = /^(\S+)\s+(두|세|네|다섯|[2-5])\s*(개|봉지?|팩|모|통|병|마리|단)\s*샀는데\s+(?:하나는|한\s*\S+는|나머지\s*하나는)\s+(?:얼렸|냉동했|냉동실에\s*넣었)(?:어|다|음|어요)[\s.!~]*$/.exec(t);
+    if (half) { var hn = { '두': 2, '세': 3, '네': 4, '다섯': 5 }[half[2]] || Number(half[2]); return [half[1] + ' ' + (hn - 1) + half[3] + ' 샀어', half[1] + ' 1' + half[3] + ' 냉동실에 넣어 줘']; }
     t = untangle(t, ctx);
     if (/\n/.test(t)) return t.split('\n');
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
