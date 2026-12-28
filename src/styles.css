@@ -1123,6 +1123,8 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .sheet-head h2 { font-size: 1.375rem; }
 .sheet-foot { border-top: 0; }
 .sheet .stack, .sheet .setting, .sheet .howto, .sheet .cand, .sheet .cook-row, .sheet .pick-row, .sheet .status-card { background: var(--surface-2); }
+/* 카드 안 입력 칸이 카드와 같은 색이면 칸인지 안 보여요. */
+.sheet .cand .input { background-color: var(--surface); }
 .toast { border-radius: 14px; background: #333D4B; color: #fff; border: 0; }
 
 @media (prefers-reduced-motion: reduce) { .hero-face .eyes { animation: none; } }
@@ -1628,6 +1630,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 재료 줄 설명('냉장 1팩, 12.13 산')이 조각 단위로만 줄바꿈되게 */
 .item-meta .mp { white-space: nowrap; }
+/* 긴 메모는 두 줄까지만(전체는 눌러서 봐요). 안 접으면 목록 전체가 옆으로 밀려요. */
+.item-meta .mp-long { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 /* 내리는 동안 줄어드는 '재료 넣기' 버튼 */
 .fab .fab-label { display: inline-block; max-width: 8em; overflow: hidden; white-space: nowrap; transition: max-width .2s ease, opacity .15s ease; }
