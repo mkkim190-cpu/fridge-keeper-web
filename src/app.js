@@ -3609,6 +3609,7 @@
   }
   function dayWord(day) {
     var dw = '일월화수목금토'.charAt(new Date(C.addDays(today, day) + 'T00:00:00').getDay()) + '요일';
+    if (day >= 14 || day < -6) return C.formatDate(C.addDays(today, day)); // 먼 날은 날짜로
     if (day >= 7) return '다음 주 ' + dw;
     if (day < 0) return '이번 주 ' + dw;
     if (day > 2) return '이번 ' + dw;
@@ -4459,7 +4460,8 @@
         var mon = today.slice(0, 7);
         var prevMon = C.addDays(mon + '-01', -1).slice(0, 7);
         var spent, label;
-        if (cmd.period === 'day') { label = '오늘'; spent = sumF(function (d) { return d === today; }); }
+        if (cmd.month) { label = cmd.month.label; spent = sumF(function (d) { return d.slice(0, 7) === cmd.month.ym; }); }
+        else if (cmd.period === 'day') { label = '오늘'; spent = sumF(function (d) { return d === today; }); }
         else if (cmd.period === 'week') { var ws = C.weekStart(today); label = '이번 주'; spent = sumF(function (d) { return d >= ws && d <= today; }); }
         else if (cmd.period === 'lastweek') { var lws = C.addDays(C.weekStart(today), -7), lwe = C.addDays(C.weekStart(today), -1); label = '지난주'; spent = sumF(function (d) { return d >= lws && d <= lwe; }); }
         else if (cmd.period === 'yesterday') { var yd = C.addDays(today, -1); label = '어제'; spent = sumF(function (d) { return d === yd; }); }
@@ -4477,7 +4479,7 @@
         else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
         else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
         var line = spent ? label + ' 식비로 ' + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
-        if (cmd.period === 'month' && budget()) {
+        if (cmd.period === 'month' && !cmd.month && budget()) {
           var bs = budgetNow();
           line += bs.over ? ' 예산을 ' + won(-bs.left) + ' 넘었어요.' : ' 남은 돈은 ' + won(bs.left) + ', 하루 ' + won(bs.perDay) + '씩 쓰면 돼요.';
         } else if (cmd.left && !budget()) line += ' 한 달 식비를 정하면 남은 돈도 알려 드려요.';
@@ -4696,8 +4698,8 @@
       }
       case 'waste-ask': {
         var wFrom = cmd.period === 'week' ? C.addDays(today, -6) : today.slice(0, 8) + '01';
-        var wl = state.history.filter(function (h) { return h.action === 'wasted' && typeof h.at === 'string' && h.at >= wFrom && h.at <= today; });
-        var wWhen = cmd.period === 'week' ? '이번 주' : '이번 달';
+        var wl = state.history.filter(function (h) { return h.action === 'wasted' && typeof h.at === 'string' && (cmd.month ? h.at.slice(0, 7) === cmd.month.ym : h.at >= wFrom && h.at <= today); });
+        var wWhen = cmd.month ? cmd.month.label : cmd.period === 'week' ? '이번 주' : '이번 달';
         if (!wl.length) { voiceSay('answer', '🌱 ' + wWhen + '에는 버린 재료가 없어요. 잘하고 있어요!', { say: wWhen + '에는 버린 재료가 없어요.' }); return true; }
         var wc = {};
         wl.forEach(function (h) { wc[h.name] = (wc[h.name] || 0) + 1; });
@@ -4710,12 +4712,12 @@
       }
       case 'summary': {
         var from = cmd.period === 'month' ? today.slice(0, 8) + '01' : C.addDays(today, -6);
-        var inP = function (d) { return typeof d === 'string' && d >= from && d <= today; };
+        var inP = function (d) { return typeof d === 'string' && (cmd.month ? d.slice(0, 7) === cmd.month.ym : d >= from && d <= today); };
         var ate = state.history.filter(function (h) { return h.action === 'consumed' && inP(h.at); }).length;
         var threw = state.history.filter(function (h) { return h.action === 'wasted' && inP(h.at); }).length;
         var cookedN = state.cooked.filter(function (c) { return inP(c.at); }).length;
         var spentN = state.purchases.reduce(function (a, p) { return p && p.price > 0 && inP(p.at) ? a + p.price : a; }, 0);
-        var lbl = cmd.period === 'month' ? '이번 달' : '최근 일주일';
+        var lbl = cmd.month ? cmd.month.label : cmd.period === 'month' ? '이번 달' : '최근 일주일';
         var mood = !ate && !threw ? '🐣' : threw === 0 ? '🌟' : threw <= ate / 4 ? '😊' : '🥲';
         var line = lbl + ' 동안 재료 ' + ate + '개를 먹고 ' + threw + '개를 버렸어요. 요리 ' + cookedN + '번, 식비 ' + won(spentN) + '.' +
           (threw === 0 && ate ? ' 하나도 안 버렸어요, 최고예요!' : threw > ate / 4 ? ' 기한 알림을 자주 보면 덜 버릴 수 있어요.' : '');
