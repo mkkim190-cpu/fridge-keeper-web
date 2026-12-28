@@ -3078,7 +3078,7 @@
       l = l.replace(/(https?:\/\/|www\.)\S+/gi, ' ')
         .replace(/^\s*(쿠팡|G마켓|지마켓|옥션|11번가|토스쇼핑|토스)\s*[-:|]\s+/i, '')
         .replace(/\s+/g, ' ').trim();
-      if (l) lines.push.apply(lines, splitTypedList(l, opts.presets, opts.nonFood));
+      if (l) lines.push.apply(lines, /⏳/.test(l) ? [l] : splitTypedList(l, opts.presets, opts.nonFood));
     });
     var rows = [];
     var date = null;
@@ -3087,6 +3087,13 @@
     lines.forEach(function (raw) {
       var line = raw.slice(0, 200);
       var m;
+      var till = /\s*⏳(\d{4}-\d{2}-\d{2})$/.exec(line);
+      if (till) {
+        line = line.slice(0, till.index);
+        if (line) rows.push(cur = { title: line, count: 0, price: null, date: date, expiresAt: till[1] });
+        else if (cur) cur.expiresAt = till[1];
+        return;
+      }
       var d = parseDateIn(line, today);
       if (d) { date = d; pending = false; return; }
       if (IN_TRANSIT.test(line)) { pending = true; return; }
@@ -3323,9 +3330,10 @@
    * 메모·메신저에서 붙여 넣은 줄의 기호를 정리해요: '두부/2모/3000원'·'1. 두부 (2모)'·'두부2 우유1'·'두부·우유·계란'.
    * 줄 전체가 재료 이름·양·값일 때만 바꾸고, 하나라도 모르는 말이 있으면(상품명 등) 그대로 둬요.
    */
-  function tidyLine(line, presets, nonFood) {
+  function tidyLine(line, presets, nonFood, strict) {
+    var asIs = strict ? null : line;
     var U = '(?:개입|개|구|입|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|망|박스|줄|장|근|kg|g|ml|L|l)';
-    if (!line || line.length > 120 || !/[가-힣]/.test(line) || /\d\s*\/\s*\d/.test(line)) return line;
+    if (!line || line.length > 120 || !/[가-힣]/.test(line) || /\d\s*\/\s*\d/.test(line)) return asIs;
     var s = line.replace(/^\s*(?:\[[^\]]{1,12}\]\s*)?\[?(?:오전|오후)\s*\d{1,2}:\d{2}\]?\s*/, '')
       .replace(/^\s*(?:\[\s*[xXvV]?\s*\]|\(?\d{1,2}[.)](?=\s|[가-힣])|[①-⑳]|[-–•·*▪◦●○☐☑☒□■✔✓✅]\uFE0F?)\s*/, '');
     var who = /^([가-힣]{2,5})\s*:\s*(?=\S+\s*\S)/.exec(s);
@@ -3343,23 +3351,49 @@
     for (var i = 0; i < words.length; i++) {
       var w = words[i], pr;
       if (w === ';') { sep = true; continue; }
-      if (cur && won.test(w)) { if (cur.won) return line; cur.won = w; continue; }
-      if (cur && amt.test(w)) { if (cur.amt.length >= 2) return line; cur.amt.push(w.replace(/^(한|두|세|네|다섯|열)/, function (k) { return { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '열': 10 }[k]; })); continue; }
+      if (cur && won.test(w)) { if (cur.won) return asIs; cur.won = w; continue; }
+      if (cur && amt.test(w)) { if (cur.amt.length >= 2) return asIs; cur.amt.push(w.replace(/^(한|두|세|네|다섯|열)/, function (k) { return { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '열': 10 }[k]; })); continue; }
       if (cur && /^\d+$/.test(w)) {
         if (+w >= 1000 && !cur.won) { cur.won = w + '원'; continue; }
-        if (+w < 1 || +w >= 100 || cur.bare) return line;
+        if (+w < 1 || +w >= 100 || cur.bare) return asIs;
         cur.bare = true;
         cur.amt.push(w + (cur.amt.length ? '개' : /^(g|kg|ml|L)$/.test(cur.unit) ? '팩' : cur.unit)); continue;
       }
       // '우유 식빵 400g'은 상품 하나일 수 있어요. 구분 기호도 양도 없이 이름이 이어지면 그대로 둬요.
-      if (!/^[가-힣]+$/.test(w) || (cur && !cur.amt.length && !cur.won && !sep)) return line;
+      if (!/^[가-힣]+$/.test(w) || (cur && !cur.amt.length && !cur.won && !sep)) return asIs;
       sep = false;
       pr = matchProduct(w, presets, nonFood);
-      if (!pr || !(normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }) || keptName(pr, w) === w)) return line;
+      if (!pr || !(normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }) || keptName(pr, w) === w)) return asIs;
       cur = { name: w, amt: [], unit: pr.unit || '개' }; segs.push(cur);
     }
-    if (!segs.length) return line;
+    if (!segs.length) return asIs;
     return segs.map(function (x) { return [x.name].concat(x.amt, x.won || []).join(' '); }).join('\n');
+  }
+
+  var EXP_DATE = '(?:(?:20)?\\d{2}\\s*[.\\-/년]\\s*\\d{1,2}\\s*[.\\-/월]\\s*\\d{1,2}\\s*(?:일|\\.(?!\\d))?|\\d{1,2}\\s*월\\s*\\d{1,2}\\s*일|\\d{1,2}[./]\\d{1,2})(?:\\s*\\([월화수목금토일]\\))?';
+  var EXP_WORD = '(?:오늘|내일|모레|글피|(?:(?:이번|다음|담)\\s*주\\s*)?[월화수목금토일]요일|(?:이번|다음|담)\\s*주|일주일|열흘|보름|한\\s*달)';
+  var EXP_KEY = new RegExp('[(\\[]?\\s*(?:유통\\s*기한|소비\\s*기한|기한)\\s*(?:은|는|이)?\\s*[:~]?\\s*(' + EXP_DATE + '|' + EXP_WORD + ')\\s*(?:까지)?\\s*[)\\]]?');
+  var EXP_TILL = new RegExp('[(\\[]?\\s*(?:~\\s*(' + EXP_DATE + ')\\s*(?:까지)?|(?:^|\\s)(' + EXP_DATE + '|' + EXP_WORD + ')\\s*까지)\\s*[)\\]]?\\s*$');
+  function expiryDate(text, today) {
+    var m = /^(?:20)?(\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/.exec(text);
+    if (m) { var d = '20' + m[1] + '-' + pad(Number(m[2])) + '-' + pad(Number(m[3])); return isISODate(d) ? d : null; }
+    return parseSpokenDate(text + '까지', today);
+  }
+  /**
+   * '우유 1팩 1/5까지'·'두부 (유통기한 27.1.5)'처럼 줄에 함께 적은 기한을 떼어 '⏳날짜'로 붙여요.
+   * '12/31까지 특가'·'내일까지 도착' 같은 안내는 나머지가 재료 이름이 아니라 건드리지 않아요.
+   */
+  function markExpiry(line, opts) {
+    if (!opts.today || !line || line.length > 120) return null;
+    var key = EXP_KEY.exec(line), m = key || EXP_TILL.exec(line.replace(/[\s!.]+$/, ''));
+    if (!m) return null;
+    var d = expiryDate(m[1] || m[2], opts.today);
+    if (!d) return null;
+    var rest = line.replace(m[0], ' ').replace(/\s+/g, ' ').replace(/[\s,·\/|-]+$/, '').trim();
+    if (!rest) return key ? '⏳' + d : null;
+    var tidy = tidyLine(rest, opts.presets, opts.nonFood, true);
+    if (tidy === null && key && !/(이후|이상|이내|남은|제품|상품|발송)/.test(rest) && matchProduct(rest, opts.presets, opts.nonFood)) tidy = rest;
+    return tidy === null ? null : tidy + ' ⏳' + d;
   }
 
   function parseAnyText(text, opts) {
@@ -3367,7 +3401,7 @@
       var r = parseReceiptText(text, opts);
       if (r.rows.length) return r;
     }
-    if (opts && opts.presets) text = String(text || '').split('\n').map(function (l) { return tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
+    if (opts && opts.presets) text = String(text || '').split('\n').map(function (l) { return markExpiry(l, opts) || tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
     return parsePurchaseText(text, opts);
   }
 
@@ -3426,7 +3460,7 @@
       if (inList[key]) return;
       inList[key] = true;
       var price = row.price !== undefined && row.price !== null && Number(row.price) > 0 ? Math.round(Number(row.price)) : q.price;
-      var expiresAt = addDays(date, presetShelfDays(preset, location));
+      var expiresAt = isISODate(row.expiresAt) ? row.expiresAt : addDays(date, presetShelfDays(preset, location));
       var duplicate = !!seen[key];
       var stale = expiresAt < today;
       items.push({
