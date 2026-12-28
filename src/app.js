@@ -859,7 +859,7 @@
   function renderAvoidSetting() {
     var av = state.settings.avoid;
     var sug = AVOID_SUGGEST.filter(function (a) { return av.indexOf(a) < 0; }).slice(0, 8);
-    return '<div class="stack avoid"><h3>못 먹는 재료' + infoTip('알레르기가 있거나 싫어하는 재료를 넣으면, 그 재료가 들어간 요리는 레시피 추천·식단 짜기·AI 셰프에서 빠져요. 냉장고 재료는 그대로 둬요.') + '</h3>' +
+    return '<div class="stack avoid"><h3>못 먹는 재료' + infoTip('알레르기가 있거나 싫어하는 재료를 넣으면, 그 재료가 들어간 요리는 레시피 추천·식단 짜기·AI 셰프에서 빠져요. 밀가루는 빵·면·간장, 우유는 버터·치즈처럼 그 재료로 만든 것도 함께 빼요. 냉장고 재료는 그대로 둬요. 가공식품은 제품마다 달라서, 알레르기가 있으면 포장의 표시를 꼭 확인해 주세요. "새우 알레르기 있어"처럼 말해도 돼요.') + '</h3>' +
       (av.length ? '<div class="chips wrap" aria-label="못 먹는 재료">' + av.map(function (a) {
         return '<button type="button" class="chip avoid-chip" data-action="avoid-remove" data-value="' + esc(a) + '" aria-label="' + esc(a) + ' 빼기">🚫 ' + esc(a) + ' <span aria-hidden="true">✕</span></button>';
       }).join('') + '</div>' : '') +
@@ -871,7 +871,7 @@
       }).join('') + '</div>' : '') + '</div>';
   }
 
-  function addAvoid(text) {
+  function addAvoid(text, quiet) {
     var names = String(text || '').split(/[,，、\s]+/).map(function (x) { return x.trim().slice(0, 20); }).filter(Boolean);
     if (!names.length) return;
     var added = names.filter(function (n) { return state.settings.avoid.indexOf(n) < 0; });
@@ -882,6 +882,7 @@
       var swapped = swapAvoidedPlanDays(); // 토스트 글은 바꾼 뒤에 정해요(commit이 이 뒤에 읽어요).
       toast.msg = added.join(', ') + C.josa(added[added.length - 1], '이', '가') + ' 든 요리는 추천에서 뺄게요.' + (swapped ? ' 식단 ' + swapped + '끼도 바꿨어요.' : '');
     }, toast);
+    if (quiet) return;
     renderSheet();
     focusLater('avoid-input');
   }
@@ -3528,6 +3529,7 @@
       recipes: okRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
       learned: voiceData().learned,
+      avoid: state.settings.avoid,
       today: today,
       // 2분 안에 이어 말하면 앞에서 말한 재료로 알아들어요('그거 다 먹었어').
       fridges: state.fridges.map(function (f) { return f.name; }),
@@ -4047,6 +4049,23 @@
         if (cmd.on === isFav(cmd.name)) { voiceSay('answer', esc(cmd.name) + C.josa(cmd.name, '은', '는') + (cmd.on ? ' 이미 즐겨찾기에 있어요.' : ' 즐겨찾기에 없어요.')); return true; }
         closeSheet(true);
         setFav(cmd.name, cmd.on);
+        return true;
+      }
+      case 'avoid-ask': {
+        var avs = state.settings.avoid;
+        voiceSay('answer', avs.length ? '🚫 못 먹는 재료는 <strong>' + avs.map(esc).join(', ') + '</strong>' + C.josa(avs[avs.length - 1], '이에요', '예요') + '. 이 재료가 든 요리는 추천하지 않아요.'
+          : '아직 넣어 둔 못 먹는 재료가 없어요. "새우 알레르기 있어"나 "나 오이 못 먹어"라고 말해 주세요.');
+        return true;
+      }
+      case 'avoid': {
+        var avHad = cmd.names.filter(function (n) { return state.settings.avoid.indexOf(n) >= 0; });
+        if (cmd.on ? avHad.length === cmd.names.length : !avHad.length) {
+          voiceSay('answer', esc(cmd.names.join(', ')) + C.josa(cmd.names[cmd.names.length - 1], '은', '는') + (cmd.on ? ' 이미 못 먹는 재료에 있어요.' : ' 못 먹는 재료에 없어요.'));
+          return true;
+        }
+        closeSheet(true);
+        if (cmd.on) addAvoid(cmd.names.join(','), true);
+        else commit(function () { state.settings.avoid = state.settings.avoid.filter(function (a) { return avHad.indexOf(a) < 0; }); }, { msg: avHad.join(', ') + C.josa(avHad[avHad.length - 1], '이', '가') + ' 든 요리도 다시 추천할게요.' });
         return true;
       }
       case 'fav-list': {

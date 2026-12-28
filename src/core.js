@@ -481,6 +481,37 @@
    *         fixed: {날짜: 레시피 id 또는 null(비운 날)}, skip: {날짜: [뺄 레시피 id]} }
    * 반환: { days: [{date, recipeId}], unusedUrgent: [식단에 못 들어간 임박 재료] }
    */
+  // 못 먹는 재료 묶음: 이름은 달라도 그 재료로 만든 것(밀가루 → 빵·면, 대두 → 두부·간장). 알레르기를 생각해 넉넉히 잡아요.
+  var FISH = '생선|고등어|연어|참치|어묵|멸치|명란|갈치|조기|동태|명태|대구|가자미|장어|황태|북어|액젓';
+  var SHELLFISH = '조개|바지락|홍합|굴|전복|가리비|꼬막|모시조개|재첩|굴소스';
+  var CRUSTACEAN = '새우|꽃게|대게|홍게|게살|맛살|크래미|랍스터|가재';
+  var NUTS = '견과|땅콩|아몬드|호두|잣|캐슈|피스타치오|피칸|마카다미아|헤이즐넛';
+  var PORK = '돼지|삼겹|목살|앞다리|뒷다리|족발|햄|소시지|베이컨|만두|스팸';
+  var AVOID_GROUPS = [
+    [['밀가루', '밀', '글루텐'], '밀가루|부침가루|튀김가루|빵|파스타|스파게티|라면|국수|소면|우동|쫄면|냉면|수제비|만두|또띠아|어묵|카레가루|간장|된장|고추장|쌈장|굴소스|돈까스|시리얼|과자'],
+    [['대두', '콩'], '콩|두부|두유|유부|된장|간장|고추장|쌈장|청국장|굴소스|낫토'],
+    [['우유', '유제품', '유당'], '우유|버터|치즈|요거트|요구르트|크림|연유|분유|아이스크림'],
+    [['계란', '달걀', '난류'], '계란|달걀|메추리알|마요'],
+    [['게'], '꽃게|대게|홍게|게살|맛살|크래미'],
+    [['갑각류'], CRUSTACEAN],
+    [['조개', '조개류'], SHELLFISH],
+    [['굴'], '굴소스'],
+    [['생선', '생선류'], FISH],
+    [['해산물', '해물', '어패류'], [FISH, SHELLFISH, CRUSTACEAN, '오징어|낙지|문어|주꾸미|명란'].join('|')],
+    [['견과류', '견과'], NUTS],
+    [['돼지고기', '돼지'], PORK],
+    [['소고기', '쇠고기'], '소고기|쇠고기|한우|차돌|사골|갈비'],
+    [['고기', '육류'], ['고기|닭|오리|한우|차돌|사골|갈비', PORK].join('|')],
+    [['참깨', '깨'], '깨|참기름']
+  ];
+  // 한 글자 이름이 다른 재료 속에 들어 있는 경우: '파'는 양파가 아니고 '배'는 양배추가 아니에요.
+  var AVOID_NOT = { '파': /양파|파스타|파프리카|파인애플|파슬리/, '김': /김치/, '배': /배추/, '감': /감자/, '게': /스파게티/, '무': /무화과|나무/, '밀': /밀크/ };
+
+  function avoidGroup(na) {
+    for (var i = 0; i < AVOID_GROUPS.length; i++) if (AVOID_GROUPS[i][0].indexOf(na) >= 0) return AVOID_GROUPS[i][1].split('|');
+    return [];
+  }
+
   /** 못 먹는 재료(알레르기·싫어하는 것)가 들어간 요리인지. 양념 이름도 봅니다. */
   function recipeAvoided(recipe, avoid, synonyms) {
     if (!recipe || !avoid || !avoid.length) return false;
@@ -488,7 +519,13 @@
     return avoid.some(function (a) {
       var na = normalize(a);
       if (!na) return false;
-      return names.some(function (ing) { return itemMatches(ing, a, synonyms) || itemMatches(a, ing, synonyms) || normalize(ing).indexOf(na) >= 0; });
+      var group = avoidGroup(na), not = AVOID_NOT[na];
+      return names.some(function (ing) {
+        var ni = normalize(ing);
+        if (group.some(function (g) { return ni.indexOf(g) >= 0; })) return true;
+        if (not && not.test(ni)) return false;
+        return itemMatches(ing, a, synonyms) || itemMatches(a, ing, synonyms) || ni.indexOf(na) >= 0;
+      });
     });
   }
 
@@ -1155,6 +1192,8 @@
     return out;
   }
 
+  // 늘 쓰는 말은 재료 이름으로 고쳐 듣지 않아요('있어' → 연어, '없이' → 오이, '모두' → 만두, '말고' → 망고).
+  var PLAIN_WORD = /^(?:(?:있|없|먹|넣|읽|열|얻|묻|왔|갔|샀|했|됐|썼|봤|남|담|이)(?:어|고|지|기|이|나|는|던|을)(?:도|요|서|야)?|(?:말|사|치|붙이|쓰|가|하|되|두|보|주|적|잡|떼)(?:고|지|기|자|면|는)|와야|만든|만드는|만들|만들고|조금|조금만|개수|글자|모두|전부|일부|국산|고쳐|고칠|양이|정리|한두|열두|서너|가장|아이|자리|자기|가족|비었나|실수|실수로|생선|마는|오일|포대|표기|명령|이동|대표|상대|계산|신선한|신선도|불고기|김가루|꽃가루|사이트|쿠쿠)$/;
   /** 이름과 한 글자만 다른 낱말을 찾아 바로잡아요. 돌려주는 값: {names, text} */
   function fuzzyNames(text, names, known) {
     var t = text, found = [];
@@ -1164,7 +1203,7 @@
     // '고추가'처럼 조사를 떼면 아는 이름('고추')이 되는 낱말은 '고추장'으로 고쳐 듣지 않아요.
     t.split(/\s+/).forEach(function (w) { var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w && knownSet[st]) knownSet[w] = 1; toks.push(w); if (st !== w) toks.push(st); });
     toks.forEach(function (w) {
-      if (w.length < 2 || found.length >= 3 || knownSet[w]) return;
+      if (w.length < 2 || found.length >= 3 || knownSet[w] || PLAIN_WORD.test(w)) return;
       // '감자탕'을 '감자전'으로, '배추전'을 '부추전'으로 고쳐 듣지 않아요.
       if (w.length >= 3 && (known || []).some(function (k) { return k.length >= 2 && w.indexOf(k) === 0 && DISH_TAIL.test(w.slice(k.length)); })) return;
       (names || []).forEach(function (n) {
@@ -1429,7 +1468,7 @@
     return String(t).replace(/^(.*\s)?\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장)?\s*중에?\s+(?=\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장|\s))/, '$1').replace(/(\d+)\s*\/\s*(\d+)/, '$2분의 $1').replace(/(하나|둘|셋|넷)(만|씩|정도|쯤)(?=\s|$)/, '$1');
   }
 
-  var WITHOUT_RE = /^(\S+?)(?:이|가|은|는)?\s*(?:없는|안\s*들어간|안\s*들어가는|없이|빼고|뺀)\s*(?:(?:하는|만드는|되는|할\s*수\s*있는)\s*)?(?:요리|메뉴|반찬|음식|거|뭐\s*(?:해\s*)?먹|뭐\s*만들)(?!\s*(?:샀|사야|먹었|버렸|넣))/;
+  var WITHOUT_RE = /^(\S+?)(?:이|가|은|는)?\s*(?:없는|안\s*들어간|안\s*들어가는|없이|빼고|뺀)\s*(?:(?:하는|만드는|되는|할\s*수\s*있는)\s*)?(?:요리|메뉴|반찬|음식|거|추천|뭐\s*(?:해\s*)?먹|뭐\s*만들)(?!\s*(?:샀|사야|먹었|버렸|넣))/;
   /** '김치찌개에 두부 빼고 끓였어'·'김치찌개 만들었는데 두부는 안 넣었어' → { recipe, skip: ['두부'] }. 아니면 null */
   function cookSkip(t, ctx) {
     if (!ctx || !/(빼고|없이|안\s*넣)/.test(t) || /[?？]|(할까|하자|해\s*줘|할래|알려|추천)/.test(t)) return null;
@@ -1444,7 +1483,49 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return dropVague(parseVoiceRaw(text, ctx), ctx || {}); }
+  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || dropVague(parseVoiceRaw(text, ctx), ctx || {}); }
+
+  var AVOID_WHO = /^(?:(?:이제|앞으로|사실|참|아|나|난|저|전|내가|제가|우리|애|애들|아이|아이들|아기|딸|아들|큰애|둘째|첫째|막내|남편|아내|와이프|아빠|엄마|할머니|할아버지|동생|언니|누나|오빠|형|가족|친구)(?:은|는|이|가|도|들은|한테|에게)?\s+)+/;
+  /** '새우 알레르기 있어'·'나 오이 못 먹어'·'못 먹는 재료에 땅콩 넣어 줘' → 못 먹는 재료에 넣고 빼기 */
+  function avoidAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    if (!t || t.length > 40) return null;
+    var LIST = '못\\s*먹는\\s*(?:재료|음식|거|것)(?:들)?|알레르기|알러지';
+    if (new RegExp('^(?:내|내가|우리|우리\\s*집|우리\\s*가족|나)?\\s*(?:' + LIST + ')\\s*(?:재료|목록|리스트)?(?:이|가|은|는)?\\s*(?:뭐|뭐야|뭐지|뭐뭐\\s*있어|뭐\\s*있어|뭐였지|뭐\\s*넣었어|알려\\s*줘|보여\\s*줘|말해\\s*줘|목록|있어)?(?:요)?\\??$').test(t)) return { intent: 'avoid-ask', text: raw };
+    if (/\?$/.test(t)) return null;
+    var on = true, sure = true, m, body;
+    if ((m = new RegExp('^(?:' + LIST + ')\\s*(?:재료|목록|리스트)?(?:에|로|으로)\\s+(?:서\\s*)?(.+?)(?:을|를|도)?\\s*(?:좀\\s*)?(?:넣어|추가|등록|적어|저장|기억)(?:\\s*해)?(?:\\s*(?:줘|둬|놔))?(?:요)?$').exec(t))) body = m[1];
+    else if ((m = new RegExp('^(.+?)(?:을|를|도|은|는)?\\s+(?:' + LIST + ')\\s*(?:재료|목록|리스트)?(?:에|로|으로)\\s*(?:좀\\s*)?(?:넣어|추가|등록|적어|저장|기억)(?:\\s*해)?(?:\\s*(?:줘|둬|놔))?(?:요)?$').exec(t))) body = m[1];
+    else if ((m = new RegExp('^(?:' + LIST + ')\\s*(?:재료|목록|리스트)?에서\\s+(.+?)(?:을|를|도|은|는)?\\s*(?:좀\\s*)?(?:빼|지워|삭제|없애|제거)(?:\\s*해)?(?:\\s*줘)?(?:요)?$').exec(t)) ||
+             (m = new RegExp('^(.+?)(?:을|를|도|은|는)?\\s+(?:' + LIST + ')\\s*(?:재료|목록|리스트)?에서\\s*(?:좀\\s*)?(?:빼|지워|삭제|없애|제거)(?:\\s*해)?(?:\\s*줘)?(?:요)?$').exec(t))) { body = m[1]; on = false; }
+    else if ((m = /^(.+?)(?:에|한테)?\s*(?:알레르기|알러지)(?:가|는|도)?\s*(?:이제\s*)?(없어|없어졌어|없대|나았어|사라졌어)(?:요)?$/.exec(t))) { body = m[1]; on = false; }
+    else if ((m = /^(.+?)(?:에|한테)?\s*(?:알레르기|알러지)(?:가|도)?\s*(?:좀\s*)?(?:있어|있어요|있습니다|있다|있대|있거든|있는데|심해|야|예요|이야|생겼어|생겼어요)?$/.exec(t))) body = m[1];
+    else if ((m = /^(.+?)\s*(?:잘\s*|아예\s*|전혀\s*)?(?:못|안)\s*(?:먹어|먹어요|먹는다|먹습니다|먹거든|먹거든요)$/.exec(t)) ||
+             (m = /^(.+?)\s*(?:진짜\s*|너무\s*|정말\s*|별로\s*)?(?:싫어|싫어요|싫어해|싫어해요|싫어하거든|안\s*좋아해|안\s*좋아해요)$/.exec(t))) { body = m[1]; sure = false; }
+    else if ((m = /^(.+?)\s*(?:이제|다시)?\s*(?:먹을\s*수\s*있어|먹을\s*수\s*있게\s*됐어|잘\s*먹어|먹어도\s*돼)(?:요)?$/.exec(t)) && /(이제|다시)/.test(t)) { body = m[1].replace(/(^|\s)(이제|다시)(?=\s|$)/g, ' ').trim(); on = false; sure = false; }
+    else return null;
+    body = (body + ' ').replace(AVOID_WHO, '').trim();
+    var had = ctx.avoid || [];
+    var knows = function (n) {
+      var k = normalize(n);
+      return !!k && (had.indexOf(n) >= 0 || AVOID_GROUPS.some(function (g) { return g[0].indexOf(k) >= 0 || g[1].split('|').indexOf(k) >= 0; }) || (ctx.presets || []).some(function (p) { return presetKeys(p).indexOf(k) >= 0; }) ||
+        (ctx.items || []).some(function (it) { return normalize(it.name) === k; }) || /^(복숭아|고수|메밀|아황산류|랍스터|내장|곱창|선지|닭발|파|마늘|생강|깻잎|버섯|가지|당근|피망)$/.test(k));
+    };
+    var names = body.split(/\s*[,，、]\s*|\s+(?:그리고|하고|랑|이랑|및)\s+|(?:랑|하고|와|과)\s+/).map(function (n) {
+      n = n.trim();
+      if (knows(n)) return n;
+      var bare = n.replace(/(은|는|을|를|이|가|도)$/, ''); // '계란이랑'의 '이'도 여기서 떼요
+      return knows(bare) ? bare : n;
+    }).filter(Boolean);
+    if (!names.length || names.length > 8) return null;
+    // 알레르기라고 분명히 말하면 모르는 이름도 받고, '못 먹어'·'싫어'는 아는 재료일 때만 받아요.
+    var ok = names.every(function (n) { return knows(n) || (sure && /^[가-힣a-zA-Z]{1,8}$/.test(n) && !/(꽃가루|먼지|진드기|고양이|강아지|개털|동물|햇빛|금속|약물|비염|무슨|어떤|음식|^약$|^뭐$|^나$|^거$|^것$|^이거$|^그거$)/.test(n)); });
+    if (!ok) return null;
+    // 풀 때는 정말 넣어 둔 재료일 때만('이제 우유 먹어도 돼'는 기한을 묻는 말일 수 있어요)
+    if (!on && !sure && !names.every(function (n) { return had.indexOf(n) >= 0; })) return null;
+    return { intent: 'avoid', names: names.filter(function (n, i) { return names.indexOf(n) === i; }), on: on, text: raw };
+  }
 
   // 이름 앞에 딸려 온 '내가'·'지난주에'·'마트에서', 그리고 이름이 될 수 없는 말('이거'·'맛있는 거'·'할인하는')
   var NAME_LEAD_RE = /^(?:(?:내|제|우리|엄마|아빠|남편|아내|와이프|언니|오빠|누나|형|동생|할머니|할아버지|시어머니|장모님|친구|이모|고모|삼촌)(?:가|이|께서)|(?:지지난|지난|저번|이번|요번)\s*(?:주|달)에?|(?:지난|저번|이번)?\s*주말에|(?:아침|점심|저녁|밤|낮|새벽)에|[0-9]{1,2}\s*월에|[0-9]{1,2}\s*일\s*전에|그때|(?:마트|시장|편의점|슈퍼|백화점|코스트코|이마트|홈플러스|롯데마트|쿠팡|컬리|마켓컬리)에서)(?:\s+|$)/;
@@ -1550,7 +1631,11 @@
       // '10분 안에', '간단한 거', '빨리' → 짧게 만드는 요리만
       if (intent === 'recommend') {
         var wo = WITHOUT_RE.exec(String(raw || '').replace(/^(오늘|내일|저녁|점심|아침)\s+/, ''));
-        if (wo) { o.without = wo[1]; o.names = []; }
+        // '오이'의 '이'는 조사가 아니라 이름이에요: 붙인 이름이 아는 재료면 그대로 둬요.
+        if (wo) {
+          var woFull = /^\S+/.exec(wo[0])[0], woKnown = function (n) { return (ctx.presets || []).some(function (p) { return presetKeys(p).indexOf(normalize(n)) >= 0; }) || (ctx.items || []).some(function (it) { return it.name === n; }); };
+          o.without = woKnown(woFull) ? woFull : wo[1]; o.names = [];
+        }
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
         else if (/(간단|쉬운|혼밥|야식|출출|빨리|빠르게|금방|후딱|대충)/.test(String(raw || '')) && !/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(String(raw || ''))) o.maxMinutes = 15;
@@ -2909,6 +2994,7 @@
 
   function splitVoice(text, ctx) {
     var t = hangulDates(String(text || '').trim());
+    if (avoidAsk(t, ctx || {})) return [t];
     t = untangle(t, ctx);
     if (/\n/.test(t)) return t.split('\n');
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
