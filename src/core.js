@@ -1491,6 +1491,36 @@
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
+    return sameFood(r, tidy, ctx || {});
+  }
+
+  // 뒤에 붙으면 다른 음식이 되는 말: 고추+장, 새우+젓, 감자+전 (청양고추·딸기우유처럼 앞에 붙는 건 같은 재료로 봐요)
+  var OTHER_TAIL = '(?:고추장|간장|된장|쌈장|장아찌|게장|장조림|장|젓갈|젓|전|국수|국|탕|찌개|전골|볶음밥|볶음|볶이|나물|가루|순|쫑|고추|케이크|말이|잼|조림|무침|구이|튀김|김치|칩|소스|즙|주스|빵|밥|죽|기름|잎|줄기|피클|청|차|샐러드|수프|스프|파이|버거|지)';
+  /** '고추 버렸어'에 고추장을 지우지 않게: 말한 이름과 고른 재료가 다른 음식이면 말한 이름으로 되돌려요. */
+  function sameFood(r, text, ctx) {
+    if (!r || !/^(eat|waste|remove|freeze|move|expiry|qty-set|opened|memo-set|price-set|rename|bought-set)$/.test(r.intent) || !r.names || !r.names.length) return r;
+    var t = ' ' + String(text || '').replace(/\s+/g, ' ') + ' ', items = ctx.items || [];
+    var alike = function (a, b) { return canonical(a, ctx.synonyms) === canonical(b, ctx.synonyms); };
+    // 한 낱말로 말했는지('마늘종'에서 '마늘'만 떼지 않게)
+    var whole = function (x) { return new RegExp(' ' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:을|를|이|가|은|는|도|만|랑|이랑|하고|와|과)?[ ,]').test(t); };
+    r.names = r.names.map(function (n) {
+      if (typeof n !== 'string' || !items.some(function (x) { return x.name === n; })) return n;
+      // 이름을 통째로 말한 재료가 냉장고에 있으면 그게 먼저예요: '떡볶이떡' → 떡이 아니라 떡볶이떡
+      var full = items.filter(function (x) { return x.name.length > n.length && x.name.indexOf(n) >= 0 && t.indexOf(' ' + x.name) >= 0; }).sort(function (a, b) { return b.name.length - a.name.length; })[0];
+      if (full && r.names.indexOf(full.name) < 0 && t.split(full.name).join('').indexOf(n) < 0) return full.name;
+      if (n === '땅콩버터' && t.indexOf('땅콩') < 0 && t.indexOf(' 버터') >= 0) return '버터';
+      if (t.indexOf(n) < 0) {
+        // 말한 이름이 더 짧아요: '고추' → 고추장
+        var m = new RegExp('^(.+?)' + OTHER_TAIL + '$').exec(n), said = m && m[1];
+        for (var k = n.length - 1; said && k >= said.length; k--) if (whole(n.slice(0, k))) { said = n.slice(0, k); break; }
+        return said && new RegExp('^' + OTHER_TAIL + '$').test(n.slice(said.length)) && whole(said) && !alike(said, n) ? said : n;
+      }
+      // 말한 이름이 더 길어요: '간장게장' → 간장
+      var e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), rest = t.replace(new RegExp(' ' + e + '(?=' + OTHER_TAIL + '(?:을|를|이|가|은|는|도|만|랑)? )', 'g'), '');
+      if (rest.indexOf(n) >= 0) return n;
+      var l = new RegExp(' (' + e + OTHER_TAIL + ')(?:을|를|이|가|은|는|도|만|랑)? ').exec(t);
+      return l && !alike(l[1], n) ? l[1] : n;
+    });
     return r;
   }
 

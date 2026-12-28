@@ -3696,8 +3696,10 @@
     var key = C.canonical(name, D.SYNONYMS);
     return state.items.filter(function (x) { return C.canonical(x.name, D.SYNONYMS) === key || C.normalize(x.name) === C.normalize(name); })
       .sort(function (a, b) {
+        // 이름을 똑같이 말한 재료가 먼저예요('떡볶이떡'에 떡이 지워지지 않게). 그다음 기한이 가까운 것.
+        var ea = C.normalize(a.name) === C.normalize(name) ? 0 : 1, eb = C.normalize(b.name) === C.normalize(name) ? 0 : 1;
         var da = C.daysLeft(a, today), db = C.daysLeft(b, today);
-        return (da === null ? 9999 : da) - (db === null ? 9999 : db);
+        return ea - eb || (da === null ? 9999 : da) - (db === null ? 9999 : db);
       });
   }
 
