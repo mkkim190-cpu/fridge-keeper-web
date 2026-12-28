@@ -2188,7 +2188,7 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || homeSay(text, ctx || {});
+    var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) { if (hom.intent) return hom; var hmr = parseVoiceCommand(hom[0], ctx); if (hmr) hmr.text = text; return hmr; }
     var opn = openSay(text, ctx || {});
     if (opn && opn.intent) return opn;
@@ -2617,6 +2617,60 @@
     }
     return null;
   }
+
+  // 줄여 부르거나 앞말을 빼고 부르는 요리 이름
+  var DISH_NICK = { '쏘야': '소시지 야채볶음', '소세지야채볶음': '소시지 야채볶음', '묵무침': '도토리묵무침', '맛탕': '고구마맛탕', '배추국': '배추된장국', '우동볶음': '볶음우동', '떡볶기': '떡볶이', '계란프라이': '계란후라이', '달걀후라이': '계란후라이', '달걀프라이': '계란후라이' };
+  // '숙주 볶아 먹었어'의 볶아 → 숙주볶음
+  var VERB_DISH = { '볶아': ['볶음'], '쪄': ['찜'], '조려': ['조림'], '무쳐': ['무침', '나물'], '구워': ['구이'], '부쳐': ['전'], '끓여': ['국', '탕', '찌개'] };
+
+  /** 해 먹었다는 말 → 늘 잘 알아듣는 말로 바꿔요. '묵무침 해 먹었어'의 '해', '고구마 구워 먹었어'(맛탕 아님). 상관없으면 null */
+  function dishSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (!ctx.presets || !ctx.recipes || ctx.noHome || t.length > 40 || /[?？]/.test(t)) return null;
+    var ATE = '(?:먹었|먹음|먹었음|먹었네|먹었지|먹었다|먹었어|먹었어요|먹었습니다)$';
+    var own = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }); };
+    var dish = function (w) {
+      var k = normalize(w), hit = '';
+      ctx.recipes.forEach(function (r) { if (normalize(r.name) === k) hit = r.name; });
+      (ctx.dishes || []).forEach(function (l) { var c = l.split('|'); if (!hit && [c[0]].concat((c[2] || '').split(',')).some(function (n) { return n && normalize(n) === k; })) hit = c[0]; });
+      return hit;
+    };
+    // '쏘야 만들었어'·'묵무침 레시피 알려 줘'
+    m = /^((?:(?:오늘|어제|그저께|내일|모레|아침|점심|저녁)(?:에|은|으로)? )*)(\S+?)(을|를|은|는|으로|로)?( .+)$/.exec(t);
+    if (m && DISH_NICK[normalize(m[2])] && !own(m[2]) && /(만들|했|먹|끓|볶|레시피|재료|어떻게|해 ?줘|할래|하자)/.test(m[4])) return [m[1] + DISH_NICK[normalize(m[2])] + m[4]];
+    var DAY = '((?:(?:오늘|어제|그저께|아침|점심|저녁)(?:에|으로)? )*)';
+    // '고구마 구워 먹었어': 같은 이름의 요리가 있을 때만 그 요리, 아니면 재료를 먹은 것
+    m = new RegExp('^' + DAY + '(\\S+?)(?:을|를)? (볶아|쪄|조려|무쳐|구워|부쳐|끓여|삶아|데쳐|갈아|튀겨|비벼|지져|깎아) ?(?:서 )?' + ATE).exec(t);
+    if (m && !dish(m[2]) && (own(m[2]) || (foodList(m[2], ctx) || []).length === 1 || foodPreset(m[2], ctx.presets) && !foodPreset(m[2], ctx.presets).dish)) {
+      var named = (VERB_DISH[m[3]] || []).map(function (e) { return dish(m[2] + e); }).filter(Boolean)[0];
+      return [m[1] + (named ? named + ' 만들었어' : m[2] + ' 먹었어')];
+    }
+    // '골뱅이 무침 해 먹었어'·'두부김치 해 먹었어'
+    m = new RegExp('^' + DAY + '(\\S+(?: \\S+)?)(?:을|를)? 해 ?' + ATE).exec(t);
+    if (m && !dish(m[2].replace(/(?:을|를)$/, ''))) {
+      var w = m[2].replace(/(?:을|를)$/, ''), two = w.split(' ');
+      if (!/(?:이랑|랑|하고|에|에서|서|로|으로|고|개|좀|다)$/.test(two[0]) && !/^(?:다|이거|그거|저거|혼자|같이|직접|또|안|못|맨날|자주|처음|방금|아까|뭐|좀)$/.test(two[0]) || two.length === 1 && !/^(?:다|이거|그거|저거|혼자|같이|직접|또|안|못|맨날|자주|처음|방금|아까|뭐|좀)$/.test(w)) {
+        if (two.length === 2 && COOK_WORD.test(two[1]) && dish(two[1]) && foodPreset(two[0], ctx.presets)) return [m[1] + dish(two[1]) + ' 만들었어'];
+        if (two.length === 1 && !own(w) && !ctx.recipes.some(function (r) { return normalize(r.name).indexOf(normalize(w)) === 0; })) return [m[1] + w + ' 먹었어'];
+      }
+    }
+    // '김치 넣고 볶음밥 했어': 김치를 새로 넣은 게 아니에요.
+    m = /^(\S+?)(?:을|를)? 넣고 (\S+?)(?:을|를)? (?:했|해 ?먹었|만들었|만들어 ?먹었)(?:어|어요|다|음|지|네)$/.exec(t);
+    if (m && foodPreset(m[1], ctx.presets) && dish(m[2])) return [(dish(m[1] + m[2]) || dish(m[2])) + ' 만들었어'];
+    // '맥주 한잔 했어'
+    m = /^(\S+?)(?:을|를|도)? (한|두|세) ?잔 ?(?:했|하고 ?왔|걸쳤|때렸)(?:어|어요|다|음|지|네)$/.exec(t);
+    if (m && (own(m[1]) || foodPreset(m[1], ctx.presets))) return [m[1] + ' ' + m[2] + ' 잔 마셨어'];
+    // '기름은 사야 돼': 처음 듣는 이름이어도 조사째 담지 않아요.
+    m = /^(\S{2,8})(?:은|는) (?:꼭 |좀 )?(사야 ?(?:돼|해|겠다|지|함|된다|한다|돼요|해요)|사 ?와야 ?(?:돼|해))$/.exec(t);
+    if (m && !/^(?:이거|그거|저거|이것|그것|오늘|내일|이번에|다음에|우리|나|저)$/.test(m[1]) && !foodPreset(m[1] + '은', ctx.presets) && !foodPreset(m[1] + '는', ctx.presets)) return [m[1] + ' ' + m[2]];
+    // '내일 카레 해 먹자' → 그날 저녁 식단, 날이 없으면 레시피
+    m = /^(?:(오늘|내일|모레|글피|[월화수목금토일]요일)(?:은|에|엔)? )?(?:(아침|점심|저녁)(?:은|에|엔|으로)? )?(\S+(?: \S+)?) 해 ?먹(?:자|을래|을래요|을 ?거야|을게|어야지|어야겠다|고 ?싶어|고 ?싶다)$/.exec(t);
+    var want = m && dish(m[3].replace(/(?:을|를)$/, ''));
+    if (!want && m) { var pre = ctx.recipes.filter(function (r) { return normalize(m[3]).length >= 2 && normalize(r.name).indexOf(normalize(m[3])) === 0; }); if (pre.length === 1 && !ctx.presets.some(function (p) { return p.name === m[3]; })) want = pre[0].name; }
+    if (want) return [m[1] || m[2] ? (m[1] || '오늘') + ' ' + (m[2] || '저녁') + '은 ' + want + josa(want, '으로', '로') + ' 해줘' : want + ' 레시피 보여줘'];
+    return null;
+  }
+  var COOK_WORD = /(?:볶음|무침|조림|찜|구이|국|탕|찌개|전|볶음밥|비빔밥|파스타)$/;
 
   /** 장 보면서·요리하면서 하는 말 → 늘 잘 알아듣는 말로 바꿔요. 상관없으면 null */
   function tripSay(text, ctx) {
@@ -4017,7 +4071,7 @@
       if (/^(잘\s*자|굿\s*나잇|좋은\s*밤|잘\s*있어|바이|빠이)/.test(t) && t.length <= 10) return 'chat';
       if (/^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) && !/(샀|넣|버렸|원)/.test(t) && t.length <= 12) return 'chat';
       if (/^(잘했어|잘\s*했네|잘했다|최고야?|최고다|똑똑하네|대단해|좋아\s*좋아|짱이야?|굿\s*잡)/.test(t) && t.length <= 10) return 'chat';
-      if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
+      if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이(?!볼)|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
       if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게|(검은|까만|블랙|하얀|흰|화이트)\s*(화면|모드|테마|색)|테마|^눈\s*(이\s*)?(부셔|부시|아파))/.test(t)) return 'theme';
       if (/(글씨|글자|폰트|화면)/.test(t) && /(크게|키워|확대|잘\s*안\s*보|작게|줄여|원래|보통)/.test(t)) return /(작게|줄여|원래|보통)/.test(t) ? 'text-normal' : 'text-big';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
@@ -4482,7 +4536,7 @@
         case 'speak-on': case 'speak-off': case 'repeat': case 'text-big': case 'text-normal':
           return out(intent, extra);
         case 'chat':
-          return out('chat', Object.assign(extra, { kind: /^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) ? 'bored' : /^(안녕|하이|헬로|반가워)/.test(t) ? 'hello' : /^(넌|너)/.test(t) ? 'who' : /^(잘했|잘\s*했|최고|똑똑|대단|좋아|짱|굿\s*잡)/.test(t) ? 'praise' : /^(잘|굿|좋은|바이|빠이)/.test(t) ? 'bye' : 'thanks' }));
+          return out('chat', Object.assign(extra, { kind: /^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) ? 'bored' : /^(안녕|하이(?!볼)|헬로|반가워)/.test(t) ? 'hello' : /^(넌|너)/.test(t) ? 'who' : /^(잘했|잘\s*했|최고|똑똑|대단|좋아|짱|굿\s*잡)/.test(t) ? 'praise' : /^(잘|굿|좋은|바이|빠이)/.test(t) ? 'bye' : 'thanks' }));
         case 'rename': {
           var nn = (t.match(/이름\s*(을|를)?\s*(.+?)\s*(으로|로)\s*(바꿔|고쳐|수정|해|변경)/) || [])[2] || '';
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
@@ -4774,7 +4828,7 @@
   }
 
   function splitVoice(text, ctx) {
-    var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || homeSay(text, ctx || {});
+    var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) return hom.intent ? [String(text).trim()] : hom;
     text = gapSay(text, ctx || {});
     var due = dueSay(text, ctx || {}) || placeSay(text, ctx || {});

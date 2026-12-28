@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍳', title: '해 먹은 말을 더 잘 알아들어요', text: '“고구마 구워 먹었어”, “쏘야 해 먹었어”, “내일 카레 해 먹자”처럼 말해 보세요' , action: 'voice-open' },
     { emoji: '📅', title: '잘못 적힌 기한을 한 번에 고쳐요', text: '앱이 예전에 날수를 잘못 알고 적은 재료가 있으면 냉장고 화면에서 알려 드려요', view: 'fridge' },
     { emoji: '🧊', title: '재료 이름을 더 많이 알아요', text: '참치회·짜파게티·냉동 딸기·깐양파처럼 자주 사는 이름 100여 가지의 보관 기한을 알맞게 적어요', view: 'fridge' },
     { emoji: '🎨', title: '재료 그림이 34가지 더 생겼어요', text: '애호박·깻잎·연근·어묵·순대·떡·미역·당면 같은 재료가 제 모습으로 보여요', view: 'fridge' },
