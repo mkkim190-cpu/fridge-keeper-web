@@ -143,6 +143,11 @@
   // 맛우유·차·주스처럼 종류가 여러 가지인 재료는 말한 이름('바나나우유', '유자차')을 그대로 써요.
   var KEEP_ALIAS = { '맛우유': true, '차': true, '주스': true, '과자': true, '잼': true, '소스': true, '드레싱': true };
   function keptName(preset, title) {
+    // 반찬·절임·즉석 요리는 말한 이름 그대로 적어요: '오이소박이', '감자탕'
+    if (/^(반찬|장아찌|젓갈|밀키트|케이크|주스|잼)$/.test(preset.name)) {
+      var hw = headWord(title).split(' ').pop();
+      if (hw.length >= 2 && hw.length <= 8 && headPreset(hw, [preset])) return hw;
+    }
     if (!KEEP_ALIAS[preset.name]) return preset.name;
     var t = normalize(title), best = '';
     (preset.aliases || []).forEach(function (al) { if (normalize(al).length > best.length && t.indexOf(normalize(al)) >= 0) best = al; });
@@ -156,7 +161,7 @@
     // '맛우유'(바나나우유)는 이름에 '우유'가 들어 있어도 요리용 우유가 아니에요.
     if (b === '우유' && /맛우유|바나나우유|딸기우유|초코우유|커피우유/.test(a)) return false;
     // '감자칩'·'딸기잼'·'김치만두'·'땅콩버터'도 요리에 쓸 감자·딸기·김치·버터가 아니에요.
-    if (a !== b && /(만두|칩|깡|과자|잼|주스|소스|드레싱|전분|빵|땅콩버터|아이스크림)$/.test(a) && a.lastIndexOf(b) + b.length < a.length || a === '땅콩버터' && b === '버터') return false;
+    if (a !== b && b.length >= 2 && a.indexOf(b) >= 0 && (COMPOUND_TAIL.test(a.slice(a.indexOf(b) + b.length)) || DISH_TAIL.test(a.slice(a.indexOf(b) + b.length)) || (a === '땅콩버터' && b === '버터') || (a === '오이지' && b === '오이'))) return false;
     return a === b || (b.length >= 2 && a.indexOf(b) >= 0);
   }
 
@@ -175,12 +180,19 @@
   var HEAD_NAMES = [
     [/(만두|교자|딤섬)$/, '냉동만두'], [/(식빵|바게트|빵|크루아상|머핀|카스테라)$/, '식빵'], [/주스$/, '주스'], [/김밥$/, '김밥'],
     [/(깡|칩|과자|스낵|쿠키|크래커|젤리|양파링|팝콘|비스킷)$/, '과자'], [/볶음밥$/, '냉동볶음밥'], [/떡볶이$/, '떡볶이'], [/피자$/, '냉동피자'],
-    [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림']
+    [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림'],
+    // 반찬·즉석 요리·절임은 원재료와 보관 기간이 달라요. ('콩나물'·'참나물'은 채소라 '나물'은 정해진 것만)
+    [/(장아찌|오이지|단무지|피클)$/, '장아찌'], [/(젓갈|새우젓|멸치젓|명란젓|오징어젓|낙지젓|창난젓)$/, '젓갈'],
+    [/(조림|무침|볶음|말이|찜|소박이|생채|라페|자반|부각|오징어채|진미채|(시금치|고사리|도라지)나물)$/, '반찬'],
+    [/(찌개|전골|(미역|된장|콩나물|북어|배추|시래기|소고기|순대|선지)국|(감자|갈비|삼계|어묵|알|매운|해물|추어|닭볶음|도가니)탕)$/, '밀키트'],
+    [/(즙|에이드)$/, '주스'], [/(딸기|레몬|귤|자몽|생강|매실|오미자|유자|사과|자두|청귤)청$/, '잼'], [/(케이크|(애플|사과|호두|에그|치킨|단호박)파이|푸딩|타르트|티라미수)$/, '케이크']
   ];
+  /** 꼬리표([비비고])와 뒤의 양·포장 말(1봉, 350g, 대용량)을 뗀 상품 이름 */
+  function headWord(name) {
+    return String(name || '').replace(/\[[^\]]*\]/g, ' ').split(/[,(\d]/)[0].replace(/\s+(대용량|소용량|세트|묶음|한|두|세|네|x)?\s*$/i, '').replace(/\s+/g, ' ').trim();
+  }
   function headPreset(name, presets) {
-    // 꼬리표([비비고])와 뒤의 양·포장 말(1봉, 350g, 대용량)을 떼고 끝말을 봐요.
-    var h = String(name || '').replace(/\[[^\]]*\]/g, ' ').split(/[,(\d]/)[0].replace(/\s+(대용량|소용량|세트|묶음|한|두|세|네|x)?\s*$/i, '');
-    h = normalize(h);
+    var h = normalize(headWord(name));
     var hit = HEAD_NAMES.filter(function (x) { return x[0].test(h); })[0];
     return hit ? presets.filter(function (p) { return p.name === hit[1]; })[0] || null : null;
   }
@@ -1036,6 +1048,8 @@
     t.split(/\s+/).forEach(function (w) { var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w && knownSet[st]) knownSet[w] = 1; toks.push(w); if (st !== w) toks.push(st); });
     toks.forEach(function (w) {
       if (w.length < 2 || found.length >= 3 || knownSet[w]) return;
+      // '감자탕'을 '감자전'으로, '배추전'을 '부추전'으로 고쳐 듣지 않아요.
+      if (w.length >= 3 && (known || []).some(function (k) { return k.length >= 2 && w.indexOf(k) === 0 && DISH_TAIL.test(w.slice(k.length)); })) return;
       (names || []).forEach(function (n) {
         if (found.indexOf(n) >= 0 || n.length !== w.length || n === w) return;
         var diff = 0, at = -1;
@@ -1067,7 +1081,12 @@
 
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   // '감자칩'의 감자, '딸기잼'의 딸기, '감자전분'의 감자전은 그 재료(요리)를 말한 게 아니에요.
+  // 반찬·가공식품·요리도 같아요('사과즙'·'오이소박이'·'계란찜'). '찌개용'·'국거리'처럼 쓰임새를 말한 건 그 재료예요.
   var COMPOUND_TAIL = /^(만두|칩|깡|과자|쿠키|잼|주스|소스|전분|드레싱|식빵|빵|젤리|아이스크림)/;
+  var DISH_TAIL = /^(장아찌|말랭이|소박이|장조림|조림|무침|볶음|튀김|찜|찌개|전골|탕(?!수)|국(?!물|산|내|거리)|죽(?!순)|즙|청(?!소|경|양)|샐러드|스파게티|파스타|케이크|파이|푸딩|스틱|맛탕|젓갈|젓(?!가락)|말이|생채|라페|나물|자반|부각|버거|갈비|국수|떡|콘|마요|쫑|된장국|된장찌개|채(?!소|썰|반)|전(?!부|체|에|날|혀))(?!용|거리)/;
+  var DISH_LONG = /^(?!랑|이랑|하고|와|과|이|가|을|를|은|는|도|다|전부|한|두|세|네|반)[가-힣]{1,4}(국|탕|찌개|볶음|찜|조림|무침|전골|덮밥)$/;
+  // 한 글자 재료('무'·'김'·'배')는 낱말 가운데에서 듣지 않아요: '오이무침'의 무, '새우튀김'의 김, '떡갈비'의 떡.
+  var ONE_BEFORE = /(^|흰|남은|찬|햇|생|새|저|현미|잡곡)$/, ONE_AFTER = /^($|[^가-힣]|이|가|을|를|은|는|도|만|랑|하고|와|과|의|로|부터|까지|에|요|다|전부|모두|좀|한|두|세|네|반|하나|둘|셋|몇|얼마|언제|어디|있|없|샀|먹|썼|써|버|사|넣|얼|남|상|꺼|빼|더|또|거의|조금)/;
   /** '김치만두'·'두부 두 모'처럼 재료 이름(과 양)만 말했으면 { name, text }, 아니면 null. */
   function bareFood(text, presets) {
     var t = joinCompound(String(text || '').trim().replace(/[.!?~]+$/, '').replace(/\s+/g, ' '));
@@ -1097,7 +1116,14 @@
       .replace(/(^|\s)(땅콩|피넛)\s+버터/g, '$1$2버터').replace(/(^|\s)(감자|고구마)\s+칩/g, '$1$2칩');
   }
 
-  function mentionedNames(text, names) {
+  /** 먹었다·버렸다는 말에서 이름 앞뒤를 보고, 재료가 아니라 그걸로 만든 반찬·상품이면 true ('사과즙'·'오이소박이'·'새우튀김'의 김). */
+  function insideOther(k, before, after, attached, started) {
+    if (attached && (DISH_TAIL.test(after) || (k === '오이' && /^지(?!금|난|요)/.test(after)))) return true;
+    if (k.length !== 1) return false;
+    return (!started && !ONE_BEFORE.test(before)) || (attached && !ONE_AFTER.test(after));
+  }
+
+  function mentionedNames(text, names, strict, others) {
     var n = normalize(text);
     // 띄어 쓴 자리: '새우 유통기한'의 '우 유'를 '우유'로 듣지 않게(낱말 가운데서 시작해 띄어쓰기를 넘는 건 빼요)
     var wordStart = [], gapBefore = [];
@@ -1112,14 +1138,26 @@
     };
     var used = [];
     var out = [];
+    // '소고기미역국'의 소고기: 이름이 든 낱말의 나머지가 요리 이름으로 끝나면
+    var dishWord = function (at, len) {
+      var e = at + len; while (e < n.length && !gapBefore[e]) e++;
+      return e > at + len && DISH_LONG.test(n.slice(at + len, e));
+    };
+    // '고추장'·'생강차'처럼 다른 재료 이름이 먼저 자리를 차지하면 그 안의 '고추'·'생강'은 듣지 않아요.
+    (strict && others || []).forEach(function (o) {
+      var ok = normalize(o), oa = n.indexOf(ok);
+      if (ok.length < 2 || oa < 0 || !wordStart[oa]) return;
+      if (names.some(function (m) { var mk = normalize(m); return mk.length > 0 && mk.length < ok.length && ok.indexOf(mk) >= 0; })) used.push([oa, oa + ok.length]);
+    });
     names.filter(Boolean).map(String).sort(function (a, b) { return normalize(b).length - normalize(a).length; }).forEach(function (name) {
       var k = normalize(name);
       if (!k) return;
       var at = n.indexOf(k);
       while (at >= 0) {
         var clash = used.some(function (r) { return at < r[1] && at + k.length > r[0]; }) || (!/\s/.test(name) && crossesMid(at, k.length)) ||
-          (!gapBefore[at + k.length] && COMPOUND_TAIL.test(n.slice(at + k.length)) && !COMPOUND_TAIL.test(k)) || (/전$/.test(k) && n[at + k.length] === '분') ||
-          (k === '버터' && /(땅콩|피넛)$/.test(n.slice(0, at)));
+          (!gapBefore[at + k.length] && COMPOUND_TAIL.test(n.slice(at + k.length))) || (/전$/.test(k) && n[at + k.length] === '분') ||
+          (k === '버터' && /(땅콩|피넛)$/.test(n.slice(0, at))) ||
+          (strict && (insideOther(k, n.slice(0, at), n.slice(at + k.length), at + k.length < n.length && !gapBefore[at + k.length], wordStart[at]) || dishWord(at, k.length)));
         if (!clash) { used.push([at, at + k.length]); if (out.indexOf(name) < 0) out.push(name); break; }
         at = n.indexOf(k, at + 1);
       }
@@ -1366,7 +1404,12 @@
     }
     var presetNames = [];
     (ctx.presets || []).forEach(function (p) { presetNames.push(p.name); });
-    var inItems = mentionedNames(t, itemNames);
+    // 지우거나 옮기는 말은 엄하게 들어요: 반찬·상품 이름 속의 재료를 지우지 않게.
+    var strictT = /(먹었|먹음|마셨|마심|버렸|버려|버림|상했|썩었|썼|얼렸|얼려)/.test(t);
+    var otherNames = !strictT ? null : (ctx.presets || []).reduce(function (acc, p) {
+      return acc.concat([p.name].concat(p.aliases || []).filter(function (a) { return !itemNames.some(function (m) { return a !== m && a.indexOf(m) >= 0 && ((p.aliases || []).concat(p.name)).indexOf(m) >= 0; }) && itemNames.indexOf(a) < 0; }));
+    }, []);
+    var inItems = mentionedNames(t, itemNames, strictT, otherNames);
     // '콜라 마셨어'인데 냉장고엔 '탄산음료'로 들어 있으면 같은 재료로 봐요(다른 이름 → 기본 이름).
     if (!inItems.length && ctx.presets && /(마셨|마심|먹었|먹음|다\s*먹|있어|있나|있니|남았|버렸|버려|상했|얼려\s*(줘|주|둬|놔)|얼려$|냉동실로|해동|녹여)/.test(t)) {
       voiceItemsText(t).split(' ').forEach(function (w) {
