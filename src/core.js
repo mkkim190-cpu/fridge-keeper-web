@@ -1929,7 +1929,7 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    text = spaceFix(text, ctx || {});
+    text = measureSay(spaceFix(text, ctx || {}));
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = orderSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
@@ -1962,6 +1962,37 @@
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
     return movePart(splitLines(absentAsk(sameFood(keepAmount(r, bad || text, ctx || {}), tidy, ctx || {}), text, ctx || {}), ctx || {}), text, ctx || {});
+  }
+
+  /**
+   * 넣는 말의 무게와 옛 단위를 셈하기 쉬운 말로: '1.5킬로' → 1500g, '1킬로 500그램' → 1500g, '1.8리터' → 1800ml,
+   * '김 한 톳' → 100장, '오징어 한 축'·'북어 한 쾌' → 20마리, '조개 한 바가지' → 조개(얼마인지 모르니 이름만)
+   */
+  function measureSay(text) {
+    var t = String(text || '');
+    if (!/(샀|사\s*왔|받았|넣|주문했|시켰|추가|왔어|들어왔)/.test(t) || /(사야|살까|장보기|원에|기한)/.test(t)) return text;
+    var N = '([0-9]+|한|두|세|네|다섯|열)', n = function (x) { return Number(x) || KO_NUM[x]; }, KG = '(?:kg|KG|Kg|킬로그램|킬로|키로그램|키로)', G = '(?:g|그램|그람)', L = '(?:리터|L|l|ℓ)', END = '(?![가-힣a-zA-Z])';
+    var S = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '칠': 7, '팔': 8, '구': 9 }, big = function (x) { return String(Math.round(Number(x) * 1000)); };
+    return t.replace(new RegExp('(^| )([일이삼사오육칠팔구])\\s*점\\s*([일이삼사오육칠팔구])(?=\\s*(?:' + KG + '|' + L + '))', 'g'), function (m, s, a, b) { return s + S[a] + '.' + S[b]; })
+      .replace(new RegExp('([0-9]+|한|두|세|네|다섯)\\s*' + KG + '\\s*([0-9]{2,3})\\s*' + G + END, 'g'), function (m, a, b) { return n(a) * 1000 + Number(b) + 'g'; })
+      .replace(new RegExp('([0-9]+|한|두|세|네|다섯)\\s*' + KG + '\\s*반' + END, 'g'), function (m, a) { return n(a) * 1000 + 500 + 'g'; })
+      .replace(new RegExp('([0-9]+\\.[0-9]+)\\s*' + KG + END, 'g'), function (m, a) { return big(a) + 'g'; })
+      .replace(new RegExp('([0-9]+\\.[0-9]+)\\s*' + L + END, 'g'), function (m, a) { return big(a) + 'ml'; })
+      .replace(new RegExp('(^| )(\\S*김)\\s+' + N + '\\s*톳(?=\\s|$)'), function (m, s, f, x) { return s + f + ' ' + n(x) * 100 + '장'; })
+      .replace(new RegExp('((?:오징어|북어|황태|명태|코다리)\\S*)\\s+' + N + '\\s*(?:축|쾌|태)(?=\\s|$)'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
+      .replace(new RegExp('([가-힣]{2,})\\s+' + N + '\\s*(?:바가지|움큼|웅큼|주먹|소쿠리|무더기)(?=\\s|$)', 'g'), '$1');
+  }
+
+  /**
+   * 말로 넣은 재료의 양: 재료의 기본 단위(김치는 '통')로 뭉개지 않고 말한 그대로 적어요.
+   * '김치 5kg' → 5kg, '새우 20마리' → 20마리, '깻잎 5묶음' → 5묶음. 말한 양이 없으면 null
+   */
+  function spokenQty(line, unit) {
+    var t = String(line || '').trim(), m;
+    if ((m = /\s반의\s*반\s*([가-힣]{1,3})?$/.exec(t))) return { qty: 0.25, unit: m[1] || unit };
+    if ((m = /\s(\d+(?:\.\d+)?)\s*(kg|g)$/i.exec(t))) return /^(g|kg)$/.test(unit) ? null : { qty: Number(m[1]), unit: m[2].toLowerCase() };
+    if ((m = /\s(\d+)\s*(마리|묶음|장|줄|조각|되|팩|봉|병|캔|통|모|단|송이|포기|망|상자|박스)$/.exec(t)) && Number(m[1]) > 0) return { qty: Number(m[1]), unit: m[2] };
+    return null;
   }
 
   /** 샀다는 말의 수량 셈: '한 근 반' → 900g, '고등어 한 손' → 2마리, '마늘 한 접' → 100개, '2+1' → 3개, '두어 개' → 2개, '4개입' → 4개 */
@@ -4126,7 +4157,7 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
-    text = multiSay(spaceFix(text, ctx || {}), ctx || {});
+    text = multiSay(measureSay(spaceFix(text, ctx || {})), ctx || {});
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
@@ -5837,6 +5868,7 @@
     textMatches: textMatches,
     chosung: chosung,
     groupShopping: groupShopping,
+    spokenQty: spokenQty,
     checkOrder: checkOrder,
     checkDue: checkDue,
     longExpiry: longExpiry,

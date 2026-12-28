@@ -3900,6 +3900,7 @@
         addLines = addLines.filter(function (l) { return ownFoods.indexOf(l) < 0; });
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
+        res.items.forEach(function (c) { var sq = C.spokenQty(c.title, c.unit); if (sq) { c.qty = sq.qty; c.unit = sq.unit; } });
         var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
         // 재료 목록에 없는 이름('마카롱 샀어'·'고기 500그램')도 버리지 않고 '기타'로 냉장 7일 넣어요. 나중에 눌러서 고칠 수 있어요.
         var unknownLines = (res.unmatched || []).slice();
