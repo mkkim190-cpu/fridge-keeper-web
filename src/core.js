@@ -3784,12 +3784,37 @@
     return tidy === null ? null : tidy + ' ⏳' + d;
   }
 
+  /** '오늘 마트에서 우유 2개랑 두부 한 모 샀음' 같은 문장은 말로 한 것처럼 읽어 재료마다 한 줄로 나눠요. */
+  function sentenceLines(line, opts) {
+    var l = String(line).trim();
+    var exact = function (w) { return opts.presets.some(function (p) { return normalize(p.name) === normalize(w) || (p.aliases || []).some(function (al) { return normalize(al) === normalize(w); }); }); };
+    var bare = function (w) { return w.replace(/(\s*\d+(\.\d+)?|\s+(한|두|세|네|다섯))\s*[가-힣a-zA-Z]{1,3}$/, ''); };
+    // '우유랑 두부랑 콩나물'·'오늘 장봤다 우유 두부'·'우유 두부 콩나물': 모두 아는 재료일 때만 나눠요('김치 만두'는 그대로)
+    var led = /^.{0,12}장\s*(봤|봄)\S*\s*:?\s+/.exec(l), rest = led ? l.slice(led[0].length) : l;
+    var bits = rest.split(/(?:이랑|랑|하고)\s+|\s*,\s*|\s+그리고\s+/).filter(Boolean);
+    if (bits.length < 2) { bits = rest.split(/\s+/); if (bits.length < (led ? 1 : 3)) bits = []; }
+    if (bits.length && (bits.length > 1 || led) && l.length <= 200 && bits.every(function (b) { return exact(bare(b)); })) return bits;
+    if (led && bits.some(function (b) { return exact(bare(b)); })) return bits.map(function (b) { return exact(bare(b)) || /\d/.test(b) ? b : b + ' 1개'; });
+    if (l.length > 200 || !/[가-힣]\s*(샀|사\s*왔|사옴|구매했|구입했|장\s*봤|장\s*봐\s*왔)[가-힣]*\s*[.!~ㅎㅋ]*$/.test(l) || /[\t|]/.test(l)) return null;
+    var said = l.replace(/[.!~ㅎㅋ\s]+$/, '').replace(/(샀|사\s*왔|사옴|구매했|구입했|장\s*봤|장\s*봐\s*왔)[가-힣]*$/, '샀어').replace(/,\s*/g, '랑 ').replace(/\s그리고\s/g, '랑 ').replace(/\s(\S+)어치(?=\s)/g, ' ');
+    var ctx = { presets: opts.presets, nonFood: opts.nonFood, items: [], recipes: [], shopping: [], today: opts.today }, out = [];
+    said.replace(/\s*샀어$/, '').split(/(?:이랑|랑|하고)\s+/).filter(Boolean).forEach(function (bit) {
+      splitVoice(bit + ' 샀어', ctx).forEach(function (part) {
+        var c = parseVoiceCommand(part, ctx);
+        if (c && c.intent === 'add') out = out.concat(c.lines || []);
+      });
+    });
+    // 모르는 이름은 개수를 붙여 한 줄로 세워야 '못 알아본 것'에 보여요
+    out = out.map(function (n) { return exact(bare(n)) || /\d/.test(n) || matchProduct(n, opts.presets, opts.nonFood) ? n : n + ' 1개'; });
+    return out.length > 1 ? out : null;
+  }
+
   function parseAnyText(text, opts) {
     if (isReceiptText(text)) {
       var r = parseReceiptText(text, opts);
       if (r.rows.length) return r;
     }
-    if (opts && opts.presets) text = String(text || '').split('\n').map(function (l) { return markExpiry(l, opts) || tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
+    if (opts && opts.presets) text = String(text || '').split('\n').reduce(function (a, l) { return a.concat(sentenceLines(l, opts) || [l]); }, []).map(function (l) { return markExpiry(l, opts) || tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
     return parsePurchaseText(text, opts);
   }
 
@@ -3823,6 +3848,9 @@
       }
       var q = parseQuantity(title);
       var count = Number(row.count) > 0 ? Math.round(Number(row.count)) : (q.count || 1);
+      // 쿠팡 '두부, 300g, 2개' + '3,980원 · 1개': 이름 속 개수는 묶음 수라서 산 수량과 곱해요(같은 수면 같은 말을 두 번 적은 것).
+      var bundle = /,\s*(\d{1,2})\s*(?:개|팩|봉|병|통)\s*$/.exec(title);
+      if (bundle && Number(row.count) > 0 && Number(bundle[1]) > 1 && Number(bundle[1]) !== count) count *= Number(bundle[1]);
       // 아직 배송 중인 상품은 곧 받을 테니 오늘 산 것으로 봐요(주문일이 오래돼도 지난 재료로 꺼지지 않게).
       var date = !row.pending && isISODate(row.date) && row.date <= today ? row.date : today;
       var location = /냉동/.test(title) ? 'freezer' : preset.location;
