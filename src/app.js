@@ -2271,12 +2271,29 @@
 
   /* ---------- 시트: 요리했어요 ---------- */
 
-  function openCookSheet(key, planDate, skip) {
-    var r = findRecipe(key);
-    if (!r) return;
+  function openCookSheet(key, planDate, skip, more) {
+    var rs = [key].concat(more || []).map(findRecipe).filter(Boolean);
+    if (!rs.length) return;
+    // 두 요리에 함께 쓴 재료는 양을 더해요.
+    var uses = [];
+    rs.forEach(function (r) {
+      cookUses(r, skip).forEach(function (u) {
+        var same = uses.filter(function (x) { return x.itemId === u.itemId; })[0], it = findItem(u.itemId);
+        if (!same) { uses.push(u); return; }
+        if (same.mode === 'none' || C.isBulkUnit(it.unit)) return;
+        var sum = [same, u].reduce(function (a, x) { return a + (x.mode === 'n' ? x.n : x.mode === 'one' ? 1 : Number(it.qty)); }, 0);
+        if (sum < Number(it.qty)) { same.mode = 'n'; same.n = sum; } else same.mode = 'all';
+      });
+    });
+    ui.sheet = { type: 'cook', keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
+    renderSheet();
+  }
+
+  /** 요리 하나에 쓴 재료와 골라 둘 양 */
+  function cookUses(r, skip) {
     var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
     var seenIds = {};
-    var uses = (m ? m.have : []).filter(function (h) {
+    return (m ? m.have : []).filter(function (h) {
       if (seenIds[h.item.id]) return false;
       seenIds[h.item.id] = true;
       return true;
@@ -2292,8 +2309,6 @@
       if (n > 1 && n < Number(it.qty)) return { itemId: it.id, mode: 'n', n: n };
       return { itemId: it.id, mode: mode };
     });
-    ui.sheet = { type: 'cook', key: key, name: r.name, uses: uses, planDate: planDate || null, leftover: 'none', returnFocus: document.activeElement };
-    renderSheet();
   }
 
   function renderCookSheet() {
@@ -2343,21 +2358,23 @@
           state.items = state.items.map(function (x) { return x.id === p.item.id ? p.res.item : x; });
         }
       });
-      state.cooked.push({ id: C.uid(), name: s.name, at: today });
+      s.names.forEach(function (n) { state.cooked.push({ id: C.uid(), name: n, at: today }); });
       if (s.leftover === 'fridge' || s.leftover === 'freezer') {
         state.items.push(C.normalizeItem({
-          name: s.name + ' 남은 것', emoji: C.dishEmoji(s.name), category: '반찬·김치', location: s.leftover, qty: 1, unit: '통',
+          name: s.name + ' 남은 것', emoji: C.dishEmoji(s.names[0]), category: '반찬·김치', location: s.leftover, qty: 1, unit: '통',
           boughtAt: today, expiresAt: C.addDays(today, s.leftover === 'freezer' ? 30 : 3), memo: '해 먹고 남은 음식',
           source: C.LEFTOVER, fridgeId: targetFridge(), addedAt: Date.now()
         }));
       }
       // 식단에 있던 요리라면 그날을 '해 먹음'으로 표시합니다.
       if (state.plan) {
-        var pi = s.planDate ? planDayIndex(s.planDate) : -1;
-        if (pi < 0) {
-          state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && d.date >= today && d.recipeId === s.key) pi = i; });
-        }
-        if (pi >= 0) state.plan.days[pi].done = true;
+        s.keys.forEach(function (k) {
+          var pi = s.planDate ? planDayIndex(s.planDate) : -1;
+          if (pi < 0) {
+            state.plan.days.forEach(function (d, i) { if (pi < 0 && !d.done && d.date >= today && d.recipeId === k) pi = i; });
+          }
+          if (pi >= 0) state.plan.days[pi].done = true;
+        });
       }
     }, {
       msg: s.name + C.josa(s.name, '을', '를') + ' 기록했어요.' + (s.leftover !== 'none' ? ' 남은 음식은 ' + (s.leftover === 'freezer' ? '냉동실' : '냉장고') + '에 넣었어요.' : '') +
@@ -5182,7 +5199,7 @@
         }
         if (cmd.read) { ui.cookStep = { id: cmd.recipeId, i: 0 }; voiceStep(); return true; }
         closeSheet(true);
-        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip);
+        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
         return true;
       }

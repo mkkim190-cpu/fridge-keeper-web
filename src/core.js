@@ -1186,6 +1186,8 @@
     if (/(이달|이번\s*달|월)\s*말/.test(t)) return lastDayOfMonth(today.slice(0, 7));
     // '크리스마스', '새해'·'신정'
     if (/크리스마스|성탄절/.test(t)) { var xm = today.slice(0, 4) + '-12-25'; return xm < today ? (Number(today.slice(0, 4)) + 1) + '-12-25' : xm; }
+    m = t.match(/(설날|구정|추석|한가위)(?=\s*(까지|이야|이에요|예요|로|으로|$))/);
+    if (m) { var lunar = (/설날|구정/.test(m[1]) ? SEOLLAL : CHUSEOK).filter(function (d) { return d >= today; })[0]; if (lunar) return lunar; }
     if (/새해|신정/.test(t)) return (Number(today.slice(0, 4)) + 1) + '-01-01';
     m = t.match(/([0-9]{1,2})\s*일\s*(까지|로|으로)/);
     if (m) {
@@ -1569,6 +1571,16 @@
       if (m[2] === '살' && names.some(function (n) { return (ctx.shopping || []).some(function (s) { return canonical(shopParts(s).name, ctx.synonyms) === canonical(n, ctx.synonyms); }); })) return text;
       return keep(names);
     }
+    // '두부 빼고 샀어'는 두부를 안 샀다는 말이에요. 냉장고에서 빼지 않아요.
+    if ((m = /^(.+?) (?:빼고|빼놓고|말고|제외하고) (?:샀|사 ?왔)(?:어|어요|다|음)$/.exec(t)) && !/ (?:다|전부|모두)$/.test(m[1]) && (names = foods(m[1]))) {
+      return names.every(function (n) { return (ctx.shopping || []).some(function (q) { return canonical(shopParts(q).name, ctx.synonyms) === canonical(n, ctx.synonyms); }); }) ? names.join('랑 ') + ' 빼고 다 샀어' : keep(names);
+    }
+    if ((m = /^((?:설날|구정|추석|명절|생일|크리스마스|주말|저녁|점심|아침|내일|모레)(?:에|날)?) (?:먹을|쓸|구울|마실) (.+ (?:샀|사 ?왔)(?:어|어요|다|음))$/.exec(t))) return m[2];
+    if ((m = /^(.+?) (?:유통 ?기한|소비 ?기한|기한)(?:은|이)? (설날|구정|추석|한가위|크리스마스|신정|연말)(?:까지)?(?:이야|야|이에요|예요)$/.exec(t)) && foods(m[1])) return m[1] + ' ' + m[2] + '까지야';
+    // 사지 않아도 된다는 말
+    if ((m = /^(.+?) 안 사도 (?:돼|되겠다|되겠어|되겠네|될 ?것 ?같아|될 ?거 ?같아|될 ?듯|될 ?듯해)(?:요)?$/.exec(t)) && (names = foods(m[1]))) {
+      return names.some(function (n) { return (ctx.shopping || []).some(function (s) { return canonical(shopParts(s).name, ctx.synonyms) === canonical(n, ctx.synonyms); }); }) ? names.join(' ') + ' 안 사도 돼' : keep(names);
+    }
     // 추측은 맞는지 물어요
     var DONE = { '먹은': '먹었', '마신': '마셨', '버린': '버렸', '얼린': '얼렸', '쓴': '썼', '산': '샀' }, guess = null;
     if ((m = new RegExp('^(.+?) ' + P + '(?:을지도 (?:몰라|모르겠)\\S*|을 ?텐데|을 ?거야|을걸|을 ?거예요|겠지|을 수도 있\\S*|나 ?봐|나 ?봐요)$').exec(t))) guess = [m[1], m[2]];
@@ -1579,6 +1591,10 @@
     }
     return text;
   }
+
+  // 음력 명절(양력 날짜)
+  var SEOLLAL = ['2026-02-17', '2027-02-07', '2028-01-27', '2029-02-13', '2030-02-03', '2031-01-23', '2032-02-11', '2033-01-31', '2034-02-19', '2035-02-08'];
+  var CHUSEOK = ['2026-09-25', '2027-09-15', '2028-10-03', '2029-09-22', '2030-09-12', '2031-10-01', '2032-09-19', '2033-09-08', '2034-09-27', '2035-09-16'];
 
   /**
    * 요리에 쓴 재료를 새로 넣거나 전부 지우지 않게. 상관없는 말이면 null
@@ -1596,6 +1612,17 @@
       var out = m[1].replace(/(?:을|를)$/, '');
       return isDish(out) && !stock(out) ? { intent: 'eat-out', name: out, text: text } : null;
     }
+    // '된장찌개랑 계란말이 했어' → 두 요리를 함께 기록
+    if ((m = new RegExp('^(.+?)(?:을|를|도)? ' + done).exec(t))) {
+      var parts = m[1].split(/(?:이랑|랑|하고|과|와|,| (?:끓이|만들|볶|굽|부치|하)고) */), recs = parts.map(function (w) { var n = normalize(w.replace(/(?:을|를|도)$/, '')); return (ctx.recipes || []).filter(function (q) { return normalize(q.name) === n; })[0]; });
+      if (parts.length > 1 && parts.length < 5 && recs.every(function (q, i) { return q && recs.indexOf(q) === i && !stock(q.name); })) return { intent: 'cook', recipeId: recs[0].id, name: recs[0].name, more: recs.slice(1).map(function (q) { return q.id; }), read: false, text: text };
+    }
+    // '시금치 데쳤어'·'식빵 태웠어'·'커피 쏟았어': 있으면 한 번 쓸 만큼만, 없으면 없다고 말해요
+    if ((m = /^(\S+?)(?:을|를)? (?:다 )?(데쳤|쪘|구웠|삶았|튀겼|태웠|태워 ?먹었|쏟았|엎질렀|엎었|흘렸)(?:어|어요|다|네|음|습니다)$/.exec(t)) && foodPreset(m[1], ctx.presets) && !isDish(m[1])) {
+      var lost = /^(태|쏟|엎|흘)/.test(m[2]), st = stock(m[1]);
+      if (!st) return { intent: 'search', names: [m[1]], gone: true, text: text };
+      if (lost) return / 다 /.test(t) ? { intent: 'waste', names: [st.name], text: text } : { intent: 'waste', names: [st.name], amount: 1, cooked: true, small: true, text: text };
+    }
     var AMT = '(?:[0-9]+(?:\\.[0-9]+)?|한|두|세|네|다섯|여섯|반) ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|조각|줄|g|그램|kg)(?: ?반)?|하나|둘|셋|넷|반';
     var use = new RegExp('^(.+ (?:' + AMT + ')) ?(?:으로|로|넣고|넣어서|넣어|써서|가지고) (\\S+(?: \\S+)?) ' + done).exec(t), pre = null;
     if (!use && (pre = new RegExp('^(\\S+) (.+ (?:' + AMT + ')) ?(?:으로|로|넣고|넣어서|넣어|써서|가지고) ' + done).exec(t))) use = [pre[0], pre[2], pre[1]];
@@ -1611,6 +1638,7 @@
       ea[a1] = { cooked: true, small: true }; ea[b1] = { cooked: true, small: true };
       return { intent: 'eat', names: [a1, b1], each: ea, cooked: true, text: text };
     }
+    if (one && !m[2] && !stock(one)) return { intent: 'search', names: [one], gone: true, text: text };
     if (one && stock(one)) return { intent: 'eat', names: [stock(one).name], amount: 1, cooked: true, small: true, text: text };
     if ((m = /^(우유|두유|요거트|요구르트)에 (\S+) (?:타|넣어|말아|부어)서? ?먹었(?:어|어요|다|음)$/.exec(t)) && stock(m[1])) return { intent: 'eat', names: [stock(m[1]).name], amount: 1, cooked: true, small: true, text: text };
     return null;
