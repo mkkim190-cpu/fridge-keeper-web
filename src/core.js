@@ -5312,7 +5312,9 @@
       .replace(/\s+((?:\d{1,3}\s*[만천]|[일이삼사오육칠팔구]?[만천])(?:\s*(?:\d{1,4}|[일이삼사오육칠팔구]?)\s*[천백]?)?)\s*원(어치|에)?\s*$/, function (m0, w) { var won = parseWon(w + '원'); if (won && !tailPrice) tailPrice = won; return won ? '' : m0; });
     if ((m = t.match(/[,·]\s*(\d{1,3})\s*개\s*$/))) r.count = +m[1];
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
-    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|개입|입|팩|봉|병)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통)\s*$/i))) r.count = +m[1];
+    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|개입|입|팩|봉|병|장|매)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통)\s*$/i))) r.count = +m[1];
+    // '양배추 1/2통' → 0.5
+    else if (/(?:^|\s)1\/2\s*(?:통|개|모|단|포기|마리)\s*$/.test(t)) r.count = 0.5;
     // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
     else if ((m = t.match(/^[^\d]*[가-힣a-z)]\s+(\d{1,3})\s*(개|단|모|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|알|덩이|판|줄|망|박스|포대)\s*$/i))) { r.count = +m[1]; r.countUnit = m[2]; }
     // '두부 2모 반' → 2.5
@@ -5323,7 +5325,7 @@
     if (!/(피자|김|두부|떡)/.test(t) && (m = t.match(/(?:^|\s)(\d{1,2}|반)\s*판\s*$/))) { r.count = 1; r.pieces = m[1] === '반' ? 15 : 30 * Number(m[1]); }
     if ((m = t.match(/수량\s*:?\s*(\d{1,3})/))) r.count = +m[1];
     if ((m = t.match(/(?:^|[\s\d)\]]|\d\s*(?:g|kg|ml|l))[x×*]\s*(\d{1,3})(?![\d.]|\s*(?:g|kg|ml|l|cm|mm)\b)/i))) r.packs = +m[1];
-    if ((m = t.match(/(\d{1,3})\s*(?:개입|구|입)(?![가-힣])/))) r.pieces = +m[1];
+    if ((m = t.match(/(\d{1,3})\s*(?:개입|구|입|미)(?![가-힣])/))) r.pieces = +m[1];
     // 'x 2개입'은 묶음 수가 아니라 낱개 수입니다.
     if (r.pieces && /[x×*]\s*\d{1,3}\s*(?:개입|구|입)(?![가-힣])/i.test(t)) r.packs = 1;
     if ((m = t.match(/(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터)(?![a-z])/i))) {
@@ -6044,6 +6046,19 @@
     return out;
   }
 
+  /** 상품명을 상표·상품 이름표에서 찾아요. { skip: true } | 재료 정보(brand: 적을 이름) | null */
+  function brandFood(title, presets) {
+    var row = ((presets || []).goods || []).filter(function (g) { return g[0].test(title); })[0];
+    if (!row) return null;
+    if (!row[1]) return { skip: true };
+    var m = row[0].exec(title), base = foodPreset(row[2], presets), out = {};
+    if (!base) return null;
+    Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+    Object.keys(row[3] || {}).forEach(function (k) { out[k] = row[3][k]; });
+    out.brand = row[1].replace(/\$(\d)/g, function (m0, i) { return m[Number(i)] || ''; });
+    return out;
+  }
+
   function buildImportCandidates(rows, opts) {
     var today = opts.today;
     var seen = opts.seen || {};
@@ -6055,7 +6070,9 @@
       var title = String((row && row.title) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (!title) return;
       if (row.food === false || isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)) { skipped += 1; return; }
-      var preset = productFood(title, opts.presets) || matchProduct(title, opts.presets, opts.nonFood) ||
+      var brand = brandFood(title, opts.presets);
+      if (brand && brand.skip) { skipped += 1; return; }
+      var preset = brand || productFood(title, opts.presets) || matchProduct(title, opts.presets, opts.nonFood) ||
         (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
         (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
       if (!preset) {
@@ -6088,6 +6105,7 @@
       }
       // '칠성사이다 1.5L'처럼 1리터가 넘는 음료는 캔이 아니라 병이에요.
       if (unit === '캔' && /(^|[^\d.])(1(\.\d+)?|[2-9](\.\d+)?)\s*(L|리터)(?![a-z])/i.test(title)) unit = '병';
+      if (unit === '캔' && /\d\s*병\s*$/.test(title)) unit = '병';
       var key = normalize(cleanTitle(title)) + '|' + date;
       if (inList[key]) return;
       inList[key] = true;
@@ -6098,7 +6116,7 @@
       items.push({
         key: key,
         title: title,
-        name: keptName(preset, title),
+        name: preset.brand || keptName(preset, title),
         emoji: preset.emoji,
         category: preset.category,
         location: location,
