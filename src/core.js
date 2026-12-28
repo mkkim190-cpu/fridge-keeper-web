@@ -128,9 +128,27 @@
   }
 
   /** 동의어 사전으로 대표 이름을 찾습니다. '냉동삼겹살' → '돼지고기' */
+  // 재료가 많으면 같은 이름을 수만 번 다시 맞춰 보게 돼서(300개에 식단 짜기 2초), 한 번 맞춘 결과를 기억해 둬요.
+  // 동의어 표마다 따로 두고, 너무 쌓이면 비워요. 동의어 표는 처음 만든 뒤 바뀌지 않아요.
+  var nameCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function remembered(synonyms, kind, key, make) {
+    if (!nameCache || !synonyms) return make();
+    var c = nameCache.get(synonyms);
+    if (!c) { c = { canon: new Map(), match: new Map() }; nameCache.set(synonyms, c); }
+    var m = c[kind];
+    if (m.has(key)) return m.get(key);
+    if (m.size > 20000) m.clear();
+    var v = make();
+    m.set(key, v);
+    return v;
+  }
+
   function canonical(name, synonyms) {
+    if (!synonyms) return normalize(name);
+    return remembered(synonyms, 'canon', String(name || ''), function () { return findCanonical(name, synonyms); });
+  }
+  function findCanonical(name, synonyms) {
     var n = normalize(name);
-    if (!synonyms) return n;
     if (Object.prototype.hasOwnProperty.call(synonyms, n)) return synonyms[n];
     var best = null;
     Object.keys(synonyms).forEach(function (key) {
@@ -155,6 +173,9 @@
   }
 
   function itemMatches(itemName, ingredient, synonyms) {
+    return remembered(synonyms, 'match', String(itemName || '') + '\n' + String(ingredient || ''), function () { return checkMatch(itemName, ingredient, synonyms); });
+  }
+  function checkMatch(itemName, ingredient, synonyms) {
     var a = canonical(itemName, synonyms);
     var b = canonical(ingredient, synonyms);
     if (!a || !b) return false;

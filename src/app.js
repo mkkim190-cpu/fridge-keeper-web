@@ -342,13 +342,21 @@
 
   /** 카카오·구글 중 준비가 끝난 로그인만 버튼으로 보여 줍니다. */
   function loadProviders() {
-    if (!cloudEnabled() || cloud.providers || !window.fetch) return;
+    // 서버가 답하지 않으면 1분에 한 번만 다시 물어봐요(그릴 때마다 되풀이하지 않게).
+    if (!cloudEnabled() || cloud.providers || !window.fetch || Date.now() - (cloud.downAt || 0) < 60000) return;
     cloud.providers = {};
     window.fetch(CLOUD.url + '/auth/v1/settings', { headers: { apikey: CLOUD.key } }).then(function (r) { return r.json(); }).then(function (d) {
       var ex = (d && d.external) || {};
       cloud.providers = { kakao: !!ex.kakao, google: !!ex.google };
+      cloud.downAt = 0;
       refreshAccount();
-    }).catch(function () { cloud.providers = null; });
+    }).catch(function () { cloud.providers = null; cloud.downAt = Date.now(); refreshAccount(); });
+  }
+
+  /** 서버에 닿지 못했을 때 영어 오류('Failed to fetch') 대신 보여 줄 말. 다른 오류면 그대로 */
+  function cloudErrorText(e) {
+    var m = (e && e.message) || '';
+    return /failed to fetch|load failed|networkerror|network request failed/i.test(m) ? '서버에 연결할 수 없어요. 재료는 이 기기에 그대로 있고, 연결되면 다시 맞출 수 있어요.' : m;
   }
 
   function cloudEnabled() { return !!(CLOUD.url && CLOUD.key); }
@@ -496,7 +504,7 @@
     if (/invalid code/.test(m)) return '초대 코드가 맞지 않아요. 다시 확인해 주세요.';
     if (/already in a household/.test(m)) return '이미 가족 냉장고에 들어가 있어요.';
     if (/login required/.test(m)) return '먼저 로그인해 주세요.';
-    return '잠시 뒤 다시 해 주세요. ' + m;
+    return '잠시 뒤 다시 해 주세요. ' + cloudErrorText(e);
   }
   function createHousehold() {
     if (!cloud.user || cloud.busy) return;
@@ -624,7 +632,7 @@
       keySet(SYNC_USER_KEY, uid);
       cloud.lastSync = Date.now();
     }).catch(function (e) {
-      cloud.error = '동기화하지 못했어요. ' + ((e && e.message) || '');
+      cloud.error = '동기화하지 못했어요. ' + cloudErrorText(e);
     }).then(function () {
       cloud.busy = false;
       refreshAccount();
@@ -676,7 +684,9 @@
         '<button class="btn btn-sm" data-action="sign-out">로그아웃</button></div>' + renderFamily();
     } else {
       var pv = cloud.providers || {};
-      if (!pv.kakao && !pv.google) return '';
+      if (!pv.kakao && !pv.google) {
+        return cloud.downAt ? '<div class="account"><h3>☁️ 지금은 로그인할 수 없어요' + infoTip('로그인 서버에 연결되지 않아요. 재료는 이 기기에 그대로 있고, 로그인과 기기 맞추기 말고는 모두 쓸 수 있어요. 잠시 뒤 설정을 다시 열어 보세요.', '로그인할 수 없는 까닭') + '</h3></div>' : '';
+      }
       html += '<h3>로그인하고 어디서든 같은 냉장고' + infoTip('로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.') + '</h3>' +
         '<div class="login-btns">' +
         (pv.kakao ? '<button class="btn login-kakao" data-action="sign-in" data-provider="kakao"><span class="login-logo" aria-hidden="true">💬</span>카카오로 시작하기</button>' : '') +
@@ -1053,6 +1063,9 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '↩️', title: '잘못 말했으면 다시 말하면 돼요', text: '"두부 먹었어" 다음에 "두부 말고 우유였어", "먹은 거 아니고 버렸어", "두 개 아니고 세 개야"라고 하면 고쳐 적어요', action: 'voice-open' },
+    { emoji: '🍲', title: '요리에 쓴 만큼만 줄여요', text: '"두부랑 대파로 찌개 끓였어"는 하나씩, "김치찌개에 두부 빼고 끓였어"는 두부를 남겨 둬요. "고기 없는 요리"도 물어보세요', action: 'voice-open' },
+    { emoji: '📅', title: '기한·끼니를 여러 개 한 번에', text: '"우유는 1월 5일까지고 두부는 내일까지야", "내일 아침은 계란찜 점심은 비빔밥"처럼 이어 말해도 각각 적어요', action: 'voice-open' },
     { emoji: '🧹', title: '기한 지난 재료 한 번에 정리', text: '기한 지난 재료가 2개 이상이면 냉장고 목록 위에 정리 칩이 생겨요. "치킨 시켰어"라고 하면 배달로 알아들어요', action: 'go-fridge' },
     { emoji: '🧒', title: '"안 매운 거 뭐 있어"', text: '안 매운 요리를 골라 줘요(파먹기에 🧒 안 매운 칩도 있어요). "콩나물 안 사도 돼"는 장보기에서 빼고, "어제 쓴 거 취소"는 가계부에서 빼요', action: 'voice-open' },
     { emoji: '🥩', title: '"한 근", "10키로"도 알아들어요', text: '"돼지고기 한 근 샀어"는 600g, "반 근 먹었어"는 300g만 빼요. 영수증의 "햇반 210g*3", "우유 2개 5,980"도 수량을 바로 읽어요', action: 'voice-open' },
@@ -1105,7 +1118,11 @@
 
   // 새 기능을 더하면(목록 길이가 바뀌면) 한 번 더 알려 줘요.
   function newsRev() { return APP_VERSION + '#' + WHATS_NEW.length; }
-  function newsUnseen() { return keyGet(NEWS_KEY) !== newsRev(); }
+  // 지난번에 본 뒤로 더해진 것만 새 소식이에요(버전만 오르고 더한 게 없으면 알리지 않아요). 본 적이 없으면 최근 5개.
+  function newsUnseen() {
+    var m = /#(\d+)$/.exec(keyGet(NEWS_KEY) || '');
+    return m ? Math.max(0, WHATS_NEW.length - Number(m[1])) : 5;
+  }
   function markNewsSeen() { keySet(NEWS_KEY, newsRev()); }
 
   function renderNewsBanner() {
@@ -1113,15 +1130,20 @@
     if (state.sample) { if (newsUnseen()) markNewsSeen(); return ''; }
     if (!newsUnseen()) return '';
     return '<div class="news-banner"><button class="news-open" data-action="news-open"><span aria-hidden="true">✨</span>' +
-      '<span><strong>새로 생긴 기능 ' + WHATS_NEW.length + '가지</strong><span class="hint">' + esc(WHATS_NEW.slice(0, 3).map(function (n) { return n.title; }).join(' · ')) + ' …</span></span></button>' +
+      '<span><strong>새로 생긴 기능 ' + newsUnseen() + '가지</strong><span class="hint">' + esc(WHATS_NEW.slice(0, Math.min(2, newsUnseen())).map(function (n) { return n.title; }).join(' · ')) + '</span></span></button>' +
       '<button class="icon-btn news-x" data-action="news-dismiss" aria-label="새 기능 알림 닫기">✕</button></div>';
   }
 
   function renderNewsSheet() {
-    var body = '<ul class="news-list">' + WHATS_NEW.map(function (n, i) {
+    var row = function (n, i) {
       var go = n.view || n.action ? '<button class="btn btn-sm" data-action="news-go" data-index="' + i + '">가 보기</button>' : '';
       return '<li><span class="news-emoji" aria-hidden="true">' + esc(n.emoji) + '</span><div><strong>' + esc(n.title) + '</strong><p class="hint">' + esc(n.text) + '</p></div>' + go + '</li>';
-    }).join('') + '</ul>';
+    };
+    // 최근 것만 펼치고 예전 것은 접어 둬요.
+    var top = Math.max(5, ui.newsNew || 0);
+    var rows = WHATS_NEW.map(row);
+    var body = '<ul class="news-list">' + rows.slice(0, top).join('') + '</ul>' +
+      (rows.length > top ? '<details class="voice-help"><summary>예전 소식 ' + (rows.length - top) + '개</summary><ul class="news-list">' + rows.slice(top).join('') + '</ul></details>' : '');
     return sheetFrame('✨ 새로 생긴 기능', body, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">좋아요</button>');
   }
 
@@ -6114,6 +6136,7 @@
     },
     'check-start': function () { startCheck(); },
     'news-open': function () {
+      ui.newsNew = newsUnseen();
       markNewsSeen();
       ui.sheet = { type: 'news', returnFocus: document.activeElement };
       render();
