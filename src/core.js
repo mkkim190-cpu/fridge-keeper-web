@@ -1444,7 +1444,32 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) {
+  function parseVoiceCommand(text, ctx) { return dropVague(parseVoiceRaw(text, ctx), ctx || {}); }
+
+  // 이름 앞에 딸려 온 '내가'·'지난주에'·'마트에서', 그리고 이름이 될 수 없는 말('이거'·'맛있는 거'·'할인하는')
+  var NAME_LEAD_RE = /^(?:(?:내|제|우리|엄마|아빠|남편|아내|와이프|언니|오빠|누나|형|동생|할머니|할아버지|시어머니|장모님|친구|이모|고모|삼촌)(?:가|이|께서)|(?:지지난|지난|저번|이번|요번)\s*(?:주|달)에?|(?:지난|저번|이번)?\s*주말에|(?:아침|점심|저녁|밤|낮|새벽)에|[0-9]{1,2}\s*월에|[0-9]{1,2}\s*일\s*전에|그때|(?:마트|시장|편의점|슈퍼|백화점|코스트코|이마트|홈플러스|롯데마트|쿠팡|컬리|마켓컬리)에서)(?:\s+|$)/;
+  var VAGUE_NAME_RE = /^(?:(?:다른|딴|이런|그런|저런)?\s*(?:거|것|걸)(?:들)?|뭐|뭘|뭔가|무엇|무언가|이거|그거|저거|이것|그것|저것|아무\s*것도|아무거나|이것\s*저것|여러\s*가지|다|전부|모두|많이|(?:조|쪼)금만?|또|더|다른|딴|몇\s*개|(?:맛있는|필요한|싼|비싼|좋은|새로운|신선한|간단한|유명한|\S{1,4}하는|\S{1,3}하던)(?:\s*(?:거|것|걸)(?:들)?)?|\S+\s+(?:거|것|걸)(?:들)?)$/;
+  /** 넣기·담기·먹기·버리기에서 이름이 아닌 말을 걸러요. 하나도 안 남으면 어떤 재료인지 되물어요. */
+  function dropVague(r, ctx) {
+    var key = r && (r.intent === 'add' ? 'lines' : /^(shop-add|waste|eat)$/.test(r.intent) ? 'names' : '');
+    if (!key || !Array.isArray(r[key]) || !r[key].length) return r;
+    var known = function (n) { return (ctx.items || []).some(function (it) { return it.name === n; }) || (ctx.shopping || []).indexOf(n) >= 0 || (ctx.presets || []).some(function (p) { return normalize(p.name) === normalize(n) || (p.aliases || []).some(function (al) { return normalize(al) === normalize(n); }); }); };
+    var changed = false;
+    var kept = r[key].map(function (name) {
+      var n = String(name).trim(), was = n;
+      if (known(n)) return name;
+      while (NAME_LEAD_RE.test(n)) n = n.replace(NAME_LEAD_RE, '').trim();
+      if (n !== was) changed = true;
+      var bare = n.replace(/\s+\d+(\.\d+)?\s*\S*$/, '');
+      if (!n || (!known(bare) && (VAGUE_NAME_RE.test(bare) || (key === 'lines' && /^(간식|먹을|반찬|찬)\s*거리$/.test(bare))))) { changed = true; return ''; }
+      return n === was ? name : n;
+    }).filter(Boolean);
+    if (!changed) return r;
+    if (!kept.length) return { intent: 'chat', kind: 'which', text: r.text, example: { add: '두부 샀어', 'shop-add': '두부 장보기에 담아 줘', waste: '두부 버렸어', eat: '두부 먹었어' }[r.intent] };
+    var out = Object.assign({}, r); out[key] = kept; return out;
+  }
+
+  function parseVoiceRaw(text, ctx) {
     ctx = ctx || {};
     var raw = joinCompound(hangulDates(String(text || '').trim()));
     var t = raw.replace(VOICE_FILLER, '$1').replace(/\s+/g, ' ').trim()
