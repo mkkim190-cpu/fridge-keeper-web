@@ -2167,6 +2167,9 @@
   function parseVoiceCommand(text, ctx) {
     var rec = recordAsk(text, ctx || {});
     if (rec) return rec;
+    var shp = shopSay(text, ctx || {});
+    if (shp && shp.intent) return shp;
+    if (shp !== text) { var shr = parseVoiceCommand(shp, ctx); if (shr) shr.text = text; return shr; }
     text = freezeList(measureSay(spaceFix(text, ctx || {})), ctx || {});
     var past = pastSay(text, ctx || {}) || cookLeft(text, ctx || {});
     if (past) return past;
@@ -2462,6 +2465,47 @@
       return l && !alike(l[1], n) ? l[1] : n;
     });
     return r;
+  }
+
+  /**
+   * 장보기 말: '고기랑 상추 사야 돼' → 두 줄로 / '두부 살까'·'귤 세일하더라' → 집에 있는지 알려 주고 묻기 / '찌개 재료 사야 돼' → 어떤 찌개인지 묻기.
+   * 상관없는 말이면 받은 그대로 돌려줘요.
+   */
+  function shopSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[?？.!~]+$/, ''), m, f;
+    if (!ctx.presets || t.length > 80) return text;
+    var ask = /[?？]\s*$/.test(String(text));
+    if ((m = /^(.+?)(?:을|를|은|는|도|이|가)? (?:(?:오늘 |지금 |마트에서 |하나 )*(?:좀 |더 |또 )?)(?:살까(?: 봐요?| 말까)?(?:요)?|사야 ?(?:하나|할까|되나|되려나)(?:요)?|사도 ?(?:돼|될까|되나|괜찮을까)(?:요)?|살지 말지|사지 말까|((?:세일|할인|특가)(?:이야|이래|하더라|한대|하네|중이야|중이래|해|한다)?|싸더라|싸게 팔더라|싸네))$/.exec(t)) && !/^(?:뭐|뭘|무엇)/.test(t) && (f = foodList(m[1], ctx)) && f.length <= 5) return { intent: 'buy-check', names: f, sale: !!m[2], text: String(text).trim() };
+    if (ask) return text;
+    if ((m = /^(.+?)(?:을|를|은|는)? (?:이제 )?그만 (?:사|사자|살래|사야지|사야겠다|살게)$/.exec(t)) && foodList(m[1], ctx)) return m[1] + ' 안 사도 돼';
+    if ((m = /^(찌개|국|탕|찜|볶음|볶음밥|덮밥|조림|전|전골|파스타|국수) ?재료(?:를|들)? ?(?:좀 )?(?:사야 ?.+|살 ?거야|장보기에 ?.+|사자)$/.exec(t))) {
+      var ds = (ctx.recipes || []).filter(function (r) { return r.name.slice(-m[1].length) === m[1]; }).map(function (r) { return r.name; });
+      if (ds.length) return { intent: 'dish-which', kind: m[1], dishes: ds, text: String(text).trim() };
+    }
+    var END = '((?:좀 |다 |꼭 )?(?:사야 ?(?:돼|돼요|해|해요|겠다|겠어|겠네|지|함|됨|된다|한다)|사 ?와|사 ?와야 ?(?:돼|해)|사자|살 ?거야|사 ?줘|(?:장보기|쇼핑 ?목록)(?: ?목록)?(?:에|에다|에서) (?:담아|추가|넣어|적어|올려|빼|지워).*))$';
+    m = new RegExp('^(?:((?:이따가?|나중에|퇴근길에|퇴근하고|이번 주말에|주말에|내일|모레|오늘|마트에서|마트 가서) )*)(.+?) ' + END).exec(t);
+    if (!m || /빼고|말고|대신|재료|씩|떨어|없|먹|요리|\d+ ?원/.test(m[2])) return text;
+    var toks = m[2].split(' '), parts = [''], lead = !!m[1] && /^(?:이따|나중에|퇴근)/.test(m[1]);
+    toks.forEach(function (w, i) {
+      var c = i < toks.length - 1 ? /^(.+?)(,|(?:이랑|랑|하고)(?:요)?,?|와|과)$/.exec(w) : null;
+      if (c && c[2] === '과' && c[1].length < 2) c = null; // 사과·약과
+      // '오이랑'·'떡볶이랑'은 이름이 '이'로 끝나요. 이름이 맞거나 받침이 없으면 '이'는 이름의 일부예요.
+      if (c && /^이랑/.test(c[2])) {
+        var nm = c[1] + '이', nl = foodList(nm, ctx), cd = c[1].charCodeAt(c[1].length - 1) - 0xAC00;
+        if ((nl && nl[0] === nm) || (cd >= 0 && cd < 11172 && cd % 28 === 0)) c[1] = nm;
+      }
+      parts[parts.length - 1] = (parts[parts.length - 1] + ' ' + (c ? c[1] : w)).trim();
+      if (c && !/^그리고$/.test(toks[i + 1])) parts.push('');
+    });
+    parts = parts.map(function (p) { return p.replace(/^그리고 /, ''); }).filter(Boolean);
+    if (parts.length < 2) return lead ? m[2] + ' ' + m[3] : text;
+    var names = [], intent = null, ok = parts.length <= 12 && parts.every(function (p) {
+      var c = parseVoiceCommand(p + ' ' + m[3], ctx);
+      if (!c || !/^shop-(add|remove)$/.test(c.intent) || c.low || !(c.names || []).length || (intent && c.intent !== intent)) return false;
+      intent = c.intent; c.names.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+      return true;
+    });
+    return ok ? { intent: intent, names: names, text: String(text).trim() } : text;
   }
 
   /**
@@ -4447,6 +4491,9 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {}) || recordAsk(text, ctx || {})) return [String(text).trim()];
+    var shp = shopSay(text, ctx || {});
+    if (shp && shp.intent) return [String(text).trim()];
+    text = shp;
     text = multiSay(measureSay(spaceFix(text, ctx || {})), ctx || {});
     if (pastSay(text, ctx || {}) || cookLeft(text, ctx || {})) return [String(text).trim()];
     var pp = pastParts(text, ctx || {});

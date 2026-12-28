@@ -5003,6 +5003,27 @@
         voiceSay('answer', (sv0.count ? '💚 ' : '🌱 ') + esc(svLine), { buttons: [['voice-nav', '기록 보기', 'stats']], say: svLine, next: ['급한 거로 뭐 해먹지', '이번 달 얼마나 버렸어'] });
         return true;
       }
+      case 'buy-check': {
+        // 살지 말지 망설일 때: 집에 얼마나 있는지, 기한이 언제인지, 장보기에 이미 있는지 알려 줘요.
+        var bcHave = [], bcTxt = names.map(function (n) {
+          var hs = itemsByName(n);
+          if (!hs.length) return n + C.josa(n, '은', '는') + ' 집에 없어요.';
+          bcHave.push(n);
+          var first = hs.slice().sort(function (a, b) { return String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0], left = C.daysLeft(first, today);
+          return n + C.josa(n, '은', '는') + ' 집에 ' + hs.map(function (h) { return C.formatQty(h.qty, h.unit); }).join(', ') + ' 있어요' + (left === null ? '' : left < 0 ? '(기한이 ' + -left + '일 지났어요)' : left === 0 ? '(기한이 오늘까지예요)' : left <= 7 ? '(기한이 ' + left + '일 남았어요)' : '') + '.';
+        });
+        var bcIn = names.filter(inShoppingList), bcAdd = names.filter(function (n) { return bcIn.indexOf(n) < 0; });
+        var bcMsg = bcTxt.join(' ') + (bcIn.length ? ' ' + bcIn.join(', ') + C.josa(bcIn[bcIn.length - 1], '은', '는') + ' 장보기에 이미 있어요.' : '') + (bcAdd.length ? (bcHave.length ? ' 그래도 살까요?' : ' 장보기에 담을까요?') : '');
+        voiceSay('answer', (cmd.sale ? '🏷️ ' : '🛒 ') + esc(bcMsg), { buttons: bcAdd.length ? [['voice-try', '🛒 장보기에 담기', bcAdd.join(', ') + ' 장보기에 담아 줘']] : [['voice-nav', '장보기 보기', 'shopping']], say: bcMsg });
+        return true;
+      }
+      case 'dish-which': {
+        // '찌개 재료 사야 돼' → 지금 있는 재료로 가까운 요리부터 골라요.
+        var dwR = C.matchRecipes(eatRecipes().filter(function (r) { return (cmd.dishes || []).indexOf(r.name) >= 0; }), state.items, today, soonDays(), D.SYNONYMS).slice().sort(function (a, b) { return a.missing.length - b.missing.length; }).slice(0, 4);
+        var dwQ = '어떤 ' + cmd.kind + ' 재료를 담을까요?';
+        voiceSay('answer', C.dishEmoji(cmd.kind) + ' ' + esc(dwQ), { buttons: dwR.map(function (r) { var nm = (r.recipe || r).name; return ['voice-try', C.dishEmoji(nm) + ' ' + nm, nm + ' 재료 장보기에 담아 줘']; }), say: dwQ });
+        return true;
+      }
       case 'record-ask': {
         var rs = cmd.span, inR = function (d) { return typeof d === 'string' && (!rs || (d >= rs.from && d <= rs.to)); }, rl = rs ? rs.label + (rs.label === '올해' ? ' ' : '에 ') : '';
         var rKey = cmd.name && C.canonical(cmd.name, D.SYNONYMS);
