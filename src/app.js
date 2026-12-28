@@ -4307,6 +4307,14 @@
           voiceSay('answer', nm ? esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요.' : '어떤 재료를 찾을까요?', nm ? { buttons: inShoppingList(nm) ? [] : [['voice-shop', '🛒 장보기에 담기', nm]], next: [nm + ' 샀어'] } : null);  // 없는 재료엔 '얼려줘'·'먹었어' 대신 '샀어'만 이어서
           return true;
         }
+        // '계란 몇 개 구워 먹었어'·'우유 조금 얼렸어': 얼마나인지 몰라서 지우거나 옮기지 않고 물어요.
+        if (cmd.count) {
+          var cx = rows[0], cVerb = { eat: '먹었어', waste: '버렸어', freeze: '얼렸어' }[cmd.count], cn = names[0];
+          var cQ = cx.name + C.josa(cx.name, '을', '를') + ' 얼마나 ' + { eat: '먹었나요', waste: '버렸나요', freeze: '얼렸나요' }[cmd.count] + '? 지금 ' + C.formatQty(cx.qty, cx.unit) + ' 있어요.';
+          var cOpt = cmd.count !== 'freeze' && !/^(g|kg|ml|L)$/.test(cx.unit) && Number(cx.qty) > 1 ? [1, 2, 3].filter(function (k) { return k < Number(cx.qty); }).map(function (k) { return k + cx.unit; }) : ['반'];
+          voiceSay('answer', '🤔 ' + esc(cQ), { say: cQ, next: [], buttons: cOpt.map(function (o) { return ['voice-try', o, cn + ' ' + o + ' ' + cVerb]; }).concat([['voice-try', '전부', cn + ' 다 ' + cVerb]]) });
+          return true;
+        }
         var say = rows.slice(0, 3).map(function (x) {
           var left = C.daysLeft(x, today);
           return x.name + C.josa(x.name, '은', '는') + ' ' + D.locationLabel(x.location) + '에 ' + C.formatQty(x.qty, x.unit) + ' 있어요' +

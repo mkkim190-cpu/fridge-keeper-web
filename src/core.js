@@ -1523,7 +1523,31 @@
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
-    return splitLines(absentAsk(sameFood(r, tidy, ctx || {}), text, ctx || {}), ctx || {});
+    return splitLines(absentAsk(sameFood(keepAmount(r, bad || text, ctx || {}), tidy, ctx || {}), text, ctx || {}), ctx || {});
+  }
+
+  /**
+   * 양을 말했는데 전부 지우거나 얼리지 않게: '김치 한 접시 버렸어'·'계란 반 구워 먹었어'·'우유 삼분의 일 썼어'
+   * 양을 놓친 채 전부 없애려 할 때만, 사이에 낀 말을 걷어 낸 쉬운 문장으로 다시 읽어요.
+   */
+  function keepAmount(r, text, ctx) {
+    if (!r || !/^(eat|waste|freeze)$/.test(r.intent) || !r.names || r.names.length !== 1 || r.each || r.amount || r.half || r.little || r.frac || r.part) return r;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var m = /^(.+?) ((?:거의 다|대부분|(?:한|두|세|네) ?(?:줌|접시|그릇|숟갈|숟가락|스푼|꼬집|입|모금|잔|컵|근|국자)|[0-9]+ ?(?:ml|g|그램|미리)|몇 ?(?:개|알|장|쪽|조각|마리|봉지?|팩|병)?|두어 ?(?:개|알|장|쪽|조각|마리|봉지?|팩|병)|(?:[0-9]+|삼|사|오) ?분의 ?(?:[0-9]+|일|이|삼|사)|반쪽|반|절반|조금)(?:을|를|은|만|만큼|정도|쯤)?) (.+)$/.exec(t);
+    if (!m || /(남기|남겨|빼고|말고)/.test(t) || !foodList(m[1], ctx) || !(ctx.items || []).some(function (it) { return it.name === r.names[0]; })) return r;
+    var q = m[2].replace(/(을|를|은|만|만큼|정도|쯤)$/, ''), food = m[1], KO = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5 };
+    if (/^몇/.test(q)) return { intent: 'search', names: r.names, count: r.intent, text: r.text }; // 몇 개인지 모르니 지우지 않고 물어요.
+    if (r.intent === 'freeze' && !/^(반|절반)$/.test(q)) return { intent: 'search', names: r.names, count: 'freeze', text: r.text };
+    if (/^두어/.test(q)) q = q.replace(/^두어 ?/, '2');
+    else if (q === '반쪽') q = '반 개';
+    else if (/분의/.test(q)) q = q.replace(/(삼|사|오) ?분의/, function (x, n) { return KO[n] + '분의'; }).replace(/분의 ?(일|이|삼|사)$/, function (x, n) { return '분의 ' + KO[n]; });
+    else if (/^(거의 다|대부분)$/.test(q)) q = '4분의 3';
+    else if (/(줌|접시|그릇|숟갈|숟가락|스푼|꼬집|입|국자)$/.test(q)) q = '조금';
+    var again = parseVoiceTidy(food + ' ' + q + (r.intent === 'waste' ? ' 버렸어' : r.intent === 'freeze' ? ' 얼렸어' : ' 먹었어'), ctx);
+    if (!again || again.intent !== r.intent || (again.names || []).join() !== r.names.join() || !(again.amount || again.half || again.little || again.frac || again.part)) return r;
+    again.text = r.text;
+    if (r.gave) again.gave = true;
+    return again;
   }
 
   /**
