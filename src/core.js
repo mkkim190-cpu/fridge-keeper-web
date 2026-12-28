@@ -1483,7 +1483,70 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || dropVague(parseVoiceRaw(text, ctx), ctx || {}); }
+  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || dropVague(parseVoiceRaw(text, ctx), ctx || {}); }
+
+  /** '김치찌개 추천하지 마'·'카레 별로야' → 그 요리를 추천에서 빼고, '김치찌개 다시 추천해 줘' → 되돌리기 */
+  function hideAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    if (!t || t.length > 40 || /\?$/.test(t)) return null;
+    if (/^(?:추천에서\s*|추천\s*)?(?:숨긴|뺀|안\s*좋아하는|싫어하는)\s*(?:요리|메뉴)(?:들)?(?:이|가|은|는)?\s*(?:뭐야|뭐지|뭐|뭐\s*있어|보여\s*줘|알려\s*줘|목록|있어)?(?:요)?$/.test(t)) return { intent: 'hide-list', text: raw };
+    var hides = ctx.hides || [], items = ctx.items || [];
+    var find = function (n) {
+      n = String(n || '').replace(/^(?:이제|앞으로|나|난|나는|저는|우리)\s+/, '').replace(/\s*(?:레시피|요리|메뉴)$/, '').trim();
+      var tries = [n, n.replace(/(은|는|을|를|이|가|도)$/, '')];
+      for (var i = 0; i < tries.length; i++) {
+        var k = normalize(tries[i]);
+        if (k.length < 2) continue;
+        var same = (ctx.recipes || []).filter(function (r) { return normalize(r.name) === k; });
+        // '카레' → 카레라이스: 그렇게 시작하는 요리가 하나뿐일 때만
+        if (!same.length) { same = (ctx.recipes || []).filter(function (r) { return normalize(r.name).indexOf(k) === 0; }); if (same.length !== 1) same = []; }
+        if (same.length) return same[0].name;
+      }
+      return '';
+    };
+    var exact = function (body) {
+      var nm = find(body), said = normalize(String(body).replace(/^(?:이제|나|난|나는|저는)\s+/, ''));
+      return nm && (said === normalize(nm) || said.replace(/(은|는|을|를|이|가|도)$/, '') === normalize(nm)) ? nm : '';
+    };
+    // '내일 김치찌개 빼 줘'·'식단에서 카레라이스 지워 줘'·'내일 김치찌개 안 먹을래' → 냉장고의 김치가 아니라 식단에서 빼요.
+    var WHEN = '((?:오늘|내일|모레|글피|(?:이번\\s*주|다음\\s*주)?\\s*[월화수목금토일]요일|(?:[0-9]{1,2}\\s*월\\s*)?[0-9]{1,2}\\s*일)?(?:에|은|엔)?\\s*(?:아침|점심|저녁)?(?:에|은|엔|으로|메뉴)?)';
+    var OFF = '(?:좀\\s*)?(?:빼|지워|삭제|취소|없애|안\\s*(?:먹을래|먹을\\s*거야|할래|할\\s*거야|먹기로\\s*했어))(?:\\s*해)?(?:\\s*줘)?(?:요)?$';
+    var pd = new RegExp('^' + WHEN + '\\s*(식단에서\\s+)?(.+?)\\s*((?:을|를|은|는)?\\s*식단에서\\s*)?' + OFF).exec(t);
+    if (pd) {
+      var when = pd[1].trim(), inPlan = !!(pd[2] || pd[4]), pn = exact(pd[3]);
+      if (pn && (when || inPlan || /(취소|안\s*(먹|할))/.test(t))) return { intent: 'plan-drop', name: pn, day: when && /(오늘|내일|모레|글피|요일|일)/.test(when) ? voiceDay(when, ctx.today) : null, meal: /아침/.test(when) ? 'breakfast' : /점심/.test(when) ? 'lunch' : /저녁/.test(when) ? 'dinner' : null, text: raw };
+    }
+    // '오늘 김치찌개 안 먹었어'는 해 먹은 기록이 아니에요.
+    var no = new RegExp('^' + WHEN + '\\s*(.+?)\\s*(?:아직\\s*)?(?:안|못)\\s*(?:해\\s*)?(?:먹었어|먹었다|했어|만들었어|끓였어)(?:요)?$').exec(t);
+    if (no && exact(no[2])) return { intent: 'chat', kind: 'nevermind', text: raw };
+    var REST = '\\s*(?:이제\\s*|앞으로\\s*|앞으론\\s*|좀\\s*|더\\s*)*';
+    var m = new RegExp('^(.+?)' + REST + '(?:추천\\s*(?:은|을)?\\s*(?:하지\\s*마|하지\\s*말아|안\\s*해도\\s*(?:돼|되)|해\\s*주지\\s*마)|추천에서\\s*(?:좀\\s*)?(?:빼|지워|없애)|그만\\s*추천(?:해)?|추천\\s*그만(?:해)?|보여\\s*주지\\s*마|보이지\\s*않게\\s*해|안\\s*보이게\\s*해|안\\s*나오게\\s*해|숨겨)(?:\\s*줘)?(?:요)?$').exec(t);
+    var name;
+    if (m) {
+      // '두부 요리 추천하지 마'·'오이 들어간 요리 추천하지 마' → 못 먹는 재료로
+      var ing = /^(\S+?)(?:이|가)?\s*(?:들어간|든|들어가는|넣은)?\s*(?:요리|음식|메뉴)(?:는|은|들은)?$/.exec(m[1]);
+      name = find(m[1]);
+      if (ing && !exact(m[1])) {
+        var full = m[1].split(' ')[0], known = function (n) { return (ctx.presets || []).some(function (p) { return presetKeys(p).indexOf(normalize(n)) >= 0; }); };
+        var pick = known(full) ? full : known(ing[1]) ? ing[1] : '';
+        if (pick) return { intent: 'avoid', names: [pick], on: true, text: raw };
+      }
+      return name ? { intent: 'hide', name: name, on: true, text: raw } : null;
+    }
+    if ((m = /^(.+?)\s*(?:이제\s*|진짜\s*|너무\s*|정말\s*|좀\s*)*(?:싫어|싫어해|안\s*좋아해|별로야|별로예요|별로\s*안\s*좋아해|질렸어|지겨워|물려|빼\s*줘)(?:요)?$/.exec(t)) && !items.some(function (it) { return m[1].indexOf(it.name) === 0 && normalize(it.name) === normalize(find(m[1])); })) {
+      // 이름을 통째로 말했을 때만('카레 빼 줘'는 카레가루일 수 있어요)
+      name = exact(m[1]);
+      // '빼 줘'는 식단에 있으면 식단에서 빼라는 말일 수 있어서 표시해 둬요.
+      return name ? { intent: 'hide', name: name, on: true, maybePlan: /빼\s*줘(?:요)?$/.test(t), text: raw } : null;
+    }
+    if ((m = /^(.+?)\s*(?:이제\s*)?(?:다시\s*(?:추천해|추천|보여|나오게\s*해|좋아졌어)|추천해도\s*(?:돼|되))(?:\s*줘)?(?:요)?$/.exec(t)) ||
+        (m = /^(?:숨긴|뺀)\s*(?:요리|메뉴)에서\s+(.+?)\s*(?:빼|지워|꺼내)(?:\s*줘)?(?:요)?$/.exec(t))) {
+      name = find(m[1]);
+      return name && hides.indexOf(name) >= 0 ? { intent: 'hide', name: name, on: false, text: raw } : null;
+    }
+    return null;
+  }
 
   var AVOID_WHO = /^(?:(?:이제|앞으로|사실|참|아|나|난|저|전|내가|제가|우리|애|애들|아이|아이들|아기|딸|아들|큰애|둘째|첫째|막내|남편|아내|와이프|아빠|엄마|할머니|할아버지|동생|언니|누나|오빠|형|가족|친구)(?:은|는|이|가|도|들은|한테|에게)?\s+)+/;
   /** '새우 알레르기 있어'·'나 오이 못 먹어'·'못 먹는 재료에 땅콩 넣어 줘' → 못 먹는 재료에 넣고 빼기 */
@@ -2994,7 +3057,7 @@
 
   function splitVoice(text, ctx) {
     var t = hangulDates(String(text || '').trim());
-    if (avoidAsk(t, ctx || {})) return [t];
+    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {})) return [t];
     t = untangle(t, ctx);
     if (/\n/.test(t)) return t.split('\n');
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
@@ -4228,6 +4291,11 @@
     // 즐겨찾는 요리 이름(설정과 함께 기기 사이에 맞춰져요)
     var fv = raw.settings && Array.isArray(raw.settings.favs) ? raw.settings.favs : [];
     s.settings.favs = fv.filter(function (a) { return typeof a === 'string' && a.trim(); })
+      .map(function (a) { return a.trim().slice(0, 40); })
+      .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 100);
+    // 추천에서 뺀 요리 이름
+    var hv = raw.settings && Array.isArray(raw.settings.hides) ? raw.settings.hides : [];
+    s.settings.hides = hv.filter(function (a) { return typeof a === 'string' && a.trim(); })
       .map(function (a) { return a.trim().slice(0, 40); })
       .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 100);
     s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;

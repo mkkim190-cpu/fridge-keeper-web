@@ -895,7 +895,7 @@
     p.days.forEach(function (d, i) {
       if (d.done || d.locked || !d.recipeId || d.date < today) return;
       var r = findRecipe(d.recipeId);
-      if (!r || !C.recipeAvoided(r, state.settings.avoid, D.SYNONYMS)) return;
+      if (!r || !(isHidden(r.name) || C.recipeAvoided(r, state.settings.avoid, D.SYNONYMS))) return;
       var others = p.days.filter(function (x, j) { return j !== i && x.recipeId; }).map(function (x) { return x.recipeId; });
       d.recipeId = null;
       d.recipeId = refillDay(i, others);
@@ -904,7 +904,38 @@
     return n;
   }
 
-  function okRecipes() { return C.filterAvoided(allRecipes(), state.settings.avoid, D.SYNONYMS); }
+  /** 아직 안 먹은 식단에서 그 요리를 빼고 그 끼니를 비워요. 뺀 끼니 수를 돌려줘요. */
+  function dropFromPlan(name, day, meal) {
+    var p = activePlan();
+    if (!p) return 0;
+    var date = day === null || day === undefined ? null : C.addDays(today, day);
+    var hit = p.days.filter(function (d) {
+      if (d.done || d.date < today || (date && d.date !== date) || (meal && (d.meal || 'dinner') !== meal)) return false;
+      var r = d.recipeId && findRecipe(d.recipeId);
+      return r ? r.name === name : d.label === name;
+    });
+    if (!hit.length) return 0;
+    closeSheet(true); setView('plan');
+    commit(function () { hit.forEach(function (d) { d.recipeId = null; d.label = undefined; d.locked = true; }); },
+      { msg: (hit.length === 1 ? C.formatShortDate(hit[0].date) + ' ' + (mealLabel(hit[0]) ? mealLabel(hit[0]) + ' ' : '') : hit.length + '끼 ') + '식단에서 ' + name + C.josa(name, '을', '를') + ' 뺐어요.' });
+    return hit.length;
+  }
+
+  function eatRecipes() { return C.filterAvoided(allRecipes(), state.settings.avoid, D.SYNONYMS); }
+  function okRecipes() { return eatRecipes().filter(function (r) { return !isHidden(r.name); }); }
+  /** 추천에서 뺀 요리(내 취향이 아닌 요리). 검색하거나 이름을 말하면 그대로 볼 수 있어요. */
+  function isHidden(name) { return (state.settings.hides || []).indexOf(name) >= 0; }
+  function setHidden(name, on) {
+    var toast = { msg: '' };
+    commit(function () {
+      var h = (state.settings.hides || []).filter(function (x) { return x !== name; });
+      if (on) { h.unshift(name); state.settings.favs = (state.settings.favs || []).filter(function (x) { return x !== name; }); }
+      state.settings.hides = h.slice(0, 100);
+      var swapped = on ? swapAvoidedPlanDays() : 0;
+      toast.msg = on ? '🙈 ' + name + C.josa(name, '은', '는') + ' 이제 추천하지 않을게요.' + (swapped ? ' 식단 ' + swapped + '끼도 바꿨어요.' : '') : name + C.josa(name, '을', '를') + ' 다시 추천할게요.';
+      if (!on && ui.recipeFilter === 'hide' && !h.length) ui.recipeFilter = 'all';
+    }, toast);
+  }
 
   function findRecipe(key) {
     var list = allRecipes().concat(ui.chef.results);
@@ -1924,11 +1955,16 @@
     { key: 'ready', label: '재료가 다 있는 요리' },
     { key: 'quick', label: '15분 이내' },
     { key: 'cheap', label: '💰 알뜰' },
-    { key: 'mine', label: '내 레시피' }
+    { key: 'mine', label: '내 레시피' },
+    { key: 'hide', label: '🙈 뺀 요리' }
   ];
 
   function recipeMatches() {
     return C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS);
+  }
+  /** 파먹기 화면용: 뺀 요리도 들고 있다가 '뺀 요리'·검색·이름으로 찾았을 때만 보여 줘요. */
+  function recipePageMatches() {
+    return C.matchRecipes(eatRecipes(), state.items, today, soonDays(), D.SYNONYMS);
   }
 
   var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기']];
@@ -1943,6 +1979,8 @@
   }
 
   function passesRecipeFilter(m, key) {
+    if (key === 'hide') return isHidden(m.recipe.name);
+    if (isHidden(m.recipe.name) && !ui.recipeQuery && m.recipe.id !== ui.recipeFocus) return false;
     if (key === 'urgent') return m.urgentCount > 0;
     if (key === 'ready') return !m.missing.length;
     if (key === 'quick') return m.recipe.minutes <= 15;
@@ -1958,11 +1996,11 @@
 
     html += renderChef();
 
-    var matches = recipeMatches();
+    var matches = recipePageMatches();
     html += '<div class="toolbar"><label class="search">' + icon('search') + '<span class="sr-only">요리 검색</span>' +
       '<input id="recipe-q" type="search" placeholder="요리·재료 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
-    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.filter(function (f) { return f.key !== 'fav' || (state.settings.favs || []).length || ui.recipeFilter === 'fav'; }).map(function (f) {
+    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.filter(function (f) { return f.key === 'hide' ? (state.settings.hides || []).length || ui.recipeFilter === 'hide' : f.key !== 'fav' || (state.settings.favs || []).length || ui.recipeFilter === 'fav'; }).map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
         esc(f.label) + ' <span class="sub">' + n + '</span></button>';
@@ -1977,7 +2015,7 @@
 
   function renderRecipeResults() {
     var q = C.normalize(ui.recipeQuery);
-    var list = recipeMatches().filter(function (m) {
+    var list = recipePageMatches().filter(function (m) {
       if (!passesRecipeFilter(m, ui.recipeFilter)) return false;
       if (ui.recipeTaste && C.recipeTastes(m.recipe).indexOf(ui.recipeTaste) < 0) return false;
       if (!q) return true;
@@ -2042,7 +2080,7 @@
         (r.steps.length ? servingsRow() : '') +
         (r.steps.length ? ingAmounts(r) : '') +
         (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
-        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + stepWithTimers(C.scaleStepText(s, servings() / 2), r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) : '') + '</details>' : '') +
+        (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + stepWithTimers(C.scaleStepText(s, servings() / 2), r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) : '') + (opts.ai || r.custom ? '' : hideBtn(r)) + '</details>' : '') +
       '<div class="recipe-actions">' + actions + '</div>' +
       '</article>';
   }
@@ -3391,6 +3429,11 @@
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && ui.cookStep && ui.sheet && ui.sheet.type === 'voice') stepWake(true);
   });
+  function hideBtn(r) {
+    var h = isHidden(r.name);
+    return '<div class="hide-row"><button type="button" class="btn btn-sm btn-ghost" data-action="recipe-hide" data-key="' + esc(r.name) + '">' + (h ? '😋 다시 추천해 줘' : '🙈 추천에서 빼기') + '</button>' +
+      infoTip(h ? '다시 추천과 식단에 나와요.' : '추천과 식단에 나오지 않아요. 검색하면 볼 수 있고, 위쪽 ‘🙈 뺀 요리’에서 되돌려요. "김치찌개 추천하지 마"처럼 말해도 돼요.', '추천에서 빼기 안내') + '</div>';
+  }
   function stepStartBtn(r) {
     return r.steps.length > 1 ? '<button type="button" class="btn btn-sm step-start" data-action="step-start" data-key="' + esc(r.id) + '">👩‍🍳 한 단계씩 따라 하기</button>' : '';
   }
@@ -3526,7 +3569,8 @@
     return {
       presets: D.PRESETS, nonFood: D.NON_FOOD,
       items: state.items.map(function (x) { return { id: x.id, name: x.name }; }),
-      recipes: okRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
+      recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
+      hides: state.settings.hides,
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
       learned: voiceData().learned,
       avoid: state.settings.avoid,
@@ -4049,6 +4093,24 @@
         if (cmd.on === isFav(cmd.name)) { voiceSay('answer', esc(cmd.name) + C.josa(cmd.name, '은', '는') + (cmd.on ? ' 이미 즐겨찾기에 있어요.' : ' 즐겨찾기에 없어요.')); return true; }
         closeSheet(true);
         setFav(cmd.name, cmd.on);
+        return true;
+      }
+      case 'plan-drop': {
+        var pdN = dropFromPlan(cmd.name, cmd.day, cmd.meal);
+        if (!pdN) voiceSay('answer', (cmd.day === null ? '앞으로의' : dayWord(cmd.day)) + ' 식단에 ' + esc(cmd.name) + C.josa(cmd.name, '이', '가') + ' 없어요.');
+        return true;
+      }
+      case 'hide': {
+        if (cmd.maybePlan && dropFromPlan(cmd.name, null, null)) return true;
+        if (cmd.on === isHidden(cmd.name)) { voiceSay('answer', esc(cmd.name) + C.josa(cmd.name, '은', '는') + ' 이미 추천에서 빠져 있어요.'); return true; }
+        closeSheet(true);
+        setHidden(cmd.name, cmd.on);
+        return true;
+      }
+      case 'hide-list': {
+        var hs = state.settings.hides || [];
+        voiceSay('answer', hs.length ? '🙈 추천에서 뺀 요리는 <strong>' + hs.map(esc).join(', ') + '</strong>' + C.josa(hs[hs.length - 1], '이에요', '예요') + '. "' + esc(hs[0]) + ' 다시 추천해 줘"라고 하면 되돌려요.'
+          : '추천에서 뺀 요리가 없어요. "김치찌개 추천하지 마"처럼 말해 주세요.');
         return true;
       }
       case 'avoid-ask': {
@@ -6100,6 +6162,7 @@
     },
     'recipe-taste': function (el) { ui.recipeTaste = ui.recipeTaste === el.dataset.value ? null : el.dataset.value; ui.recipeFocus = null; render(); },
     'recipe-fav': function (el) { var n = el.dataset.key; setFav(n, !isFav(n)); },
+    'recipe-hide': function (el) { var n = el.dataset.key; setHidden(n, !isHidden(n)); },
     'recipe-filter': function (el) { ui.recipeFilter = el.dataset.value; ui.recipeFocus = null; render(); },
     'recipe-shop': function (el) {
       var r = findRecipe(el.dataset.key);
