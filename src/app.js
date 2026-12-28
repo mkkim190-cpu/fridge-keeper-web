@@ -1206,6 +1206,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛒', title: '장 보며 하는 말을 더 알아들어요', text: '"식빵 안 팔더라", "휴지 필요 없어졌어", "두부 부쳐 먹고 반 남았어"처럼 편하게 말해 보세요', action: 'voice-open' },
     { emoji: '🍗', title: '남은 음식을 말로 넣어요', text: '"치킨 남아서 냉장고에 넣었어", "밥 두 공기 남아서 얼렸어"처럼 말하면 기한까지 적어요. "남은 음식 뭐 있어"도 돼요', action: 'voice-open' },
     { emoji: '⏰', title: '타이머를 여러 개 함께 켜요', text: '"밥 타이머 20분", "국 5분 타이머"처럼 5개까지 함께 재요. "밥 타이머 꺼줘"라고 하면 그것만 꺼요', action: 'voice-open' },
     { emoji: '🧺', title: '장 본 걸 한 번에 말해요', text: '"시금치 두 단 콩나물 한 봉지 샀어"는 따로따로, "버섯이랑 상추 샀는데 버섯은 1월 5일까지야"는 버섯만 기한을 적어요', action: 'voice-open' },
@@ -4808,6 +4809,11 @@
       }
       case 'shop-keep': {
         var kn = names.join(', ');
+        if (!names.some(function (n) { return inShoppingList(n); })) {
+          var kNo = kn + C.josa(names[names.length - 1], '은', '는') + ' 장보기에 없어요. 담아 둘까요?';
+          voiceSay('answer', '🛒 ' + esc(kNo), { say: kNo, buttons: [['voice-try', '🛒 장보기에 담기', names.join(', ') + ' 장보기에 담아 줘']] });
+          return true;
+        }
         var kSay2 = kn + C.josa(names[names.length - 1], '은', '는') + ' 장보기에 그대로 둘게요. 다음에 사면 "' + names[0] + ' 샀어"라고 말해 주세요.';
         voiceSay('answer', '🛒 ' + esc(kSay2), { say: kSay2, buttons: [['voice-nav', '장보기 보기', 'shopping']] });
         return true;

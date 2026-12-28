@@ -2165,7 +2165,7 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    var hom = leftoverSay(text, ctx || {}) || homeSay(text, ctx || {});
+    var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) { if (hom.intent) return hom; var hmr = parseVoiceCommand(hom[0], ctx); if (hmr) hmr.text = text; return hmr; }
     var opn = openSay(text, ctx || {});
     if (opn && opn.intent) return opn;
@@ -2593,6 +2593,31 @@
       return { intent: 'search', names: [d], put: '남은 ' + d + (m[2] ? ' ' + m[2] : ''), made: false, text: raw };
     }
     return null;
+  }
+
+  /** 장 보면서·요리하면서 하는 말 → 늘 잘 알아듣는 말로 바꿔요. 상관없으면 null */
+  function tripSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (!ctx.presets || ctx.noHome || t.length > 50 || /[?？]/.test(t)) return null;
+    var P = '(?:은|는|이|가|을|를|도)?', E = '(?:어|어요|다|음|네|네요|더라|더라고|더라고요|던데|대|대요)$';
+    var shop = (ctx.shopping || []).map(function (x) { return normalize(x && x.name ? x.name : x); });
+    // 재료 이름이거나 장보기에 적힌 것만
+    var known = function (w) { return shop.indexOf(normalize(w)) >= 0 || !!foodList(w, ctx) || !!foodPreset(w, ctx.presets) || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }); };
+    var go = function (re, tail) { return (m = new RegExp(re).exec(t)) && known(m[1]) ? [m[1] + tail] : null; };
+    return go('^(\\S+?)' + P + ' (?:마트에 |거기 )?(?:안 ?팔|다 ?나갔)(?:아|아요)?(?:' + E + '|$)', ' 못 샀어') ||
+      go('^(\\S+?)' + P + ' (?:다음에|나중에|다음 ?번에|다음 ?주에) (?:사자|살게|살래|살게요|사야지|사야겠다|사지 ?뭐)$', ' 못 샀어') ||
+      go('^(\\S+?)' + P + ' (?:이제 |더 )?필요 ?없(?:어졌)?' + E, ' 안 사도 돼') ||
+      go('^(\\S+?)' + P + ' 얼마 ?(?:안|못) ?남았' + E, ' 거의 없어') ||
+      go('^(\\S+?)' + P + ' (?:집에 )?있는데 (?:또|더) (?:샀|사 ?왔|사버렸)' + E, ' 샀어') ||
+      go('^(\\S+?)' + P + ' (?:새로|새 ?거|새 ?걸로|하나 새로) (?:뜯었|땄|열었|개봉했)' + E, ' 뜯었어') ||
+      // 처음 듣는 이름이어도 '기름은'처럼 조사째 담지 않아요.
+      ((m = /^(\S{2,8})(?:은|는) (?:다음에|나중에) (?:사자|살게|살래|사야지|사야겠다)$/.exec(t)) ? [m[1] + ' 사야 돼'] : null) ||
+      go('^(\\S+?)' + P + ' (?:유통 ?|소비 ?)?기한' + P + ' 얼마 ?(?:안|못) ?남았' + E, ' 언제까지야') ||
+      ((m = /^(\S+?)(?:을|를|은|는)? (?:부쳐 ?|구워 ?|좀 |조금 )?(먹고|쓰고) (?:절)?반 ?남(?:은|아서) ?(?:거|것|건|걸)?(?:은|는)? (?:다시 )?(?:냉동실에 )?(?:얼렸|얼려 ?놨|얼려 ?뒀|냉동했)(?:어|어요|다|음)$/.exec(t)) && known(m[1]) ? [m[1] + ' 반 ' + m[2] + ' 반은 얼렸어'] : null) ||
+      // '두부 부쳐 먹고 반 남았어': 다 먹었다고 지우지 않고 남은 양으로 맞춰요.
+      ((m = new RegExp('^(\\S+?)' + P + ' (?:(?:부쳐|구워|볶아|끓여|삶아|쪄|깎아|잘라|데쳐|튀겨|갈아|비벼|좀|조금|해) ?)?(?:먹고|마시고|쓰고) (?:나니까? |나서 )?(' + LEFT_AMT + ')(?:만|이|가)? ?남(?:았|아 ?있)' + E).exec(t)) && known(m[1]) ? [m[1] + ' ' + m[2] + ' 남았어'] : null) ||
+      (/^(?:냉장고|냉동실|냉장실) ?(?:정리|점검) ?(?:좀 )?(?:하자|할래|할까|해야겠다|해야지)$/.test(t) ? ['냉장고 점검'] : null) ||
+      (/^(?:까먹고|잊고|깜빡하고) ?있(?:던|는) (?:거|것|재료) ?(?:뭐|뭐가)? ?(?:있어|있지|있나|없어|없나)$/.test(t) ? ['오래된 거 뭐 있어'] : null);
   }
 
   /**
@@ -4716,7 +4741,7 @@
   }
 
   function splitVoice(text, ctx) {
-    var hom = leftoverSay(text, ctx || {}) || homeSay(text, ctx || {});
+    var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) return hom.intent ? [String(text).trim()] : hom;
     text = gapSay(text, ctx || {});
     var due = dueSay(text, ctx || {}) || placeSay(text, ctx || {});
