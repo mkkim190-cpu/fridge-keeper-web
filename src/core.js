@@ -833,6 +833,28 @@
     return key ? PRICE_GUESS[key] : null;
   }
 
+  /** '과일'·'국거리'처럼 넓은 말이면 그 묶음 이름을 돌려줘요(아니면 null) */
+  function broadKey(name, data) {
+    var n = String(name || '').replace(/\s+/g, ' ').trim();
+    var k = (data.BROAD_ALIAS || {})[n] || n;
+    return Object.prototype.hasOwnProperty.call(data.BROAD || {}, k) ? k : null;
+  }
+
+  /**
+   * 넓은 말로 적은 줄에서 고를 것: 자주 산 것 → 제철 → 나머지 순서.
+   * opts: { month(1~12), purchases, has(이름) → 'list'(장보기에 있음)·'home'(집에 있음)·'' }
+   */
+  function broadPicks(key, data, opts) {
+    var o = opts || {}, bought = {};
+    spendRows(o.purchases || []).forEach(function (r) { var n = normalize(r.name); bought[n] = (bought[n] || 0) + 1; });
+    return ((data.BROAD || {})[key] || []).map(function (n, i) {
+      var times = bought[normalize(n)] || 0, on = o.has ? o.has(n) : '';
+      return { name: n, i: i, times: times, season: ((data.IN_SEASON || {})[n] || []).indexOf(o.month) >= 0, off: !!(data.IN_SEASON || {})[n], on: on || '', price: priceGuess(n, o.purchases || []) };
+    }).filter(function (x) { return x.on !== 'list'; }).sort(function (a, b) {
+      return (a.on === 'home') - (b.on === 'home') || (b.times >= 2) - (a.times >= 2) || b.season - a.season || a.off - b.off || a.i - b.i;
+    });
+  }
+
   /** 요리에 더 사야 할 재료 값(모르는 재료는 3,000원으로 봐요) */
   function missingCost(match, purchases) {
     return (match.missing || []).reduce(function (a, name) { var g = priceGuess(name, purchases); return a + (g === null ? 3000 : g); }, 0);
@@ -2970,6 +2992,8 @@
       return ws.length && ws.every(function (w) { return home.indexOf(w) >= 0 || onList(w) || foodList(w, ctx); }) ? ws : null;
     };
     if (/^(?:이거|이것|목록|장보기|살 ?거|여기 ?있는 ?거)?(?:에 ?있는 ?거)?(?:를|을)? ?(?:다|전부|모두) (?:사면|하면|합치면|담으면) ?(?:얼마|몇 ?원)\S{0,4}$/.test(t) || /^(?:장보기|장 ?보는 ?거|살 ?거) ?(?:총|다 ?해서|전부|모두|예상)? ?(?:얼마|금액|비용)(?:야|지|나와|나올까|쯤|정도|일까|예요|들까|들어)?(?: ?(?:돼|될까|나와|들어|야))?$/.test(t)) return { intent: 'shop-cost', text: raw };
+    // '과일 뭐 사지' → 고를 것을 보여 줘요('뭐 사야 돼'는 적어 둔 목록을 묻는 말이라 그대로 둬요).
+    if ((m = /^(과일|채소|야채|고기|생선|해산물|국거리|찌개거리|반찬거리|찬거리|간식|간식거리|음료|음료수|술|빵|양념|조미료|유제품)(?:은|는|을|를)? (?:뭐|뭘|무엇을|어떤 ?거) ?(?:사지|살까|사면 ?(?:좋을까|좋아|좋지|돼|될까)|사는 ?게 ?좋(?:아|을까))(?:요)?$/.exec(t) || /^(과일|채소|야채|고기|생선|해산물|국거리|찌개거리|반찬거리|찬거리|간식|간식거리|음료|음료수|술|빵|양념|조미료|유제품)(?:을|를)? (?:골라 ?(?:줘|주세요)|고를래|고르자)$/.exec(t))) return { intent: 'shop-pick', names: [m[1]], text: raw };
     if (/^(?:지금까지 |지금 |여태 )?(?:얼마나|몇 ?개|뭐|뭐뭐)(?:나)? ?(?:담았|샀)(?:지|더라|나|니)$|^(?:지금까지 |지금 |여태 )(?:얼마나|몇 ?개나?|뭐) ?담았어$/.test(t)) return ['장보기 뭐 남았어'];
     if (/^(?:나머지|남은 ?거|못 ?산 ?거|못 ?산 ?것|못 ?산 ?건|남은 ?건)(?:은|는)? ?(?:다음에|나중에|내일|다음 ?번에)(?: ?(?:사자|살게|살래|사야지|사야겠다|사지 ?뭐|사))?$|^(?:나머지|남은 ?거|못 ?산 ?거)(?:은|는)? (?:사자|살게|살래)$/.test(t)) return ['장보기 뭐 남았어'];
     if ((m = /^(\S+) ((?:[0-9]+|[일이삼사오육칠팔구십백천만]+)(?:천|만)? ?원(?:어치)?)(에|에다)? 담았(어|어요|다|음)$/.exec(t)) && things(m[1])) return [m[1] + ' ' + m[2] + (m[3] ? '에' : '') + ' 샀' + m[4]];
@@ -4968,7 +4992,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -6902,6 +6926,8 @@
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
     priceGuess: priceGuess,
+    broadKey: broadKey,
+    broadPicks: broadPicks,
     recipeTastes: recipeTastes,
     missingCost: missingCost,
     bestBuys: bestBuys,

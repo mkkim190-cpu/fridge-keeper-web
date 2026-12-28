@@ -1236,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍊', title: '과일, 뭐 살까요?', text: '장보기에 "과일"이나 "국거리"만 적어도 제철과 자주 산 것을 보고 고를 수 있어요', view: 'shopping' },
     { emoji: '🛒', title: '마트에서 말로 장보기', text: '"대파 담았어"로 체크하고, "이거 다 사면 얼마야"로 예상 금액을 물어보세요', view: 'shopping' },
     { emoji: '🎀', title: '그림과 글자 사이 넉넉하게', text: '아이폰과 맥에서 붙어 보이던 그림문자와 글자를 띄웠어요', view: 'fridge' },
     { emoji: '🔁', title: '식단을 말로 맞바꾸기', text: '"오늘 저녁이랑 내일 저녁 바꿔", "오늘 저녁 메뉴 내일로 미뤄", "토요일은 여행 가"라고 말해 보세요', view: 'plan' },
@@ -1854,9 +1855,33 @@
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
       '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
+      (!s.done && broadOf(s) ? '<button class="btn btn-sm broad-go" data-action="broad-open" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 무엇을 살지 고르기">고르기</button>' : '') +
       (s.done && !stockPlan([s]).goods.length ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
       '</li>';
+  }
+
+  /* ---------- 넓은 말('과일'·'국거리')에서 살 것 고르기 ---------- */
+
+  function broadOf(s) { return C.broadKey(shopBase(s.name) || s.name, D) || C.broadKey(s.name, D); }
+  function openBroad(key, id) {
+    ui.sheet = { type: 'broad', key: key, id: id || '', picked: [], returnFocus: document.activeElement };
+    renderSheet();
+  }
+  function renderBroadSheet() {
+    var s = ui.sheet;
+    var picks = C.broadPicks(s.key, D, {
+      month: Number(today.slice(5, 7)), purchases: state.purchases,
+      has: function (n) { return inShoppingList(n) ? 'list' : itemsByName(n).length ? 'home' : ''; }
+    });
+    var cost = s.picked.reduce(function (a, n) { return a + (C.priceGuess(n, state.purchases) || 0); }, 0);
+    var body = '<p class="hint row-tip">살 것을 눌러 고르세요.' + infoTip('자주 산 것과 제철인 것을 앞에 보여 줘요. 이미 장보기에 있는 것은 빼고, 집에 있는 것은 뒤에 둬요.', '고르기 안내') + '</p>' +
+      '<div class="chips wrap broad-chips">' + picks.map(function (p) {
+        var pr = C.foodPreset(p.name, D.PRESETS, null, '샀어');
+        var tag = p.on === 'home' ? '집에 있음' : p.times >= 2 ? '자주 사요' : p.season ? '제철' : '';
+        return '<button type="button" class="chip" data-action="broad-pick" data-value="' + esc(p.name) + '" aria-pressed="' + (s.picked.indexOf(p.name) >= 0) + '">' + (pr && pr.emoji ? foodPic(pr.name, pr.emoji) + ' ' : '') + esc(p.name) + (tag ? ' <span class="sub">' + tag + '</span>' : '') + '</button>';
+      }).join('') + '</div>' + (picks.length ? '' : '<p class="hint">고를 것이 모두 장보기에 있어요.</p>');
+    return sheetFrame('🛒 ' + esc(s.key) + ', 뭐 살까요?', body, (cost ? '<span class="hint broad-cost">약 ' + won(cost) + '</span>' : '') + '<span class="spacer"></span><button class="btn btn-primary" data-action="broad-add"' + (s.picked.length ? '' : ' disabled') + '>' + (s.picked.length ? s.picked.length + '개 담기' : '담기') + '</button>');
   }
 
   /* ---------- 화면: 식단 ---------- */
@@ -4763,6 +4788,8 @@
         // '고추장 없어'인데 냉장고엔 아직 고추장이 남아 있으면: 토스트에 '냉장고 고추장 다 먹음' 버튼
         var leftIn = cmd.low || add.length !== 1 ? [] : state.items.filter(function (it) { return C.canonical(it.name, D.SYNONYMS) === C.canonical(shopBase(add[0]) || add[0], D.SYNONYMS); });
         var leftAct = leftIn.length === 1 ? [{ label: '냉장고 ' + leftIn[0].name + ' 다 먹음', run: function () { finishItem(leftIn[0].id, 'consumed'); } }] : [];
+        var bkA = add.length === 1 && broadOf({ name: add[0] });
+        if (bkA) leftAct = [{ label: '무엇을 살지 고르기', run: function () { var l = state.shopping.filter(function (x) { return !x.done && x.name === add[0].slice(0, 40); })[0]; setView('shopping'); openBroad(bkA, l ? l.id : ''); } }];
         commit(function () {
           add.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n.slice(0, 40), done: false, addedAt: Date.now() }); });
         }, { extra: leftAct, msg: '🎙️ 장보기에 ' + add.join(', ') + C.josa(add[add.length - 1], '을', '를') + ' 담았어요.' + (cmd.low ? ' 냉장고에는 그대로 둘게요. 다 먹으면 "다 먹었어"라고 말해 주세요.' : '') });
@@ -5563,6 +5590,13 @@
         }
         closeSheet(true); setView('fridge');
         ACTIONS['pick-fridge']({ dataset: { value: target } });
+        return true;
+      }
+      case 'shop-pick': {
+        var bkK = C.broadKey(names[0], D);
+        var bkL = state.shopping.filter(function (x) { return !x.done && broadOf(x) === bkK; })[0];
+        closeSheet(true); setView('shopping');
+        openBroad(bkK, bkL ? bkL.id : '');
         return true;
       }
       case 'shop-cost': {
@@ -6447,7 +6481,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -6945,6 +6979,29 @@
     'shop-stock': function (el) {
       var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
+    },
+    'broad-open': function (el) {
+      var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0], k = s && broadOf(s);
+      if (k) openBroad(k, s.id);
+    },
+    'broad-pick': function (el) {
+      var n = el.dataset.value, p = ui.sheet.picked;
+      ui.sheet.picked = p.indexOf(n) >= 0 ? p.filter(function (x) { return x !== n; }) : p.concat([n]);
+      renderSheet();
+    },
+    'broad-add': function () {
+      var s = ui.sheet, picked = s.picked.slice();
+      if (!picked.length) return;
+      var line = state.shopping.filter(function (x) { return x.id === s.id; })[0];
+      // '고기 두 근'에서 하나만 고르면 적어 둔 양을 그대로 옮겨요.
+      var tail = line && picked.length === 1 ? line.name.slice((shopBase(line.name) || line.name).length) : '';
+      var fresh = picked.map(function (n) { return { id: C.uid(), name: n + tail, done: false, addedAt: Date.now() }; });
+      closeSheet(true);
+      commit(function () {
+        var at = line ? state.shopping.indexOf(line) : 0;
+        state.shopping = state.shopping.slice(0, at).concat(fresh, state.shopping.slice(line ? at + 1 : at));
+      }, { msg: '🛒 장보기에 ' + picked.join(', ') + C.josa(picked[picked.length - 1], '을', '를') + ' 담았어요.' });
+      if (ui.view !== 'shopping') setView('shopping');
     },
     'start-fill': function () { setView('fridge'); },
     'starter-pick': function (el) {

@@ -1803,3 +1803,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* '버림' 버튼이 넓어져 재료 이름 칸을 밀지 않게 */
 .item-use.is-waste { padding-inline: 8px; word-spacing: 0; }
+
+/* 넓은 말에서 살 것 고르기: 예상 금액을 버튼 가운데에 맞춰요 */
+.broad-cost { align-self: center; white-space: nowrap; }
