@@ -150,8 +150,10 @@
   function findCanonical(name, synonyms) {
     var n = normalize(name);
     if (Object.prototype.hasOwnProperty.call(synonyms, n)) return synonyms[n];
-    var best = null;
+    var best = null, other = OTHER_FOOD.exec(n), tail = other && other[1].length < n.length ? other[1] : '';
     Object.keys(synonyms).forEach(function (key) {
+      // '삼겹살김밥'은 돼지고기가 아니라 김밥이에요.
+      if (tail && key.indexOf(tail) < 0 && String(synonyms[key]).indexOf(tail) < 0) return;
       if (key.length >= 2 && n.indexOf(key) >= 0 && (!best || key.length > best.length)) best = key;
     });
     return best ? synonyms[best] : n;
@@ -175,12 +177,18 @@
   function itemMatches(itemName, ingredient, synonyms) {
     return remembered(synonyms, 'match', String(itemName || '') + '\n' + String(ingredient || ''), function () { return checkMatch(itemName, ingredient, synonyms); });
   }
+  var OTHER_FOOD = /(게장|장조림|젓갈|액젓|젓|육수|김밥|초밥|볶음밥|라이스|덮밥|우동|파스타|라면|국수|갈비|갈비찜|샐러드|육포|마요|소시지|고추|김치|만두|만두국|만두피|떡국|무국|국|탕|찌개|식초|기름|빵|러스크|버거|샌드위치|수프|스프|콘|줄기|튀각|순|바|우유|브리즈|크림|차|주|즙|청|채|튀김|돈까스|겉절이|땅콩|볼)$/;
   function checkMatch(itemName, ingredient, synonyms) {
     var a = canonical(itemName, synonyms);
     var b = canonical(ingredient, synonyms);
     if (!a || !b) return false;
     // '맛우유'(바나나우유)는 이름에 '우유'가 들어 있어도 요리용 우유가 아니에요.
-    if (b === '우유' && /맛우유|바나나우유|딸기우유|초코우유|커피우유/.test(a)) return false;
+    if (b === '우유' && /맛우유|초콜릿우유|바나나우유|딸기우유|초코우유|커피우유/.test(a)) return false;
+    // '고추장'은 고추가, '삼겹살김밥'은 돼지고기가 아니에요: 끝말이 다른 음식인데 요리 재료에는 그 말이 없으면 달라요.
+    if (b === '고추' && /고추장$/.test(a)) return false;
+    var rn = normalize(itemName), other = OTHER_FOOD.exec(rn);
+    if (other && rn.length > other[1].length && !(synonyms && Object.prototype.hasOwnProperty.call(synonyms, rn)) && normalize(ingredient).indexOf(other[1]) < 0 && b.indexOf(other[1]) < 0) return false;
+    if (/^(멸치|콩|비빔|잔치|막|들깨|동치미)국수$/.test(rn) && b !== rn) return false;
     // '감자칩'·'딸기잼'·'김치만두'·'땅콩버터'도 요리에 쓸 감자·딸기·김치·버터가 아니에요.
     if (a !== b && b.length >= 2 && a.indexOf(b) >= 0 && (COMPOUND_TAIL.test(a.slice(a.indexOf(b) + b.length)) || DISH_TAIL.test(a.slice(a.indexOf(b) + b.length)) || (a === '땅콩버터' && b === '버터') || (a === '오이지' && b === '오이') || (a === '두부김치' && b === '김치'))) return false;
     return a === b || (b.length >= 2 && a.indexOf(b) >= 0);
@@ -203,6 +211,10 @@
     [/(깡|칩|과자|스낵|쿠키|크래커|젤리|양파링|팝콘|비스킷)$/, '과자'], [/볶음밥$/, '냉동볶음밥'], [/떡볶이$/, '떡볶이'], [/피자$/, '냉동피자'],
     [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림'],
     // 김치 종류는 맛도 기한도 달라 이름 그대로: '파김치'·'열무김치'. '배추김치'·'신김치'는 그냥 김치.
+    // 원재료보다 훨씬 빨리 상하는 음식: '간장게장'을 간장(1년)으로, '참치마요'를 통조림으로 보지 않게
+    [/^(?!.*(김밥|주먹밥|샌드위치)).*참치마요$/, '반찬'], [/(게장|새우장|연어장|계란장|달걀장|겉절이)$/, '반찬'], [/(샐러드|콥샐러드)$/, '샐러드'], [/초밥$/, '김밥'], [/(초콜릿|초코|딸기|바나나|커피|메론)우유$/, '맛우유'],
+    [/(육수|사골국물|콩국물|콩국|카레라이스|카레우동|덮밥|수프|(멸치|콩|비빔|잔치|막|들깨|동치미)국수|(만두|떡|떡만두|무|소고기무|북엇|황태|콩나물|계란|시금치|어묵|김치)국|우동국물)$/, '밀키트'],
+    [/(조개|어리굴|갈치속|꼴뚜기|낙지|멸치|갈치|황석어)젓$/, '젓갈'], [/고추기름$/, '참기름'], [/.라면$/, '라면'],
     [/두부김치$/, '반찬'], [/(파|쪽파|총각|열무|갓|물|나박|백|깻잎|부추|오이|고들빼기|알타리)김치$/, '김치'], [/(묵은지|동치미)$/, '김치'],
     [/(튀김|치즈스틱|치즈볼|핫도그)$/, '튀김'], [/무말랭이$/, '반찬'], [/말랭이$/, '과자'], [/(맛탕|닭강정)$/, '반찬'], [/(꿀|찹쌀|인절미|시루|절|송편|백설기|가래|무지개|호박|쑥)떡$/, '떡'],
     [/(김치|파|호박|부추|감자|해물|배추|녹두|동태|육)전$/, '반찬'], [/(닭갈비|떡갈비|(호박|전복|야채|소고기|팥|잣|흰|단팥|닭)죽)$/, '밀키트'],
