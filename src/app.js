@@ -2741,14 +2741,14 @@
     ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
     if (!id && opts.name) {
       // 장보기 줄 '라면 20개'·'대파 2단' → 이름과 양을 나눠 채워요.
-      var qm = String(opts.name).match(/^(.*\S)\s+([0-9]+(?:\.[0-9]+)?)\s*([가-힣a-zA-Z]{0,3})$/);
-      var baseName = qm ? qm[1] : opts.name;
+      var qm = C.shopParts(opts.name);
+      var baseName = qm.name;
       draft.name = baseName;
       var preset = C.foodPreset(baseName, D.PRESETS, null, '샀어');
       if (preset) ui.sheet.note = applyPreset(draft, preset);
-      if (qm) {
-        draft.qty = qm[2];
-        if (qm[3] && qm[3] !== '개') draft.unit = qm[3];
+      if (qm.qty !== null) {
+        draft.qty = String(qm.qty);
+        if (qm.unit && (qm.unit !== '개' || qm.qty >= 10)) draft.unit = qm.unit;
       }
     }
     renderSheet();
@@ -3843,7 +3843,7 @@
           if (/\d/.test(l)) return l;
           var key = C.canonical(String(l).trim(), D.SYNONYMS);
           var sh = state.shopping.filter(function (x) { return !x.done && shopBase(x.name) !== x.name && C.canonical(shopBase(x.name), D.SYNONYMS) === key; })[0];
-          return sh ? l + ' ' + sh.name.slice(shopBase(sh.name).length).trim() : l;
+          return sh ? l + ' ' + (C.shopParts(sh.name).say || sh.name.slice(shopBase(sh.name).length).trim()) : l;
         });
         // '남은 김치찌개'·'남은 치킨' 같은 남은 음식은 재료 이름으로 바꾸지 않고 그대로, 냉장 3일로 넣어요.
         // 직접 만든 음식('카레'·'계란국')도 카레가루나 계란의 긴 기한을 쓰지 않게 같은 길로 가요.
@@ -6520,7 +6520,8 @@
 
   // 장보기 줄 이름에서 양을 뗀 재료 이름('계란 한 판' → '계란')
   function shopBase(name) {
-    var n = String(name || '');
+    var n = String(name || ''), sp = C.shopParts(n);
+    if (sp.qty !== null && n.indexOf(sp.name) === 0) return sp.name;
     return n.replace(/\s*[\d.]+\s*\S*$/, '').replace(/\s+(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*\S+$/, '').trim() || n;
   }
 

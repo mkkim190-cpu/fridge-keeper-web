@@ -1513,7 +1513,42 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
+  /**
+   * 누가 누구에게 줬는지: '옆집에서 사과 줬어' → 받은 것, '옆집에 사과 줬어'·'계란 2개 나눠 줬어'(냉장고에 있을 때) → 준 것.
+   * 계란을 떨어뜨렸다는 말은 깨졌다는 말로 봐요.
+   */
+  function giveSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!ctx.presets || /[?？]|[0-9만천백]\s*원/.test(t)) return text;
+    var egg = /^((?:계란|달걀|메추리알)(?:을|를)?(?: \S+){0,2}) (?:바닥에 )?(?:떨어뜨렸|떨어트렸|떨궜)(?:어|네|다|음|어요)?[.!~]*$/.exec(t);
+    if (egg) return egg[1] + ' 깨졌어';
+    var m = /^(.+?) (?:(?:보내|나눠|갖다|가져다|싸) ?)?(?:줬|주셨|주었|드렸)(?:어|네|다|음|어요|습니다)?[.!~]*$/.exec(t);
+    if (!m) return text;
+    var from = /^(\S+?)에서 (.+)$/.exec(m[1]);
+    if (from && !/(냉장고|냉장실|냉동실|냉동고|팬트리|실온|통|봉지)$/.test(from[1]) && !foodPreset(from[1], ctx.presets) && !/(한테|에게|께)(?= |$)/.test(m[1]) && !/드렸/.test(t)) return from[2] + ' 받았어';
+    var to = /^(옆집|앞집|윗집|아랫집|시댁|친정|처가|본가|큰집|이웃집|회사|경비실|어린이집|유치원|학교)에(?:다가?)? (.+)$/.exec(m[1]);
+    if (to) return '이웃한테 ' + to[2] + ' 줬어';
+    if (/ 나눠 ?(?:줬|주었|드렸)/.test(t) && !/(한테|에게|께|께서|이|가) /.test(m[1])) {
+      var foods = foodList(m[1].replace(/ ?(?:[0-9]+|한|두|세|네|다섯|여섯|반|몇) ?(?:개|알|팩|봉지|봉|모|단|통|병|마리|송이|포기|조각)(?= |$|이랑|랑|하고)/g, ''), ctx);
+      if (foods && foods.length && foods.every(function (f) { return (ctx.items || []).some(function (it) { return canonical(it.name, ctx.synonyms) === canonical(f, ctx.synonyms); }); })) return m[1] + ' 줬어';
+    }
+    return text;
+  }
+
+  /** '친구한테 귤 줬어'인데 귤이 냉장고에 없으면 '친구한테 귤'로 넣지 않고 없다고 알려요. */
+  function giveAbsent(text, ctx) {
+    var m = ctx.presets && /^\S+(?:한테|에게|께) (.+?) (?:(?:보내|나눠|갖다|가져다|싸) ?)?(?:줬|주었|드렸)(?:어|네|다|음|어요)?[\s.!~]*$/.exec(String(text || '').replace(/\s+/g, ' ').trim());
+    if (!m || /[0-9만천백]\s*원/.test(m[1])) return null;
+    var name = m[1].replace(/ ?(?:[0-9]+|한|두|세|네|다섯|반|몇) ?(?:개|알|팩|봉지|봉|모|단|통|병|마리|송이|포기|조각)$/, '').replace(/(?:을|를)$/, ''), p = foodPreset(name, ctx.presets), n = normalize(name);
+    if (!p || (ctx.items || []).some(function (it) { var k = normalize(it.name); return k.indexOf(n) >= 0 || n.indexOf(k) >= 0 || canonical(it.name, ctx.synonyms) === canonical(name, ctx.synonyms); })) return null;
+    return { intent: 'search', names: [name], gone: true, text: text };
+  }
+
   function parseVoiceCommand(text, ctx) {
+    var given = giveSay(text, ctx || {});
+    if (given !== text) { var gr = parseVoiceCommand(given, ctx); if (gr) gr.text = text; return gr; }
+    var absentGift = giveAbsent(text, ctx || {});
+    if (absentGift) return absentGift;
     var pretend = pretendAsk(text, ctx || {});
     if (pretend) return pretend;
     var left = leftAsk(text, ctx || {});
@@ -1540,6 +1575,23 @@
       .replace(/(\s)([1-9])\s*(?:\+|플러스|더하기)\s*([1-3])(?:\s*(?:행사로|행사|으로|로))?(?=\s|$)/g, function (m, s, a, b) { return s + (Number(a) + Number(b)) + '개'; })
       .replace(/(\s)두어\s*(개|봉지|봉|팩|병|캔|모|단|통|마리|송이|포기)(?=\s|$|이랑|랑|하고)/g, '$12$2')
       .replace(/([가-힣])\s+([0-9]+)\s*(?:개입|구)(?=\s+(?:샀|사\s*왔|사왔|받았|넣))/g, '$1 $2개');
+  }
+
+  /**
+   * 장보기 줄을 이름과 양으로: '삼겹살 한 근 반' → 삼겹살·900g, '수박 반 통' → 수박·0.5통, '계란 1판' → 계란·30개.
+   * say는 말로 넣을 때 쓰는 양('반 통'). 양이 없으면 qty는 null
+   */
+  function shopParts(line) {
+    var raw = String(line || '').trim(), none = { name: raw, qty: null, unit: '', say: '' };
+    var t = buyCount(raw + ' 샀어').replace(/ 샀어$/, '').replace(/\s(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?=[가-힣]{1,3}(?:\s*반)?$)/, function (m, x) { return ' ' + KO_NUM[x]; });
+    var m = /^(.*\S)\s+(?:(\d+(?:\.\d+)?)|반(?=\s*[가-힣]))\s*([가-힣a-zA-Z]{0,3}?)(\s*반)?$/.exec(t);
+    if (!m || (!m[2] && !m[3])) return none;
+    var qty = (m[2] ? Number(m[2]) : 0.5) + (m[4] ? 0.5 : 0), unit = m[3], name = m[1];
+    // '생수 2리터 6병' → 생수·6병, '라면 5개입 2봉지' → 라면·10봉지
+    var pack = /^(.*\S)\s+(\d+)\s*(?:개입|입|구)$/.exec(name), size = /^(.*\S)\s+\d+(?:\.\d+)?\s*(?:ml|l|리터|g|kg)$/i.exec(name);
+    if (pack) { name = pack[1]; qty *= Number(pack[2]); } else if (size) name = size[1];
+    if (unit === '판' && /^(계란|달걀|메추리알|유정란|특란|대란)/.test(name)) { qty *= 30; unit = '개'; }
+    return { name: name, qty: qty, unit: unit, say: qty === 0.5 ? '반 ' + unit : qty % 1 === 0.5 && unit && !/^(k?g|m?l|리터)$/i.test(unit) ? Math.floor(qty) + unit + ' 반' : qty + unit };
   }
 
   /** 남은 양을 냉장고에 적힌 단위로: '한 개 반' → 1.5, '반' → 지금의 반, '삼분의 일' → 지금의 1/3. 모르면 null */
@@ -1620,7 +1672,7 @@
   function spoilAsk(text, ctx) {
     if (!ctx.presets) return null;
     var raw = String(text || ''), t = raw.replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
-    var m = /^(\S+(?: \S+)??) (?:(?:다|좀|벌써|또|완전히?) )?(?:(상했|쉬었|쉬어 ?버렸|엎었|엎질렀|쏟았)(?:어|네|다|음|어요|습니다|나 ?봐|나 ?봐요)|((?:맛이 ?(?:좀 )?(?:갔|이상)|쉰 ?내 ?나|냄새 ?(?:가 ?)?(?:나|이상)|미끌미끌|미끌거|끈적|진득|(?:상|쉬)?[한쉰] ?(?:것|거) ?같)\S*))$/.exec(t);
+    var m = /^(\S+(?: \S+)??) (?:(?:다|좀|벌써|또|완전히?) )?(?:(상했|쉬었|쉬어 ?버렸|엎었|엎질렀|쏟았|태웠|탔)(?:어|네|다|음|어요|습니다|나 ?봐|나 ?봐요)|((?:맛이 ?(?:좀 )?(?:갔|이상)|쉰 ?내 ?나|냄새 ?(?:가 ?)?(?:나|이상)|미끌미끌|미끌거|끈적|진득|(?:상|쉬)?[한쉰] ?(?:것|거) ?같)\S*))$/.exec(t);
     if (!m) return null;
     var name = m[1].replace(/(?:에서|에|이|가|은|는|도|을|를)$/, function (x, i, all) { return foodPreset(all, ctx.presets) ? x : ''; }), n = normalize(name);
     var item = (ctx.items || []).filter(function (it) { var k = normalize(it.name); return k === n || k === '남은' + n; })[0];
@@ -1631,6 +1683,7 @@
     if (dish && (ctx.presets || []).some(function (x) { return presetKeys(x).indexOf(plain) >= 0; })) dish = false;
     if (item && (dish || /^남은/.test(item.name))) return m[2] ? { intent: 'waste', names: [item.name], text: raw } : { intent: 'item-ask', names: [item.name], ask: 'spoiled', text: raw };
     if (dish) return { intent: 'search', names: [name], gone: true, text: raw };
+    if (/^(태웠|탔)$/.test(m[2] || '')) return null;
     // '나 좀 쉬었어'는 음식 이야기가 아니에요.
     if (/^쉬/.test(m[2] || '') && !item && !foodList(name, ctx) && !foodPreset(name, ctx.presets)) return { intent: 'unknown', text: raw };
     if (!item && !foodList(name, ctx)) return null;
@@ -3644,6 +3697,8 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
+    text = giveSay(text, ctx || {});
+    if (giveAbsent(text, ctx || {})) return [String(text).trim()];
     var t = plainSay(hangulDates(String(text || '').trim()), ctx || {});
     if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {}) || gentleAsk(t, ctx || {}) || fixAsk(t, ctx || {})) return [t];
     // '두부 다 먹었는데 또 샀어' → 먹고, 새로 넣기
@@ -5366,6 +5421,7 @@
     cleanOcrText: cleanOcrText,
     fuzzyPresetMatch: fuzzyPresetMatch,
     buildImportCandidates: buildImportCandidates,
+    shopParts: shopParts,
     normalizeRecipe: normalizeRecipe,
     searchPresets: searchPresets,
     filterItems: filterItems,
