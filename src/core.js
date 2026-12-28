@@ -1485,11 +1485,52 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    var tidy = tidyBuy(text, ctx || {}), r = parseVoiceTidy(tidy, ctx);
+    var pretend = pretendAsk(text, ctx || {});
+    if (pretend) return pretend;
+    var tidy = tidyBuy(plainSay(text, ctx || {}), ctx || {}), r = parseVoiceTidy(tidy, ctx);
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
     return r;
+  }
+
+  /** '두부 먹었다고 치자' → 정말 먹은 게 아니에요. */
+  function pretendAsk(text, ctx) {
+    var m = /^(.+?)\s+(?:다\s*)?(?:먹|마시|마셨|버렸|버리|샀|사)\S*다고\s*(?:치자|치고|치면|해\s*보자|생각해)(?:요)?[\s.!~]*$/.exec(String(text || '').trim());
+    var names = m && foodList(m[1], ctx);
+    return names ? { intent: 'keep-as-is', names: names, text: String(text).trim() } : null;
+  }
+
+  /**
+   * 전해 듣거나 적어 달라는 말을 바로 하는 말로: '두부 샀다고 적어 줘' → '두부 샀어', '엄마가 두부 샀대' → '두부 샀어'
+   * 안 바꾸면 '두부 한다고'라는 재료가 생겨요.
+   */
+  function plainSay(text, ctx) {
+    var t = String(text || '');
+    if (t.length > 60 || /\n|[?？]\s*$/.test(t)) return text;
+    var s = t.replace(/[\s.!~]+$/, '').replace(/\s+/g, ' ');
+    // '두부 샀대'만으로는 누가 샀는지 몰라서, 가족이 샀다고 할 때만 넣어요.
+    var who = '(?:(?:엄마|아빠|남편|아내|와이프|언니|누나|오빠|형|동생|할머니|할아버지|딸|아들|룸메|룸메이트)(?:가|이|는|은)\\s+)';
+    var m = new RegExp('^' + who + '(.+?(?:샀|사 ?왔|사 ?놨))대(?:요)?$').exec(s);
+    if (m) return m[1] + '어';
+    if ((m = /^(.+?)\s*사야 ?(?:하는|되는|할|될) ?(?:거|것|걸) (?:좀 )?(?:적어|메모해|기록해|써) ?(?:줘|둬|놔|놓아)?(?:요)?$/.exec(s))) return m[1] + ' 사야 해';
+    m = /^(.+)고 (?:좀 )?(적어|기록해|메모해|입력해|저장해|써|해) ?(?:줘|둬|놔|놓아|주세요)?(?:요)?$/.exec(s);
+    if (!m) return text;
+    var b = m[1], food = leadFood(b, ctx);
+    if (/사야 ?(?:한|된)다$|(?:^|\s)사 ?(?:오)?라$|(?:^|\s)살 ?거라$/.test(b)) return b.replace(/\s*(?:사야 ?(?:한|된)다|사 ?(?:오)?라|살 ?거라)$/, '') + ' 사야 해';
+    // '냉동실에 있다고 적어 줘'는 자리를 바꿔 달라는 말이에요.
+    var at = food && /^(냉동|냉장|실온)(?:실|고)?에 (?:있|넣었|뒀)다$/.exec(food.rest);
+    if (at) return food.names.join(', ') + ' ' + at[1] + (at[1] === '실온' ? '으로' : '실로') + ' 옮겨 줘';
+    if (/(?:싫어|좋아|못 ?|안 ?)(?:먹는|한)다$/.test(b)) return b.replace(/먹는다$/, '먹어').replace(/한다$/, '해');
+    // 냉장고에 있는 재료만 고쳐요.
+    if (food && !(ctx.items || []).some(function (x) { return x.name.indexOf(food.names[0]) >= 0; })) food = null;
+    var end = b.charCodeAt(b.length - 2) - 0xAC00;
+    if (/다$/.test(b) && end >= 0 && end < 11172 && (end % 28 === 20 || /없다$/.test(b))) return b.slice(0, -1) + '어'; // 받침 ㅆ: 샀다→샀어
+    if (/까지(?:이)?라$/.test(b)) return b.replace(/(?:이)?라$/, '') + '야';
+    if (food && /^(?:(?:유통|소비)?기한(?:이|은)? )?(?:[0-9]{1,2}월 ?[0-9]{1,2}일|내일|모레|오늘)(?:이)?라$/.test(food.rest)) return b.replace(/^(\S.*?) (?=[0-9]{1,2}월|내일|모레|오늘)/, function (x) { return /기한/.test(x) ? x : x + '기한 '; }).replace(/(?:이)?라$/, '') + '이야';
+    if (food && /^(?:[0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:개|모|팩|봉지?|병|통|캔|단|마리|송이|포기|그램|g|kg|ml)(?:이)?라$/.test(food.rest)) return b.replace(/(?:이)?라$/, '') + ' 있어';
+    if (food && /말라$/.test(food.rest)) return food.names[0] + ' 메모 ' + food.rest.replace(/말라$/, '말기');
+    return text;
   }
 
   /**
@@ -3349,7 +3390,8 @@
   }
 
   function splitVoice(text, ctx) {
-    var t = hangulDates(String(text || '').trim());
+    if (pretendAsk(text, ctx || {})) return [String(text).trim()];
+    var t = plainSay(hangulDates(String(text || '').trim()), ctx || {});
     if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {}) || gentleAsk(t, ctx || {}) || fixAsk(t, ctx || {})) return [t];
     // '두부 다 먹었는데 또 샀어' → 먹고, 새로 넣기
     var again = /^(.+?)\s+(?:다\s*)?(먹었|마셨|썼|버렸)(?:는데|고|어서|지만)\s+(?:또|다시|새로)\s*(?:하나\s*)?(?:샀|사\s*왔)(?:어|다|음|어요|습니다)?[\s.!~]*$/.exec(t);
