@@ -4145,6 +4145,21 @@
     return 'merge';
   }
 
+  /**
+   * 저장된 글을 읽어요. 깨졌으면 하루에 한 번 남긴 사본({ day, raw })으로, 그것도 안 되면 null.
+   * from: 'saved' 그대로, 'copy' 사본으로 되돌림, 'lost' 깨졌는데 사본도 없음, 'new' 처음
+   */
+  function readSaved(raw, copyRaw) {
+    if (!raw) return { state: null, from: 'new' };
+    var read = function (txt) { try { var o = JSON.parse(txt); return o && Array.isArray(o.items) ? normalizeState(o) : null; } catch (e) { return null; } };
+    var st = read(raw);
+    if (st) return { state: st, from: 'saved' };
+    var copy = null;
+    try { copy = JSON.parse(copyRaw || 'null'); } catch (e) { /* 사본도 깨짐 */ }
+    st = copy && copy.raw ? read(copy.raw) : null;
+    return st ? { state: st, from: 'copy', day: String(copy.day || '') } : { state: null, from: 'lost' };
+  }
+
   /** 백업 텍스트(JSON)를 읽어 상태로 바꿉니다. 잘못된 입력이면 Error를 던집니다. */
   function parseBackup(text) {
     var obj;
@@ -4383,7 +4398,7 @@
     mergeStates: mergeStates,
     autoNickname: autoNickname,
     autoFridgeName: autoFridgeName,
-    syncDecision: syncDecision, syncBase: syncBase,
+    readSaved: readSaved, syncDecision: syncDecision, syncBase: syncBase,
     uid: uid,
     validateItem: validateItem,
     normalizeItem: normalizeItem,

@@ -15,8 +15,28 @@
   function storageGet() {
     try { return window.localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
   }
+  var COPY_KEY = 'fridge-keeper/copy', BROKEN_KEY = 'fridge-keeper/broken';
+  var saveFailed = false; // 저장 공간이 꽉 차 저장하지 못했으면 화면 위에 알려요
   function storageSet(value) {
-    try { window.localStorage.setItem(STORAGE_KEY, value); return true; } catch (e) { return false; }
+    var put = function () { try { window.localStorage.setItem(STORAGE_KEY, value); return true; } catch (e) { return false; } };
+    var ok = put();
+    // 자리가 없으면 사본을 비우고 한 번 더: 지금 내용이 사본보다 중요해요
+    if (!ok) { try { window.localStorage.removeItem(COPY_KEY); window.localStorage.removeItem(BROKEN_KEY); } catch (e) { /* 무시 */ } ok = put(); }
+    saveFailed = !ok;
+    return ok;
+  }
+  /** 하루에 한 번, 그날 처음 바꾸기 전 모습을 사본으로 남겨요. */
+  var copyDay = '';
+  function keepCopy() {
+    if (copyDay === today) return;
+    copyDay = today;
+    try {
+      var old = JSON.parse(window.localStorage.getItem(COPY_KEY) || 'null');
+      if (old && old.day === today) return;
+    } catch (e) { /* 깨진 사본은 새로 써요 */ }
+    var raw = storageGet(), r = C.readSaved(raw, null);
+    if (r.from !== 'saved' || r.state.sample) return;
+    try { window.localStorage.setItem(COPY_KEY, JSON.stringify({ day: today, raw: raw })); } catch (e) { /* 자리가 없으면 사본은 건너뛰어요 */ }
   }
 
   var today = C.toISODate();
@@ -25,11 +45,19 @@
   var WEB_URL = 'https://mkkim190-cpu.github.io/fridge-keeper-web/';
   var APP_PKG = 'app.fridgekeeper.android';
 
+  var loadNote = null;
   function loadState() {
-    var raw = storageGet();
-    if (raw) {
-      try { return C.normalizeState(JSON.parse(raw)); } catch (e) { /* 손상된 데이터는 예시로 대체 */ }
+    var raw = storageGet(), copy = null;
+    try { copy = window.localStorage.getItem(COPY_KEY); } catch (e) { /* 무시 */ }
+    var r = C.readSaved(raw, copy);
+    if (r.from === 'copy' || r.from === 'lost') {
+      loadNote = r;
+      try {
+        window.localStorage.setItem(BROKEN_KEY, raw); // 깨진 원본도 지우지 않고 남겨 둬요
+        window.localStorage.removeItem('fridge-keeper/sync-base'); // 옛 모습으로 서버를 덮어쓰지 않고 합치게
+      } catch (e) { /* 무시 */ }
     }
+    if (r.state) return r.state;
     return C.normalizeState(D.sampleState(today, C));
   }
 
@@ -144,6 +172,7 @@
   var reminderTimer = null;
 
   function persist() {
+    keepCopy();
     state.savedAt = Date.now();
     storageSet(JSON.stringify(state));
     schedulePush();
@@ -609,6 +638,7 @@
 
   function applyState(next) {
     state = next;
+    undoStack = []; // 받아 온 내용이 '되돌리기'로 지워지지 않게
     storageSet(JSON.stringify(state));
     render();
     if (ui.sheet && ui.sheet.type !== 'import') renderSheet();
@@ -5614,6 +5644,14 @@
     }).join('') + '</div>';
   }
 
+  /** 저장이 안 되고 있으면 어느 화면에서든 맨 위에 알려요. */
+  function saveBanner() {
+    if (!saveFailed) return '';
+    return '<div class="banner low-stock" role="alert" id="save-failed"><p><span aria-hidden="true">💾</span> <strong>방금 바꾼 내용을 저장하지 못했어요</strong>' +
+      infoTip('이 기기의 저장 공간이 꽉 찼거나 브라우저가 저장을 막고 있어요. 지금 창을 닫으면 바꾼 내용이 사라질 수 있으니 설정에서 백업해 두고, 공간을 비운 뒤 다시 저장을 눌러 주세요.') + '</p>' +
+      '<button class="btn btn-sm" data-action="save-again">다시 저장</button></div>';
+  }
+
   function render() {
     var view = $('view');
     var active = document.activeElement;
@@ -5622,7 +5660,7 @@
     if (focusId) { try { sel = [active.selectionStart, active.selectionEnd]; } catch (e) { sel = null; } }
 
     $('today-label').textContent = C.formatDate(today) + ' · 오늘';
-    view.innerHTML = RENDERERS[ui.view]();
+    view.innerHTML = saveBanner() + RENDERERS[ui.view]();
     $('fab').hidden = ui.view !== 'fridge';
     renderTabs();
     updateBell();
@@ -5945,6 +5983,8 @@
     'reset-all': function () {
       if (ui.sheet.armed !== 'reset-all') { ui.sheet.armed = 'reset-all'; renderSheet(); return; }
       replaceState(C.normalizeState({}), '모든 데이터를 지웠어요.');
+      // 다 지우기로 했으면 사본도 남기지 않아요
+      try { window.localStorage.removeItem(COPY_KEY); window.localStorage.removeItem(BROKEN_KEY); } catch (e) { /* 무시 */ }
     },
     'shop-add-name': function (el) { addShopping(el.dataset.name); },
     'scan-barcode': function () { startScan(); },
@@ -6188,6 +6228,7 @@
     'sign-in': function (el) { signIn(el.dataset.provider); },
     'sign-out': function () { signOut(); },
     'sync-now': function () { syncNow(); },
+    'save-again': function () { persist(); render(); showToast(saveFailed ? '아직 저장하지 못했어요. 설정에서 백업해 두세요.' : '저장했어요.'); },
     'family-create': function () { createHousehold(); },
     'family-invite': function () { shareInvite(); },
     'family-leave': function () {
@@ -6458,18 +6499,34 @@
     }
   }
   window.setInterval(checkDay, 60000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkDay(); backFromShop(); syncNow(); } });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    // 잠들어 있던 탭은 다른 탭이 바꾼 소식을 놓칠 수 있어서 저장된 것을 다시 봐요
+    var raw = storageGet(), saved = C.readSaved(raw, null);
+    if (!saveFailed && saved.from === 'saved' && (saved.state.savedAt || 0) > (state.savedAt || 0)) takeOtherTab(raw);
+    checkDay(); backFromShop(); syncNow();
+  });
   // 가족 냉장고를 쓰는 동안에는 화면을 켜 둔 채로도 1분마다 식구들이 바꾼 걸 받아 와요.
   window.setInterval(function () { if ((cloud.household || cloud.error) && !document.hidden) syncNow(); }, 60000);
   window.addEventListener('online', function () { syncNow(); });
 
   // 다른 탭에서 바꾼 내용 반영
-  window.addEventListener('storage', function (e) {
-    if (e.key !== STORAGE_KEY || !e.newValue) return;
-    try { state = C.normalizeState(JSON.parse(e.newValue)); render(); } catch (err) { /* 무시 */ }
-  });
+  function takeOtherTab(raw) {
+    var r = C.readSaved(raw, null);
+    if (r.from !== 'saved') return;
+    state = r.state;
+    undoStack = [];
+    render();
+  }
+  window.addEventListener('storage', function (e) { if (e.key === STORAGE_KEY) takeOtherTab(e.newValue); });
 
   render();
+  if (loadNote) {
+    showToast(loadNote.from === 'copy' ? '저장된 내용이 깨져서 ' + (loadNote.day ? C.formatDate(loadNote.day) + ' ' : '') + '사본으로 되돌렸어요. 그 뒤에 바꾼 것만 확인해 주세요.'
+      : '저장된 내용이 깨져서 읽지 못했어요. 로그인하거나 설정에서 백업을 불러오면 되돌릴 수 있어요.');
+  }
+  // 브라우저가 자리가 모자랄 때 냉장고를 지우지 않게 부탁해요(파이어폭스는 묻는 창이 떠서 빼요).
+  if (!state.sample && navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(function () { /* 무시 */ });
   initClaude();
   initNative();
   initCloud();
