@@ -1483,7 +1483,42 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || dropVague(parseVoiceRaw(text, ctx), ctx || {}); }
+  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+
+  /** '김치찌개 냉동실에 넣어 줘'를 김치로 알아들었으면, 요리 이름을 통째로 한 음식으로 보고 다시 들어요. */
+  function wholeDish(r, text, ctx) {
+    if (!r || !(r.names || []).length) return r;
+    var raw = String(text || ''), items = (ctx.items || []).map(function (it) { return it.name; });
+    var dish = '', inner = [];
+    raw.split(/\s+/).forEach(function (w) {
+      if (dish) return;
+      var forms = [w, w.replace(/(에서|에다|이랑|랑|하고|은|는|을|를|이|가|도|에|로|으로)[.!?~]*$/, ''), w.replace(/[.!?~]+$/, '')];
+      forms.forEach(function (f) {
+        if (dish || !/^[가-힣]{3,10}$/.test(f)) return;
+        if (items.some(function (n) { return normalize(n) === f || normalize(n).indexOf(f) >= 0; }) || (ctx.presets || []).some(function (p) { return presetKeys(p).indexOf(f) >= 0; })) return;
+        var hit = items.concat(r.names).filter(function (n) { return n.length >= 2 && f.indexOf(n) >= 0; });
+        if (!hit.length) return;
+        var isRecipe = (ctx.recipes || []).some(function (q) { return normalize(q.name) === f; });
+        if (isRecipe || hit.some(function (n) { return f.indexOf(n) === 0 && (DISH_TAIL.test(f.slice(n.length)) && RegExp.lastMatch === f.slice(n.length) || f.slice(n.length) === '김치'); })) { dish = f; inner = hit; }
+      });
+    });
+    if (!dish || r.names.indexOf(dish) >= 0) return r;
+    var rest = raw.replace(dish, ' ');
+    // 요리 이름 밖에서 따로 말한 재료('두부 넣고 김치찌개 끓였어'의 두부)가 있으면 그대로 둬요. 'X에서 두부 빼 줘'만 예외예요.
+    var out = r.names.filter(function (n) { return rest.indexOf(n) >= 0; });
+    var fromDish = new RegExp(dish + '\\s*에서').test(raw) && /(빼|지워|없애)/.test(rest);
+    if (out.length && !fromDish) { return r.names.length === out.length ? r : Object.assign({}, r, { names: out }); }
+    if (!r.names.some(function (n) { return inner.indexOf(n) >= 0; })) return r;
+    var rec = (ctx.recipes || []).filter(function (q) { return normalize(q.name) === dish; })[0];
+    if (fromDish || /재료\s*(좀\s*)?(빼|지워)/.test(rest)) return rec ? { intent: 'recipe', recipeId: rec.id, name: rec.name, text: raw } : { intent: 'unknown', text: raw };
+    if (/^\s*(좀\s*)?(지워|삭제|없애)/.test(rest)) return { intent: 'plan-drop', name: rec ? rec.name : dish, day: null, meal: null, text: raw };
+    // '감자탕 시켰어'는 '짜장면 시켰어'처럼 배달·외식이에요. 나머지는 처음 듣는 음식 이름처럼 들어요.
+    var HOLD = /시켰|시켜\s*먹/.test(rest) ? '짜장면' : '가나다밥상';
+    var again = parseVoiceRaw(raw.replace(dish, HOLD), Object.assign({}, ctx, { presets: (ctx.presets || []).concat(HOLD === '짜장면' ? [] : [{ name: HOLD, aliases: [] }]), recipes: [], lastNames: [] }));
+    // 냉장고에 없는 음식을 옮기거나 고치라는 말이면, 없다고 알려 줘요.
+    if (!rest.trim() || (/^(move|freeze|expiry|qty-set|item-edit)$/.test(again.intent) && !(again.names || []).length)) return { intent: 'search', names: [dish], text: raw };
+    return JSON.parse(JSON.stringify(again).split(HOLD).join(dish));
+  }
 
   /** '김치찌개 추천하지 마'·'카레 별로야' → 그 요리를 추천에서 빼고, '김치찌개 다시 추천해 줘' → 되돌리기 */
   function hideAsk(text, ctx) {
@@ -1603,6 +1638,8 @@
       var n = String(name).trim(), was = n;
       if (known(n)) return name;
       while (NAME_LEAD_RE.test(n)) n = n.replace(NAME_LEAD_RE, '').trim();
+      // '김치찌개 상해서 버렸어' → 이름은 '김치찌개'
+      if (key === 'names') n = n.replace(/\s+(?:다\s+|너무\s+|좀\s+)?(?:상해서|쉬어서|쉬어\s*버려서|시어서|썩어서|굳어서|맛없어서|맛이\s*없어서|남아서|오래돼서|오래\s*돼서|곰팡이\s*(?:펴서|피어서|나서|생겨서)|냄새\s*나서|타서)$/, '').trim() || n;
       if (n !== was) changed = true;
       var bare = n.replace(/\s+\d+(\.\d+)?\s*\S*$/, '');
       if (!n || (!known(bare) && (VAGUE_NAME_RE.test(bare) || (key === 'lines' && /^(간식|먹을|반찬|찬)\s*거리$/.test(bare))))) { changed = true; return ''; }
