@@ -1739,3 +1739,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 직접 그린 재료 그림: 이모지와 같은 크기로 */
 .food-pic { width: 1.2em; height: 1.2em; vertical-align: -.22em; }
 .item-emoji .food-pic, .check-big .food-pic, .cand-emoji .food-pic { display: inline-block; vertical-align: middle; }
+
+/* 재료 고치기: 버튼과 그 버튼의 ⓘ는 줄이 바뀌어도 붙어 다녀요 */
+.status-actions .act-pair { display: flex; align-items: center; gap: 4px; flex: 1 1 40%; min-width: 0; }
+.status-actions .act-pair > .btn { flex: 1 1 auto; min-width: 0; }

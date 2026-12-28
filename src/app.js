@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎨', title: '재료 그림이 34가지 더 생겼어요', text: '애호박·깻잎·연근·어묵·순대·떡·미역·당면 같은 재료가 제 모습으로 보여요', view: 'fridge' },
     { emoji: '🍳', title: '요리가 26가지 늘었어요', text: '배추된장국·고구마맛탕·잡채·깻잎찜·볶음우동처럼 흔한 재료로 하는 요리를 더했어요', view: 'recipes' },
     { emoji: '🎨', title: '우리 재료 그림이 생겼어요', text: '두부·김치·대파·콩나물·간장처럼 이모지에 없던 재료를 귀엽게 그려 넣었어요', view: 'fridge' },
     { emoji: '🛒', title: '장 보며 하는 말을 더 알아들어요', text: '"식빵 안 팔더라", "휴지 필요 없어졌어", "두부 부쳐 먹고 반 남았어"처럼 편하게 말해 보세요', action: 'voice-open' },
@@ -2911,9 +2912,9 @@
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
         '<button class="btn" data-action="finish" data-kind="consumed" data-id="' + esc(original.id) + '">다 먹음</button>' +
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
-        (canFreeze(original) ? '<button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
-          (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') : '') +
-        (!original.openedAt && original.location !== 'freezer' ? '<button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') : '') +
+        (canFreeze(original) ? '<span class="act-pair"><button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
+          (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') + '</span>' : '') +
+        (!original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') + '</span>' : '') +
         '</div>' +
         '</div>';
       var tip = D.storageTip(original.name, C);
