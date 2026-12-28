@@ -436,6 +436,18 @@
    * 유통기한이 지난 재료는 제외하고, 기한이 가까운 재료를 쓰는 요리를 위로 올립니다.
    */
   var LEFTOVER = '남은 음식';
+  /** 요리에서 '없는 재료'로 셈했지만 실은 냉장고에 있고 기한이 지난 재료(가장 늦게 지난 것). 없으면 null */
+  function expiredFor(ingredient, items, today, synonyms) {
+    return (items || []).filter(function (it) { var l = daysLeft(it, today); return it.source !== LEFTOVER && l !== null && l < 0 && itemMatches(it.name, ingredient, synonyms); })
+      .sort(function (a, b) { return daysLeft(b, today) - daysLeft(a, today); })[0] || null;
+  }
+  /** '바지락이 없고, 두부는 기한이 지났어요.' */
+  function missingSay(missing, isExpired) {
+    var old = missing.filter(isExpired), none = missing.filter(function (x) { return !isExpired(x); });
+    var last = function (l, a, b) { return l.join(', ') + josa(l[l.length - 1], a, b); };
+    if (!old.length) return none.length ? last(none, '이', '가') + ' 없어요.' : '';
+    return (none.length ? last(none, '이', '가') + ' 없고, ' : '') + last(old, '은', '는') + ' 기한이 지났어요.';
+  }
   function matchRecipes(recipes, items, today, soonDays, synonyms) {
     // 남은 음식(해 먹고 남긴 찌개 등)은 다른 요리의 재료로 치지 않습니다.
     var usable = items.filter(function (it) { var l = daysLeft(it, today); return it.source !== LEFTOVER && (l === null || l >= 0); });
@@ -6716,6 +6728,8 @@
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
     monthGrid: monthGrid,
+    expiredFor: expiredFor,
+    missingSay: missingSay,
     prepDone: function (made) { return { '삶은': '삶았어', '찐': '쪘어', '데친': '데쳤어', '구운': '구웠어', '볶은': '볶았어' }[String(made).split(' ')[0]] || '했어'; },
     trimMonths: trimMonths,
     stockShopping: stockShopping,

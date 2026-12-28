@@ -1788,3 +1788,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .ledger-bars.is-month .bar-row:active { background: var(--surface-2); }
 .log .name .em { margin-right: 9px; }
 .next-medal { column-gap: 9px; }
+
+/* 요리 재료 중 있지만 기한이 지난 것 */
+.ing.stale { color: var(--bad-text, var(--bad)); font-weight: 600; }

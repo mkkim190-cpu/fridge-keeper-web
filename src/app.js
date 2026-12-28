@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⏳', title: '기한 지난 재료를 따로 알려 줘요', text: '요리 재료에서 냉장고에 있지만 기한이 지난 것은 "없음" 대신 "기한 지남"으로 보여요', view: 'recipes' },
     { emoji: '🥚', title: '삶고 쪄 둔 재료도 말로', text: '"계란 3개 삶아 놨어", "고구마 쪄서 냉동실에 넣었어"라고 하면 원래 재료에서 빼고 삶은 계란, 찐 고구마로 넣어요', view: 'fridge' },
     { emoji: '📅', title: '달을 눌러 그달 가계부 보기', text: '월별 가계부에서 달을 누르면 그달 달력이 열려요. "10월 가계부 보여줘"라고 해도 돼요', view: 'stats' },
     { emoji: '🧺', title: '산 것을 한 번에 냉장고로', text: '장보기에서 체크한 재료를 버튼 하나로 모두 넣어요. "산 거 다 냉장고에 넣어줘"라고 해도 돼요', view: 'shopping' },
@@ -2058,7 +2059,7 @@
       html += '<ul class="ings">' + r.ingredients.map(function (ing) {
         var h = haveMap[ing];
         if (!h && s.missing && s.missing.indexOf(ing) < 0) return '<li class="ing have">' + esc(ing) + ' · 쌀로</li>';
-        if (!h) return '<li class="ing miss">' + esc(ing) + '</li>';
+        if (!h) return staleItem(ing) ? staleChip(ing) : '<li class="ing miss">' + esc(ing) + '</li>';
         var left = C.daysLeft(h.item, today);
         return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
       }).join('') + '</ul>';
@@ -2231,6 +2232,12 @@
   }
 
   /** opts: { open: 만드는 법 펼침, ai: AI 추천 결과 카드 } */
+  /** 요리 재료 중 냉장고에 있지만 기한이 지난 것 */
+  function staleItem(ing) { return C.expiredFor(ing, state.items, today, D.SYNONYMS); }
+  function staleChip(ing) {
+    return '<li class="ing miss stale" title="' + esc(staleItem(ing).name + ' · ' + C.leftText(C.daysLeft(staleItem(ing), today))) + '">' + esc(ing) + ' · 기한 지남</li>';
+  }
+
   function recipeCard(m, opts) {
     opts = opts || {};
     var r = m.recipe;
@@ -2241,6 +2248,8 @@
       var h = haveMap[ing];
       if (!h && m.missing.indexOf(ing) < 0) return '<li class="ing have" title="쌀로 지으면 돼요">' + esc(ing) + ' · 쌀로</li>';
       if (!h) {
+        // 냉장고에 있지만 기한이 지난 재료는 '없음'과 다르게 보여 줘요.
+        if (staleItem(ing)) return staleChip(ing);
         // 없는 재료라도 대신 쓸 게 냉장고에 있으면 같이 알려 줘요('대파 → 양파').
         var alt = recipeAlt(r, ing);
         return alt ? '<li class="ing miss has-alt" title="없음 · ' + esc(alt) + C.josa(alt, '으로', '로') + ' 대신할 수 있어요">' + esc(ing) + ' <span class="alt">→ ' + esc(alt) + '</span></li>'
@@ -2472,7 +2481,11 @@
       if ((skip || []).some(function (k) { return C.itemMatches(it.name, k, D.SYNONYMS); })) return { itemId: it.id, mode: 'none' };
       if (n > 1 && n < Number(it.qty)) return { itemId: it.id, mode: 'n', n: n };
       return { itemId: it.id, mode: mode };
-    });
+    }).concat((m ? m.missing : r.ingredients).map(staleItem).filter(function (it) {
+      // 기한이 지난 재료도 썼을 수 있어서 '안 씀'으로 골라 둔 채 보여 줘요.
+      if (!it || seenIds[it.id]) return false;
+      return (seenIds[it.id] = true);
+    }).map(function (it) { return { itemId: it.id, mode: 'none' }; }));
   }
 
   function renderCookSheet() {
@@ -2487,7 +2500,7 @@
       if (bulk || Number(it.qty) > 1) opts.push(['half', '절반 씀']);
       opts.push(['all', '다 씀']);
       return '<li class="cook-row"><span class="item-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
-        '<label for="cook-' + i + '" class="cook-name">' + esc(it.name) + ' <span class="hint">' + esc(C.formatQty(it.qty, it.unit)) + '</span></label>' +
+        '<label for="cook-' + i + '" class="cook-name">' + esc(it.name) + ' <span class="hint">' + esc(C.formatQty(it.qty, it.unit)) + (C.daysLeft(it, today) < 0 ? ' · 기한 지남' : '') + '</span></label>' +
         '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
     }).join('');
@@ -3815,7 +3828,7 @@
       var mc0 = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
       var miss0 = mc0 ? mc0.missing : [];
       if (miss0.length) {
-        missNote = miss0.join(', ') + C.josa(miss0[miss0.length - 1], '이', '가') + ' 없어요.';
+        missNote = C.missingSay(miss0, staleItem);
         var alts0 = miss0.map(function (x) { var al = recipeAlt(r, x); return al ? x + ' 대신 ' + al : ''; }).filter(Boolean);
         if (alts0.length) missNote += ' ' + alts0.join(', ') + C.josa(alts0[alts0.length - 1].split(' ').pop(), '을', '를') + ' 써도 돼요.';
         if (miss0.some(function (x) { return !inShoppingList(x); })) buttons.unshift(['voice-recipe-shop', '🛒 없는 재료 담기', r.id]);
@@ -5605,7 +5618,7 @@
         }
         var have = rc.ingredients.length - miss.length;
         var msg = !miss.length ? rc.name + C.josa(rc.name, '은', '는') + ' 지금 재료로 바로 만들 수 있어요!' :
-          rc.name + ' 재료 ' + rc.ingredients.length + '개 중 ' + have + '개 있어요. ' + miss.join(', ') + C.josa(miss[miss.length - 1], '이', '가') + ' 없어요.';
+          rc.name + ' 재료 ' + rc.ingredients.length + '개 중 ' + have + '개 있어요. ' + C.missingSay(miss, staleItem);
         var bt = [['voice-recipe', '레시피 보기', rc.id]];
         if (toBuy.length) bt.push(['voice-recipe-shop', '🛒 ' + toBuy.length + '개 담기', rc.id]);
         voiceSay('answer', C.dishEmoji(rc.name) + ' ' + esc(msg), { buttons: bt, say: msg });
