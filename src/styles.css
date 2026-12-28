@@ -5,7 +5,7 @@
   --surface: #FFFFFF;
   --surface-2: #F2F4F6;
   --ink: #191F28;
-  --muted: #6B7684;
+  --muted: #5D6775;
   --line: #E5E8EB;
   --accent: #12B5AA;
   --accent-ink: #FFFFFF;
@@ -21,10 +21,13 @@
   --bad: #F04452;
   --bad-soft: #FFE9EB;
   /* 글씨에는 바탕색보다 진한 같은 계열 색을 써요(작은 글씨도 읽히게) */
-  --accent-text: #0A7D75;
+  /* 흰 글씨를 얹는 버튼·배지 바탕: 민트와 빨강을 한 단계 진하게(글씨 대비 4.5 이상) */
+  --accent-fill: #0A857C;
+  --bad-fill: #D42F3E;
+  --accent-text: #097870;
   --ok-text: #0B7A55;
-  --warn-text: #B85C00;
-  --bad-text: #D42F3E;
+  --warn-text: #A85300;
+  --bad-text: #CB2B3A;
   --bad-ink: #FFFFFF;
   --none-soft: #F2F4F6;
   --loc-fridge: #F2F4F6;
@@ -75,6 +78,8 @@
   --warn-soft: #3A2C17;
   --bad: #FF6B76;
   --bad-soft: #3D1F24;
+  --accent-fill: var(--accent);
+  --bad-fill: var(--bad);
   --accent-text: var(--accent);
   --ok-text: var(--ok);
   --warn-text: var(--warn);
@@ -111,6 +116,8 @@
   --warn-soft: #3A2C17;
   --bad: #FF6B76;
   --bad-soft: #3D1F24;
+  --accent-fill: var(--accent);
+  --bad-fill: var(--bad);
   --accent-text: var(--accent);
   --ok-text: var(--ok);
   --warn-text: var(--warn);
@@ -494,12 +501,12 @@ svg.ic {
   white-space: nowrap;
 }
 .btn:hover { border-color: var(--muted); }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-ink); }
 .btn-primary:hover { border-color: var(--accent); filter: brightness(1.06); }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--accent-text); }
 .btn-ghost:hover { background: var(--accent-soft); border-color: transparent; }
 .btn-danger { color: var(--bad-text); }
-.btn-danger.is-armed { background: var(--bad); border-color: var(--bad); color: var(--bg); }
+.btn-danger.is-armed { background: var(--bad-fill); border-color: var(--bad-fill); color: var(--bg); }
 .btn-sm { padding: 6px 12px; font-size: var(--fs-sm); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
@@ -514,7 +521,7 @@ svg.ic {
   padding: 14px 20px 14px 16px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   font-weight: 600;
   box-shadow: var(--shadow);
@@ -717,7 +724,7 @@ textarea.input { resize: vertical; min-height: 64px; }
   color: var(--accent-ink);
 }
 .check svg.ic { width: 16px; height: 16px; stroke-width: 2.6; }
-.check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.check[aria-checked="true"] { background: var(--accent-fill); border-color: var(--accent-fill); }
 .shop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .shop-emoji { display: inline-block; width: 1.4em; margin-right: 6px; text-align: center; }
 .is-done .shop-name { color: var(--muted); text-decoration: line-through; }
@@ -881,7 +888,7 @@ select.input-sm { padding-right: 4px; }
 .day-date { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; }
 .dow { font-family: var(--font-display); font-size: var(--fs-xl); line-height: 1; }
 .dnum { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); }
-.today-tag { margin-top: 2px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; }
+.today-tag { margin-top: 2px; padding: 1px 6px; border-radius: 999px; background: var(--accent-fill); color: var(--accent-ink); font-size: 11px; font-weight: 600; }
 .day-body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .day-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; }
 .day-title strong { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-lg); }
@@ -1035,11 +1042,11 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .btn { border: 0; border-radius: 14px; padding: 12px 18px; font-weight: 600; background: var(--surface-2); color: var(--ink); box-shadow: none; transition: transform 0.08s ease, filter 0.1s ease; }
 .btn:hover { filter: brightness(0.97); border-color: transparent; }
 .btn:active:not(:disabled) { transform: scale(0.97); }
-.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-primary { background: var(--accent-fill); color: var(--accent-ink); }
 .btn-ghost { background: transparent; color: var(--accent-text); }
 .btn-ghost:hover { background: var(--accent-soft); filter: none; }
 .btn-danger { color: var(--bad-text); }
-.btn-danger.is-armed { background: var(--bad); color: #fff; }
+.btn-danger.is-armed { background: var(--bad-fill); color: #fff; }
 .btn-sm { padding: 9px 14px; border-radius: 12px; font-size: var(--fs-sm); }
 .banner .btn, .stack .btn, .setting .btn, .recipe .btn:not(.btn-primary):not(.btn-ghost), .day .btn:not(.btn-primary):not(.btn-ghost), .pick .btn:not(.btn-primary) { background: var(--surface-2); }
 .fab { border-radius: 18px; padding: 15px 20px 15px 16px; font-weight: 700; box-shadow: 0 8px 20px rgba(18, 181, 170, 0.35); }
@@ -1100,11 +1107,11 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .stat { padding: 16px; }
 .stat .num { font-size: 1.375rem; }
 .check { border-radius: 8px; border: 2px solid var(--line); }
-.check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.check[aria-checked="true"] { background: var(--accent-fill); border-color: var(--accent-fill); }
 .day { padding: 16px; }
 .day.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
 .dow { color: var(--ink); font-size: 1.25rem; }
-.today-tag { background: var(--accent); }
+.today-tag { background: var(--accent-fill); }
 .bar-fill { background: var(--accent); }
 .ratio .seg-ok { background: var(--accent); }
 .ratio .seg-bad { background: var(--bad); }
@@ -1115,7 +1122,7 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .tab { color: var(--muted); font-weight: 600; font-size: 0.6875rem; }
 .tab[aria-current="page"] { color: var(--ink); }
 .tab[aria-current="page"]::before { display: none; }
-.badge { background: var(--bad); color: var(--bad-ink); border: 2px solid var(--surface); font-weight: 700; }
+.badge { background: var(--bad-fill); color: var(--bad-ink); border: 2px solid var(--surface); font-weight: 700; }
 
 /* 시트: 흰 종이 */
 .sheet { background: var(--surface); border-radius: 24px 24px 0 0; }
@@ -1352,7 +1359,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .bell { position: relative; }
 .bell.is-open { background: var(--accent-soft); }
 .bell-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--butter, #f5c84c); color: var(--ink); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; border: 2px solid var(--bg, #fff); }
-.bell-badge.is-bad { background: var(--bad); color: var(--bad-ink); }
+.bell-badge.is-bad { background: var(--bad-fill); color: var(--bad-ink); }
 .alerts-panel { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg, 20px); padding: 14px; display: flex; flex-direction: column; gap: 12px; animation: drop .18s ease-out; }
 .alerts-panel .hero { margin: 0; }
 .alerts-panel .check-btn { align-self: flex-start; }
@@ -1414,7 +1421,10 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .pick .row-wrap, .pick > .btn { flex: none; flex-basis: auto; flex-wrap: nowrap; }
 .pick .row-wrap .btn, .pick > .btn { flex: none; }
 @media (max-width: 480px) {
-  .pick { flex-wrap: wrap; }
+  /* 버튼이 하나면 그림·글·버튼을 한 줄에, 둘이면 버튼만 아랫줄로 */
+  .pick:has(.row-wrap) { flex-wrap: wrap; }
+  .pick-txt { flex: 1 1 150px; }
+  .pick-txt .hint { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
   .pick .row-wrap { flex-basis: 100%; }
   .pick .row-wrap .btn { flex: 1; }
 }

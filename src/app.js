@@ -1554,7 +1554,7 @@
     return '<section class="pick" aria-label="오늘의 추천 요리"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(m.recipe.name) + '</span><div class="pick-txt"><span class="pick-label">오늘 해 먹기 좋은 요리</span>' +
       '<strong>' + esc(m.recipe.name) + '</strong>' +
       '<span class="hint">' + esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1].replace(/\(.*\)$/, ''), '을', '를') + ' 먼저 써요. 재료 ' + m.have.length + '/' + m.recipe.ingredients.length + '</span></div>' +
-      '<button class="btn btn-sm" data-action="show-recipe" data-key="' + esc(m.recipe.id) + '">레시피 보기</button></section>';
+      '<button class="btn btn-sm" data-action="show-recipe" data-key="' + esc(m.recipe.id) + '" aria-label="' + esc(m.recipe.name) + ' 레시피 보기">레시피</button></section>';
   }
 
   function tile(key, n, label, cls) {
