@@ -183,7 +183,7 @@
     [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림'],
     // 김치 종류는 맛도 기한도 달라 이름 그대로: '파김치'·'열무김치'. '배추김치'·'신김치'는 그냥 김치.
     [/두부김치$/, '반찬'], [/(파|쪽파|총각|열무|갓|물|나박|백|깻잎|부추|오이|고들빼기|알타리)김치$/, '김치'], [/(묵은지|동치미)$/, '김치'],
-    [/(튀김|치즈스틱|치즈볼|핫도그)$/, '튀김'], [/무말랭이$/, '반찬'], [/말랭이$/, '과자'], [/(맛탕|닭강정)$/, '반찬'],
+    [/(튀김|치즈스틱|치즈볼|핫도그)$/, '튀김'], [/무말랭이$/, '반찬'], [/말랭이$/, '과자'], [/(맛탕|닭강정)$/, '반찬'], [/(꿀|찹쌀|인절미|시루|절|송편|백설기|가래|무지개|호박|쑥)떡$/, '떡'],
     [/(김치|파|호박|부추|감자|해물|배추|녹두|동태|육)전$/, '반찬'], [/(닭갈비|떡갈비|(호박|전복|야채|소고기|팥|잣|흰|단팥|닭)죽)$/, '밀키트'],
     // 반찬·즉석 요리·절임은 원재료와 보관 기간이 달라요. ('콩나물'·'참나물'은 채소라 '나물'은 정해진 것만)
     [/(장아찌|오이지|단무지|피클)$/, '장아찌'], [/(젓갈|새우젓|멸치젓|명란젓|오징어젓|낙지젓|창난젓)$/, '젓갈'],
@@ -3319,11 +3319,55 @@
   }
 
   /** 영수증이면 영수증으로, 아니면 주문목록으로 읽습니다. 영수증 읽기가 비면 주문목록 읽기로 한 번 더 봅니다. */
+  /**
+   * 메모·메신저에서 붙여 넣은 줄의 기호를 정리해요: '두부/2모/3000원'·'1. 두부 (2모)'·'두부2 우유1'·'두부·우유·계란'.
+   * 줄 전체가 재료 이름·양·값일 때만 바꾸고, 하나라도 모르는 말이 있으면(상품명 등) 그대로 둬요.
+   */
+  function tidyLine(line, presets, nonFood) {
+    var U = '(?:개입|개|구|입|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|망|박스|줄|장|근|kg|g|ml|L|l)';
+    if (!line || line.length > 120 || !/[가-힣]/.test(line) || /\d\s*\/\s*\d/.test(line)) return line;
+    var s = line.replace(/^\s*(?:\[[^\]]{1,12}\]\s*)?\[?(?:오전|오후)\s*\d{1,2}:\d{2}\]?\s*/, '')
+      .replace(/^\s*(?:\[\s*[xXvV]?\s*\]|\(?\d{1,2}[.)](?=\s|[가-힣])|[①-⑳]|[-–•·*▪◦●○☐☑☒□■✔✓✅]\uFE0F?)\s*/, '');
+    var who = /^([가-힣]{2,5})\s*:\s*(?=\S+\s*\S)/.exec(s);
+    if (who && /^(엄마|아빠|남편|아내|여보|자기|언니|오빠|누나|형|동생|할머니|할아버지|채소|야채|과일|고기|유제품|냉장|냉동|실온|장보기|살\s*것)$/.test(who[1])) s = s.slice(who[0].length);
+    s = s.replace(/[\s!.~^ㅎㅋㅠㅜ]+$/, '').replace(/\s*(좀\s*)?(사\s*와|사다\s*줘|부탁해?)(줘|요)?$/, '')
+      .replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/[₩￦]\s*(\d+)(?!\d*\s*원)/g, ' $1원 ')
+      .replace(/(\d|한|두|세|네)\s*[xX×*]\s*(?=\d)/g, '$1 ').replace(/([가-힣)])\s*[xX×*]\s*(?=\d)/g, '$1 ')
+      .replace(new RegExp('(' + U + ')(?:이랑|랑|하고|과|와)\\s', 'g'), '$1 ')
+      .replace(/→|->|[\/|\t·ㆍ+,，、:=@()&]/g, ' ; ').replace(/([가-힣])\s*[-–]\s*(?=\d)/g, '$1 ')
+      .replace(/([가-힣])(?=\d)/g, '$1 ')
+      .replace(new RegExp('(\\d)(?!' + U + '|[만천백]|원|\\d|\\.|\\s|$)', 'g'), '$1 ')
+      .replace(new RegExp('(\\d|(?:^|\\s)(?:한|두|세|네|다섯|열))\\s+(?=' + U + '(?:\\s|$))', 'g'), '$1').trim();
+    var amt = new RegExp('^(?:\\d+(?:\\.\\d+)?|한|두|세|네|다섯|열)' + U + '$'), won = /^(?:\d{3,7}|\d*[만천](?:\d*[천백])?)원$/;
+    var segs = [], cur = null, sep = false, words = s.split(/\s+/).filter(Boolean);
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i], pr;
+      if (w === ';') { sep = true; continue; }
+      if (cur && won.test(w)) { if (cur.won) return line; cur.won = w; continue; }
+      if (cur && amt.test(w)) { if (cur.amt.length >= 2) return line; cur.amt.push(w.replace(/^(한|두|세|네|다섯|열)/, function (k) { return { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '열': 10 }[k]; })); continue; }
+      if (cur && /^\d+$/.test(w)) {
+        if (+w >= 1000 && !cur.won) { cur.won = w + '원'; continue; }
+        if (+w < 1 || +w >= 100 || cur.bare) return line;
+        cur.bare = true;
+        cur.amt.push(w + (cur.amt.length ? '개' : /^(g|kg|ml|L)$/.test(cur.unit) ? '팩' : cur.unit)); continue;
+      }
+      // '우유 식빵 400g'은 상품 하나일 수 있어요. 구분 기호도 양도 없이 이름이 이어지면 그대로 둬요.
+      if (!/^[가-힣]+$/.test(w) || (cur && !cur.amt.length && !cur.won && !sep)) return line;
+      sep = false;
+      pr = matchProduct(w, presets, nonFood);
+      if (!pr || !(normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }) || keptName(pr, w) === w)) return line;
+      cur = { name: w, amt: [], unit: pr.unit || '개' }; segs.push(cur);
+    }
+    if (!segs.length) return line;
+    return segs.map(function (x) { return [x.name].concat(x.amt, x.won || []).join(' '); }).join('\n');
+  }
+
   function parseAnyText(text, opts) {
     if (isReceiptText(text)) {
       var r = parseReceiptText(text, opts);
       if (r.rows.length) return r;
     }
+    if (opts && opts.presets) text = String(text || '').split('\n').map(function (l) { return tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
     return parsePurchaseText(text, opts);
   }
 
