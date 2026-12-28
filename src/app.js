@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍳', title: '새 요리 19가지', text: '햄치즈 토스트, 콩나물라면, 깍두기볶음밥, 콩국수, 단호박 수프 같은 쉬운 요리를 더했어요', view: 'recipes' },
     { emoji: '🧊', title: '빈 냉장고를 한 번에 채우기', text: '냉장고가 비어 있을 때 집에 있는 재료를 눌러 고르면 한 번에 넣어요', view: 'fridge' },
     { emoji: '🍎', title: '하나만 상했을 때는 하나만', text: '"사과 하나가 썩었어"는 하나만 버리고, "간장 다 써 가"는 장보기에 담아요', view: 'fridge' },
     { emoji: '🧾', title: '구매내역을 더 잘 읽어요', text: '카스, 참이슬, 메로나, 비비고 육개장, 도시락김처럼 상표로 적힌 상품도 알맞은 이름과 기한으로 넣어요', view: 'fridge' },
@@ -2170,7 +2171,10 @@
   }
   /** 파먹기 화면용: 뺀 요리도 들고 있다가 '뺀 요리'·검색·이름으로 찾았을 때만 보여 줘요. */
   function recipePageMatches() {
-    return C.matchRecipes(eatRecipes(), state.items, today, soonDays(), D.SYNONYMS);
+    var all = eatRecipes(), ms = C.matchRecipes(all, state.items, today, soonDays(), D.SYNONYMS), seen = {};
+    ms.forEach(function (m) { seen[m.recipe.id] = true; });
+    // 재료가 하나도 없는 요리도 맨 뒤에 둬요. 이름으로 찾거나 즐겨찾기·내 레시피에서는 보여야 해요(passesRecipeFilter).
+    return ms.concat(all.filter(function (r) { return !seen[r.id]; }).map(function (r) { return { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; }));
   }
 
   var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기']];
@@ -2187,6 +2191,7 @@
   function passesRecipeFilter(m, key) {
     if (key === 'hide') return isHidden(m.recipe.name);
     if (isHidden(m.recipe.name) && !ui.recipeQuery && m.recipe.id !== ui.recipeFocus) return false;
+    if (!m.have.length && key !== 'fav' && key !== 'mine' && !ui.recipeQuery && m.recipe.id !== ui.recipeFocus) return false;
     if (key === 'urgent') return m.urgentCount > 0;
     if (key === 'ready') return !m.missing.length;
     if (key === 'quick') return m.recipe.minutes <= 15;
@@ -2207,7 +2212,7 @@
       '<input id="recipe-q" type="search" placeholder="요리·재료 검색" autocomplete="off" value="' + esc(ui.recipeQuery) + '" data-bind="recipe-query"></label>' +
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
     // 재료가 없어 보여 줄 요리가 없으면 거르기 칩도 숨겨요.
-    if (!state.items.length && !matches.length && ui.recipeFilter === 'all') return html + '<div id="recipe-results">' + renderRecipeResults() + '</div>';
+    if (!state.items.length && ui.recipeFilter === 'all' && !matches.some(function (m) { return m.have.length || m.recipe.custom || isFav(m.recipe.name); })) return html + '<div id="recipe-results">' + renderRecipeResults() + '</div>';
     html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.filter(function (f) { return f.key === 'hide' ? (state.settings.hides || []).length || ui.recipeFilter === 'hide' : f.key !== 'fav' || (state.settings.favs || []).length || ui.recipeFilter === 'fav'; }).map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
@@ -2239,11 +2244,11 @@
       if (fi > 0) list.unshift(list.splice(fi, 1)[0]);
     }
     if (!list.length) {
-      var why = !state.items.length ? '냉장고에 재료를 넣으면 만들 수 있는 요리를 찾아 드려요.'
+      var why = !state.items.length && !q ? '냉장고에 재료를 넣으면 만들 수 있는 요리를 찾아 드려요.'
         : ui.recipeFilter === 'fav' ? '요리 카드의 ♡를 누르면 여기에 모여요.'
         : ui.recipeFilter === 'mine' ? '‘레시피 쓰기’로 우리 집 요리를 적거나, AI 셰프 추천을 저장하면 여기에 모여요.'
           : '검색어나 거르기 조건을 바꿔 보세요.';
-      return '<div class="empty"><strong>' + (state.items.length ? '맞는 요리가 없어요' : '재료부터 넣어 볼까요?') + '</strong><p>' + why + '</p>' + startFillBtn() + '</div>';
+      return '<div class="empty"><strong>' + (state.items.length || q ? '맞는 요리가 없어요' : '재료부터 넣어 볼까요?') + '</strong><p>' + why + '</p>' + startFillBtn() + '</div>';
     }
     // 한꺼번에 다 펼치면 너무 길어요. 10개씩 보여 주고, 거르기나 검색을 바꾸면 처음부터 다시 세요.
     var sig = [ui.recipeFilter, ui.recipeTaste || '', q, ui.recipeFocus || ''].join('|');

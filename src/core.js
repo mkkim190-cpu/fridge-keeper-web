@@ -817,7 +817,8 @@
     '치즈': 4000, '요거트': 3000, '버터': 5000, '돼지고기': 9000, '소고기': 15000, '닭고기': 8000, '베이컨': 5000, '햄': 4000,
     '소시지': 4000, '참치캔': 2500, '어묵': 3000, '김치': 8000, '만두': 7000, '떡': 3000, '라면': 4500, '국수': 3000,
     '밥': 1500, '쌀': 30000, '식빵': 3500, '고등어': 5000, '새우': 9000, '오징어': 7000, '사과': 5000, '바나나': 4000,
-    '귤': 6000, '레몬': 1500, '김': 3000, '미역': 3000, '스팸': 5000, '맛살': 2500, '부침가루': 3000, '카레가루': 3000
+    '귤': 6000, '레몬': 1500, '김': 3000, '미역': 3000, '스팸': 5000, '맛살': 2500, '부침가루': 3000, '카레가루': 3000,
+    '깍두기': 5000, '두유': 4000, '오트밀': 6000, '견과': 8000, '키위': 6000, '망고': 8000, '수박': 18000, '가지': 2000, '옥수수': 2000, '고구마': 5000, '단호박': 4000
   };
 
   /** 재료 하나 값 짐작: 내 구매 평균 → 흔한 값 → null */
@@ -893,6 +894,13 @@
     return out.length ? out : ['dinner'];
   }
 
+  // 간식으로 먹는 요리는 점심·저녁 자리에 넣지 않아요(가벼운 것은 아침엔 괜찮아요).
+  function fitsMeal(recipe, meal) {
+    var n = recipe.name || '';
+    if (/화채|맛탕/.test(n)) return false;
+    return meal === 'breakfast' || !/스무디|라떼|요거트|쉐이크/.test(n);
+  }
+
   function planMeals(opts) {
     var pool = clonePool(opts.items);
     var used = [];
@@ -903,11 +911,12 @@
     opts.recipes.forEach(function (r) { byId[r.id] = r; });
     var out = [];
     var meals = normalizeMeals(opts.meals);
-    var from = opts.pickFrom || opts.recipes;
+    var all = opts.pickFrom || opts.recipes;
     for (var d = 0; d < opts.days; d++) {
       var date = addDays(opts.start, d);
       for (var mi = 0; mi < meals.length; mi++) {
         var meal = meals[mi];
+        var from = all.filter(function (r) { return fitsMeal(r, meal); });
         var key = slotKey(date, meal);
         var rid = null;
         var match = null;
@@ -961,7 +970,7 @@
       if (d.recipeId || d.label || d.done || d.date < opts.today) return;
       if (opts.only !== undefined && opts.only !== i) return;
       var cap = MEAL_MAX_MINUTES[d.meal], best = null;
-      matchRecipes(opts.pickFrom.filter(function (r) { return used.indexOf(r.id) < 0 && (d.skip || []).indexOf(r.id) < 0; }), pool, d.date, opts.soonDays, opts.synonyms).forEach(function (m) {
+      matchRecipes(opts.pickFrom.filter(function (r) { return fitsMeal(r, d.meal || 'dinner') && used.indexOf(r.id) < 0 && (d.skip || []).indexOf(r.id) < 0; }), pool, d.date, opts.soonDays, opts.synonyms).forEach(function (m) {
         var fresh = m.missing.filter(function (n) { return !bought[key(n)] && !opts.listed(n); });
         var price = fresh.reduce(function (a, n) { return a + opts.priceOf(n); }, 0);
         if (opts.money !== null && opts.money !== undefined && price > 0 && spent + cost + price > opts.money) return;
@@ -6730,7 +6739,7 @@
     [/맛탕/, '🍠'], [/^잡채/, '🍜'], [/콘치즈/, '🌽'], [/^멸치/, '🐟'],
     [/^가지/, '🍆'], [/^버섯/, '🍄'], [/^토마토/, '🍅'], [/^청경채|^브로콜리/, '🥦'],
     [/만두|만둣/, '🥟'], [/어묵/, '🍢'], [/볶음밥|덮밥/, '🍚'], [/국$|국밥|탕$/, '🍲'], [/고등어|연어|생선|갈치|삼치|꽁치|조기/, '🐟'], [/오징어|새우|쭈꾸미|낙지/, '🦑'], [/카레/, '🍛'], [/프렌치토스트/, '🍞'],
-    [/떡볶이|어묵/, '🍢'], [/만두|만둣/, '🥟'], [/피자/, '🍕'], [/스무디|요거트/, '🥤'], [/오므라이스/, '🍳'], [/나물|쌈/, '🥬'], [/생채/, '🥗'], [/김밥|주먹밥|유부초밥/, '🍙'], [/카레/, '🍛'], [/죽/, '🥣'],
+    [/떡볶이|어묵/, '🍢'], [/만두|만둣/, '🥟'], [/피자/, '🍕'], [/스무디|요거트|라떼/, '🥤'], [/화채/, '🍉'], [/오므라이스/, '🍳'], [/나물|쌈/, '🥬'], [/생채/, '🥗'], [/김밥|주먹밥|유부초밥/, '🍙'], [/카레/, '🍛'], [/죽/, '🥣'],
     [/파스타|스파게티/, '🍝'], [/라면|국수|우동|면|냉면|쫄면/, '🍜'], [/찌개|국|탕|전골|수프|스튜/, '🍲'],
     [/볶음밥|덮밥|비빔밥|밥/, '🍚'], [/토스트|샌드위치|빵/, '🥪'], [/샐러드|무침|겉절이/, '🥗'],
     [/전|부침|파전|팬케이크/, '🥞'], [/계란|달걀|오믈렛|스크램블/, '🍳'], [/구이|스테이크|불고기|제육/, '🍖'],
