@@ -1691,6 +1691,11 @@
       if (/(뜯은|뜯어\s*둔|개봉한|개봉된|따\s*놓은|딴)\s*(거|것|게|재료|건)/.test(t) && !/(먹었|버렸|다\s*썼)/.test(t)) return 'opened-list';
       // '우유 뜯었어'·'김치 개봉했어'·'참치캔 땄어' → 뜯은 날 적고, 빨리 상하는 건 기한 당기기
       if (inItems.length && /(뜯었|개봉했|개봉함|땄어|땄다|뚜껑\s*(열었|땄))/.test(t) && !/[?？]|(뜯을까|해도|돼\s*$)/.test(t)) return 'opened';
+      // 냉장고에 없는 재료를 '두부 냉동실로 옮겨줘'·'얼려줘'라고 하면 '두부 옮겨'를 새로 넣지 않고 없다고 알려 줘요.
+      if (!inItems.length && inPresets.length && !/(샀|사서|사\s*왔|사다|새로|추가|[?？]|까\s*$|돼\s*$|장보기|목록)/.test(t)) {
+        if (/(냉동실?|냉동고)\s*(으로|로|에)?\s*(옮겨|옮겼|옮길|옮기)/.test(t) || /얼려\s*(줘|주세요|줄래|라)?(요)?[\s.!]*$/.test(t)) return 'freeze';
+        if (/(냉장실?|냉장고|실온|상온|베란다)\s*(으로|로|에)?\s*(옮겨|옮겼|옮길|옮기)/.test(t)) return 'move';
+      }
       // '대파 냉동했어'·'고기 냉동시켰어'(주문 아님) → 있는 건 냉동실로 옮기고, 없는 건 냉동실에 넣기
       if (/(냉동\s*(했|시켰|해\s*뒀|해\s*놨)|얼렸|얼려\s*(뒀|놨))/.test(t) && !/[?？]|(할까|해도|었나|었던가|나\s*$|던가\s*$)/.test(t)) { if (inItems.length) return 'freeze'; if (inPresets.length || /^[가-힣a-zA-Z]{2,10}\s+냉동/.test(t)) return 'add'; }
       // '우유 2500원이었어'·'계란 한 판에 6900원 줬어' → 냉장고에 있는 재료면 그 값으로 적기(가계부가 아니라 가격)
@@ -2192,6 +2197,9 @@
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : (intent === 'search' && inPresets.length) ? inPresets.slice() : namesFor();
+          if (intent === 'freeze' && !inItems.length) return out('freeze', Object.assign(extra, { names: inPresets.slice() }));
+          // '얼렸어'·'냉동실로 옮겼어': 이미 한 일이라 말리지 않고 적어요.
+          if (intent === 'freeze' && /(얼렸|냉동\s*(했|시켰)|옮겼|얼려\s*(뒀|놨|놓았|두었))/.test(t)) extra.done = true;
           if (intent === 'freeze' && inItems.length) { var partF = voicePart(t); if (partF) extra.part = partF; }
           // '시금치랑 버터 있어?': 냉장고에 없는 재료(버터)도 같이 물어본 거예요 → 없다고 말할 수 있게 넣어 둬요(말한 순서대로)
           if (intent === 'search' && inItems.length && inPresets.length) {

@@ -3983,12 +3983,16 @@
         return true;
       }
       case 'freeze': {
-        var fz = names.map(function (n) { return itemsByName(n).filter(canFreeze)[0]; }).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
+        // 이미 얼렸다고 하면('두부 얼렸어') 권하지 않는 재료여도 그대로 적어요.
+        var fzOk = cmd.done ? function (x) { return x.location !== 'freezer'; } : canFreeze;
+        var fz = names.map(function (n) { return itemsByName(n).filter(fzOk)[0]; }).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
         if (!fz.length) {
           // 냉장고에 있지만 얼리면 안 되는 재료면 이유를 알려 줘요(캔은 터질 수 있어요).
           var nf = names.map(function (n) { return itemsByName(n).filter(function (x) { return x.location !== 'freezer'; })[0]; }).filter(Boolean)[0];
-          if (nf) { voiceSay('answer', '🧊 ' + esc(nf.name) + C.josa(nf.name, '은', '는') + ' 얼리지 않는 게 좋아요.' + (/탄산|맥주|콜라|사이다/.test(nf.name) ? ' 캔·병이 얼면 터질 수 있어요.' : ' 녹이면 맛과 식감이 많이 변해요.')); return true; }
-          voiceSay('unknown', '얼릴 수 있는 그 재료가 없어요.'); return false;
+          if (nf) { voiceSay('answer', '🧊 ' + esc(nf.name) + C.josa(nf.name, '은', '는') + ' 얼리지 않는 게 좋아요.' + (/탄산|맥주|콜라|사이다/.test(nf.name) ? ' 캔·병이 얼면 터질 수 있어요.' : ' 녹이면 맛과 식감이 많이 변해요.'), { buttons: [['voice-try', '🧊 이미 얼렸어요', nf.name + ' 얼렸어']] }); return true; }
+          var fzIn = names.map(function (n) { return itemsByName(n)[0]; }).filter(Boolean)[0];
+          if (fzIn) { voiceSay('answer', esc(fzIn.name) + C.josa(fzIn.name, '은', '는') + ' 이미 냉동실에 있어요.'); return true; }
+          voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '얼릴 재료를 찾지 못했어요.'); return false;
         }
         var fm = planMoves(fz, cmd.part, '얼렸어');
         if (!fm) return false;
