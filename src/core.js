@@ -2165,6 +2165,8 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    var hom = homeSay(text, ctx || {});
+    if (hom) { if (hom.intent) return hom; var hmr = parseVoiceCommand(hom[0], ctx); if (hmr) hmr.text = text; return hmr; }
     var opn = openSay(text, ctx || {});
     if (opn && opn.intent) return opn;
     var gap = gapSay(text, ctx || {});
@@ -2558,6 +2560,35 @@
     return null;
   }
 
+  /**
+   * 몇 달·몇 년짜리 기한과 직접 만든 음식. 명령, 바꿔 쓴 문장(배열), 상관없으면 null
+   * '고추장 유통기한 1년이야' · '김치 6개월 남았어' · '김치 기한 두 달 늘려줘' / '장조림 만들었어' → 넣을까요? · '밥 해서 얼렸어' → 냉동실에 · '김장했어' → 김치 담갔어
+   */
+  function homeSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, l;
+    if (!ctx.presets || !ctx.today || ctx.noHome || t.length > 60 || /[?？]/.test(t)) return null;
+    if ((m = /^장보기에(?=[가-힣])(\S+) (있어|있나|있니)$/.exec(t)) && foodList(m[1], ctx)) return { intent: 'list-ask', what: 'shopping', item: foodList(m[1], ctx)[0], category: null, location: null, text: String(text).trim() };
+    var LONG = '(반 ?년|(?:[0-9]{1,2}|한|두|세|네|다섯|여섯|열) ?(?:년|개월|달))(?: ?정도)?';
+    var months = function (w) { if (/^반/.test(w)) return 6; var k = /^([0-9]+|[가-힣]+?) ?(년|개월|달)$/.exec(w), n = Number(k[1]) || KO_NUM[k[1]]; return n * (k[2] === '년' ? 12 : 1); };
+    var DUE = '(?: (?:유통 ?|소비 ?)?기한(?:은|이|을)?)', n;
+    if (((m = new RegExp('^(.+?)(?:은|는|이|가)?' + DUE + ' ' + LONG + ' ?(?:이야|야|이에요|예요|임|남았어|남았어요|남음|(?:으로|로)(?: (?:해|바꿔|적어|고쳐|맞춰))?(?: ?(?:줘|주세요))?)?$').exec(t)) ||
+      (m = new RegExp('^(.+?)(?:은|는|이|가)? ' + LONG + ' ?(?:남았어|남았어요|남음)$').exec(t))) && (l = foodList(m[1], ctx)) && (n = months(m[2]))) return { intent: 'expiry', names: l, date: addMonths(ctx.today, n), text: String(text).trim() };
+    if ((m = new RegExp('^(.+?)(?:은|는|을|를)?' + DUE + '? ' + LONG + '(?:만)?(?: 더)? ?(?:늘려|연장해|연장|미뤄)(?: ?(?:줘|주세요))?$').exec(t)) && (l = foodList(m[1], ctx)) && (n = months(m[2]))) return { intent: 'expiry', names: l, extendDays: n % 12 === 0 ? n / 12 * 365 : n * 30, text: String(text).trim() };
+    // 김장
+    if ((m = new RegExp('^(?:오늘 |어제 )?김장 ?(?:다 )?(?:했어|했어요|했다|함|끝났어|끝냈어|담갔어|해서)(?:,? (?:김치 )?(' + LEFT_AMT + ')(?: ?(?:담갔어|나왔어|넣었어|했어))?)?$').exec(t)) && !/해서$/.test(t)) return ['김치 ' + (m[1] ? m[1].trim() + ' ' : '') + '담갔어'];
+    // 직접 만든 음식(이미 알아듣는 말은 그대로 둬요)
+    var old = function () { return parseVoiceCommand(text, Object.assign({}, ctx, { noHome: true })) || {}; };
+    var QT = '(?: (' + LEFT_AMT + '))?', DISH = /(?:볶음|조림|무침|나물|찜|국|탕|찌개|밥|김치|깍두기|소박이|겉절이|장아찌|샐러드|반찬|죽|잼|청|수육|잡채|피클|동그랑땡|부침개|주먹밥|카레|짜장|육수|부침|튀김)$/;
+    var dish = function (w) { w = w.replace(/^(?:오늘|어제|아까|방금|아침에|저녁에|점심에) /, ''); return /^\S{1,8}$/.test(w) && DISH.test(w) && !/^(?:외식|배달|안|못)/.test(w) ? w : null; }, d;
+    if ((m = new RegExp('^(.+?)(?:을|를|은|는)?' + QT + ' (?:만들어서?|만들었어|해서|했어|지어서?|끓여서?|부쳐서?|볶아서?|무쳐서?|담가서?|졸여서?),? (?:(냉장고|냉장실|냉동실|냉동고)에 ?(넣었어|넣었어요|넣어 ?놨어|넣어 ?뒀어|뒀어)|(얼렸어|얼렸어요|얼려 ?놨어|얼려 ?뒀어|소분했어))$').exec(t)) && (d = dish(m[1]))) {
+      var od = old();
+      if (od.intent === 'add' && !(od.lines || []).some(function (x) { return / (?:만들|해서|했|지어|끓|부쳐|볶아|무쳐|담가|졸여)/.test(x); })) return null;
+      return [d + (m[2] ? ' ' + m[2].trim() : '') + ' ' + (m[3] || '냉동실') + '에 넣었어'];
+    }
+    if ((m = new RegExp('^(.+?)(?:을|를|은|는)?' + QT + ' (?:새로 |많이 |잔뜩 |다 )?(?:만들었|했|지었|끓였|부쳤|무쳤|졸였|(?:만들어|해|지어|끓여|부쳐|무쳐|볶아|졸여) ?(?:놨|뒀|놓았|두었))(?:어|어요|다|음)$').exec(t)) && (d = dish(m[1])) && old().intent === 'unknown') return { intent: 'search', names: [d], put: d + (m[2] ? ' ' + m[2].trim() : ''), made: true, text: String(text).trim() };
+    return null;
+  }
+
   var DUE_DAY = '(?:(?:(?:20)?[0-9]{2}년 ?)?[0-9]{1,2}월 ?(?:[0-9]{1,2}일|말|초|중순)|[0-9]{1,2}/[0-9]{1,2}|[0-9]{1,2}일|오늘|내일 ?모레|내일|모레|글피|(?:(?:이번|다음) ?주 ?)?[월화수목금토일]요일|(?:이번|다음) ?주말|다음 ?달)';
   var DUE_LEN = '(?:하루|이틀|사흘|나흘|닷새|열흘|보름|일주일|[0-9]{1,2}일|(?:한|두|[1-4]) ?(?:주일?|달))';
   /**
@@ -2606,6 +2637,7 @@
     // '우유 0.5팩 샀어' → '반 팩', '두부 1.5모 샀어' → '1모 반' (점이 떨어져 5팩이 되지 않게)
     if (/(샀|사 ?왔|받았|넣|주문했|사야|장보기에)/.test(t)) t = text = t.replace(/(^|\s)([0-9]+)\.5\s*(개|팩|봉지|봉|병|캔|통|단|모|송이|마리|포기|판|망|박스|상자|줄|묶음|자루)(?![가-힣])/g, function (m, a, x, u) { return a + (x === '0' ? '반 ' + u : x + u + ' 반'); });
     if (!ctx.presets || t.length > 80 || !VERB.test(t)) return text;
+    t = t.replace(/\s(\S+)\s*됫병(?=\s|$|을|를)/g, ' $1 병');
     var N = '([0-9]+|한|두|세|네|다섯|반)', n = function (x) { return x === '반' ? 0.5 : Number(x) || KO_NUM[x]; }, E = '(?=\\s|$|이랑|랑|하고|,|을|를|만)';
     var out = t.replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 2 + '마리'; })
       .replace(new RegExp('((?:마늘|곶감|오이|감)(?:은|는|을|를)?)\\s+' + N + '\\s*접' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 100 + (/^마늘/.test(f) ? '통' : '개'); })
@@ -4649,6 +4681,8 @@
   }
 
   function splitVoice(text, ctx) {
+    var hom = homeSay(text, ctx || {});
+    if (hom) return hom.intent ? [String(text).trim()] : hom;
     text = gapSay(text, ctx || {});
     var due = dueSay(text, ctx || {}) || placeSay(text, ctx || {});
     if (due) return due;
