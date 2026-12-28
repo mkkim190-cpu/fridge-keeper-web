@@ -1889,14 +1889,38 @@
     if ((m = new RegExp('^' + NAME + '(?:을|를)? (?:(?:' + LEFT_AMT + ') )?(?:먹고|쓰고|마시고|먹었는데|썼는데|마셨는데) (?:이제 |지금 )?(' + LEFT_AMT + ')(?:만|밖에 안)? ' + END).exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 남았어'];
     if ((m = new RegExp('^' + NAME + ' (' + LEFT_AMT + ') 남(?:았는데|아서|았었는데) (?:(?:오늘|방금|아까|거기서) )?(' + LEFT_AMT + ') ?(?:를|을)? ?((?:먹었|썼|마셨|버렸)(?:어|어요|다|음|습니다))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 남았어', m[1] + ' ' + m[3] + ' ' + m[4]];
     if ((m = new RegExp('^' + NAME + ' (?:이제|지금은?) (' + LEFT_AMT + ')(?: ?(?:야|이야|예요|이에요|뿐이야|뿐이에요|뿐)|(?:밖에|만) (?:없어|없어요|있어|있어요|남았어|안 남았어))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 남았어'];
+    var DID = '((?:먹었|썼|마셨|버렸|상했|썩었|깨졌|얼렸)(?:어|어요|다|음|습니다))$';
+    // '감자 다섯 개에서 두 개 먹었어' → 두 개만 먹었어요
+    if ((m = new RegExp('^' + NAME + ' (?:' + LEFT_AMT + ') ?(?:에서|중에서?|중) (' + LEFT_AMT + ')(?:만|를|을|가|이)? ' + DID).exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' ' + m[3]];
+    // '우유 두 팩 사고 하나 먹었어'·'계란 한 판 사서 두 개 먹었어' → 산 것을 넣고 먹은 만큼 빼요
+    if ((m = new RegExp('^' + NAME + ' (' + LEFT_AMT + ') (?:사고|사서|사 ?와서|샀는데|사 ?왔는데) (?:벌써 |바로 |거기서 |그중에 )?(' + LEFT_AMT + ')(?:만|를|을|는|은)? ((?:먹었|썼|마셨)(?:어|어요|다|음|습니다))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 샀어', m[1] + ' ' + m[3] + ' ' + m[4]];
+    // 집에 있는 재료 여럿을 '있어'로 말하면 그 개수로 맞춰요
+    if (/ 있(?:어|어요|음)$/.test(t) && !/남아 ?있/.test(t)) {
+      var t2 = t.replace(/(?:만)? 있(?:어|어요|음)$/, ' 남았어'), l2 = amtList(t2.replace(/ 남았어$/, ''), food);
+      return l2 && l2.length > 1 && l2.every(function (x) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(x[0]); }); }) ? l2.map(function (x) { return x.join(' ') + ' 남았어'; }) : null;
+    }
     // 여러 재료
     if (!new RegExp('^(.+) (?:' + LEFT_AMT + ')(?:만|씩)? ' + END).test(t) || /씩 /.test(t)) return null;
-    var body = t.replace(new RegExp('(?:만)? ' + END), ''), out = [], one = new RegExp('^' + NAME + ' (' + LEFT_AMT + ')(?:만)?(?: ?(?:이랑|랑|하고|과|와|이고)| (?:남고|남았고|있고))?,?(?: 그리고)?(?: |$)');
+    var out = amtList(t.replace(new RegExp('(?:만)? ' + END), ''), food);
+    return out && (out.length > 1 || /남음$|남아 ?있/.test(t)) ? out.map(function (x) { return x.join(' ') + ' 남았어'; }) : null;
+  }
+
+  /** '감자 두 개랑 양파는 하나' → [['감자','두 개'], ['양파','하나']]. 모두 '재료 양' 꼴이 아니면 null */
+  function amtList(body, food) {
+    var out = [], m, one = new RegExp('^(\\S+?)(?:은|는|이|가|도|을|를)? (' + LEFT_AMT + ')(?:만)?(?: ?(?:이랑|랑|하고|과|와|이고)| (?:남고|남았고|있고))?,?(?: 그리고)?(?: |$)');
     while (body) {
       if (!(m = one.exec(body)) || !food(m[1])) return null;
-      out.push(m[1] + ' ' + m[2].trim() + ' 남았어'); body = body.slice(m[0].length);
+      out.push([m[1], m[2].trim()]); body = body.slice(m[0].length);
     }
-    return out.length > 1 || /남음$|남아 ?있/.test(t) ? out : null;
+    return out.length ? out : null;
+  }
+
+  /** '감자 2개 양파 1개 얼렸어' → 쉼표를 넣어 재료마다 양을 지켜요 */
+  function freezeList(text, ctx) {
+    var m = /^(.+?) ((?:다 )?(?:얼렸|얼려|냉동실(?:에|로) ?(?:넣|옮)).*)$/.exec(String(text || '').replace(/\s+/g, ' ').trim());
+    if (!m || !ctx.presets || m[1].length > 50) return text;
+    var l = amtList(m[1], function (w) { return !!foodList(w, ctx); });
+    return l && l.length > 1 ? l.map(function (x) { return x[0] + ' ' + x[1].replace(/^하나$/, '1개'); }).join(', ') + ' ' + m[2] : text;
   }
 
   var COOK_AND = { '끓이고': '끓였어', '만들고': '만들었어', '볶고': '볶았어', '부치고': '부쳤어', '비비고': '비볐어', '싸고': '쌌어' };
@@ -2111,7 +2135,7 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    text = measureSay(spaceFix(text, ctx || {}));
+    text = freezeList(measureSay(spaceFix(text, ctx || {})), ctx || {});
     var past = pastSay(text, ctx || {}) || cookLeft(text, ctx || {});
     if (past) return past;
     var ny = fixSay(text, ctx || {});
