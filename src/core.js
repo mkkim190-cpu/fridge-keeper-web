@@ -1158,6 +1158,34 @@
    * ctx: { presets, nonFood, items:[{id,name}], recipes:[{id,name}], shopping:[name], learned:{key:intent} }
    * 돌려주는 값: { intent, ...인자 }  intent 가 'unknown' 이면 못 알아들은 것.
    */
+  /** '두부 1모만 얼렸어'·'계란 3개 실온으로' → 옮길 양({amount, unit} 또는 {half}). 양을 말하지 않았으면 null(전부). */
+  function voicePart(t) {
+    var N = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+    var U = '(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|조각|줄|판|kg|g|키로|그램)';
+    var TAIL = '\\s*(?:만|씩|만큼|정도|쯤)?(?:은|는|을|를)?(?=\\s|$)';
+    var q = voiceAmountText(t);
+    var h = q.match(new RegExp('(?:^|\\s)(?:반|절반)(?:\\s*' + U + ')?' + TAIL));
+    if (h) return h[1] ? { amount: 0.5, unit: h[1] } : { half: true };
+    var m = q.match(new RegExp('(?:^|\\s)(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*' + U + TAIL));
+    if (m) return { amount: /^\d/.test(m[1]) ? parseFloat(m[1]) : N[m[1]], unit: m[2] === '키로' ? 'kg' : m[2] === '그램' ? 'g' : m[2] };
+    var w = q.match(new RegExp('(?:^|\\s)(하나|둘|셋|넷)' + TAIL));
+    return w ? { amount: N[w[1]], unit: '' } : null;
+  }
+
+  /** '계란이랑 감자 하나씩'·'양파, 당근 각각 3개' → 마지막에만 붙은 양을 모든 재료에 붙여요. */
+  function shareEachAmount(lines, raw) {
+    if (!/(씩|각각)(\s|$)/.test(raw)) return lines;
+    var W = { '하나': 1, '둘': 2, '셋': 3, '넷': 4 };
+    var last = String(lines[lines.length - 1] || '');
+    var m = last.match(/^(.+?)\s+(?:각각\s*)?(하나|둘|셋|넷|반|\d+(?:\.\d+)?\s*[가-힣a-zA-Z]{1,2}?)\s*씩?$/);
+    if (!m) return lines;
+    var amt = W[m[2]] ? W[m[2]] + '개' : m[2] === '반' ? '' : m[2].replace(/\s+/g, '');
+    return lines.map(function (l, i) {
+      if (i === lines.length - 1) return m[1].replace(/\s*각각$/, '') + (amt ? ' ' + amt : '');
+      return amt && !/\d|(^|\s)(하나|둘|셋|넷|반)(\s|$)/.test(l) ? String(l).trim() + ' ' + amt : l;
+    });
+  }
+
   function voiceAmountText(t) {
     return String(t).replace(/^(.*\s)?\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장)?\s*중에?\s+(?=\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장|\s))/, '$1').replace(/(\d+)\s*\/\s*(\d+)/, '$2분의 $1').replace(/(하나|둘|셋|넷)(만|씩|정도|쯤)(?=\s|$)/, '$1');
   }
@@ -2041,9 +2069,12 @@
           if (!eggByPan) lines = lines.map(function (l) { var em = l.match(/^((?:계란|달걀)\S*)\s*([0-9]+(?:\.[0-9]+)?)\s*판$/); return em ? em[1] + ' ' + (parseFloat(em[2]) * 30) + '개' : l; });
           // '대파 사서 실온에 둘게' → 장소를 뺀 뒤 남은 '사서'도 이름에서 빼요
           lines = lines.map(function (l) { return String(l).replace(/\s+(장바구니|카트)\s*에$/, '').replace(/\s+(사서|사\s*와서|사다가|사\s*가지고)$/, ''); }).filter(Boolean);
+          // '사과 한 봉지에 5개' → 5개, '계란 10개짜리'·'우유 2개 묶음' → 그 개수
+          lines = shareEachAmount(lines, raw).map(function (l) { return l.replace(/\s\d+\s*(봉지|봉|망|팩|박스|묶음)에\s*(\d+\s*(개|알|장|마리))$/, ' $2').replace(/\s(\d+\s*(개|알|장|마리|구))\s*(짜리|들이|묶음)$/, ' $1').replace(/^((?:계란|달걀)\S*\s\d+)\s*구$/, '$1개'); });
           return out('add', Object.assign(extra, { lines: lines, location: loc }));
         case 'eat': case 'waste': case 'freeze': case 'search':
           var names = inItems.length ? inItems : (intent === 'search' && inPresets.length) ? inPresets.slice() : namesFor();
+          if (intent === 'freeze' && inItems.length) { var partF = voicePart(t); if (partF) extra.part = partF; }
           // '시금치랑 버터 있어?': 냉장고에 없는 재료(버터)도 같이 물어본 거예요 → 없다고 말할 수 있게 넣어 둬요(말한 순서대로)
           if (intent === 'search' && inItems.length && inPresets.length) {
             var sameAs = function (pn, n) {
@@ -2184,6 +2215,7 @@
         case 'move':
           // '두부 냉장고에서 꺼냈어'는 냉장고 밖(실온)으로, '고기 냉동실에서 꺼냈어'는 냉장실로 녹이기예요.
           var fromFridge = /냉장(고|실)?\s*에서\s*(꺼내|꺼냈|뺐)/.test(t) && !/해동/.test(t);
+          var partM = voicePart(t); if (partM && inItems.length) extra.part = partM;
           return out('move', Object.assign(extra, { names: inItems, missing: inItems.length ? [] : inPresets.slice(), to: fromFridge || /(실온|밖|상온|베란다)/.test(t) && !/(해동|녹여)/.test(t) ? 'pantry' : 'fridge', thaw: !fromFridge && /해동|녹여|녹이|꺼냈|꺼내/.test(t) }));
         case 'recommend-with':
           return out('recommend', Object.assign(extra, { names: inItems.concat(inPresets.filter(function (n) { return inItems.indexOf(n) < 0; })) }));
@@ -2287,7 +2319,7 @@
           if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
           if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
-          return out('shop-add', Object.assign(extra, { names: namesFor().map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|공기|컵|덩이|조각|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
+          return out('shop-add', Object.assign(extra, { names: shareEachAmount(namesFor(), raw).map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|공기|컵|덩이|조각|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
@@ -2347,6 +2379,9 @@
   var CLAUSE_SO = { '먹어서': '먹었어', '먹었으니까': '먹었어', '써서': '썼어', '썼으니까': '썼어', '마셔서': '마셨어', '마셨으니까': '마셨어', '떨어져서': '떨어졌어', '떨어졌으니까': '떨어졌어', '샀으니까': '샀어', '사왔으니까': '샀어', '사\u0020왔으니까': '샀어' };
   function splitVoice(text, ctx) {
     var t = String(text || '').trim();
+    // '우유 1팩은 얼리고 1팩은(나머지는) 먹었어' → 뒷말에도 재료 이름을 붙여요.
+    var amtRe = '(?:\\d+|한|두|세|네|다섯)\\s*(?:개|모|봉지|봉|팩|병|캔|통|마리|알|덩이|조각|줄)|하나|둘|셋|반';
+    t = t.replace(new RegExp('^(\\S+)\\s+(' + amtRe + ')(?:은|는)?\\s+(\\S+고)\\s+(' + amtRe + '|나머지)(은|는)?\\s+(?=\\S+$)'), function (m, nm, a1, v, a2) { return nm + ' ' + a1 + ' ' + v + ' ' + nm + ' ' + (a2 === '나머지' ? '다' : a2) + ' '; });
     // 'X 빼고 다 샀어'는 '빼고'가 '이것 말고'라는 뜻이라 나누지 않아요.
     if (/빼고\s*(다|전부|모두|나머지)/.test(t)) return [t];
     // '두부 1모 넣고 끓였어'는 넣기가 아니라 요리에 쓴 거라 나누지 않아요.
