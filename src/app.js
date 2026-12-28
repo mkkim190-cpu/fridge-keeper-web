@@ -4002,6 +4002,9 @@
             list.push({ name: nm, emoji: mf.emoji, category: mf.category, location: cmd.location || mf.location, qty: gq, unit: q.size ? gu : (mu && mu[1]) || mf.unit, expiresAt: C.addDays(today, mz ? C.presetShelfDays(mf, 'freezer') : mf.days) });
             return;
           }
+          // '고기'·'생선'처럼 종류만 말하면 가장 빨리 상하는 쪽에 맞춰 짧게 잡아요.
+          var gen = { '고기': ['🥩', '육류', 3], '생선': ['🐟', '해산물', 2], '채소': ['🥬', '채소', 5], '야채': ['🥬', '채소', 5], '과일': ['🍎', '과일', 7] }[nm];
+          if (gen) { list.push({ name: nm, emoji: gen[0], category: gen[1], location: cmd.location || 'fridge', qty: gq, unit: q.size ? gu : ((/\d\s*([가-힣]{1,3})\s*$/.exec(title) || [])[1] || '팩'), expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : gen[2]) }); return; }
           list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 7), guessed: true });
         });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }

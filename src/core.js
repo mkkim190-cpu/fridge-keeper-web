@@ -2165,6 +2165,8 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    var gap = gapSay(text, ctx || {});
+    if (gap !== text) { var gpr = parseVoiceCommand(gap, ctx); if (gpr) gpr.text = text; return gpr; }
     var rec = recordAsk(text, ctx || {});
     if (rec) return rec;
     var shp = shopSay(text, ctx || {});
@@ -2236,7 +2238,7 @@
     var t = String(line || '').trim(), m;
     if ((m = /\s반의\s*반\s*([가-힣]{1,3})?$/.exec(t))) return { qty: 0.25, unit: m[1] || unit };
     if ((m = /\s(\d+(?:\.\d+)?)\s*(kg|g)$/i.exec(t))) return /^(g|kg)$/.test(unit) ? null : { qty: Number(m[1]), unit: m[2].toLowerCase() };
-    if ((m = /\s(\d+)\s*(마리|묶음|장|줄|조각|되|팩|봉|병|캔|통|모|단|송이|포기|망|상자|박스)$/.exec(t)) && Number(m[1]) > 0) return { qty: Number(m[1]), unit: m[2] };
+    if ((m = /\s(\d+)\s*(마리|묶음|장|줄|조각|되|말|자루|바구니|짝|팩|봉|병|캔|통|모|단|송이|포기|망|상자|박스)$/.exec(t)) && Number(m[1]) > 0) return { qty: Number(m[1]), unit: m[2] };
     return null;
   }
 
@@ -2465,6 +2467,33 @@
       return l && !alike(l[1], n) ? l[1] : n;
     });
     return r;
+  }
+
+  /**
+   * 사이말 없이 이어 말한 재료와 시장 단위를 고쳐요. 상관없으면 받은 그대로.
+   * '고기 상추 사야 돼' → '고기, 상추 …' ('고기 만두'·'과일 주스'처럼 한 이름일 수 있는 건 그대로) / '쌀 한 말' → 1말, '마늘 한 접 사야 돼' → 100통
+   */
+  function gapSay(text, ctx) {
+    var t = String(text || ''), VERB = /(샀|사야|사 ?와|사자|사 ?왔|살 ?거야|받았|장보기에|주문했|먹었|버렸|썼|얼렸|얼려|남았|있어)/;
+    if (!ctx.presets || t.length > 80 || !VERB.test(t)) return text;
+    var N = '([0-9]+|한|두|세|네|다섯|반)', n = function (x) { return x === '반' ? 0.5 : Number(x) || KO_NUM[x]; }, E = '(?=\\s|$|이랑|랑|하고|,|을|를|만)';
+    var out = t.replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 2 + '마리'; })
+      .replace(new RegExp('((?:마늘|곶감|오이|감)(?:은|는|을|를)?)\\s+' + N + '\\s*접' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 100 + (/^마늘/.test(f) ? '통' : '개'); })
+      .replace(new RegExp('(^|\\s)(김)\\s+' + N + '\\s*톳' + E, 'g'), function (m, s, f, x) { return s + f + ' ' + n(x) * 100 + '장'; })
+      .replace(new RegExp('((?:오징어|북어|황태|명태|코다리)\\S*)\\s+' + N + '\\s*(?:축|쾌|태)' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
+      .replace(new RegExp('((?:쌀|찹쌀|현미|보리|콩|팥|깨|참깨|들깨|떡|가래떡|떡국떡|고춧가루|메주|잡곡|도토리)(?:은|는|을|를)?)\\s+([0-9]+|한|두|세|네|다섯)\\s*(말|되)' + E, 'g'), function (m, f, x, u) { return f + ' ' + n(x) + u; })
+      .replace(/([가-힣]+)\s+([0-9]+|한|두|세|네|다섯)\s*(자루|바구니|짝)(?=\s|$|이랑|랑|하고|,|을|를|만)/g, function (m, f, x, u) { return foodList(f, ctx) ? f + ' ' + n(x) + u : m; });
+    if (!/(샀|사야|사 ?와|사자|사 ?왔|살 ?거야|장보기에|주문했)/.test(out)) return out;
+    var GEN = /^(고기|과일|채소|야채|생선|간식|반찬|음료수|빵)$/, plain = function (w) {
+      var l = foodList(w, ctx), pr = l && l.length === 1 && l[0] === w ? foodPreset(w, ctx.presets) : null;
+      return pr && /^(채소|과일|유제품|달걀·두부|소스·양념|해산물|육류)$/.test(pr.category) ? pr.category : null;
+    }, home = function (w) { return (ctx.nonFood || []).indexOf(w) >= 0; }, ws = out.split(' ');
+    for (var i = 0; i < ws.length - 1; i++) {
+      var a = ws[i], b = ws[i + 1], ab = foodList(a + b, ctx);
+      if (ab && ab.length === 1 && ab[0] === a + b) continue;
+      if ((GEN.test(a) && (plain(b) || home(b))) || (home(a) && (plain(b) || GEN.test(b))) || (GEN.test(b) && plain(a) && plain(a) !== '육류' && plain(a) !== '해산물')) ws[i] = a + ',';
+    }
+    return ws.join(' ');
   }
 
   /**
@@ -4490,6 +4519,7 @@
   }
 
   function splitVoice(text, ctx) {
+    text = gapSay(text, ctx || {});
     if (pretendAsk(text, ctx || {}) || recordAsk(text, ctx || {})) return [String(text).trim()];
     var shp = shopSay(text, ctx || {});
     if (shp && shp.intent) return [String(text).trim()];
