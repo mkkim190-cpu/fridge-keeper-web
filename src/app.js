@@ -3597,7 +3597,7 @@
   function voiceCtx() {
     return {
       presets: D.PRESETS, nonFood: D.NON_FOOD,
-      items: state.items.map(function (x) { return { id: x.id, name: x.name }; }),
+      items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       hides: state.settings.hides,
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),

@@ -1516,6 +1516,8 @@
   function parseVoiceCommand(text, ctx) {
     var pretend = pretendAsk(text, ctx || {});
     if (pretend) return pretend;
+    var left = leftAsk(text, ctx || {});
+    if (left) return left;
     var bad = spoilAsk(text, ctx || {});
     if (bad && bad.intent) return bad;
     if (!bad && /\s엎질렀(어|네|다|음|어요)?[\s.!~]*$/.test(String(text || ''))) bad = String(text).replace(/엎질렀/, '엎었');
@@ -1524,6 +1526,53 @@
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
     return splitLines(absentAsk(sameFood(keepAmount(r, bad || text, ctx || {}), tidy, ctx || {}), text, ctx || {}), ctx || {});
+  }
+
+  /** 남은 양을 냉장고에 적힌 단위로: '한 개 반' → 1.5, '반' → 지금의 반, '삼분의 일' → 지금의 1/3. 모르면 null */
+  function leftAmount(q, item) {
+    var KO = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5 }, U = '(개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|g|그램|kg|ml|L|리터|잔|컵)';
+    var qty = Number(item.qty) || 0, m, n = function (x) { return Number(x) || KO_NUM[x] || KO[x] || 0; }, r2 = function (x) { return Math.round(x * 100) / 100; };
+    if (/^(반|절반)$/.test(q)) return { qty: r2(qty / 2), unit: null };
+    if (q === '반쪽') q = '반 개';
+    if ((m = new RegExp('^반 ?' + U + '$').exec(q))) return fitAmount(9e9, item.unit, 0.5, m[1]) === 0.5 ? { qty: 0.5, unit: null } : null;
+    if ((m = /^([0-9]+|삼|사|오) ?분의 ?([0-9]+|일|이|삼|사)$/.exec(q))) return n(m[2]) > 0 && n(m[2]) < n(m[1]) ? { qty: r2(qty * n(m[2]) / n(m[1])), unit: null } : null;
+    if ((m = new RegExp('^(두어|[0-9.]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?' + U + '( 반)?$').exec(q))) {
+      var v = (m[1] === '두어' ? 2 : n(m[1])) + (m[3] ? 0.5 : 0), f = fitAmount(9e9, item.unit, v, m[2]);
+      if (f !== null) return { qty: f, unit: !item.unit || item.unit === m[2] ? m[2] : null };
+      return /^(g|그램|kg|ml|L|리터)$/.test(m[2]) ? { qty: v, unit: { '그램': 'g', '리터': 'L' }[m[2]] || m[2] } : null;
+    }
+    return (m = /^(하나|둘|셋|넷)$/.exec(q)) ? { qty: { '하나': 1, '둘': 2, '셋': 3, '넷': 4 }[m[1]], unit: null } : null;
+  }
+
+  /**
+   * 남은 양을 말한 것: '양파 한 개 반 남았어'·'계란 2개랑 우유 반 남았어'·'우유 반밖에 없어'
+   * 먹은 양으로 거꾸로 빼지 않게, 남은 양으로 바로 고쳐요. 늘 잘 알아듣던 말('계란 3개 남았어')은 그대로 둬요.
+   */
+  function leftAsk(text, ctx) {
+    var raw = String(text || ''), t = raw.replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var e = /^(.+?)(?:(밖에) (?:안 ?남았|없|안 ?남아 ?있)|(?:만|정도|쯤)? (?:남았|남아 ?있))(?:어|어요|네|네요|다|음|습니다|는데)$/.exec(t), items = ctx.items || [];
+    if (!e || !items.length) return null;
+    var rest = e[1], got = [], AMT = /^((?:두어|[0-9.]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|그램|g|kg|ml|L|리터|잔|컵)(?: 반(?=$|이랑|하고|,|과| ))?|(?:[0-9]+|삼|사|오) ?분의 ?(?:[0-9]+|일|이|삼|사)|반쪽|반 ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기)|절반|반|하나|둘|셋|넷)(?:이랑|랑|하고|와|과|,)? ?/;
+    while (rest) {
+      var w = /^(\S+?)(?:이|가|은|는)? /.exec(rest), it = null, cut = 0;
+      items.slice().sort(function (a, b) { return b.name.length - a.name.length; }).some(function (x) { if (rest.indexOf(x.name) === 0) { var p = /^(?:이|가|은|는)? /.exec(rest.slice(x.name.length)); if (p) { it = x; cut = x.name.length + p[0].length; return true; } } return false; });
+      if (!it && w) { var c = canonical(w[1], ctx.synonyms); it = items.filter(function (x) { return canonical(x.name, ctx.synonyms) === c; })[0]; cut = w[0].length;
+        // '돼지고기'라고만 말해도 '돼지고기 앞다리살'이 하나뿐이면 그거예요.
+        if (!it) { var near = items.filter(function (x) { return x.name.indexOf(w[1] + ' ') === 0; }); if (near.length === 1) it = near[0]; }
+      }
+      if (!it) return null;
+      rest = rest.slice(cut);
+      var a = AMT.exec(rest);
+      if (!a) return null;
+      var v = leftAmount(a[1], it);
+      if (!v || !(v.qty > 0)) return null;
+      got.push({ name: it.name, qty: v.qty, unit: v.unit, said: a[1] });
+      rest = rest.slice(a[0].length).trim();
+    }
+    if (!got.length) return null;
+    // 하나만 말한 것 중 원래 잘 알아듣는 말은 그대로 둬요.
+    if (got.length === 1 && !/ 반$|^두어|^반쪽|[삼사오] ?분의|잔$|컵$/.test(got[0].said) && !(e[2] && /^(반|절반)/.test(got[0].said))) return null;
+    return { intent: 'qty-set', names: got.map(function (g) { return g.name; }), each: got.map(function (g) { return { name: g.name, qty: g.qty, unit: g.unit }; }), text: raw };
   }
 
   /**
@@ -2704,7 +2753,7 @@
       if (!inItems.length && /(오늘|어제|그제|최근에?|새로|방금|이번\s*주에?|일주일\s*(동안|사이)?에?)\s*(산|넣은|사\s*온)\s*(거|것|재료|것들)/.test(t) && !/(얼마|원|돈|지출|보여|순)/.test(t)) return 'bought-ask';
       if (!inItems.length && /(오늘|어제|최근에?|새로|방금)\s*(산|넣은|사\s*온)\s*(거|것|재료|것들)/.test(t) && !/(얼마|원|돈|지출)/.test(t)) return 'sort';
       // '계란 거의 다 먹었어' → 다 버리지 않고 장보기에만 넣어요.
-      if (inItems.length && /(거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return 'shop-add';
+      if (inItems.length && /(거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|거의\s*안|한\s*(?:잔|컵|접시|줌|모금|숟갈|숟가락|스푼|그릇)|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return 'shop-add';
       // '김치찌개 언제 해 먹었지'·'최근에 해 먹은 요리' → 해 먹은 기록 묻기(요리한 걸로 적지 않아요)
       if (/(해\s*먹|만들어\s*먹|요리|끓여\s*먹|만들)/.test(t) && !/(몇\s*번|얼마)/.test(t) && ((inRecipes.length && /(언제|마지막|지난번)/.test(t)) || /(최근에?|요즘|지난번에?)\s*(뭐\s*)?(해\s*먹|만들|요리)/.test(t) || (inRecipes.length && /(었지|었나|었더라|었니)\s*\??$/.test(t)))) return 'cook-ask';
       // '계란 깨졌어'·'계란 두 개 깨졌어' → 그만큼 버리기
@@ -3340,7 +3389,7 @@
           return out('expiry', Object.assign(extra, { names: expNames, date: parseSpokenDate(t, ctx.today) }));
         case 'shop-add':
           if (!inItems.length && inPresets.length && /(곧|거의|슬슬)\s*떨어|떨어져\s*가/.test(t)) return out('shop-add', Object.assign(extra, { names: inPresets.slice(), low: true }));
-          if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
+          if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|거의\s*안|한\s*(?:잔|컵|접시|줌|모금|숟갈|숟가락|스푼|그릇)|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
           if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
           return out('shop-add', Object.assign(extra, { names: shareEachAmount(namesFor(), raw).map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|공기|컵|덩이|조각|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
