@@ -1849,6 +1849,8 @@
       if (inItems.length && /(깨졌|깨뜨렸|깨트렸|깨져\s*버렸)/.test(t) && !/(\?|나$|까$)/.test(t)) return 'waste';
       // 장보기에 있는 재료 수량 바꾸기: '대파 두 단으로 바꿔줘', '장보기 계란 두 판으로 고쳐'
       if (inShop.length && (!inItems.length || /장보기/.test(t)) && new RegExp('(\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(개|모|병|팩|봉지|봉|통|단|마리|포기|송이|캔|공기|컵|덩이|조각|g|그램|kg|키로|ml|장|알|줄|망|판|포기|묶음)\\s*(으로|로)\\s*(바꿔|고쳐|해\\s*줘|수정|[.!]?$)').test(t)) return 'shop-qty';
+      // '계란 빼고 다 버렸어'·'계란만 남기고 다 먹었어' → 말한 것을 지우지 않고, 나머지를 적을지 물어봐요.
+      if (inItems.length && /(빼고|남기고|말고|제외하고)\s*(다|전부|모두|싹|나머지\S*)\s*(다\s*)?(먹었|버렸|버림|썼|상했|해치웠)/.test(t) && !/[?？]|(\d+|한|두|세|네|하나|둘|셋|넷|반)\s*(개|모|봉지?|팩|병|알|캔|g|그램)?\s*(만\s*)?(남기고|빼고)/.test(t)) return 'except-ask';
       // '대파 빼고 다 샀어' → 대파만 남기고 모두 샀어요
       if (inShop.length && /빼고\s*(다|전부|모두|나머지)\s*(샀|사\s*왔|봤)/.test(t)) return 'shop-done-all';
       // '즐겨찾기에 추가해줘'처럼 요리 이름 없이 즐겨찾기만 말하면 재료로 넣지 않아요.
@@ -2109,6 +2111,7 @@
       if (intent === 'sort') return out('sort', Object.assign(extra, { sort: /(이름|가나다)/.test(t) ? 'name' : /(최근|오늘|어제|새로|방금)/.test(t) ? 'recent' : /여유/.test(t) ? 'expiry-late' : /오래/.test(t) ? 'oldest' : /종류/.test(t) ? 'category' : 'expiry' }));
       if (intent === 'close') return out('close', extra);
     if (intent === 'today-ask') return out('today-ask', extra);
+    if (intent === 'except-ask') return out('except-ask', Object.assign(extra, { names: inItems, act: /(버렸|버림|상했)/.test(t) ? 'waste' : 'eat' }));
     if (intent === 'shop-swap') { var swM2 = t.match(/^(\S+)\s*(말고|대신에?|빼고)\s+(\S+?)(으로|로)?(\s|$)/); return out('shop-swap', Object.assign(extra, { from: swM2[1], to: swM2[3] })); }
     if (intent === 'price-set') return out('price-set', Object.assign(extra, { names: inItems.slice(0, 1), amount: parseWon(t), each: /(개당|하나에|한\s*개에|하나당)/.test(t) }));
     if (intent === 'low-stock') return out('low-stock', Object.assign(extra, { add: /(담아|넣어|추가|장보기에)/.test(t) }));
@@ -2550,6 +2553,34 @@
   var CLAUSE_END = { '샀고': '샀어', '썼고': '썼어', '넣고': '넣어', '담고': '담아', '빼고': '빼', '얼리고': '얼려', '지우고': '지워', '버리고': '버려', '먹고': '먹었어', '마시고': '마셨어' };
   // '우유 다 먹어서 장보기에 넣어줘', '대파 샀으니까 냉장고에 넣어줘': 앞은 끝난 말로 바꿔 나눠요.
   var CLAUSE_SO = { '먹어서': '먹었어', '먹었으니까': '먹었어', '써서': '썼어', '썼으니까': '썼어', '마셔서': '마셨어', '마셨으니까': '마셨어', '떨어져서': '떨어졌어', '떨어졌으니까': '떨어졌어', '샀으니까': '샀어', '사왔으니까': '샀어', '사\u0020왔으니까': '샀어' };
+  /**
+   * 섞어 말한 문장을 나누기 전에 정리해요. 말하지 않은 재료까지 지우지 않게.
+   * '우유 말고 두부 먹었어' → '두부 먹었어', '우유 먹었어 아니 두부 먹었어' → '두부 먹었어',
+   * '두부는 먹었는데 우유는 상했어' → 두 문장, '우유 먹었는데 오이는 아직 있어' → '우유 먹었어'
+   */
+  function untangle(t, ctx) {
+    if (!ctx || /[?？]/.test(t)) return t;
+    var names = (ctx.items || []).map(function (i) { return i.name; });
+    (ctx.presets || []).forEach(function (p) { names.push(p.name); names = names.concat(p.aliases || []); });
+    var has = function (x) { return mentionedNames(x, names).length > 0; };
+    var DID = /(먹었|마셨|버렸|상했|썩었|얼렸|썼|해치웠|샀|사\s*왔|사왔|넣었)(어|다|음|네|지|거든|어요|습니다)?(요)?[\s.!~]*$/;
+    var m = /^(?:아니\s+|아니야\s+)?(.+?)(?:이|가)?\s*(?:말고|아니고|아니라|아니었고)[,]?\s+(.+)$/.exec(t);
+    if (m && DID.test(m[2]) && has(m[1]) && has(m[2]) && !DID.test(m[1]) && !/(지|거|것|게)$/.test(m[1])) t = m[2];
+    m = /^(.+?(?:었|았|렸|셨|했|썼)(?:어|다|음)(?:요)?)[,.]?\s+(?:아니|아니다|아니야|아니아니|아\s*아니)[,.]?\s+(.+)$/.exec(t);
+    if (m && DID.test(m[2]) && has(m[1]) && has(m[2]) && !/^\S+도\s/.test(m[2])) t = m[2];
+    t = t.replace(/^((?:오늘|어제|방금|아까)\s+)?(?:장\s*(?:을\s*)?(?:봤는데|봐\s*왔는데|보고\s*왔는데)|마트\s*(?:에\s*)?(?:갔는데|다녀왔는데))[,]?\s+(?=.*(샀|사\s*왔))/, '$1');
+    m = /^(.*?(?:먹|마시|마셨|버리|버렸|상했|썼|끓였|얼렸|샀)(?:었)?)는데[,]?\s+(.+)$/.exec(t);
+    if (m && /(었|셨|렸|했|썼|였|샀)$/.test(m[1]) && has(m[1]) && has(m[2])) {
+      if (/(아직|그대로|멀쩡|괜찮|남아\s*있)\S*(\s*(있|남았|남아)\S*)?[\s.!~]*$/.test(m[2]) && !DID.test(m[2])) t = m[1] + '어';
+      else if (DID.test(m[2]) && !/^(맛|배|근데|왜)/.test(m[2])) t = m[1] + '어 그리고 ' + m[2];
+    }
+    return t.replace(/(끓였|구웠|볶았|줬|받았)고\s+(?=\S)/g, function (m0, v) { return v + '어 그리고 '; })
+      .replace(/(버리고|먹고|먹어서|써서|쓰고)\s+(새\s*거|새\s*것|새\s*걸로|새로)\s+(?=(사야|사자|살래|사\s*줘))/, '$1 ')
+      .replace(/(\S+)\s+(사고|사야\s*(?:되고|하고|돼고))\s+(?=.*(사야|사자|살\s*거))/g, '$1, ')
+      .replace(/\s+(해동해서|해동시켜서|녹여서)\s+(?=.*(먹었|썼))/, ' ')
+      .replace(/\s*(?:다\s*)?(먹었으면|썼으면|떨어졌으면)\s+(?=(장보기|사야))/, ' ');
+  }
+
   /** '우유는 1월 5일까지고 두부는 내일까지야': 재료마다 기한이 다르면 하나씩 나눠요. 아니면 null. */
   function splitExpiries(t, ctx) {
     if (!ctx || !ctx.today || /[?？]|(언제|며칠|알려|보여|뭐|먹을|먹자|해\s*먹|식단|요리|알림)/.test(t)) return null;
@@ -2591,6 +2622,7 @@
 
   function splitVoice(text, ctx) {
     var t = String(text || '').trim();
+    t = untangle(t, ctx);
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
     if (ctx && ctx.today && /(까지|기한)/.test(t)) {
       t = t.replace(/(?:20)?\d{2}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*월\s*(?:말|중순|초)(?=\s*(?:까지|인|로|으로|이|야|에|$))/g, function (m) {

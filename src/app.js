@@ -4158,6 +4158,18 @@
         closeSheet(true); openItemSheet(io.id);
         return true;
       }
+      case 'except-ask': {
+        var kept = [];
+        names.forEach(function (n) { kept = kept.concat(itemsByName(n)); });
+        var others = state.items.filter(function (x) { return kept.indexOf(x) < 0; });
+        var kn = names.join(', '), oNames = others.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
+        if (!oNames.length) { voiceSay('answer', esc(kn) + ' 말고 다른 재료가 없어요.'); return true; }
+        var did = cmd.act === 'waste' ? '버렸어' : '다 먹었어';
+        voiceSay('answer', esc(kn) + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?<br><small>' + esc(oNames.join(', ')) + '</small>', {
+          buttons: [['voice-try', cmd.act === 'waste' ? '🗑️ 네, 버렸어요' : '😋 네, 먹었어요', oNames.join(', ') + ' ' + did]],
+          say: kn + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?' });
+        return true;
+      }
       case 'item-remove': {
         var ir = itemsByName((cmd.names || [])[0] || '')[0];
         if (!ir) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
