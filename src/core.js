@@ -269,7 +269,8 @@
     presets.forEach(function (p) {
       var best = -1;
       presetKeys(p).forEach(function (k) {
-        if (k.indexOf(q) === 0) best = Math.max(best, 2);
+        if (k === q) best = 3;
+        else if (k.indexOf(q) === 0) best = Math.max(best, 2);
         else if (k.indexOf(q) > 0) best = Math.max(best, 1);
         else if (q.indexOf(k) >= 0 && k.length >= 2) best = Math.max(best, 0);
       });
@@ -1502,6 +1503,13 @@
     var bought = /(샀|사\s*왔|사\s*옴|구매|주문|장\s*봤|배송|택배)/.test(t), made = MADE.test(t);
     var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (COOKED.test(n) || (COOKED_IF_HOME.test(n) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
     return { name: name, dish: dish };
+  }
+
+  /** 보관 기한을 찾을 때 쓰는 재료 정보. 조리한 음식이면 재료(계란·카레가루)가 아니라 음식 기한(냉장 3일)을 줘요. */
+  function foodPreset(name, presets, item, text) {
+    var left = (item && item.source === LEFTOVER) || /^남은\s+\S|\s남은\s*(것|거)$/.test(String(name || '').trim());
+    if (!left && !cookedLine(name, text).dish) return findPreset(name, presets);
+    return { name: String(name).trim(), aliases: [], emoji: dishEmoji(name), category: '반찬·김치', location: 'fridge', days: 3, unit: '그릇', dish: true };
   }
 
   /** '미역국 끓여 놨어'·'잡채 얼렸어' → 그 음식을 냉장고(얼렸으면 냉동실)에 넣기. 냉장고에 이미 있는 이름이면 null(원래 뜻대로). */
@@ -4798,6 +4806,7 @@
     shoppingText: shoppingText,
     dishEmoji: dishEmoji,
     cookedLine: cookedLine,
+    foodPreset: foodPreset,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,

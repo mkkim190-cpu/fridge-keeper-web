@@ -1002,7 +1002,7 @@
 
   function canFreeze(item) {
     if (!item || item.location === 'freezer') return false;
-    var p = C.findPreset(item.name, D.PRESETS);
+    var p = C.foodPreset(item.name, D.PRESETS, item);
     return !(p && D.NO_FREEZE.indexOf(p.name) >= 0);
   }
 
@@ -1051,7 +1051,7 @@
   function freezeItem(id) {
     var item = findItem(id);
     if (!item) return;
-    var preset = C.findPreset(item.name, D.PRESETS);
+    var preset = C.foodPreset(item.name, D.PRESETS, item);
     var exp = C.addDays(today, preset ? C.presetShelfDays(preset, 'freezer') : 30);
     var later = !item.expiresAt || item.expiresAt < exp;
     if (item.expiresAt && item.expiresAt > exp) exp = item.expiresAt;
@@ -2681,6 +2681,7 @@
     draft.category = preset.category;
     draft.location = /냉동/.test(draft.name) ? 'freezer' : preset.location;
     draft.unit = preset.unit;
+    if (preset.dish) draft.source = '남은 음식'; else if (draft.source === '남은 음식') draft.source = '';
     if (C.isBulkUnit(preset.unit) && Number(draft.qty) <= 1) draft.qty = preset.unit === 'g' ? 300 : preset.unit === 'ml' ? 500 : 1;
     return fillExpiryFromPreset(draft, preset);
   }
@@ -2718,7 +2719,7 @@
       var qm = String(opts.name).match(/^(.*\S)\s+([0-9]+(?:\.[0-9]+)?)\s*([가-힣a-zA-Z]{0,3})$/);
       var baseName = qm ? qm[1] : opts.name;
       draft.name = baseName;
-      var preset = C.findPreset(baseName, D.PRESETS);
+      var preset = C.foodPreset(baseName, D.PRESETS, null, '샀어');
       if (preset) ui.sheet.note = applyPreset(draft, preset);
       if (qm) {
         draft.qty = qm[2];
@@ -2809,7 +2810,7 @@
       }).join('') + '</div></div>';
 
     // 꼭 필요한 것(이름·위치·수량·유통기한)만 먼저, 나머지는 '더 적기'에 접어 둬요.
-    html += '<div class="row2">' +
+    html += '<div class="row2 row2-qty">' +
       '<div class="field"><label for="f-qty">수량</label><div class="qty">' +
       '<button type="button" class="step" data-action="qty-step" data-dir="-1" aria-label="수량 줄이기">−</button>' +
       '<input class="input' + (e.qty ? ' is-invalid' : '') + '" id="f-qty" type="number" inputmode="decimal" min="0" step="any" data-field="qty" value="' + esc(d.qty) + '">' +
@@ -2826,7 +2827,7 @@
 
     var quick = [[3, '+3일'], [7, '+1주'], [14, '+2주'], ['1m', '+1달'], ['3m', '+3달'], ['none', '기한 없음']];
     // 기한 없이 적어 둔 재료면 산 날(없으면 오늘)부터 보통 기한을 한 번에 넣는 칩을 먼저 보여 줘요.
-    var usualP = editing && !d.expiresAt ? C.findPreset(d.name, D.PRESETS) : null;
+    var usualP = editing && !d.expiresAt ? C.foodPreset(d.name, D.PRESETS, d) : null;
     var usualTo = usualP && usualP.days ? C.addDays(C.isISODate(d.boughtAt) ? d.boughtAt : today, usualP.days) : '';
     html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
       (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + usualP.days + '일, ' + esc(C.formatDate(usualTo)) + '까지">✨ 보통 ' + usualP.days + '일 · ' + esc(C.formatShortDate(usualTo)) + '</button>' : '') +
@@ -2878,12 +2879,15 @@
       title = '자주 넣는 재료';
     } else {
       list = C.searchPresets(name, D.PRESETS, 6);
+      // '계란국'을 적었는데 계란(21일)을 권하지 않게, 음식이면 음식 기한을 먼저 보여 줘요.
+      var dish = C.foodPreset(name, D.PRESETS);
+      if (dish && dish.dish) list = [dish].concat(list.filter(function (p) { return [p.name].concat(p.aliases || []).some(function (k) { return C.normalize(k).indexOf(C.normalize(name)) === 0; }); }));
       title = '눌러서 보관 정보 채우기';
     }
     if (!list.length) return '';
     return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap' + (String(name || '').trim() ? '' : ' chips-popular') + '">' +
       list.map(function (p) {
-        return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '">' +
+        return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '"' + (p.dish ? ' data-dish="1"' : '') + '>' +
           esc(p.emoji + ' ' + p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
       }).join('') + '</div>';
   }
@@ -3020,7 +3024,7 @@
     }
     // 이름만 쳐서 넣어도 종류는 이름으로 채워요('더 적기'를 안 열어도).
     if (!s.id && d.category === '기타') {
-      var guess = C.findPreset(d.name, D.PRESETS) || C.matchProduct(d.name, D.PRESETS, D.NON_FOOD);
+      var guess = C.foodPreset(d.name, D.PRESETS, d) || C.matchProduct(d.name, D.PRESETS, D.NON_FOOD);
       if (guess) d.category = guess.category;
     }
     if (!d.emoji) {
@@ -4185,7 +4189,7 @@
       }
       case 'move': {
         var mustChill = function (x) {
-          var pr = C.findPreset(x.name, D.PRESETS);
+          var pr = C.foodPreset(x.name, D.PRESETS, x);
           return !!pr && x.location !== 'pantry' && /^(육류|해산물|유제품|달걀·두부|반찬·김치)$/.test(pr.category) && !/계란|달걀/.test(x.name);
         };
         var mv = names.map(function (n) {
@@ -4230,7 +4234,7 @@
         if (!fm) return false;
         if (fm.length === 1 && !fm[0].use) { freezeItem(fm[0].x.id); return true; }
         fm.forEach(function (m) {
-          var pz = C.findPreset(m.x.name, D.PRESETS), ex = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30);
+          var pz = C.foodPreset(m.x.name, D.PRESETS, m.x), ex = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30);
           m.change = { location: 'freezer', expiresAt: m.x.expiresAt && m.x.expiresAt > ex ? m.x.expiresAt : ex };
         });
         var fNames = movedNames(fm), fRest = fm.filter(function (m) { return m.use; });
@@ -5845,7 +5849,7 @@
     },
     'close-sheet': function () { closeSheet(false); },
     'pick-preset': function (el) {
-      var p = C.findPreset(el.dataset.name, D.PRESETS);
+      var p = (el.dataset.dish ? C.foodPreset : C.findPreset)(el.dataset.name, D.PRESETS);
       if (!p || !ui.sheet) return;
       ui.sheet.note = applyPreset(ui.sheet.draft, p);
       ui.sheet.errors = {};
@@ -6480,6 +6484,7 @@
       d[f] = t.value;
       if (f === 'name') {
         d.emoji = '';
+        if (!ui.sheet.id && d.source === '남은 음식') d.source = '';
         if (ui.sheet.errors.name) { ui.sheet.errors.name = ''; t.classList.remove('is-invalid'); }
         var sug = $('name-suggest');
         if (sug) sug.innerHTML = suggestHtml(t.value);
