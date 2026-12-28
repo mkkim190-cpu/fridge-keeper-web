@@ -1459,6 +1459,10 @@
     var N = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
     var U = '(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|덩이|조각|줄|판|kg|g|키로|그램)';
     var TAIL = '\\s*(?:만|씩|만큼|정도|쯤)?(?:은|는|을|를)?(?=\\s|$)';
+    // '반 근' → 300g, '한 근 반' → 900g, '삼분의 일' → 1/3
+    t = String(t).replace(/(^|\s)(?:([0-9]+|한|두|세|네|다섯)\s*근(\s*반)?|반\s*근)(?![가-힣]*[가-힣]{3})/, function (m, s, n, b) { return s + (n ? (Number(n) || N[n]) * 600 + (b ? 300 : 0) : 300) + 'g'; });
+    var fr = /(?:^|\s)(이|삼|사|오|[2-5])\s*분의\s*(일|이|삼|[1-3])(?=\s|만|은|는|을|를|$)/.exec(t), FR = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5 };
+    if (fr) return { frac: (Number(fr[2]) || FR[fr[2]]) / (Number(fr[1]) || FR[fr[1]]), say: fr[0].trim() };
     var q = voiceAmountText(t);
     var h = q.match(new RegExp('(?:^|\\s)(?:반|절반)(?:\\s*' + U + ')?' + TAIL));
     if (h) return h[1] ? { amount: 0.5, unit: h[1] } : { half: true };
@@ -1560,7 +1564,7 @@
     if (r && tidy !== text && r.text === tidy) r.text = text;
     // '두부 3일 전에 샀어'의 '3일'은 양이 아니라 산 날이에요.
     if (r && r.intent === 'add' && r.lines && new RegExp(SPAN + '\\s*전').test(tidy)) r.lines = r.lines.map(function (l) { return typeof l === 'string' ? l.replace(new RegExp('\\s+' + SPAN + '(?:\\s*전에?)?$'), '') : l; });
-    return splitLines(absentAsk(sameFood(keepAmount(r, bad || text, ctx || {}), tidy, ctx || {}), text, ctx || {}), ctx || {});
+    return movePart(splitLines(absentAsk(sameFood(keepAmount(r, bad || text, ctx || {}), tidy, ctx || {}), text, ctx || {}), ctx || {}), text, ctx || {});
   }
 
   /** 샀다는 말의 수량 셈: '한 근 반' → 900g, '고등어 한 손' → 2마리, '마늘 한 접' → 100개, '2+1' → 3개, '두어 개' → 2개, '4개입' → 4개 */
@@ -1663,6 +1667,34 @@
     again.text = r.text;
     if (r.gave) again.gave = true;
     return again;
+  }
+
+  /**
+   * 일부만 얼리거나 옮길 때의 양.
+   * '100g만 남기고 얼렸어' → part.keep, '돼지고기 200g이랑 대파 얼렸어' → parts(재료마다), '일부 얼렸어' → 얼마나인지 묻기(count)
+   */
+  function movePart(r, text, ctx) {
+    if (!r || !/^(freeze|move)$/.test(r.intent) || !r.names || !r.names.length) return r;
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    // '두부 빼고 다 얼렸어'는 두부를 얼리라는 말이 아니에요. 무엇을 옮겼는지 몰라서 아무것도 안 옮겨요.
+    if (/ ?(?:빼고|말고|제외하고)(?:는)? (?:(?:다|전부|모두|나머지|나머지는|싹) )+(?:냉|실온|얼|옮)/.test(t)) return { intent: 'unknown', text: r.text };
+    if (r.names.length === 1) {
+      if (r.part) { if (/(남기고|남겨 ?(?:두고|놓고|놔두고)|놔두고|놓아두고)/.test(t)) r.part = Object.assign({}, r.part, { keep: true }); return r; }
+      if (/ (일부|조금|좀 ?덜어|몇 ?(?:개|알|장|쪽|조각|마리|봉지?|팩))(?:만|은|는|를)? /.test(t) && (ctx.items || []).some(function (it) { return it.name === r.names[0]; })) return { intent: 'search', names: r.names, count: r.intent, to: r.to, text: r.text };
+      return r;
+    }
+    if (/씩|각각|(남기고|빼고|말고)/.test(t)) return r;
+    var parts = {}, any = false, lost = false;
+    t.split(/(?:이랑|랑|하고|과|와|,|그리고)(?= )/).forEach(function (seg) {
+      seg = seg.trim();
+      var part = voicePart(' ' + seg.replace(/(?:냉장|냉동|실온|김치)(?:실|고)?(?:에|로|으로).*$/, '').replace(/ ?(?:얼렸|얼려|옮겼|옮겨|넣|꺼냈|꺼내).*$/, ''));
+      if (!part) return;
+      var word = seg.split(' ')[0].replace(/(?:은|는|을|를)$/, ''), key = canonical(word, ctx.synonyms);
+      var name = r.names.filter(function (n) { return n === word || n.indexOf(word + ' ') === 0 || canonical(n, ctx.synonyms) === key; })[0];
+      if (name) { parts[name] = part; any = true; } else lost = true;
+    });
+    if (any && !lost) { r.parts = parts; delete r.part; }
+    return r;
   }
 
   /**

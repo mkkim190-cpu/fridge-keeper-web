@@ -1016,13 +1016,22 @@
   function isQty(q) { return q + (/[a-zA-Z]$/.test(q) ? '이에요.' : C.josa(q, '이에요.', '예요.')); }
 
   /** 말한 양만 옮길 때 몇 개를 옮길지: { all } | { use } | { ask } */
+  /** 말한 양을 다시 말로: { amount: 2, unit: '개' } → ' 2개' */
+  function partSay(p) {
+    if (!p) return '';
+    var s = p.half ? '반' : p.frac ? p.say : p.amount === 0.5 ? '반 ' + p.unit : p.amount + (p.unit || '개');
+    return ' ' + s + (p.keep ? '만 남기고' : '');
+  }
+
   function partOf(item, part) {
     var qty = Number(item.qty) || 0, iu = item.unit === '봉지' ? '봉' : item.unit || '';
     if (!part) return { all: true };
     if (part.half) return { use: Math.round(qty / 2 * 100) / 100 };
+    if (part.frac) { var fu = Math.round(qty * (part.keep ? 1 - part.frac : part.frac) * 100) / 100; return { use: /^(g|ml)$/.test(iu) ? Math.round(fu) : fu }; }
     var pu = part.unit === '봉지' ? '봉' : part.unit, n = part.amount, weigh = /^(g|kg|ml|l|L)$/.test(iu);
     if (pu === 'kg' && iu === 'g') { n *= 1000; pu = 'g'; } else if (pu === 'g' && iu === 'kg') { n /= 1000; pu = 'kg'; }
     if (pu !== iu && (weigh || (pu && pu !== '개'))) return { ask: true };
+    if (part.keep) return n >= qty ? { ask: true } : { use: Math.round((qty - n) * 100) / 100 }; // '100g만 남기고 얼렸어'
     return n >= qty ? { all: true } : { use: n };
   }
 
@@ -1040,8 +1049,11 @@
   }
 
   /** 말로 옮길 재료와 양을 정해요. 단위가 달라 알 수 없으면 묻고 null. */
-  function planMoves(list, part, verb) {
-    var plan = list.map(function (x) { return { x: x, p: partOf(x, part) }; });
+  function planMoves(list, cmd, verb) {
+    var plan = list.map(function (x) {
+      var pn = cmd.parts && Object.keys(cmd.parts).filter(function (n) { return n === x.name || itemsToEdit(n).indexOf(x) >= 0; })[0];
+      return { x: x, p: partOf(x, cmd.parts ? (pn ? cmd.parts[pn] : null) : cmd.part) };
+    });
     var bad = plan.filter(function (k) { return k.p.ask; })[0];
     if (bad) {
       voiceSay('unknown', esc(bad.x.name) + C.josa(bad.x.name, '은', '는') + ' 지금 ' + isQty(C.formatQty(bad.x.qty, bad.x.unit)) + ' 그 단위로 다시 말해 주세요. 아직 아무것도 옮기지 않았어요. 예: “' + esc(bad.x.name) + ' ' + C.formatQty(/^(g|ml)$/.test(bad.x.unit) ? 100 : 1, bad.x.unit) + ' ' + verb + '”');
@@ -4244,7 +4256,7 @@
         var stay = mv.filter(function (x) { return x.location === cmd.to; });
         mv = mv.filter(function (x) { return x.location !== cmd.to; });
         if (!mv.length) { var sn = stay.map(function (x) { return x.name; }).join(', '); voiceSay('answer', esc(sn) + C.josa(sn, '은', '는') + ' 이미 ' + toLabel + '에 있어요.'); return true; }
-        var mm = planMoves(mv, cmd.part, toLabel + '으로 옮겼어');
+        var mm = planMoves(mv, cmd, toLabel + '으로 옮겼어');
         if (!mm) return false;
         closeSheet(true);
         commit(function () {
@@ -4267,12 +4279,12 @@
         if (!fz.length) {
           // 냉장고에 있지만 얼리면 안 되는 재료면 이유를 알려 줘요(캔은 터질 수 있어요).
           var nf = names.map(function (n) { return itemsByName(n).filter(function (x) { return x.location !== 'freezer'; })[0]; }).filter(Boolean)[0];
-          if (nf) { voiceSay('answer', '🧊 ' + esc(nf.name) + C.josa(nf.name, '은', '는') + ' 얼리지 않는 게 좋아요.' + (/탄산|맥주|콜라|사이다/.test(nf.name) ? ' 캔·병이 얼면 터질 수 있어요.' : ' 녹이면 맛과 식감이 많이 변해요.'), { buttons: [['voice-try', '🧊 이미 얼렸어요', nf.name + ' 얼렸어']] }); return true; }
+          if (nf) { voiceSay('answer', '🧊 ' + esc(nf.name) + C.josa(nf.name, '은', '는') + ' 얼리지 않는 게 좋아요.' + (/탄산|맥주|콜라|사이다/.test(nf.name) ? ' 캔·병이 얼면 터질 수 있어요.' : ' 녹이면 맛과 식감이 많이 변해요.'), { buttons: [['voice-try', '🧊 이미 얼렸어요', names.map(function (n) { return n + partSay(cmd.parts ? cmd.parts[n] : cmd.part); }).join(', ') + ' 얼렸어']] }); return true; }
           var fzIn = names.map(function (n) { return itemsByName(n)[0]; }).filter(Boolean)[0];
           if (fzIn) { voiceSay('answer', esc(fzIn.name) + C.josa(fzIn.name, '은', '는') + ' 이미 냉동실에 있어요.'); return true; }
           voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '얼릴 재료를 찾지 못했어요.'); return false;
         }
-        var fm = planMoves(fz, cmd.part, '얼렸어');
+        var fm = planMoves(fz, cmd, '얼렸어');
         if (!fm) return false;
         if (fm.length === 1 && !fm[0].use) { freezeItem(fm[0].x.id); return true; }
         fm.forEach(function (m) {
@@ -4311,10 +4323,10 @@
         }
         // '계란 몇 개 구워 먹었어'·'우유 조금 얼렸어': 얼마나인지 몰라서 지우거나 옮기지 않고 물어요.
         if (cmd.count) {
-          var cx = rows[0], cVerb = { eat: '먹었어', waste: '버렸어', freeze: '얼렸어' }[cmd.count], cn = names[0];
-          var cQ = cx.name + C.josa(cx.name, '을', '를') + ' 얼마나 ' + { eat: '먹었나요', waste: '버렸나요', freeze: '얼렸나요' }[cmd.count] + '? 지금 ' + C.formatQty(cx.qty, cx.unit) + ' 있어요.';
-          var cOpt = cmd.count !== 'freeze' && !/^(g|kg|ml|L)$/.test(cx.unit) && Number(cx.qty) > 1 ? [1, 2, 3].filter(function (k) { return k < Number(cx.qty); }).map(function (k) { return k + cx.unit; }) : ['반'];
-          voiceSay('answer', '🤔 ' + esc(cQ), { say: cQ, next: [], buttons: cOpt.map(function (o) { return ['voice-try', o, cn + ' ' + o + ' ' + cVerb]; }).concat([['voice-try', '전부', cn + ' 다 ' + cVerb]]) });
+          var cx = rows[0], cTo = cmd.to === 'pantry' ? '실온으로' : '냉장실로', cVerb = { eat: '먹었어', waste: '버렸어', freeze: '얼렸어', move: cTo + ' 옮겼어' }[cmd.count], cn = names[0];
+          var cQ = cx.name + C.josa(cx.name, '을', '를') + ' 얼마나 ' + { eat: '먹었나요', waste: '버렸나요', freeze: '얼렸나요', move: '옮겼나요' }[cmd.count] + '? 지금 ' + C.formatQty(cx.qty, cx.unit) + ' 있어요.';
+          var cOpt = !/^(g|kg|ml|L)$/.test(cx.unit) && Number(cx.qty) > 1 ? [1, 2, 3].filter(function (k) { return k < Number(cx.qty); }).map(function (k) { return k + cx.unit; }) : ['반'];
+          voiceSay('answer', '🤔 ' + esc(cQ), { say: cQ, next: [], buttons: cOpt.map(function (o) { return ['voice-try', o, cn + ' ' + o + ' ' + cVerb]; }).concat([['voice-try', '전부', cn + (cmd.count === 'move' ? ' ' : ' 다 ') + cVerb]]) });
           return true;
         }
         var say = rows.slice(0, 3).map(function (x) {
