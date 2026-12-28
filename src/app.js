@@ -3660,9 +3660,21 @@
           var eachKey = function (x) { var k = Object.keys(cmd.each).filter(function (n) { return itemsByName(n).indexOf(x) >= 0; })[0]; return k ? cmd.each[k] : { all: true }; };
           var plan = picked.map(function (x) {
             var e = eachKey(x), q = Number(x.qty) || 0;
-            var use = e.half ? q / 2 : e.amount || null;
+            var uo = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : /^(키로|킬로)$/.test(u) ? 'kg' : u; };
+            var amt = e.amount, eu = uo(e.unit), xu = uo(x.unit);
+            if (amt && eu === 'kg' && xu === 'g') { amt *= 1000; eu = 'g'; } else if (amt && eu === 'g' && xu === 'kg') { amt /= 1000; eu = 'kg'; }
+            // 몇 개인지 모르거나('여러 개') 단위가 달라 얼마인지 모르면('1봉'인데 '5개') 지우지 말고 물어봐요.
+            var ask = (e.vague && q > 1) || (amt && eu && xu && eu !== xu && !/^(g|kg|ml)$/.test(eu) && q <= amt);
+            if (e.little) { if (q > 1) amt = 1; else amt = q / 2; }
+            var use = e.half ? (e.halfUnit && uo(e.halfUnit) === xu ? 0.5 : q / 2) : e.frac ? Math.round(q * e.frac * 100) / 100 : amt || null;
+            if (ask) return { x: x, ask: true };
             return { x: x, use: use, gone: e.all || use === null || use >= q };
           });
+          var askP = plan.filter(function (pl) { return pl.ask; });
+          if (askP.length) {
+            voiceSay('answer', '🤔 ' + askP.map(function (pl) { return esc(pl.x.name) + '(지금 ' + esc(C.formatQty(pl.x.qty, pl.x.unit)) + ')'; }).join(', ') + '의 양을 정확히 말해 주세요. 아직 아무것도 빼지 않았어요. 예: "' + plan.map(function (pl) { return esc(pl.x.name) + ' 1' + esc(pl.x.unit || '개'); }).join(', ') + ' ' + (action === 'wasted' ? '버렸어' : '먹었어') + '"', { say: '양을 정확히 말해 주세요. 아직 아무것도 빼지 않았어요.' });
+            return true;
+          }
           closeSheet(true);
           commit(function () {
             plan.forEach(function (pl) {
