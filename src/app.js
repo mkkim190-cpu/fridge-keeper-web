@@ -4563,11 +4563,20 @@
         voiceSay('answer', '<p class="voice-head">🫙 뜯어 둔 재료 ' + ol.length + '가지</p><p>' + esc(olTxt) + '</p>', { say: '뜯어 둔 재료는 ' + olTxt + '예요.', buttons: ol.slice(0, 3).map(function (x) { return ['voice-try', '😋 ' + x.name + ' 다 먹음', x.name + ' 다 먹었어']; }) });
         return true;
       }
+      case 'opened-ask': {
+        var oaN = names[0], oaAll = itemsByName(oaN), oa = oaAll.filter(function (x) { return x.openedAt; }).sort(function (a, b) { return String(b.openedAt).localeCompare(String(a.openedAt)); })[0];
+        if (!oaAll.length) { voiceSay('answer', esc(oaN) + C.josa(oaN, '은', '는') + ' 냉장고에 없어요.'); return true; }
+        if (!oa) { voiceSay('answer', '📦 ' + esc(oaN) + C.josa(oaN, '은', '는') + ' 뜯은 날을 적지 않았어요.', { buttons: [['voice-try', '✂️ 오늘 뜯었어요', oaN + ' 오늘 뜯었어']], say: oaN + ' 뜯은 날을 적지 않았어요.' }); return true; }
+        var oaD = C.daysBetween(oa.openedAt, today), oaM = oaN + C.josa(oaN, '은', '는') + ' ' + formatDate(oa.openedAt) + '에 뜯었어요. ' + (oaD <= 0 ? '오늘이에요.' : oaD + '일 됐어요.');
+        voiceSay('answer', '📦 ' + esc(oaM), { say: oaM });
+        return true;
+      }
       case 'opened': {
         // 뜯는 건 보통 새것: 아직 안 뜯었고 기한이 남은 것 중 기한이 가장 빠른 것
         var opRank = function (x) { return (x.openedAt ? 2 : 0) + (x.expiresAt && x.expiresAt < today ? 1 : 0); };
         var op = itemsByName((cmd.names || [])[0] || '').slice().sort(function (a, b) { return opRank(a) - opRank(b) || String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0];
         if (!op) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        if (cmd.future) { voiceSay('answer', '📅 ' + esc(cmd.future) + C.josa(cmd.future, '은', '는') + ' 아직 오지 않은 날이에요. 뜯은 날을 다시 말해 주세요.', { say: '뜯은 날을 다시 말해 주세요.' }); return true; }
         if (cmd.undo) {
           var ou = itemsByName(cmd.names[0]).filter(function (x) { return x.openedAt; })[0];
           if (!ou) { voiceSay('answer', '👌 ' + esc(op.name) + C.josa(op.name, '은', '는') + ' 안 뜯은 걸로 되어 있어요.'); return true; }
