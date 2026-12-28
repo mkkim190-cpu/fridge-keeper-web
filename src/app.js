@@ -1953,6 +1953,7 @@
         var left = C.daysLeft(h.item, today);
         return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
       }).join('') + '</ul>';
+      html += '<div class="day-foot">';
       if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + stepWithTimers(x, r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) + '</details>';
       html += '<div class="day-actions">' +
         (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">요리했어요</button>' : '') +
@@ -1964,7 +1965,7 @@
             '<button class="btn btn-sm btn-ghost" data-action="plan-clear" data-index="' + i + '">비우기</button>'
           : '<button class="btn btn-sm btn-ghost plan-more" data-action="plan-more" data-index="' + i + '" aria-label="다른 버튼 더 보기">⋯</button>') +
         (d.locked && ui.planMore !== i ? '<span class="pill lock-pill" title="다시 짜도 그대로 둬요">📌 고정</span>' : '') +
-        '</div>';
+        '</div></div>';
     } else if (!d.done && past) {
       html += '<div class="day-actions"><button class="btn btn-sm" data-action="plan-cook" data-index="' + i + '">해 먹었어요</button></div>';
     } else if (d.done && !past) {

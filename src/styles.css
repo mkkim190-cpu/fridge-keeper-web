@@ -1718,3 +1718,12 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .recipe-more { width: 100%; margin-top: 12px; background: var(--surface); }
 .recipe:focus { outline: none; }
 .recipe details a.btn { text-decoration: none; }
+/* 식단: 기간·끼니 버튼은 한 줄에(좁으면 두 줄로 나뉘고, 버튼이 세로로 쌓이지 않게) */
+.plan-controls .seg, .plan-controls .seg.meals { flex: 1 1 auto; }
+/* '만드는 법'과 버튼을 한 줄에. 펼치면 아래로 넓게 */
+.day-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.day-foot details[open] { flex: 1 1 100%; }
+/* 가계부 일별·주별·월별: 아주 좁으면 옆의 버튼들이 아랫줄로 */
+.ledger-head { flex-wrap: wrap; }
+.ledger-head > .seg { flex: 0 1 auto; }
+.ledger-head .ledger-btns { margin-left: auto; }
