@@ -2123,10 +2123,23 @@
           }
           // '계란 7분 삶았어'·'라면 끓였어'처럼 수를 말하지 않고 요리했다고 하면 하나만 쓴 걸로 봐요(다 먹은 걸로 지우지 않게).
           if (intent === 'eat' && names.length === 1 && !extra.amount && !extra.half && !extra.little && /(삶았|끓였|구웠|부쳤|볶았|쪘어|데쳤|프라이)/.test(t) && !/(다\s|전부|모두)/.test(t)) extra.amount = 1;
+          // '만두 5개랑 계란 1개 먹었어'인데 만두가 냉장고에 없으면 '만두는 없어요'라고 알려 주게 적어 둬요.
+          if ((intent === 'eat' || intent === 'waste') && names.length && /(이랑|랑|하고|와|과|,)\s/.test(t)) {
+            var gone = inPresets.filter(function (n) {
+              return !names.concat(inItems).some(function (m) { return m.indexOf(n) >= 0 || n.indexOf(m) >= 0; }) &&
+                !inPresets.some(function (m) { return m !== n && m.indexOf(n) >= 0; }) &&
+                new RegExp('(^|\\s|,)' + n + '(이랑|랑|하고|와|과|,|\\s|을|를|도)').test(t);
+            });
+            // '냉동만두'가 있는데 '만두'라고 했으면 없는 게 아니라 그 재료예요.
+            var alike = gone.filter(function (n) { return (ctx.items || []).some(function (x) { var nm = String(x.name || ''); return nm.length > n.length && nm.slice(-n.length) === n; }); });
+            names = names.concat(alike);
+            gone = gone.filter(function (n) { return alike.indexOf(n) < 0; });
+            if (gone.length) extra.absent = gone;
+          }
           // 여러 재료에 양이 따로 붙었으면('계란 두 개랑 우유 반 먹었어') 재료마다 양을 적어 둬요(다 지우지 않게).
           if ((intent === 'eat' || intent === 'waste') && names.length > 1) {
             var KNE = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
-            var posE = names.map(function (n) { var w = String(n).split(' ').pop(); var at = t.indexOf(n); if (at < 0) at = t.indexOf(w); return { n: n, w: at === t.indexOf(n) ? n : w, at: at }; }).filter(function (p) { return p.at >= 0; }).sort(function (a2, b2) { return a2.at - b2.at; });
+            var posE = names.concat(extra.absent || []).map(function (n) { var w = String(n).split(' ').pop(); var at = t.indexOf(n); if (at < 0) at = t.indexOf(w); return { n: n, w: at === t.indexOf(n) ? n : w, at: at }; }).filter(function (p) { return p.at >= 0; }).sort(function (a2, b2) { return a2.at - b2.at; });
             var eachE = {};
             posE.forEach(function (p, i) {
               var seg = voiceAmountText(t.slice(p.at + p.w.length, i + 1 < posE.length ? posE[i + 1].at : t.length)).replace(/^\s*(이랑|랑|하고|와|과)(?=\s)/, '');
@@ -2143,6 +2156,7 @@
             // '계란이랑 감자 하나씩'·'조금 썼어'·'여러 개': 끝에 한 번만 말한 양은 앞의 재료에도 똑같이 적용해요.
             var lastE = posE.length ? eachE[posE[posE.length - 1].n] : null;
             if (lastE && !lastE.all && (lastE.little || lastE.vague || /(하나|둘|셋|넷|반|조금|[0-9한두세네섯곱덟홉열]\s*\S{1,2})씩/.test(t))) posE.forEach(function (p) { if (eachE[p.n].all) eachE[p.n] = lastE; });
+            (extra.absent || []).forEach(function (n) { delete eachE[n]; });
             if (Object.keys(eachE).some(function (k) { return !eachE[k].all; })) extra.each = eachE;
           }
           return out(intent, Object.assign(extra, { names: names }));

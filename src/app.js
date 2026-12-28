@@ -3654,6 +3654,8 @@
           voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '어떤 재료인지 말해 주세요. 예: "두부 다 먹었어"');
           return false;
         }
+        (cmd.absent || []).forEach(function (n) { if (!itemsByName(n).length && missing.indexOf(n) < 0) missing.push(n); });
+        var missNote = missing.length ? ' ' + missing.join(', ') + C.josa(missing[missing.length - 1], '은', '는') + ' 냉장고에 없어요.' : '';
         var action = cmd.intent === 'eat' ? 'consumed' : 'wasted';
         // 재료마다 양이 따로 있으면('계란 두 개랑 우유 반 먹었어') 하나씩 줄이고, 양을 안 말한 건 다 쓴 걸로 봐요.
         if (cmd.each && picked.length > 1) {
@@ -3681,7 +3683,7 @@
               if (pl.gone) { state.items = state.items.filter(function (y) { return y.id !== pl.x.id; }); state.history.push(historyEntry(pl.x, action)); }
               else { var r2 = C.applyUse(pl.x, pl.use); state.items = state.items.map(function (y) { return y.id === pl.x.id ? r2.item : y; }); }
             });
-          }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') });
+          }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') + missNote });
           return true;
         }
         // '계란 여러 개 먹었어'처럼 몇 개인지 모르면 다 지우지 말고 물어봐요.
@@ -3714,7 +3716,7 @@
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
-            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : ''), extra: lowHit ? addToShoppingAction(one.name) : [] });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : '') + missNote, extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
         }
@@ -3724,7 +3726,7 @@
           state.items = state.items.filter(function (x) { return ids.indexOf(x.id) < 0; });
           picked.forEach(function (x) { state.history.push(historyEntry(x, action)); });
         }, {
-          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : cmd.took ? ' 다 꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? ' 다 마셨어요.' : ' 다 먹었어요.') + (missing.length ? ' (' + missing.join(', ') + ' 없음)' : ''),
+          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : cmd.took ? ' 다 꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? ' 다 마셨어요.' : ' 다 먹었어요.') + missNote,
           extra: picked.length === 1 ? addToShoppingAction(picked[0].name) : []
         });
         return true;
