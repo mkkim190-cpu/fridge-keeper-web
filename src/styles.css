@@ -1715,3 +1715,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .more-settings > .setting { margin-bottom: 14px; }
 .cook-day { margin-bottom: 14px; }
 .cook-add { margin-top: 8px; width: 100%; font-weight: 600; }
+.recipe-more { width: 100%; margin-top: 12px; background: var(--surface); }
+.recipe:focus { outline: none; }
+.recipe details a.btn { text-decoration: none; }
