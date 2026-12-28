@@ -2847,6 +2847,35 @@
     return { intent: 'prep', list: list, all: all, location: /냉동|얼[렸려]/.test(t.slice(m[1].length)) ? 'freezer' : 'fridge', text: String(text) };
   }
 
+  /**
+   * 부엌에서 흔히 하는 말을 이미 아는 말로 바꿔요. 바꿔 쓴 문장(배열), 명령, 상관없으면 null
+   * '사과 하나가 썩었어' → 하나만 · '간장 다 써 가' → 거의 떨어졌어 · '딸기 씻어 놨어' → 그대로 두기
+   */
+  function dailySay(text, ctx) {
+    var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, f;
+    if (!ctx.presets || t.length > 50) return null;
+    var food = function (w) { var l = foodList(w, ctx); return l && l.length === 1 ? l[0] : null; };
+    var owned = function (n) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n) || itemMatches(it.name, n, ctx.synonyms || {}); }); };
+    var END = '(?:어|어요|다|네|네요|음|지)?';
+    if ((m = new RegExp('^(\\S+) (하나|둘|셋|넷|(?:[0-9]+|한|두|세|네|다섯) ?(?:개|알|모|팩|봉|병|통|마리))(?:가|이|는|은) (?:벌써 |좀 |다 )?((?:썩었|상했|깨졌)' + END + ')$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' ' + m[3]];
+    if ((m = /^(\S+) (?:이제 |벌써 )?(?:거의 )?(?:다 )?(?:써|먹어|떨어져) ?가(?:요|네|네요|는데|고 있어)?$/.exec(t)) && (f = food(m[1]))) return [f + ' 거의 다 떨어졌어'];
+    if ((m = new RegExp('^(\\S+)에 (싹|곰팡이)(?:이|가)? ((?:났|폈|피었|생겼)' + END + ')$').exec(t)) && (f = food(m[1]))) return [f + ' ' + m[2] + ' ' + m[3]];
+    // '김치냉장고'라는 냉장고를 따로 만들어 두지 않았으면 그냥 냉장고예요('김치'를 재료로 읽지 않게).
+    if (/김치냉장고/.test(t) && !/냉장고/.test(t.replace(/김치냉장고/, '')) && !(ctx.fridges || []).some(function (n) { return /김치 ?냉장고/.test(n); })) return [raw.replace(/김치냉장고/, '냉장고')];
+    var WHO = '(?:우리 ?)?(?:아이|애기|애|아들|딸|남편|아내|와이프|신랑|엄마|아빠|동생|언니|오빠|누나|형|친구|할머니|할아버지)(?:들|가족)?';
+    if ((m = new RegExp('^(\\S+) ' + WHO + '(?:이|가) ((?:다 )?(?:먹었|마셨)' + END + ')$').exec(t)) && (f = food(m[1]))) return [f + ' ' + m[2]];
+    if (!/(냉동|얼려|얼렸|넣)/.test(t) && (m = /^(\S+) (?:다 |미리 )?(?:씻어|헹궈|손질해|다듬어|썰어)(?:서 .{1,14}?)? ?(?:놨|놓았|뒀|두었|놔 ?뒀|담았)(?:어|어요|다|네|음)$/.exec(t)) && (f = food(m[1]))) return owned(f) ? { intent: 'keep-as-is', names: [f], text: raw } : [f + ' 있어?'];
+    if ((m = /^(\S+) (?:이제 |더 |그만 |당분간 )?사지 ?(?:마|말자|말아|마라|않을래)(?: ?(?:줘|요))?$/.exec(t)) && (f = food(m[1]))) return [f + ' 안 사도 돼'];
+    if ((m = /^(\S+) (?:(?:세일|할인)\S*|싸(?:던데|네)|싸게 \S+) (?:좀 |더 )?(?:살까|사 ?둘까|사야 ?(?:하나|할까|되나))$/.exec(t)) && (f = food(m[1]))) return [f + ' 있어?'];
+    if (/^(?:오늘 |지금 |이따 )?장 ?(?:을 )?(?:봐야|보러 ?가야) ?(?:하나|할까|되나|돼|해|하니|될까)$/.test(t)) return ['마트 가는데 뭐 필요해'];
+    if ((m = /^(\S+?)(?:을|를)? (?:시켰|주문했|시켜 ?먹었)는데 (?:(?:절반|반|조금|좀|많이) ?|(\S+ ?(?:조각|개|봉|통|마리)) ?)?(?:이|가)? ?남았(?:어|어요|네|다|음)$/.exec(t))) return [m[1] + (m[2] ? ' ' + m[2] : '') + ' 남았어'];
+    if ((m = /^(\S+)(?:은|는) (?:베란다|찬장|선반|다용도실|팬트리|실온)에 (?:있|뒀|놔 ?뒀|놨|두었)(?:어|어요|다)$/.exec(t)) && !/[?？]$/.test(raw) && (f = food(m[1])) && owned(f)) return [f + ' 실온으로 옮겨줘'];
+    if ((m = /^(?:(오늘|내일|모레) )?(아침|점심|저녁)(?:은|에|엔|에는)? (?:그냥 )?(?:배달 ?)?(?:시켜 ?먹을|시킬)(?:래|게|거야|까|까 ?봐)(?:요)?$/.exec(t))) return [(m[1] || '오늘') + ' ' + m[2] + ' 배달'];
+    var KIND = { '고기': '육류', '육류': '육류', '채소': '채소', '야채': '채소', '과일': '과일', '생선': '해산물', '해산물': '해산물', '유제품': '유제품', '음료': '음료', '음료수': '음료', '간식': '간식' };
+    if ((m = /^(냉장고|냉장실|냉동실|냉동고)에 (\S+?)(?:은|는)? (?:뭐|뭐가|무슨 거|어떤 게) ?(?:있어|있지|있나|있니|남았어|있어요)$/.exec(t)) && KIND[m[2]]) return { intent: 'list-ask', what: 'fridge', item: null, category: KIND[m[2]], location: /냉동/.test(m[1]) ? 'freezer' : m[1] === '냉장실' ? 'fridge' : null, text: raw };
+    return null;
+  }
+
   /** '산 거 다 냉장고에 넣어줘' → 장보기에서 체크한 것을 한 번에, '장 봐 왔어' → 재료 넣기 창('장 보고 왔어'와 같게) */
   function stockSay(text) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
@@ -2876,6 +2905,8 @@
     if (!ctx.noHome && stockSay(text)) return stockSay(text);
     var led = !ctx.noHome && ledgerSay(text, ctx.today);
     if (led) return led;
+    var daily = !ctx.noHome && dailySay(text, ctx);
+    if (daily) return daily;
     var prep = !ctx.noHome && prepSay(text, ctx);
     if (prep) return prep;
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, l;
