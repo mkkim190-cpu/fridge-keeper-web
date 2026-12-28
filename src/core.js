@@ -3958,7 +3958,8 @@
         }
         case 'plan-swap': case 'plan-what': case 'plan-cooked':
           return out(intent, Object.assign(extra, {
-            day: voiceDay(t, ctx.today),
+            // '어제 식단대로 해 먹었어'는 어제 식단이에요
+            day: intent !== 'plan-swap' && /그저께|그제|엊그제/.test(t) ? -2 : intent !== 'plan-swap' && /어제|어젯밤|엊저녁/.test(t) ? -1 : voiceDay(t, ctx.today),
             meal: /아침/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : /저녁/.test(t) ? 'dinner' : null
           }));
         case 'spend-ask':

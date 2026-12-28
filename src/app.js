@@ -1909,7 +1909,7 @@
         html += '<div class="day-actions">' + (isToday ? '<button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + i + '">먹었어요</button>' : '') +
           '<button class="btn btn-sm" data-action="plan-fill" data-index="' + i + '">채우기</button>' +
           '<button class="btn btn-sm" data-action="plan-pick" data-index="' + i + '">직접 고르기</button></div>';
-      }
+      } else if (past && !d.done) html += '<div class="day-actions"><button class="btn btn-sm" data-action="plan-cook" data-index="' + i + '">먹었어요</button></div>';
       return html + '</div></li>';
     } else if (!r) {
       html += '<div class="day-title"><span class="free">비어 있어요</span>' + infoTip('외식하거나 남은 음식을 먹는 날로 둬도 돼요.') + '</div>';
@@ -1944,6 +1944,8 @@
           : '<button class="btn btn-sm btn-ghost plan-more" data-action="plan-more" data-index="' + i + '" aria-label="다른 버튼 더 보기">⋯</button>') +
         (d.locked && ui.planMore !== i ? '<span class="pill lock-pill" title="다시 짜도 그대로 둬요">📌 고정</span>' : '') +
         '</div>';
+    } else if (!d.done && past) {
+      html += '<div class="day-actions"><button class="btn btn-sm" data-action="plan-cook" data-index="' + i + '">해 먹었어요</button></div>';
     } else if (d.done && !past) {
       html += '<div class="day-actions"><button class="btn btn-sm btn-ghost" data-action="plan-undone" data-index="' + i + '">해 먹음 취소</button></div>';
     }
@@ -2308,6 +2310,9 @@
     renderSheet();
   }
 
+  /** 양을 모를 때 먼저 골라 둘 것: 무게는 절반, 여러 개면 하나, 하나뿐이면 다 */
+  function useMode(it) { return C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all'; }
+
   /** 요리 하나에 쓴 재료와 골라 둘 양 */
   function cookUses(r, skip) {
     var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
@@ -2318,7 +2323,7 @@
       return true;
     }).map(function (h) {
       var it = h.item;
-      var mode = C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all';
+      var mode = useMode(it);
       // 레시피에 '계란 3개'처럼 양이 있고 단위가 같으면 그만큼(고른 인분 기준) 쓰는 걸 먼저 골라 둬요.
       // 재료만 아는 요리는 양을 몰라서 하나만 골라 둬요.
       var need = r.steps.length ? C.stepAmount(r.steps, h.ingredient) || D.AMOUNT_2[h.ingredient] || '' : '';
@@ -2347,6 +2352,11 @@
         '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
     }).join('');
+    // 레시피에 없어도 더 넣은 재료를 고르면 위 목록에 붙어요.
+    var others = fridgeItems().filter(function (it) { return !s.uses.some(function (u) { return u.itemId === it.id; }); })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+    var addRow = others.length ? '<select class="input select cook-add" id="cook-add" data-cook-add="1" aria-label="더 넣은 재료 고르기">' +
+      '<option value="">＋ 다른 재료도 넣었어요</option>' + others.map(function (it) { return opt(it.id, emojiFor(it) + ' ' + it.name + ' ' + C.formatQty(it.qty, it.unit), ''); }).join('') + '</select>' : '';
     // 언제 해 먹었는지: 말로 다른 날을 골랐으면 그 날도 보여 줘요.
     var days = ['', C.addDays(today, -1), C.addDays(today, -2)];
     if (s.at && days.indexOf(s.at) < 0) days.push(s.at);
@@ -2354,7 +2364,7 @@
       return '<button type="button" data-action="cook-day" data-value="' + d + '" aria-pressed="' + ((s.at || '') === d) + '">' + (d ? pastWord(d) : '오늘') + '</button>';
     }).join('') + '</div>';
     var body = dayRow + '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
-      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">냉장고에서 뺄 재료가 없어요.</p>') +
+      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">레시피 재료 중에 냉장고에 있는 게 없어요.</p>') + addRow +
       '<div class="leftover"><p class="hint row-tip">🍱 남은 음식' + infoTip('남은 음식을 냉장고 목록에 넣어 두면 기한이 다가올 때 알려 줘요. 냉장은 3일, 냉동은 30일로 잡아요.', '남은 음식') + '</p>' +
       '<div class="seg" role="group" aria-label="남은 음식">' + [['none', '없어요'], ['fridge', '냉장 3일'], ['freezer', '냉동 30일']].map(function (o) {
         return '<button type="button" data-action="cook-leftover" data-value="' + o[0] + '" aria-pressed="' + (s.leftover === o[0]) + '">' + o[1] + '</button>';
@@ -3743,14 +3753,14 @@
 
   /** 말한 날(오늘+day)과 끼니의 식단 칸 번호. 끼니를 안 말하면 아직 안 먹은 첫 칸. */
   function voicePlanIndex(day, meal) {
-    var plan = activePlan();
+    var plan = day < 0 ? state.plan : activePlan(); // 어제 끝난 식단도 어제 것은 볼 수 있어요
     if (!plan) return -1;
     var date = C.addDays(today, day || 0);
     var idx = -1;
     plan.days.forEach(function (d, i) {
       if (idx >= 0 || d.date !== date || (!d.recipeId && !d.label)) return;
       if (meal && (d.meal || 'dinner') !== meal) return;
-      if (!meal && d.done) return;
+      if (!meal && d.done && !(day < 0)) return;
       idx = i;
     });
     return idx;
@@ -3768,6 +3778,8 @@
     var dw = '일월화수목금토'.charAt(new Date(C.addDays(today, day) + 'T00:00:00').getDay()) + '요일';
     if (day >= 14 || day < -6) return formatDate(C.addDays(today, day)); // 먼 날은 날짜로
     if (day >= 7) return '다음 주 ' + dw;
+    if (day === -1) return '어제';
+    if (day === -2) return '그저께';
     if (day < 0) return '이번 주 ' + dw;
     if (day > 2) return '이번 ' + dw;
     return day === 2 ? '모레' : day === 1 ? '내일' : '오늘';
@@ -6791,6 +6803,11 @@
       var nm = t.value.trim().slice(0, 20) || C.autoFridgeName(others);
       commit(function () { fr.name = nm; }, { msg: '냉장고 별명을 ‘' + nm + '’(으)로 정했어요.' });
       render(); renderSheet();
+      return;
+    }
+    if (t.dataset.cookAdd && ui.sheet && ui.sheet.type === 'cook') {
+      var more = findItem(t.value);
+      if (more) { ui.sheet.uses.push({ itemId: more.id, mode: useMode(more) }); renderSheet(); var last = $('cook-' + (ui.sheet.uses.length - 1)); if (last) last.focus(); }
       return;
     }
     if (t.dataset.cook !== undefined && ui.sheet && ui.sheet.type === 'cook') {
