@@ -1483,7 +1483,39 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+
+  // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
+  var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
+  // 이름만으로 조리한 음식인 것
+  var COOKED = /([가-힣](찌개|전골|구이|비빔밥|덮밥|국밥)|^(잡채|비빔밥|불고기|치킨|만둣국|북엇국|갈비탕)$|(미역|계란|달걀|된장|북엇|북어|만둣|콩나물|무|시래기|배추|소고기|뭇|육개장|김치|어묵|황태|감자|아욱|근대|쑥|냉이|오징어)국$|(비빔|잔치|콩|김치말이)국수$|^(치킨|닭|소|돼지|제육|오리|바싹|언양|콩나물)불고기$)/;
+  // 재료나 파는 제품 이름이기도 해서, 샀다고 하면 제품으로 보는 것
+  var COOKED_IF_HOME = /(카레|볶음밥|떡국)$/;
+  // 만들었거나 남았다고 할 때만 조리한 음식으로 보는 것
+  var COOKED_IF_MADE = /(돈까스|튀김|떡볶이|만두|국수|파스타|스파게티|샐러드|피자|짜장|짜장면|짬뽕|우동|라면|수프|스튜|밥|갈비)$/;
+
+  /** 넣을 음식 줄에서 '만들어서'·'남아서' 같은 말을 떼고, 조리한 음식(dish)인지 알려 줘요. 조리한 음식은 재료의 긴 기한을 쓰면 안 돼요. */
+  function cookedLine(line, text) {
+    var name = String(line || '').trim().replace(/\s+(?:(?:좀|많이|조금|잔뜩)\s+)?(?:만들어서|만들어|끓여서|끓여|볶아서|부쳐서|구워서|무쳐서|조려서|재워서|쪄서|삶아서|해서|남아서|남은\s*(?:거|것|걸)|먹다\s*남은\s*(?:거|것|걸)|서)(?:\s+(?:반은|반만|반|절반은|나머지는|나머지))?$/, '').trim();
+    if (!name) return { name: String(line || '').trim(), dish: false };
+    var n = normalize(name.replace(/\s+\d+(\.\d+)?\s*\S*$/, '')), t = String(text || '');
+    var bought = /(샀|사\s*왔|사\s*옴|구매|주문|장\s*봤|배송|택배)/.test(t), made = MADE.test(t);
+    var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (COOKED.test(n) || (COOKED_IF_HOME.test(n) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
+    return { name: name, dish: dish };
+  }
+
+  /** '미역국 끓여 놨어'·'잡채 얼렸어' → 그 음식을 냉장고(얼렸으면 냉동실)에 넣기. 냉장고에 이미 있는 이름이면 null(원래 뜻대로). */
+  function madeAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var m = /^([가-힣]{2,10}?)(?:을|를|은|는|도)?\s+(?:(?:좀|많이|잔뜩|미리)\s+)?(?:(?:만들어|끓여|볶아|부쳐|구워|무쳐|조려|재워|쪄|해)(서)?\s*(?:(얼려|냉동해)\s*)?(?:놨|놓았|뒀|두었)|(?:(?:만들어|끓여|볶아|부쳐|구워|해)서\s+)?(얼렸|냉동했))(?:어|다|음|어요|습니다)$/.exec(t);
+    if (!m) return null;
+    var n = normalize(m[1]), p = findPreset(m[1], ctx.presets || []);
+    if ((ctx.items || []).some(function (it) { var k = normalize(it.name); return k === n || k.indexOf(n) >= 0; })) return null;
+    var side = p && /^(반찬|밀키트)$/.test(p.name);
+    if (!side && !COOKED.test(n) && !COOKED_IF_HOME.test(n) && !(ctx.recipes || []).some(function (q) { return normalize(q.name) === n; })) return null;
+    return { intent: 'add', lines: [m[1]], location: m[3] || m[4] ? 'freezer' : 'fridge', text: raw };
+  }
 
   /** '김치찌개 냉동실에 넣어 줘'를 김치로 알아들었으면, 요리 이름을 통째로 한 음식으로 보고 다시 들어요. */
   function wholeDish(r, text, ctx) {
@@ -4765,6 +4797,7 @@
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
     dishEmoji: dishEmoji,
+    cookedLine: cookedLine,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,

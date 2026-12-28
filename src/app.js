@@ -3815,11 +3815,15 @@
           return sh ? l + ' ' + sh.name.slice(shopBase(sh.name).length).trim() : l;
         });
         // '남은 김치찌개'·'남은 치킨' 같은 남은 음식은 재료 이름으로 바꾸지 않고 그대로, 냉장 3일로 넣어요.
-        var leftovers = addLines.filter(function (l) { return /^남은\s+\S/.test(String(l).trim()); }).map(function (l) {
+        // 직접 만든 음식('카레'·'계란국')도 카레가루나 계란의 긴 기한을 쓰지 않게 같은 길로 가요.
+        var cookedDish = {};
+        addLines = addLines.map(function (l) { var c = C.cookedLine(l, cmd.text || ''); if (c.dish) cookedDish[c.name] = 1; return c.name; });
+        var isLeft = function (l) { return /^남은\s+\S/.test(String(l).trim()) || cookedDish[l]; };
+        var leftovers = addLines.filter(isLeft).map(function (l) {
           var nm = String(l).trim().replace(/\s+\d+(\.\d+)?\s*\S*$/, '');
-          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: 1, unit: '그릇', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
+          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: 1, unit: '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
         });
-        addLines = addLines.filter(function (l) { return !/^남은\s+\S/.test(String(l).trim()); });
+        addLines = addLines.filter(function (l) { return !isLeft(l); });
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
         var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
@@ -3851,13 +3855,13 @@
             var loc = cmd.location || c.location;
             var exp = c.expiresAt;
             if (loc === 'freezer' && c.location !== 'freezer') {
-              var pr = C.findPreset(c.name, D.PRESETS);
+              var pr = c.source !== '남은 음식' && C.findPreset(c.name, D.PRESETS);
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
             }
             if (cmd.expiresAt) exp = cmd.expiresAt; // '우유 샀어 금요일까지'
             var fresh = C.normalizeItem({
               name: c.name, emoji: c.emoji, category: c.category, location: loc, qty: c.qty, unit: c.unit,
-              boughtAt: today, expiresAt: exp, memo: '', fridgeId: addFridge, addedAt: Date.now()
+              boughtAt: today, expiresAt: exp, memo: '', source: c.source === '남은 음식' ? c.source : undefined, fridgeId: addFridge, addedAt: Date.now()
             });
             state.items.push(fresh); freshIds.push(fresh.id);
           });
