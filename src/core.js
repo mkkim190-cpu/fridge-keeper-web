@@ -1304,6 +1304,21 @@
     return String(t).replace(/^(.*\s)?\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장)?\s*중에?\s+(?=\S+\s*(개|모|봉지|봉|팩|병|알|줄|판|장|\s))/, '$1').replace(/(\d+)\s*\/\s*(\d+)/, '$2분의 $1').replace(/(하나|둘|셋|넷)(만|씩|정도|쯤)(?=\s|$)/, '$1');
   }
 
+  var WITHOUT_RE = /^(\S+?)(?:이|가|은|는)?\s*(?:없는|안\s*들어간|안\s*들어가는|없이|빼고|뺀)\s*(?:(?:하는|만드는|되는|할\s*수\s*있는)\s*)?(?:요리|메뉴|반찬|음식|거|뭐\s*(?:해\s*)?먹|뭐\s*만들)(?!\s*(?:샀|사야|먹었|버렸|넣))/;
+  /** '김치찌개에 두부 빼고 끓였어'·'김치찌개 만들었는데 두부는 안 넣었어' → { recipe, skip: ['두부'] }. 아니면 null */
+  function cookSkip(t, ctx) {
+    if (!ctx || !/(빼고|없이|안\s*넣)/.test(t) || /[?？]|(할까|하자|해\s*줘|할래|알려|추천)/.test(t)) return null;
+    var rs = (ctx.recipes || []).map(function (q) { return q.name; }).filter(function (n) { return t.indexOf(n) >= 0; }).sort(function (a, b) { return b.length - a.length; });
+    if (!rs.length || !/(먹었|끓였|만들었|했|넣었|볶았|구웠|부쳤)(어|다|음|는데|고|네)/.test(t)) return null;
+    var names = [];
+    (ctx.items || []).forEach(function (i) { names.push(i.name); });
+    (ctx.presets || []).forEach(function (p) { names.push(p.name); names = names.concat(p.aliases || []); });
+    var rest = t.split(rs[0]).join(' ');
+    var m = /(?:^|\s)((?:\S+(?:이랑|랑|하고|와|과|,)\s*)*\S+?)(?:은|는|을|를|만)?\s*(?:빼고|없이|안\s*넣)/.exec(rest.replace(/(만들었는데|끓였는데|했는데|먹었는데|볶았는데)/, ' ').replace(/^\s*(에|에서|을|를)\s/, ' '));
+    var skip = m ? mentionedNames(m[1], names) : [];
+    return skip.length ? { recipe: rs[0], skip: skip } : null;
+  }
+
   function parseVoiceCommand(text, ctx) {
     ctx = ctx || {};
     var raw = joinCompound(String(text || '').trim());
@@ -1384,6 +1399,8 @@
       if (serv && /^(recipe|cook|recommend|plan-what)$/.test(intent)) o.servings = serv;
       // '10분 안에', '간단한 거', '빨리' → 짧게 만드는 요리만
       if (intent === 'recommend') {
+        var wo = WITHOUT_RE.exec(String(raw || '').replace(/^(오늘|내일|저녁|점심|아침)\s+/, ''));
+        if (wo) { o.without = wo[1]; o.names = []; }
         var mm = String(raw || '').match(/([0-9]+)\s*분\s*(안|이내|만에|내|짜리)/);
         if (mm) o.maxMinutes = Number(mm[1]);
         else if (/(간단|쉬운|혼밥|야식|출출|빨리|빠르게|금방|후딱|대충)/.test(String(raw || '')) && !/(빨리|얼른|먼저|곧)\s*(먹어야|써야|해치워야|먹어\s*치워야|처리해야)/.test(String(raw || ''))) o.maxMinutes = 15;
@@ -1646,6 +1663,10 @@
     }
 
     function detect() {
+      if (inRecipes.length && cookSkip(t, ctx)) return 'cook';
+      if (inRecipes.length && /(만들|해\s*먹을|끓일|할)\s*수\s*있/.test(t) && !/(으로|로)\s/.test(t)) return 'recipe-can';
+      // '고기 없는 요리'·'두부 안 들어간 요리 추천' → 그 재료를 뺀 추천
+      if (!inRecipes.length && WITHOUT_RE.test(t) && (/^(고기|육류)/.test(t) || inPresets.concat(inItems).some(function (n) { return t.indexOf(n) === 0; }))) return 'recommend';
       // 마트에서 '대파 장바구니에 담았어' → 장보기에서 체크('대파 장바구니에'라는 재료로 넣던 것)
       // '양파 잘못 담았어'(장보기에 있는 것) → 장보기에서 빼기
       if (inShop.length && !inItems.length && /잘못\s*(담았|넣었|담음|넣음)/.test(t) && !/[?？]/.test(t)) return 'shop-remove';
@@ -2522,6 +2543,8 @@
           var rr = (ctx.recipes || []).filter(function (x) { return x.name === inRecipes[0]; })[0];
           return out(intent, Object.assign(extra, { recipeId: rr ? rr.id : null, name: inRecipes[0] }));
         case 'recipe': case 'cook':
+          var ckS = intent === 'cook' ? cookSkip(t, ctx) : null;
+          if (ckS) { extra.skip = ckS.skip; inRecipes = [ckS.recipe]; }
           var r = (ctx.recipes || []).filter(function (x) { return x.name === inRecipes[0]; })[0];
           return out(intent, Object.assign(extra, { recipeId: r ? r.id : null, name: inRecipes[0] || '',
             read: intent === 'recipe' && /(읽어|하나씩|차례로|단계별|순서대로|요리\s*시작|시작하자|시작할게|같이\s*하자)/.test(t) }));
@@ -2652,6 +2675,16 @@
         var y = /년/.test(m), md = m.replace(/^.*년\s*/, ''), d = parseSpokenDate(md, ctx.today);
         return !d || (y && d.slice(2, 4) !== /(\d{2})\s*년/.exec(m)[1]) ? m : Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일';
       }).replace(/(까지|\d\s*일)\s*(인|짜리)\s*(거|걸|것|걸로)\s+(?=(샀|사\s*왔|사왔|넣|추가))/, function (m, a) { return (/까지/.test(a) ? a : a + '까지') + ' '; });
+    }
+    if (cookSkip(t, ctx) || WITHOUT_RE.test(t)) return [t];
+    // '내일 아침은 계란찜 점심은 비빔밥' → 끼니마다 하나씩
+    var meals = /^(\S*(?:오늘|내일|모레|글피|요일)(?:은|엔|에)?)\s+((?:아침|점심|저녁)\S*\s+.+)$/.exec(t);
+    if (meals && ctx && (ctx.recipes || []).length) {
+      var mp = meals[2].replace(/(\S)[,]?\s+(?=(아침|점심|저녁)(은|는|에|엔|에는|으로)?\s)/g, '$1\n').split('\n');
+      if (mp.length > 1 && mp.some(function (x) { return ctx.recipes.some(function (q) { return x.indexOf(q.name) >= 0; }); }) && mp.every(function (x) { return /^(아침|점심|저녁)\S*\s+\S/.test(x) && !/(뭐|먹었|샀|추천|있어|버렸)/.test(x); })) {
+        var tailM = /(로|으로)?\s*(해\s*줘|넣어\s*줘|먹을래|먹을\s*거야|할래)[\s.!~]*$/.exec(mp[mp.length - 1]);
+        return mp.map(function (x) { return meals[1].replace(/(은|엔|에)$/, '') + ' ' + x.replace(/[이하]?고$/, '') + (tailM && x !== mp[mp.length - 1] ? '로 해줘' : ''); });
+      }
     }
     var exps = splitExpiries(t, ctx);
     if (exps) return exps;
