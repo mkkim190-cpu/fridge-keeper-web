@@ -1206,6 +1206,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍗', title: '남은 음식을 말로 넣어요', text: '"치킨 남아서 냉장고에 넣었어", "밥 두 공기 남아서 얼렸어"처럼 말하면 기한까지 적어요. "남은 음식 뭐 있어"도 돼요', action: 'voice-open' },
     { emoji: '⏰', title: '타이머를 여러 개 함께 켜요', text: '"밥 타이머 20분", "국 5분 타이머"처럼 5개까지 함께 재요. "밥 타이머 꺼줘"라고 하면 그것만 꺼요', action: 'voice-open' },
     { emoji: '🧺', title: '장 본 걸 한 번에 말해요', text: '"시금치 두 단 콩나물 한 봉지 샀어"는 따로따로, "버섯이랑 상추 샀는데 버섯은 1월 5일까지야"는 버섯만 기한을 적어요', action: 'voice-open' },
     { emoji: '🧊', title: '고기만 골라 한꺼번에 얼려요', text: '"냉장실에 있는 고기 다 얼려 줘"처럼 묶어서 옮겨요. "삼겹살 600그램 사서 반은 얼렸어"는 300g씩 나눠 넣어요', action: 'voice-open' },
@@ -4015,8 +4016,10 @@
         addLines = addLines.map(function (l) { var c = C.cookedLine(l, cmd.text || ''); if (c.dish && !C.ownFood(c.name, D.PRESETS)) cookedDish[c.name] = 1; return c.name; });
         var isLeft = function (l) { return /^남은\s+\S/.test(String(l).trim()) || cookedDish[l]; };
         var leftovers = addLines.filter(isLeft).map(function (l) {
-          var nm = String(l).trim().replace(/\s+\d+(\.\d+)?\s*\S*$/, '');
-          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: 1, unit: '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
+          // '남은 피자 2조각'은 말한 만큼 적어요. 양을 말하지 않으면 한 그릇.
+          var lq = /^(.+?)\s+(\d+(?:\.\d+)?)\s*([가-힣a-zA-Z]*)$/.exec(String(l).trim().replace(/\s(\d+)\s*([가-힣]*)\s반$/, ' $1.5$2').replace(/\s반\s*([가-힣]*)$/, ' 0.5$1'));
+          var nm = lq ? lq[1] : String(l).trim();
+          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: (lq && Number(lq[2])) || 1, unit: (lq && lq[3]) || '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
         });
         addLines = addLines.filter(function (l) { return !isLeft(l); });
         // '회'·'치킨'·'꽃게'처럼 기본 재료에 없는 음식은 이름 그대로, 그 음식의 기한으로 넣어요.
@@ -4469,6 +4472,8 @@
       case 'search': {
         var rows = [];
         names.forEach(function (n) { itemsByName(n).forEach(function (x) { if (rows.indexOf(x) < 0) rows.push(x); }); });
+        // '찌개 남았어'·'먹다 남은 치킨 있어' → '남은 된장찌개'·'남은 치킨'이 있으면 그걸 보여 줘요.
+        if (!rows.length && cmd.put && names[0]) rows = fridgeItems().filter(function (x) { return (x.source === C.LEFTOVER || /^남은\s/.test(x.name)) && (/^(국|탕|찌개|전골)$/.test(names[0]) ? x.name.replace(/\s*남은 것$/, '').slice(-names[0].length) : x.name.replace(/^남은\s+|\s*남은 것$/g, '')) === names[0]; });
         if (!rows.length) {
           var nm = names[0] || '';
           if (cmd.gone) { voiceSay('answer', esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 적혀 있지 않아서 지울 게 없어요.', { next: [] }); return true; }
@@ -5014,9 +5019,9 @@
           listLine = '배지를 ' + bl.length + '개 중 ' + bg.length + '개 모았어요' + (bg.length ? ': ' + bg.map(function (b) { return b.name; }).join(', ') : '') + '.' + (nb ? ' ' + nb.name + '까지 ' + (nb.goal - nb.n) + '번 남았어요.' : '');
           listBtn = ['voice-nav', '배지 보기', 'stats'];
         } else {
-          var its = fridgeItems().filter(function (x) { return (!cmd.location || x.location === cmd.location) && (!cmd.category || x.category === cmd.category); })
+          var its = fridgeItems().filter(function (x) { return (!cmd.location || x.location === cmd.location) && (!cmd.category || x.category === cmd.category) && (!cmd.left || x.source === C.LEFTOVER || /^남은\s/.test(x.name)); })
             .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
-          var where = cmd.category ? cmd.category + C.josa(cmd.category, '은', '는') : cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
+          var where = cmd.left ? '남은 음식은' : cmd.category ? cmd.category + C.josa(cmd.category, '은', '는') : cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
           // 같은 재료가 여러 개면 이름은 한 번만
           var nm = its.map(function (x) { return x.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; });
           listLine = nm.length ? where + ' ' + nm.length + '가지' + (its.length > nm.length ? '(' + its.length + '개)' : '') + ' 있어요. 급한 것부터 ' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외 ' + (nm.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
