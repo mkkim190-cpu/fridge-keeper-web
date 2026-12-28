@@ -1650,6 +1650,11 @@
         return { date: d.date, meal: d.meal, recipeId: d.recipeId, done: false, locked: !!(p && p.locked), skip: [] };
       })
     };
+    // 직접 정해 고정한 끼니는 지금 설정에 없는 끼니·날이어도 그대로 둬요.
+    var have = {};
+    state.plan.days.forEach(function (d) { have[planKey(d)] = true; });
+    var kept = Object.keys(prev).filter(function (k) { return !have[k] && prev[k].locked && !prev[k].done; }).map(function (k) { return prev[k]; });
+    if (kept.length) state.plan.days = C.sortPlanDays(state.plan.days.concat(kept));
   }
 
   /** 한 날짜만 다시 고릅니다. 나머지 날은 그대로 두고 그 날까지 쓴 재료를 빼고 계산합니다. */
@@ -4717,14 +4722,16 @@
         var date = C.addDays(today, cmd.day || 0);
         var idx = -1;
         if (plan) plan.days.forEach(function (d, i) { if (idx < 0 && d.date === date && !d.done && (!cmd.meal || (d.meal || 'dinner') === cmd.meal)) idx = i; });
-        if (idx < 0) {
-          voiceSay('answer', esc(dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '')) + ' 칸이 식단에 없어요. 식단을 먼저 짜 주세요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] });
+        // 칸이 없으면(식단을 안 짰거나 그 끼니를 안 넣는 설정이어도) 그 한 끼만 만들어 넣어요.
+        var slotMeal = idx >= 0 ? plan.days[idx].meal : cmd.meal;
+        var nextPlan = (cmd.day || 0) < 0 ? null : C.planPut(state.plan, today, date, slotMeal, { recipeId: cmd.recipeId, label: cmd.name });
+        if (!nextPlan) {
+          voiceSay('answer', esc(dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '')) + ((cmd.day || 0) < 0 ? '은 이미 지난 날이에요.' : ' 식단은 이미 먹었다고 기록했어요.'));
           return true;
         }
+        idx = nextPlan.days.map(planKey).indexOf(C.slotKey(date, slotMeal));
         closeSheet(true);
-        commit(function () {
-          state.plan.days = state.plan.days.map(function (d, i) { return i === idx ? Object.assign({}, d, { recipeId: cmd.recipeId || null, label: cmd.recipeId ? undefined : cmd.name, locked: true }) : d; });
-        }, { msg: '🎙️ ' + dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : mealLabel(state.plan.days[idx]) ? ' ' + mealLabel(state.plan.days[idx]) : '') + ' 메뉴를 ' + cmd.name + C.josa(cmd.name, '으로', '로') + ' 정했어요. 📌 고정' });
+        commit(function () { state.plan = nextPlan; }, { msg: '🎙️ ' + dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : mealLabel(nextPlan.days[idx]) ? ' ' + mealLabel(nextPlan.days[idx]) : '') + ' 메뉴를 ' + cmd.name + C.josa(cmd.name, '으로', '로') + ' 정했어요. 📌 고정' });
         return true;
       }
       case 'check': closeSheet(true); setView('fridge'); startCheck(); return true;

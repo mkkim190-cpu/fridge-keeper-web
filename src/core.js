@@ -3772,6 +3772,26 @@
   }
 
   /** 식단: { start, days: [{date, recipeId, done, locked, skip: []}] } */
+  /** 식단에 한 끼를 직접 넣어요. 그 칸이 없으면(식단을 안 짰어도) 만들어요. 이미 먹은 칸은 건드리지 않고 null. */
+  function planPut(plan, today, date, meal, entry) {
+    var old = plan && plan.days ? plan.days : [];
+    var live = old.length && old[old.length - 1].date >= today;
+    var days = live ? old.slice() : [];
+    var m = MEALS.indexOf(meal) >= 0 ? meal : 'dinner';
+    var key = slotKey(date, m), at = -1;
+    days.forEach(function (d, i) { if (slotKey(d.date, d.meal) === key) at = i; });
+    if (at >= 0 && days[at].done) return null;
+    var put = Object.assign({}, at >= 0 ? days[at] : { date: date, meal: m, done: false, skip: [] },
+      { recipeId: entry.recipeId || null, label: entry.recipeId ? undefined : entry.label, locked: true });
+    if (at >= 0) days[at] = put; else days.push(put);
+    return { start: live ? plan.start : today, days: sortPlanDays(days) };
+  }
+  function sortPlanDays(days) {
+    return days.slice().sort(function (a, b) {
+      return a.date < b.date ? -1 : a.date > b.date ? 1 : MEALS.indexOf(a.meal || 'dinner') - MEALS.indexOf(b.meal || 'dinner');
+    });
+  }
+
   function normalizePlan(p) {
     if (!p || !Array.isArray(p.days) || !isISODate(p.start)) return null;
     var seen = {};
@@ -4147,7 +4167,7 @@
     groupShopping: groupShopping,
     checkOrder: checkOrder,
     checkDue: checkDue,
-    slotKey: slotKey,
+    slotKey: slotKey, planPut: planPut, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
     recipeFromForm: recipeFromForm,
