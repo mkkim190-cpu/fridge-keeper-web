@@ -922,6 +922,12 @@
   }
 
   function eatRecipes() { return C.filterAvoided(allRecipes(), state.settings.avoid, D.SYNONYMS); }
+  /** 말로 '두부 빼고'라고 한 재료가 든 요리인지. '고기'는 고기 요리 전체 */
+  function hasAny(r, names) {
+    return (names || []).some(function (n) { return /^(고기|육류)$/.test(n) ? C.recipeTastes(r).indexOf('meat') >= 0 : C.recipeAvoided(r, [n], D.SYNONYMS); });
+  }
+  /** 식단용 요리: '두부 빼고 식단 짜 줘' 뒤에는 요리를 바꿔도 두부가 안 나와요(다음에 식단을 새로 짤 때까지). */
+  function planRecipes() { return okRecipes().filter(function (r) { return !hasAny(r, ui.planWithout); }); }
   function okRecipes() { return eatRecipes().filter(function (r) { return !isHidden(r.name); }); }
   /** 추천에서 뺀 요리(내 취향이 아닌 요리). 검색하거나 이름을 말하면 그대로 볼 수 있어요. */
   function isHidden(name) { return (state.settings.hides || []).indexOf(name) >= 0; }
@@ -1727,7 +1733,7 @@
     var meals = planMealsSetting();
     for (var i = 0; i < n; i++) meals.forEach(function (m) { skip[C.slotKey(C.addDays(today, i), m)] = done; });
     // '매운 거 위주로 식단 짜줘': 그 맛 요리가 넉넉하면(4개 이상) 그 안에서 골라요.
-    var pool = okRecipes();
+    var pool = planRecipes();
     var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf() }; };
     var tp = taste ? pool.filter(function (r) { return C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
     var res = C.planMeals(planOpts(tp.length >= 4 ? tp : pool, fixed));
@@ -1763,7 +1769,7 @@
     // 지금 식단에 있는 끼니 칸을 그대로 따라 계산합니다(설정을 바꿨어도).
     var meals = C.normalizeMeals(p.days.map(function (d) { return d.meal || 'dinner'; }));
     var res = C.planMeals({
-      recipes: allRecipes(), pickFrom: okRecipes(), items: state.items, start: today,
+      recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, start: today,
       days: C.daysBetween(today, p.days[p.days.length - 1].date) + 1, meals: meals,
       soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip, costOf: planCostOf()
     });
@@ -4712,7 +4718,7 @@
           .filter(function (x) { return !cmd.maxMinutes || x.recipe.minutes <= cmd.maxMinutes; })
           .filter(function (x) { return !cmd.taste || C.recipeTastes(x.recipe).indexOf(cmd.taste) >= 0; })
           // '고기 없는 요리'·'두부 안 들어간 요리'
-          .filter(function (x) { return !cmd.without || (/^(고기|육류)$/.test(cmd.without) ? C.recipeTastes(x.recipe).indexOf('meat') < 0 : !C.recipeAvoided(x.recipe, [cmd.without], D.SYNONYMS)); })
+          .filter(function (x) { return !cmd.without || !hasAny(x.recipe, [].concat(cmd.without)); })
           // '김치로 뭐 해먹지': 말한 재료가 다 들어가는 요리만
           .filter(function (x) { return want.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); }); })
           // 즐겨찾는 요리는 재료가 거의 다 있으면(없는 게 1개 이하) 먼저 권해요.
@@ -4730,7 +4736,7 @@
         ui.recSeen = seen.concat([m.recipe.id]);
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
-          '<p class="hint">' + (cmd.maxMinutes ? '⏱️ 금방 돼요. ' : '') + (cmd.taste ? TASTE_WORD[cmd.taste] + ' 요리예요. ' : '') + (cmd.without ? esc(cmd.without) + C.josa(cmd.without, '이', '가') + ' 안 들어가요. ' : '') + (isFav(m.recipe.name) ? '♥ 즐겨찾는 요리예요. ' : '') + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
+          '<p class="hint">' + (cmd.maxMinutes ? '⏱️ 금방 돼요. ' : '') + (cmd.taste ? TASTE_WORD[cmd.taste] + ' 요리예요. ' : '') + (cmd.without ? esc([].concat(cmd.without).join(', ')) + C.josa([].concat(cmd.without).slice(-1)[0], '이', '가') + ' 안 들어가요. ' : '') + (isFav(m.recipe.name) ? '♥ 즐겨찾는 요리예요. ' : '') + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
           { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') });
         return true;
@@ -5020,7 +5026,22 @@
         ACTIONS['plan-days']({ dataset: { value: String(cmd.days || 7) } });
         showToast('📅 식단을 ' + (cmd.days || 7) + '일치로 바꿨어요.');
         return true;
-      case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make']({ taste: cmd.taste || null }); return true;
+      case 'plan-make': closeSheet(true); setView('plan'); ACTIONS['plan-make']({ taste: cmd.taste || null, without: cmd.without || null }); return true;
+      case 'plan-without': {
+        var pwP = activePlan(), pwW = cmd.without.join(', '), pwJ = C.josa(cmd.without[cmd.without.length - 1], '이', '가');
+        if (!pwP) { voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
+        var pwHit = pwP.days.filter(function (d) { var r = !d.done && d.date >= today && d.recipeId && findRecipe(d.recipeId); return r && hasAny(r, cmd.without); });
+        if (!pwHit.length) { voiceSay('answer', '식단에 ' + esc(pwW) + pwJ + ' 들어간 요리가 없어요.'); return true; }
+        ui.planWithout = (ui.planWithout || []).concat(cmd.without);
+        closeSheet(true); setView('plan');
+        var pwT = { msg: '' };
+        commit(function () {
+          var empty = 0;
+          pwHit.forEach(function (d) { d.recipeId = refillDay(pwP.days.indexOf(d), [d.recipeId]); d.locked = false; if (!d.recipeId) empty++; });
+          pwT.msg = '식단에서 ' + pwW + pwJ + ' 들어간 ' + pwHit.length + '끼를 ' + (empty ? (empty === pwHit.length ? '비웠어요.' : '바꿨어요. ' + empty + '끼는 비워 뒀어요.') : '다른 요리로 바꿨어요.');
+        }, pwT);
+        return true;
+      }
       case 'plan-shop': {
         if (!activePlan()) {
           voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']], say: '아직 식단이 없어요. 식단 짜줘 라고 말해 보세요.' });
@@ -6231,7 +6252,9 @@
       var had = !!activePlan();
       var taste = el && el.taste ? el.taste : null;
       var TW = { spicy: '매콤한', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
-      commit(function () { generatePlan(true, taste); }, { msg: (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') });
+      ui.planWithout = (el && el.without) || [];
+      var wo = ui.planWithout.length ? ui.planWithout.join(', ') + C.josa(ui.planWithout[ui.planWithout.length - 1], '을', '를') + ' 빼고 ' : '';
+      commit(function () { generatePlan(true, taste); }, { msg: wo + (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') });
     },
     'plan-swap': function (el) {
       var i = Number(el.dataset.index);

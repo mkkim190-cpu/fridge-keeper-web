@@ -1484,7 +1484,7 @@
     return skip.length ? { recipe: rs[0], skip: skip } : null;
   }
 
-  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+  function parseVoiceCommand(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -1503,6 +1503,66 @@
     var bought = /(샀|사\s*왔|사\s*옴|구매|주문|장\s*봤|배송|택배)/.test(t), made = MADE.test(t);
     var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (COOKED.test(n) || (COOKED_IF_HOME.test(n) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
     return { name: name, dish: dish };
+  }
+
+  /** '두부랑 우유' → ['두부','우유']. 하나라도 재료 이름이 아니면 null */
+  function foodList(text, ctx) {
+    var known = {};
+    (ctx.presets || []).forEach(function (p) { [p.name].concat(p.aliases || []).forEach(function (k) { known[normalize(k)] = 1; }); });
+    (ctx.items || []).forEach(function (it) { known[normalize(it.name)] = 1; });
+    ['고기', '육류', '생선', '해산물', '밀가루', '유제품', '견과류', '콩'].forEach(function (k) { known[k] = 1; });
+    var out = [], ok = true;
+    String(text || '').trim().split(/\s*,\s*|\s+/).filter(Boolean).forEach(function (w) {
+      if (/^(하고|랑|이랑|와|과|그리고)$/.test(w)) return;
+      if (known[normalize(w)]) { out.push(w); return; }
+      // '두부랑우유' → 두부, 우유 / '두부랑' → 두부
+      var m = /^(.+?)(?:이랑|랑|하고|와|과)(.*)$/.exec(w), one = w.replace(/(은|는|이|가|을|를|도)$/, '');
+      if (m && known[normalize(m[1])] && (!m[2] || known[normalize(m[2])])) { out.push(m[1]); if (m[2]) out.push(m[2]); return; }
+      if (known[normalize(one)]) { out.push(one); return; }
+      ok = false;
+    });
+    return ok && out.length ? out.filter(function (n, i) { return out.indexOf(n) === i; }) : null;
+  }
+
+  /** '두부 빼고 식단 짜 줘'·'오늘 저녁 두부 빼고 추천해 줘'·'식단에서 두부 빼 줘'. 냉장고의 두부를 지우라는 말이 아니에요. */
+  function withoutAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~?,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var WHEN = '(?:(?:오늘|내일|이번|다음|한|일)\\s*(?:주일|주간|주)?|일주일|\\d+일치?|(?:아침|점심|저녁)(?:은|으로|에)?|식단|메뉴)\\s+';
+    var from = /^(?:이번\s*주\s*|다음\s*주\s*)?(?:식단|메뉴)\s*(?:에서|에)\s+(.+?)\s*(?:들어간\s*(?:거|것|요리|메뉴)(?:는|은|를|을)?\s*)?(?:좀\s*)?(?:다\s*)?(?:빼|없애|지워|제외해)\s*(?:줘|주세요|라|요)?$/.exec(t);
+    if (from) { var fn = foodList(from[1], ctx); return fn ? { intent: 'plan-without', without: fn, text: raw } : null; }
+    var m = new RegExp('^(?:' + WHEN + ')*(.+?)\\s*(?:빼고|뺀\\s*걸로|없이|말고|제외하고|안\\s*들어(?:간|가는)\\s*(?:걸로|거로|것으로|요리로|메뉴로|요리만|걸로만))\\s+(.+)$').exec(t);
+    if (!m) return null;
+    var names = foodList(m[1], ctx);
+    if (!names) return null;
+    var rest = m[2];
+    // '두부 빼고 다 사야 해': 무엇을 사야 하는지 알 수 없어요. 냉장고에서 두부를 빼면 안 돼요.
+    if (/^(?:다|전부|모두|나머지(?:는|만)?(?:\s*다)?)\s*(?:사야|사\s*와야|담아|장보기)/.test(rest)) return { intent: 'chat', kind: 'which', example: '계란이랑 우유 사야 해', text: raw };
+    if (/(식단|메뉴)/.test(rest) && /(짜|만들|세워|추천)/.test(rest) || (/식단/.test(t) && /^(다시\s*)?(좀\s*)?(짜|만들|세워)/.test(rest))) {
+      var taste = /매운|매콤|얼큰/.test(rest) && !/안\s*매운/.test(rest) ? 'spicy' : null;
+      return { intent: 'plan-make', without: names, taste: taste, text: raw };
+    }
+    if (/^(?:다른\s*(?:거|것|걸|요리|메뉴)(?:로)?\s*)?(?:좀\s*)?(?:(?:요리|메뉴|반찬|저녁|점심|아침)(?:를|을)?\s*)?(?:좀\s*)?추천/.test(rest)) return { intent: 'recommend', names: [], without: names.length === 1 ? names[0] : names, text: raw };
+    return null;
+  }
+
+  /** '김치찌개에 넣을 거 사야 해' → 그 요리의 없는 재료 담기, '찌개에 넣을 두부 사야 해' → 두부 담기 */
+  function purposeAsk(text, ctx) {
+    var raw = String(text || '').trim();
+    var t = raw.replace(/\s+/g, ' ').replace(/[\s.!~,]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var m = /^([가-힣]{1,10}?)(?:에|에다|을|를)?\s*(?:들어갈|넣을|끓일|만들|부칠|볶을|구울|해\s*먹을|먹을|마실|쓸)\s+(.+)$/.exec(t);
+    if (!m || !/(사야|사\s*둬야|사\s*놔야|살\s*거|장보기|장바구니|담아)/.test(m[2])) return null;
+    var dish = normalize(m[1]), rs = (ctx.recipes || []);
+    var rec = rs.filter(function (q) { return normalize(q.name) === dish; })[0];
+    if (!rec && dish.length >= 2) { var near = rs.filter(function (q) { return normalize(q.name).indexOf(dish) === 0; }); if (near.length === 1) rec = near[0]; }
+    if (/^(?:거|것|걸|재료)(?:들)?(?:을|를|은|는|도)?\s*(?:좀\s*|다\s*)?(?:뭐\s*)?(?:사야|사\s*둬야|사\s*놔야|살\s*거|장보기|장바구니|담아)/.test(m[2])) {
+      if (!rec) return null;
+      return { intent: /뭐\s*사야|\?$/.test(m[2]) ? 'recipe-can' : 'recipe-shop', recipeId: rec.id, name: rec.name, text: raw };
+    }
+    if (!rec && !/(국|탕|찌개|전골|찜|조림|볶음|무침|구이|전|샐러드|파스타|카레|김밥|볶음밥|비빔밥|반찬|도시락|안주|간식|이유식|라면|국수|떡볶이)$/.test(dish) &&
+      !/^(오늘|내일|모레|주말|이번주|다음주|아침|점심|저녁|밤|애들?|아이들?|아기|아이가|애가|아기가|남편|아내|신랑|엄마|아빠|손님|강아지|내가|나)(에|이|가)?$/.test(dish)) return null;
+    var again = parseVoiceRaw(m[2], ctx);
+    return again && again.intent === 'shop-add' ? Object.assign(again, { text: raw }) : null;
   }
 
   /** 보관 기한을 찾을 때 쓰는 재료 정보. 조리한 음식이면 재료(계란·카레가루)가 아니라 음식 기한(냉장 3일)을 줘요. */
@@ -3134,7 +3194,7 @@
 
   function splitVoice(text, ctx) {
     var t = hangulDates(String(text || '').trim());
-    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {})) return [t];
+    if (avoidAsk(t, ctx || {}) || hideAsk(t, ctx || {}) || withoutAsk(t, ctx || {}) || purposeAsk(t, ctx || {})) return [t];
     t = untangle(t, ctx);
     if (/\n/.test(t)) return t.split('\n');
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
