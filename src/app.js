@@ -1175,6 +1175,8 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⚖️', title: '말한 양 그대로 적어요', text: '"돼지고기 1.5킬로 샀어"는 1.5kg, "새우 스무 마리 샀어"는 20마리로 적고, 얼마나 어디에 넣었는지 알려 줘요', action: 'voice-open' },
+    { emoji: '🛒', title: '장보기는 이름만 눌러도 체크', text: '작은 네모 칸을 안 눌러도 돼요. "장보기 두 번째 거 샀어", "두부 빼고 다 얼려 줘"라고 말해도 돼요', view: 'shopping' },
     { emoji: '↩️', title: '잘못 말했으면 다시 말하면 돼요', text: '"두부 먹었어" 다음에 "두부 말고 우유였어", "먹은 거 아니고 버렸어", "두 개 아니고 세 개야"라고 하면 고쳐 적어요', action: 'voice-open' },
     { emoji: '🍲', title: '요리에 쓴 만큼만 줄여요', text: '"두부랑 대파로 찌개 끓였어"는 하나씩, "김치찌개에 두부 빼고 끓였어"는 두부를 남겨 둬요. "고기 없는 요리"도 물어보세요', action: 'voice-open' },
     { emoji: '📅', title: '기한·끼니를 여러 개 한 번에', text: '"우유는 1월 5일까지고 두부는 내일까지야", "내일 아침은 계란찜 점심은 비빔밥"처럼 이어 말해도 각각 적어요', action: 'voice-open' },
@@ -3176,7 +3178,7 @@
     html += '<details class="more-settings"' + (s && s.moreOpen ? ' open' : '') + '><summary>더 보기 · 음성, 책갈피, 백업, 처음부터</summary>';
     var vd = voiceData();
     var vok = vd.log.filter(function (x) { return x.ok; }).length;
-    html += '<section class="setting"><h3 class="row-tip">🎙️ 말로 하기 기록' + infoTip('알아들은 말과 못 알아들은 말을 이 기기에만 최근 100개까지 남겨요. 복사해서 보내 주면 더 잘 알아듣게 고쳐요.') + '</h3>' +
+    html += '<section class="setting setting-log"><h3 class="row-tip">🎙️ 말로 하기 기록' + infoTip('알아들은 말과 못 알아들은 말을 이 기기에만 최근 100개까지 남겨요. 복사해서 보내 주면 더 잘 알아듣게 고쳐요.') + '</h3>' +
       '<p class="hint">최근 ' + vd.log.length + '번 중 ' + vok + '번 알아들었어요 · 가르친 말 ' + Object.keys(vd.learned).length + '개</p>' +
       '<div class="row-wrap"><button class="btn btn-sm" data-action="voice-copy-log"' + (vd.log.length ? '' : ' disabled') + '>기록 복사</button>' +
       '<button class="btn btn-sm btn-ghost" data-action="voice-forget"' + (vd.log.length || Object.keys(vd.learned).length ? '' : ' disabled') + '>지우기</button></div></section>';

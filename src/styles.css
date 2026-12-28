@@ -1693,3 +1693,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .recipe details > summary, .day details > summary, details.medals > summary { padding-block: 10px; margin-block: -10px; }
 .brand-date { white-space: nowrap; }
 @media (max-width: 359px) { .topbar-inner { gap: 4px; } .brand { gap: 8px; } }
+.step { min-height: 40px; }
+.sheet .btn-sm { min-height: 36px; }
+.sheet details > summary { padding-block: 8px; }
+.link-btn, .sheet .hint a { position: relative; }
+.link-btn::after, .sheet .hint a::after { content: ''; position: absolute; inset: -9px -3px; }
+/* 말로 하기 기록: 제목은 한 줄, 그 아래 설명과 버튼 */
+.setting-log { flex-wrap: wrap; row-gap: 8px; }
+.setting-log > h3 { flex: 1 0 100%; }
+.setting-log > div, .setting-log > p { flex: 1 1 100%; }
+.more-settings > .setting { margin-bottom: 14px; }
