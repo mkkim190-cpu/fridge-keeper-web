@@ -1236,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🌅', title: '새해·명절 음식 챙기기', text: '떡국, 삼계탕, 팥죽처럼 그날 먹는 음식을 며칠 전에 알려 주고 재료도 담아 드려요', view: 'fridge' },
     { emoji: '➕', title: '재료 넣기 버튼이 가운데로', text: '이제 재료 줄의 버림·다 먹음 버튼을 가리지 않아요', view: 'fridge' },
     { emoji: '🎁', title: '올해 돌아보기', text: '많이 해 먹은 요리와 다 먹은 재료, 나는 어떤 냉장고지기였는지 기록 탭에서 보세요', view: 'stats' },
     { emoji: '📅', title: '원하는 끼니만 식단 짜기', text: '"내일 저녁만 짜줘", "주말 식단 짜줘"처럼 말하면 그 끼니만 채워요', view: 'plan' },
@@ -1503,7 +1504,7 @@
     html += renderNewsBanner();
     html += renderLongExpiry();
     html += renderLowStock();
-    html += todaysPick();
+    html += festiveCard() + todaysPick();
 
     // 처음(재료 없음)에만 큰 카드로, 그 뒤엔 검색줄 옆 작은 버튼으로 둬요.
     if (!items.length) {
@@ -1621,6 +1622,46 @@
     }
     if (sum.expired) return { title: '기한 지난 재료가<br><em>' + sum.expired + '개</em> 있어요', sub: '아래에서 확인하고 정리해 주세요.' };
     return { title: '모두<br><em>싱싱해요</em>', sub: '급하게 먹을 재료가 없어요.' };
+  }
+
+  /* ---------- 새해·명절 음식 ---------- */
+
+  var FESTIVE_KEY = 'fridge-keeper/festive'; // 닫은 카드의 날짜
+  function festiveDishes(f) {
+    return f.dishes.map(function (n) {
+      var r = D.RECIPES.filter(function (x) { return x.name === n; })[0];
+      return r || findRecipe('dish:' + n);
+    }).filter(function (r) { return r && !isHidden(r.name) && C.filterAvoided([r], state.settings.avoid, D.SYNONYMS).length; });
+  }
+  function festiveLeft(f) { return f.left === 0 ? '오늘은 ' + f.name + '!' : f.left === 1 ? '내일은 ' + f.name : f.name + '까지 ' + f.left + '일'; }
+  function festiveCard() {
+    var f = C.festiveNext(today)[0];
+    if (!f || f.left > f.early) return '';
+    try { if (localStorage.getItem(FESTIVE_KEY) === f.date) return ''; } catch (e) { /* 무시 */ }
+    var d = festiveDishes(f)[0];
+    if (!d) return '';
+    return '<div class="festive"><button type="button" class="festive-main" data-action="festive-open" data-value="' + f.key + '"><span class="year-emoji" aria-hidden="true">' + f.emoji + '</span><span><strong>' + esc(festiveLeft(f)) + '</strong><span class="hint">' + esc(d.name) + ' 어때요?</span></span></button>' +
+      '<button type="button" class="icon-btn" data-action="festive-hide" data-value="' + f.date + '" aria-label="' + esc(f.name) + ' 안내 닫기">' + icon('close') + '</button></div>';
+  }
+  function openFestive(key) {
+    ui.sheet = { type: 'festive', key: key, returnFocus: document.activeElement };
+    renderSheet();
+  }
+  function festiveMiss(r) {
+    var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
+    return buyNames(m ? m.missing : r.ingredients);
+  }
+  function renderFestiveSheet() {
+    var f = C.festiveNext(today, ui.sheet.key), dishes = f ? festiveDishes(f) : [];
+    var day = f ? C.formatShortDate(f.date) : '';
+    var body = '<p class="hint row-tip">' + esc(day) + (f && f.left ? ', ' + f.left + '일 남았어요' : ', 오늘이에요') + infoTip('없는 재료를 장보기에 담거나, 그날 식단에 넣을 수 있어요. 양념은 빼고 보여 줘요.', '명절 음식 안내') + '</p><ul class="festive-list">' + dishes.map(function (r) {
+      var miss = festiveMiss(r), buy = miss.filter(function (n) { return !inShoppingList(n); });
+      var planned = activePlan() && state.plan.days.some(function (d) { return d.date === f.date && (d.recipeId === r.id || d.label === r.name); });
+      return '<li><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><div><strong>' + esc(r.name) + '</strong><p class="hint">' + (!miss.length ? '재료가 다 있어요' : esc(miss.join(', ')) + (buy.length ? ' 없어요' : ' 장보기에 있어요')) + '</p>' +
+        '<div class="row-wrap">' + (buy.length ? '<button class="btn btn-sm btn-primary" data-action="festive-buy" data-key="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 재료 ' + buy.length + '개 장보기에 담기">' + buy.length + '개 담기</button>' : '') +
+        (planned ? '<span class="hint festive-in">📅 식단에 있어요</span>' : '<button class="btn btn-sm" data-action="festive-plan" data-key="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 식단에 넣기">식단에 넣기</button>') + '</div></div></li>';
+    }).join('') + '</ul>';
+    return sheetFrame((f ? f.emoji + ' ' + esc(f.name) + ' 음식' : '명절 음식'), body, '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
 
   /** 기한이 가까운 재료를 가장 많이 쓰는 요리 하나 */
@@ -5727,6 +5768,17 @@
         commit(function () { state.plan = exPlan; }, { msg: exEmpty ? '➡️ ' + exWord(cmd.from.day, exA) + ' 메뉴를 ' + exWord(cmd.to.day, exB) + C.josa(exWord(cmd.to.day, exB), '으로', '로') + ' 옮겼어요.' : '🔁 ' + exWord(cmd.from.day, exA) + C.josa(exWord(cmd.from.day, exA), '과', '와') + ' ' + exWord(cmd.to.day, exB) + ' 메뉴를 바꿨어요.' });
         return true;
       }
+      case 'festive': {
+        var fvF = C.festiveNext(today, cmd.key);
+        if (!fvF) { voiceSay('unknown', '그날은 아직 몰라요.'); return false; }
+        if (cmd.when) {
+          var fvS = (cmd.key === 'bok' ? '가까운 복날은 ' + fvF.name + ', ' : fvF.name + C.josa(fvF.name, '은', '는') + ' ') + formatDate(fvF.date) + '이에요. ' + (fvF.left ? fvF.left + '일 남았어요.' : '바로 오늘이에요!');
+          voiceSay('answer', fvF.emoji + ' ' + esc(fvS), { say: fvS, buttons: [['festive-open', fvF.dishes[0] + ' 준비하기', fvF.key]] });
+          return true;
+        }
+        closeSheet(true); openFestive(fvF.key);
+        return true;
+      }
       case 'year-review': {
         closeSheet(true); setView('stats');
         openYear(Number(today.slice(0, 4)) - (cmd.last ? 1 : 0));
@@ -6583,7 +6635,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -6681,10 +6733,11 @@
 
     $('today-label').textContent = formatDate(today) + ' · 오늘';
     view.innerHTML = airy(saveBanner() + RENDERERS[ui.view]());
-    sizeFab();
     $('fab').hidden = ui.view !== 'fridge' || !fridgeItems().length;
     renderTabs();
     updateBell();
+    // 화면을 새로 그린 뒤의 길이로 다시 재요(처음 열 때 큰 버튼이 목록을 덮고 남지 않게).
+    if (window.requestAnimationFrame) requestAnimationFrame(sizeFab); else sizeFab();
 
     if (focusId) {
       var el = $(focusId);
@@ -7081,6 +7134,29 @@
     'shop-stock': function (el) {
       var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
+    },
+    'festive-open': function (el) { openFestive(el.dataset.value); },
+    'festive-hide': function (el) {
+      try { localStorage.setItem(FESTIVE_KEY, el.dataset.value); } catch (e) { /* 무시 */ }
+      render();
+    },
+    'festive-buy': function (el) {
+      var r = findRecipe(el.dataset.key), buy = r ? festiveMiss(r).filter(function (n) { return !inShoppingList(n); }) : [];
+      if (!buy.length) return;
+      commit(function () { buy.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() }); }); },
+        { msg: '🛒 장보기에 ' + buy.join(', ') + C.josa(buy[buy.length - 1], '을', '를') + ' 담았어요.' });
+      renderSheet();
+    },
+    'festive-plan': function (el) {
+      var f = C.festiveNext(today, ui.sheet.key), r = findRecipe(el.dataset.key);
+      if (!f || !r) return;
+      // 그날 빈 끼니부터 채우고, 다 찼으면 마지막 끼니를 바꿔요.
+      var on = activePlan() ? state.plan.days : [], used = function (m) { return on.filter(function (d) { return d.date === f.date && (d.meal || 'dinner') === m && (d.recipeId || d.label || d.done); })[0]; };
+      var ms = planMealsSetting(), meal = ms.filter(function (m) { return !used(m); })[0] || ms[ms.length - 1], was = used(meal);
+      var np = C.planPut(state.plan, today, f.date, meal, /^dish:/.test(r.id) ? { recipeId: null, label: r.name } : { recipeId: r.id });
+      if (!np) { showToast('이미 먹었다고 기록한 끼니예요.'); return; }
+      commit(function () { state.plan = np; }, { msg: '📅 ' + C.formatShortDate(f.date) + ' ' + C.MEAL_LABEL[meal] + (was ? ' 메뉴를 ' + r.name + C.josa(r.name, '으로', '로') + ' 바꿨어요.' : '에 ' + r.name + C.josa(r.name, '을', '를') + ' 넣었어요.') });
+      renderSheet();
     },
     'year-open': function (el) { openYear(Number(el.dataset.value)); },
     'broad-open': function (el) {
@@ -7658,7 +7734,8 @@
       lastY = y;
     }, { passive: true });
   })();
-  window.addEventListener('resize', function () { if (tipOpen) hideTip(); });
+  window.addEventListener('resize', function () { if (tipOpen) hideTip(); sizeFab(); });
+  window.addEventListener('load', sizeFab);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && scan) { e.preventDefault(); stopScan(); return; }
     if (e.key === 'Escape' && tipOpen) { e.preventDefault(); hideTip(); return; }

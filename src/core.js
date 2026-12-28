@@ -1948,6 +1948,49 @@
   var SEOLLAL = ['2026-02-17', '2027-02-07', '2028-01-27', '2029-02-13', '2030-02-03', '2031-01-23', '2032-02-11', '2033-01-31', '2034-02-19', '2035-02-08'];
   var CHUSEOK = ['2026-09-25', '2027-09-15', '2028-10-03', '2029-09-22', '2030-09-12', '2031-10-01', '2032-09-19', '2033-09-08', '2034-09-27', '2035-09-16'];
 
+  /** 명절·절기와 그날 먹는 음식. 그 해의 날짜로 돌려줘요(날짜순) */
+  function festiveYear(year) {
+    var y = String(year), day = 86400000, iso = function (t) { return new Date(t).toISOString().slice(0, 10); };
+    var out = [], put = function (key, name, emoji, date, dishes, early) { if (date) out.push({ key: key, name: name, emoji: emoji, date: date, dishes: dishes, early: early }); };
+    var of = function (list) { return list.filter(function (d) { return d.slice(0, 4) === y; })[0]; };
+    var sl = of(SEOLLAL), cs = of(CHUSEOK);
+    put('newyear', '새해 첫날', '🌅', y + '-01-01', ['떡국', '만둣국'], 4);
+    put('seollal', '설날', '🧧', sl, ['떡국', '잡채', '동그랑땡', '갈비찜'], 5);
+    // 정월대보름은 설날부터 보름째 날이에요.
+    put('fullmoon', '정월대보름', '🌕', sl && iso(Date.parse(sl) + 14 * day), ['시금치나물', '콩나물무침', '무생채'], 3);
+    // 복날: 하지 뒤 세 번째·네 번째 경일, 입추 뒤 첫 경일(경일은 열흘마다 와요)
+    var gyeong = function (t) { return (((t - Date.UTC(2024, 6, 15)) / day) % 10 + 10) % 10 === 0; };
+    var next = function (t) { while (!gyeong(t)) t += day; return t; };
+    var first = next(Date.UTC(Number(year), 5, 21)) + 20 * day, bok = ['삼계탕', '닭볶음탕', '수박화채'];
+    put('bok1', '초복', '🐔', iso(first), bok, 2);
+    put('bok2', '중복', '🐔', iso(first + 10 * day), bok, 2);
+    put('bok3', '말복', '🐔', iso(next(Date.UTC(Number(year), 7, 7))), bok, 2);
+    put('chuseok', '추석', '🌾', cs, ['잡채', '애호박전', '동그랑땡', '갈비찜'], 5);
+    // 동지: 2028년부터는 4로 나눈 나머지가 0·1인 해에 21일
+    put('dongji', '동지', '🌙', y + '-12-' + (Number(year) >= 2028 && Number(year) % 4 < 2 ? '21' : '22'), ['팥죽'], 3);
+    put('xmas', '크리스마스', '🎄', y + '-12-25', ['스테이크', '크림파스타', '밀푀유나베'], 3);
+    return out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  }
+  /** 오늘부터 다가오는 날들. key를 주면 그날 하나만('bok'은 세 복날 중 가까운 것) */
+  function festiveNext(today, key) {
+    var y = Number(today.slice(0, 4));
+    var list = festiveYear(y).concat(festiveYear(y + 1)).filter(function (f) { return f.date >= today && (!key || f.key === key || (key === 'bok' && /^bok/.test(f.key))); })
+      .map(function (f) { return Object.assign({ left: daysBetween(today, f.date) }, f); });
+    return key ? list[0] || null : list;
+  }
+  var FESTIVE_WORD = { '새해 첫날': 'newyear', '새해': 'newyear', '신정': 'newyear', '설날': 'seollal', '설': 'seollal', '구정': 'seollal', '정월대보름': 'fullmoon', '정월 대보름': 'fullmoon', '대보름': 'fullmoon', '초복': 'bok1', '중복': 'bok2', '말복': 'bok3', '복날': 'bok', '추석': 'chuseok', '한가위': 'chuseok', '동지': 'dongji', '크리스마스': 'xmas', '성탄절': 'xmas' };
+  /** '설날에 뭐 해 먹지'·'추석 음식 재료 사야 돼'·'복날 언제야' */
+  function festiveSay(text, ctx) {
+    var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m;
+    if (!isISODate(ctx.today) || t.length > 40) return null;
+    m = /^(새해 첫날|새해|신정|설날|설|구정|정월 ?대보름|대보름|초복|중복|말복|복날|추석|한가위|동지|크리스마스|성탄절)(?:에|에는|엔|은|이|날|날에)? ?(.+)$/.exec(t);
+    var key = m && FESTIVE_WORD[m[1]];
+    if (!key) return null;
+    var when = /^(?:은 |이 )?(?:언제(?:야|지|예요|더라|니)?|며칠(?:이야|이지|남았어| 남았어)?|몇 ?일(?:이야| ?남았어)|얼마나 남았어|몇 월 며칠이야)$/.test(m[2]);
+    if (when || /^(?:뭐|뭘) ?(?:해 ?)?(?:먹(?:지|을까|어|어야 ?(?:돼|해)|는 ?날이야)|하지|할까|만들지|만들까)$|^(?:음식|요리)(?:은|는|으로|을)? ?(?:뭐(?: ?(?:해|하지|할까|있어|야|먹어|해 ?먹지|만들지))?|추천(?:해 ?줘)?|준비(?:하자|해야 ?(?:돼|해))?|알려 ?줘|재료 ?(?:사야 ?(?:돼|해)|담아 ?줘|뭐 ?사야 ?(?:돼|해)|알려 ?줘))$|^(?:준비|상차림)(?:하자|해야 ?(?:돼|해)| 도와줘)?$/.test(m[2])) return { intent: 'festive', key: key, when: when, text: raw };
+    return null;
+  }
+
   /**
    * 요리에 쓴 재료를 새로 넣거나 전부 지우지 않게. 상관없는 말이면 null
    * '양파 하나 넣고 볶음밥 했어'·'계란말이 계란 3개로 했어' → 쓴 만큼 빼기 / '라면에 계란 넣어 먹었어'·'라면 끓였어' → 한 번 쓸 만큼만 / '식당에서 된장찌개 먹었어' → 외식
@@ -3096,6 +3139,8 @@
   }
 
   function homeSay(text, ctx) {
+    var fest = !ctx.noHome && festiveSay(text, ctx);
+    if (fest) return fest;
     var kitchen = !ctx.noHome && kitchenSay(text, ctx);
     if (kitchen) return kitchen;
     var slots = !ctx.noHome && slotSay(text, ctx);
@@ -5066,7 +5111,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -7064,6 +7109,8 @@
     reminderPlan: reminderPlan,
     monthlyStats: monthlyStats,
     yearReview: yearReview,
+    festiveYear: festiveYear,
+    festiveNext: festiveNext,
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
     dishEmoji: dishEmoji,

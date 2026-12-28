@@ -1829,3 +1829,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 넣기 버튼은 가운데에: 재료 줄의 이름과 남은 날 사이 빈 곳이라 '버림'·'다 먹음' 버튼을 가리지 않아요 */
 .fab { left: 0; right: 0; width: fit-content; margin-inline: auto; }
 .fab.fab-mini { padding: 13px; }
+
+/* 새해·명절 음식 */
+.festive { display: flex; align-items: center; border-radius: 20px; background: linear-gradient(120deg, var(--warn-soft), var(--surface) 75%); }
+.festive-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px 4px 14px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.festive-main > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.festive-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.festive-list li { display: flex; gap: 12px; padding: 14px; border-radius: 16px; background: var(--surface-2); }
+.festive-list li > div { flex: 1; min-width: 0; }
+.festive-list p { margin: 2px 0 10px; }
+.festive-list .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.festive-list .btn:not(.btn-primary) { background: var(--surface); }
