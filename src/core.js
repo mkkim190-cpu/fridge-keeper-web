@@ -1593,6 +1593,35 @@
   }
 
   /**
+   * 한 재료에 여러 일을 말하면 재료 이름을 채워 나눠요. 상관없으면 받은 그대로
+   * '우유 두 개 샀는데 하나는 마셨어' → '우유 두 개 샀고 우유 하나 마셨어' / '돼지고기 반은 먹고 반은 얼렸어' → '돼지고기 반 먹고 나머지는 얼렸어'
+   */
+  function multiSay(text, ctx) {
+    if (!ctx.presets) return text;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (t.length > 60 || /[?？]$/.test(t)) return text;
+    var food = function (w) { return foodPreset(w, ctx.presets) ? w : (w = w.replace(/(?:을|를|은|는|이|가)$/, '')) && foodPreset(w, ctx.presets) ? w : null; };
+    var stock = function (w) { return (ctx.items || []).some(function (it) { return canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms); }); };
+    var N = '((?:[0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|판|줄)|하나|둘|셋|넷)', E = '(?:어|어요|다|음)$', f;
+    if ((m = /^(\S+) (?:절)?반(?:은|만)? (먹|마시|버리|쓰|얼리)고 (?:나머지 |남은 )?(?:절)?반은 (.*?)(먹었|마셨|버렸|썼|얼렸|얼려 ?놨|얼려 ?뒀)(어|어요|다|음)$/.exec(t)) && (f = food(m[1]))) return f + ' 반 ' + m[2] + '고 나머지는 ' + m[3] + m[4] + m[5];
+    if ((m = new RegExp('^(\\S+) ' + N + ' (?:샀는데|사 ?왔는데|사서|샀더니) (?:그중에 |그 ?중 )?' + N + '(?:은|는|가|이)? (?:벌써 |바로 )?(먹었|마셨|버렸|썩었|상했|깨졌|깨트렸|깨뜨렸)' + E).exec(t)) && (f = food(m[1])) ) {
+      // 전부터 있던 것 말고 산 것에서 빼고, 남은 만큼만 넣어요.
+      var KN = { '하나': 1, '둘': 2, '셋': 3, '넷': 4, '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+      var cnt = function (w) { var x = /^([0-9]+|하나|둘|셋|넷|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(.*)$/.exec(w); return { n: KN[x[1]] || Number(x[1]), u: x[2] || '개' }; };
+      var bought = cnt(m[2]), used = cnt(m[3]);
+      if (bought.n > used.n && (used.u === bought.u || used.u === '개')) return f + ' ' + (bought.n - used.n) + bought.u + ' 샀어';
+    }
+    if ((m = new RegExp('^(\\S+) (?:(다) )?(버리고|버려서|먹고|마시고|먹어서|마셔서|떨어져서|상해서 버리고) (?:새로 |다시 |또 )*' + N + ' (?:새로 |더 )?(?:샀|사 ?왔)' + E).exec(t)) && (f = food(m[1]))) return (stock(f) ? f + (/버/.test(m[3]) ? ' 버리고 ' : ' 다 먹고 ') : '') + f + ' ' + m[4] + ' 샀어';
+    if ((m = /^(\S+) 다 (?:떨어져서|먹어서|마셔서) (?:새로 |또 |다시 )?(?:샀|사 ?왔)(?:어|어요|다|음)$/.exec(t)) && (f = food(m[1]))) return (stock(f) ? f + ' 다 먹고 ' : '') + f + ' 샀어';
+    if ((m = /^(\S+) 사고 (\S+) (안|못) 샀(?:어|어요|다|음)$/.exec(t)) && food(m[1]) && food(m[2])) return food(m[1]) + ' 샀고 ' + m[2] + ' ' + m[3] + ' 샀어';
+    if ((m = /^(\S+) (?:있고|있는데|있으니까?|있어서) (\S+?)(?:만|이|가|은|는)? (?:없(?:어|어요|네|다)|사면 (?:돼|되겠다|되겠어)|사야 ?(?:돼|해|겠다))$/.exec(t)) && food(m[1]) && food(m[2])) return food(m[2]) + ' 사야 돼';
+    if ((m = new RegExp('^(\\S+) (?:삶아서|구워서|쪄서|까서|부쳐서|데쳐서|깎아서) ' + N + '(?:은|는)? (먹|버리)고 (?:' + N + '|나머지|남은 (?:거|것))(?:은|는)? (?:다시 )?(?:냉장고|냉장실)에 (?:넣었|넣어 ?놨|넣어 ?뒀)' + E).exec(t)) && (f = food(m[1]))) return f + ' ' + m[2] + ' ' + (m[3] === '먹' ? '먹었어' : '버렸어');
+    if ((m = /^(\S+) (?:조금 )?(먹|마시)고 남은 (?:거|것|건)(?:은|는)? (?:다시 )?(?:냉장고|냉장실)에 (?:다시 )?(?:넣었|넣어 ?놨|넣어 ?뒀)(?:어|어요|다|음)$/.exec(t)) && (f = food(m[1])) && stock(f)) return f + ' 조금 ' + (m[2] === '먹' ? '먹었어' : '마셨어');
+    if ((m = /^(\S+)(은|는) (냉장|냉동)(?:고|실)?(?:에|으로|로)?(?: 넣고)? (\S+)(은|는) (냉장|냉동)(?:고|실)?(?:에|으로|로)?(?: (?:넣어 ?줘|넣었어|넣어))?$/.exec(t)) && food(m[1]) && food(m[4]) && m[3] !== m[6]) return food(m[1]) + ' ' + m[3] + '실에 넣고 ' + food(m[4]) + ' ' + m[6] + '실에 넣었어';
+    return text;
+  }
+
+  /**
    * 고쳐 말하기: '두부 버렸다고 한 거 취소' → 되돌리기 / '두부 아니고 순두부야' → 이름 바꾸기 / '대파를 쪽파로 바꿔 줘' → 장보기에 있으면 바꿔 담기
    */
   function fixSay(text, ctx) {
@@ -3979,6 +4008,7 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
+    text = multiSay(text, ctx || {});
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
