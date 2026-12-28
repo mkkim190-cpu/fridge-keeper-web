@@ -460,6 +460,7 @@
     if (!cloud.client) return;
     cloud.client.auth.signOut().then(function () {
       keySet(SYNC_USER_KEY, null);
+      keySet(SYNC_BASE_KEY, null);
       cloud.user = null;
       refreshAccount();
       showToast('로그아웃했어요. 이 기기의 냉장고는 그대로 남아 있어요.');
@@ -593,8 +594,17 @@
     else { row.user_id = cloud.user.id; q = cloud.client.from('fridge_state').upsert(row); }
     return q.then(function (r) {
       if (r.error) throw r.error;
-      cloud.remoteAt = state.savedAt;
+      cloud.remoteAt = row.saved_at;
+      body.savedAt = row.saved_at; // 올리는 사이 또 바뀌었어도 '맞춘 모습'은 올린 그대로예요
+      saveBase(body);
     });
+  }
+
+  // 마지막으로 서버와 맞춘 모습. 끊긴 동안 두 기기가 다 바뀌었을 때 덮어쓰지 않고 합치는 데 써요.
+  var SYNC_BASE_KEY = 'fridge-keeper/sync-base';
+  function saveBase(st) { keySet(SYNC_BASE_KEY, JSON.stringify({ key: syncKey(), base: C.syncBase(st) })); }
+  function loadBase() {
+    try { var b = JSON.parse(keyGet(SYNC_BASE_KEY) || 'null'); return b && b.key === syncKey() ? b.base : null; } catch (e) { return null; }
   }
 
   function applyState(next) {
@@ -616,11 +626,12 @@
       return remoteRow();
     }).then(function (remote) {
       var first = keyGet(SYNC_USER_KEY) !== uid;
-      var d = C.syncDecision(state, remote, first);
+      var d = C.syncDecision(state, remote, first, loadBase());
       if (remote) cloud.remoteAt = remote.savedAt;
+      if (d === 'pull' || (d === 'none' && remote)) saveBase(remote);
       if (d === 'pull') { applyState(remote); if (first) showToast('저장된 냉장고를 불러왔어요.'); return null; }
       if (d === 'merge') {
-        var merged = C.mergeStates(state, remote);
+        var merged = C.mergeStates(state, remote, loadBase());
         merged.savedAt = Date.now();
         applyState(merged);
         showToast('이 기기와 저장된 냉장고를 합쳤어요.');
@@ -647,8 +658,9 @@
       if (cloud.busy) { schedulePush(); return; }
       var t = remoteTable();
       cloud.client.from(t.table).select('saved_at').eq(t.key, t.val).maybeSingle().then(function (r) {
-        var at = r && r.data ? Number(r.data.saved_at) || 0 : 0;
-        if (at > cloud.remoteAt) return syncNowMerge();
+        if (r.error) throw r.error;
+        var at = r.data ? Number(r.data.saved_at) || 0 : 0;
+        if (at && at !== cloud.remoteAt) return syncNowMerge();
         return pushState().then(function () { cloud.lastSync = Date.now(); });
       }).catch(function () { cloud.error = '올리지 못했어요. 인터넷이 연결되면 다시 시도할게요.'; refreshAccount(); });
     }, 1500);
@@ -657,7 +669,7 @@
   function syncNowMerge() {
     return remoteRow().then(function (remote) {
       if (!remote) return pushState();
-      var merged = C.mergeStates(state, remote);
+      var merged = C.mergeStates(state, remote, loadBase());
       merged.savedAt = Date.now();
       applyState(merged);
       return pushState();
@@ -6448,7 +6460,8 @@
   window.setInterval(checkDay, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkDay(); backFromShop(); syncNow(); } });
   // 가족 냉장고를 쓰는 동안에는 화면을 켜 둔 채로도 1분마다 식구들이 바꾼 걸 받아 와요.
-  window.setInterval(function () { if (cloud.household && !document.hidden) syncNow(); }, 60000);
+  window.setInterval(function () { if ((cloud.household || cloud.error) && !document.hidden) syncNow(); }, 60000);
+  window.addEventListener('online', function () { syncNow(); });
 
   // 다른 탭에서 바꾼 내용 반영
   window.addEventListener('storage', function (e) {

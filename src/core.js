@@ -4003,6 +4003,44 @@
     return s;
   }
 
+  /** 열쇠 순서가 달라도 같은 값이면 같은 짧은 글자(서버가 열쇠 순서를 바꿔 돌려줘요). */
+  function stableHash(v) {
+    var str = (function f(x) {
+      if (Array.isArray(x)) return '[' + x.map(function (y) { return f(y === undefined ? null : y); }).join(',') + ']';
+      if (x && typeof x === 'object') return '{' + Object.keys(x).filter(function (k) { return x[k] !== undefined; }).sort().map(function (k) { return JSON.stringify(k) + ':' + f(x[k]); }).join(',') + '}';
+      return JSON.stringify(x === undefined ? null : x);
+    })(v);
+    var h1 = 5381, h2 = 52711;
+    for (var i = 0; i < str.length; i++) { var ch = str.charCodeAt(i); h1 = (h1 * 33) ^ ch; h2 = (h2 * 31) ^ ch; }
+    return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+  }
+
+  /** 마지막으로 서버와 맞춘 모습(이름표만). 다음에 무엇이 어느 쪽에서 바뀌었는지 가려요. */
+  function syncBase(st) {
+    var n = normalizeState(JSON.parse(JSON.stringify(st)));
+    var base = { at: Number(st.savedAt) || 0, lists: {}, rest: {} };
+    MERGE_LISTS.concat('fridges').forEach(function (key) {
+      base.lists[key] = {};
+      (n[key] || []).forEach(function (x) { if (x && x.id) base.lists[key][x.id] = stableHash(x); });
+    });
+    Object.keys(n).forEach(function (key) { if (!base.lists[key] && MERGE_OWN.indexOf(key) < 0) base.rest[key] = stableHash(n[key]); });
+    return base;
+  }
+  // 따로 합치거나 합칠 필요가 없는 칸
+  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version'];
+
+  /** 한쪽에서만 바뀐 것은 그쪽을, 한쪽에서 지운 것은 지우고(다른 쪽이 고쳤으면 남겨요), 둘 다 바뀐 것은 최근 것을 써요. */
+  function mergeList(newer, older, was) {
+    var byId = function (list) { var m = {}; (list || []).forEach(function (x) { if (x && x.id && !m[x.id]) m[x.id] = x; }); return m; };
+    var n = byId(newer), o = byId(older), out = [];
+    Object.keys(n).concat(Object.keys(o).filter(function (id) { return !n[id]; })).forEach(function (id) {
+      var h = was && was[id];
+      if (n[id] && o[id]) out.push(h && stableHash(n[id]) === h ? o[id] : n[id]);
+      else if (!h || stableHash(n[id] || o[id]) !== h) out.push(n[id] || o[id]);
+    });
+    return out;
+  }
+
   var MERGE_LISTS = ['items', 'shopping', 'history', 'purchases', 'cooked', 'myRecipes', 'sets'];
 
   /**
@@ -4062,19 +4100,20 @@
     return t.replace(/\s+/g, ' ').slice(0, 80);
   }
 
-  function mergeStates(a, b) {
-    var newer = (Number(b.savedAt) || 0) > (Number(a.savedAt) || 0) ? b : a;
-    var older = newer === a ? b : a;
+  function mergeStates(a, b, base) {
+    var at = function (x) { return Number(x.savedAt) || 0; };
+    var bNewer = at(b) > at(a);
+    if (base) { a = Object.assign(normalizeState(JSON.parse(JSON.stringify(a))), { savedAt: at(a) }); b = Object.assign(normalizeState(JSON.parse(JSON.stringify(b))), { savedAt: at(b) }); }
+    var newer = bNewer ? b : a;
+    var older = bNewer ? a : b;
     var out = JSON.parse(JSON.stringify(newer));
-    MERGE_LISTS.forEach(function (key) {
-      var seen = {};
-      var list = [];
-      (newer[key] || []).forEach(function (x) { if (x && x.id && !seen[x.id]) { seen[x.id] = 1; list.push(x); } });
-      (older[key] || []).forEach(function (x) { if (x && x.id && !seen[x.id]) { seen[x.id] = 1; list.push(x); } });
-      out[key] = JSON.parse(JSON.stringify(list));
+    var lists = (base && base.lists) || {};
+    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(mergeList(newer[key], older[key], lists[key]))); });
+    out.fridges = mergeList(newer.fridges, older.fridges, lists.fridges);
+    // 설정·식단처럼 통째로 쓰는 칸: 최근 쪽에서 안 바꿨고 다른 쪽만 바꿨으면 바꾼 쪽을 써요.
+    Object.keys((base && base.rest) || {}).forEach(function (key) {
+      if (stableHash(newer[key]) === base.rest[key]) out[key] = JSON.parse(JSON.stringify(older[key] === undefined ? null : older[key]));
     });
-    var fseen = {};
-    out.fridges = (newer.fridges || []).concat(older.fridges || []).filter(function (f) { return f && f.id && (fseen[f.id] ? false : (fseen[f.id] = 1)); });
     var imp = {};
     out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
     out.barcodes = Object.assign({}, older.barcodes || {}, newer.barcodes || {});
@@ -4092,14 +4131,18 @@
    * 로그인한 뒤 이 기기(local)와 서버(remote) 중 무엇을 따를지 정합니다.
    * 'push' 서버로 올리기, 'pull' 서버 것 받기, 'merge' 합치기, 'none' 그대로.
    */
-  function syncDecision(local, remote, firstOnDevice) {
+  function syncDecision(local, remote, firstOnDevice, base) {
     if (!remote) return isBlankState(local) ? 'none' : 'push';
     if (isBlankState(local)) return 'pull';
     if (isBlankState(remote)) return 'push';
     if (firstOnDevice) return 'merge';
     var l = Number(local.savedAt) || 0;
     var r = Number(remote.savedAt) || 0;
-    return r > l ? 'pull' : l > r ? 'push' : 'none';
+    if (l === r) return 'none';
+    // 마지막으로 맞춘 때(base)와 견줘요. 양쪽 다 바뀌었거나 기준이 없으면 덮어쓰지 않고 합쳐요(기기 시계가 달라도 괜찮게 같은지만 봐요).
+    if (base && r === base.at) return 'push';
+    if (base && l === base.at) return 'pull';
+    return 'merge';
   }
 
   /** 백업 텍스트(JSON)를 읽어 상태로 바꿉니다. 잘못된 입력이면 Error를 던집니다. */
@@ -4340,7 +4383,7 @@
     mergeStates: mergeStates,
     autoNickname: autoNickname,
     autoFridgeName: autoFridgeName,
-    syncDecision: syncDecision,
+    syncDecision: syncDecision, syncBase: syncBase,
     uid: uid,
     validateItem: validateItem,
     normalizeItem: normalizeItem,
