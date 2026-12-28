@@ -1550,6 +1550,37 @@
   }
 
   /**
+   * 하지 않은 일을 한 일로 듣지 않게. 명령이나 바꾼 문장을 돌려주고, 상관없으면 받은 그대로 돌려줘요.
+   * '두부 먹었을지도 몰라' → 맞는지 묻기(confirm) / '두부 다 먹은 줄 알았어'·'버렸으면 어떡하지'·'먹을 필요 없어' → 그대로 두기 / '있는 줄 알았는데 없어' → 없어
+   */
+  function notYetSay(text, ctx) {
+    if (!ctx.presets) return text;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, names;
+    if (t.length > 50 || /[?？]$/.test(t)) return text;
+    var foods = function (s) { return foodList(String(s).replace(/ (?:다|벌써|이미|또)$/, '').replace(/ (?:(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|반) ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|조각|줄|g|그램|kg)(?: ?반)?|하나|둘|셋|넷|반)$/, '').replace(/(?:을|를|은|는|이|가)$/, function (x, i, all) { return foodPreset(all, ctx.presets) ? x : ''; }).trim(), ctx); };
+    if ((m = /^(.+?) ?(?:이|가)? 있는 줄 (?:알았는데|알고 있었는데) (?:없어|없네|없더라|없었어)(?:요)?$/.exec(t)) && foods(m[1])) return m[1] + ' 없어';
+    if ((m = /^(.+?) ?(?:이|가)? 없는 줄 알고 (?:또 |더 )?샀어(?:요)?$/.exec(t)) && foods(m[1])) return m[1] + ' 샀어';
+    if ((m = /^(.+?) (?:괜히|쓸데없이) (?:또 )?샀(어|어요|네|다)$/.exec(t)) && foods(m[1])) return m[1] + ' 샀어';
+    var P = '(먹었|마셨|버렸|얼렸|썼|샀)', keep = function (n) { return { intent: 'keep-as-is', names: n, text: text }; };
+    if ((m = new RegExp('^(.+?) ' + P + '(?:으면 (?:어떡|어쩌|어떻게 ?하)\\S*|다면 (?:말해|알려|얘기해) ?(?:줘|줄래)|다고 (?:치자|치고|치면)|는 줄 알았(?:어|네|는데)\\S*|다는 (?:게|건|거) (?:거짓말|농담|장난|아니)\\S*|다고 (?:한|말한) 적 (?:없|은 없)\\S*)(?: .*)?$').exec(t)) && (names = foods(m[1]))) return keep(names);
+    if ((m = /^(.+?) (?:먹은|마신|버린|얼린|쓴|산) 줄 (?:알았(?:어|네|다|는데 (?:있|남|아니|안 |그대로).*)|알았어요)$/.exec(t)) && (names = foods(m[1]))) return keep(names);
+    // 장보기에 있으면 '살 필요 없어'는 장보기에서 빼는 말이라 그대로 둬요.
+    if ((m = /^(.+?) (먹을|마실|버릴|얼릴|쓸|살) 필요(?:가|는|까지는)? 없(?:어|어요|다|겠다|겠어|네)$/.exec(t)) && (names = foods(m[1]))) {
+      if (m[2] === '살' && names.some(function (n) { return (ctx.shopping || []).some(function (s) { return canonical(shopParts(s).name, ctx.synonyms) === canonical(n, ctx.synonyms); }); })) return text;
+      return keep(names);
+    }
+    // 추측은 맞는지 물어요
+    var DONE = { '먹은': '먹었', '마신': '마셨', '버린': '버렸', '얼린': '얼렸', '쓴': '썼', '산': '샀' }, guess = null;
+    if ((m = new RegExp('^(.+?) ' + P + '(?:을지도 (?:몰라|모르겠)\\S*|을 ?텐데|을 ?거야|을걸|을 ?거예요|겠지|을 수도 있\\S*|나 ?봐|나 ?봐요)$').exec(t))) guess = [m[1], m[2]];
+    else if ((m = /^(.+?) (먹은|마신|버린|얼린|쓴|산) (?:것|거|듯) ?(?:같아|같은데|같네|해|한데)(?:요)?$/.exec(t))) guess = [m[1], DONE[m[2]]];
+    if (guess && !/누가|(안|못)$/.test(guess[0]) && foods(guess[0])) {
+      var g = parseVoiceCommand(guess[0] + ' ' + guess[1] + '어', ctx);
+      if (g && /^(eat|waste|freeze|add)$/.test(g.intent)) return { intent: 'confirm', cmd: g, text: text };
+    }
+    return text;
+  }
+
+  /**
    * 요리에 쓴 재료를 새로 넣거나 전부 지우지 않게. 상관없는 말이면 null
    * '양파 하나 넣고 볶음밥 했어'·'계란말이 계란 3개로 했어' → 쓴 만큼 빼기 / '라면에 계란 넣어 먹었어'·'라면 끓였어' → 한 번 쓸 만큼만 / '식당에서 된장찌개 먹었어' → 외식
    */
@@ -1667,6 +1698,9 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    var ny = notYetSay(text, ctx || {});
+    if (ny && ny.intent) return ny;
+    if (ny !== text) { var nr = parseVoiceCommand(ny, ctx); if (nr) nr.text = text; return nr; }
     var ds = dateSay(text, ctx || {});
     if (ds && ds.intent) return ds;
     if (ds !== text) { var dr = parseVoiceCommand(ds, ctx); if (dr) dr.text = text; return dr; }
@@ -3857,6 +3891,9 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
+    var ny = notYetSay(text, ctx || {});
+    if (ny && ny.intent) return [String(text).trim()];
+    text = ny;
     var ds = dateSay(text, ctx || {});
     if (ds && ds.intent) return [String(text).trim()];
     text = ds;
