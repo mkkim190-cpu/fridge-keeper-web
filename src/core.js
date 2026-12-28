@@ -713,8 +713,10 @@
    * 태그 안(속성 값)과 입력칸 글은 그대로 둬요.
    */
   var EMOJI_GAP = /(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*) (?=\S)/gu;
-  function airyEmoji(html) {
-    return String(html).replace(/<textarea[\s\S]*?<\/textarea>|>[^<]+/gi, function (part) { return part[0] === '<' ? part : part.replace(EMOJI_GAP, '$1\u2002'); });
+  /** drawn: 그림문자가 실제로 그려지는 폭, box: 글자 줄에서 차지하는 폭(px), size: 글자 크기. 칸 밖으로 많이 나가면(애플 기기) 틈을 더 줘요. */
+  function emojiGap(drawn, box, size) { return drawn > 0 && box > 0 && size > 0 && (drawn - box) / size > 0.2 ? '\u2002\u2005' : '\u2002'; }
+  function airyEmoji(html, gap) {
+    return String(html).replace(/<textarea[\s\S]*?<\/textarea>|>[^<]+/gi, function (part) { return part[0] === '<' ? part : part.replace(EMOJI_GAP, '$1' + (gap || '\u2002')); });
   }
 
   /** 달력 칸(월요일 시작, 주별 보기와 같게): 앞뒤 빈 칸은 '' */
@@ -6847,7 +6849,7 @@
     trimMonths: trimMonths,
     stockShopping: stockShopping,
     isDishKind: isDishKind,
-    airyEmoji: airyEmoji,
+    airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,

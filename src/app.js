@@ -967,6 +967,25 @@
     return null;
   }
 
+  // 그림문자를 제 칸보다 크게 그리는 기기(아이폰·맥)에서는 뒤 글자와의 틈을 더 넓혀요. 처음 한 번만 재요.
+  var airGap = null;
+  function airy(html) {
+    if (airGap === null) {
+      airGap = '\u2002';
+      try {
+        var sp = document.createElement('span');
+        sp.style.cssText = 'position:absolute;visibility:hidden;font-size:14px;letter-spacing:0';
+        sp.textContent = '🥬';
+        document.body.appendChild(sp);
+        var ff = getComputedStyle(sp).fontFamily, cx = document.createElement('canvas').getContext('2d');
+        cx.font = '14px ' + ff;
+        airGap = C.emojiGap(cx.measureText('🥬').actualBoundingBoxRight, sp.getBoundingClientRect().width, 14);
+        sp.remove();
+      } catch (e) { /* 못 재면 기본 틈 */ }
+    }
+    return C.airyEmoji(html, airGap);
+  }
+
   function emptyState() { return C.normalizeState({ settings: state.settings, fridges: state.fridges }); }
 
   function icon(name) {
@@ -1217,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎀', title: '그림과 글자 사이 넉넉하게', text: '아이폰과 맥에서 붙어 보이던 그림문자와 글자를 띄웠어요', view: 'fridge' },
     { emoji: '🔁', title: '식단을 말로 맞바꾸기', text: '"오늘 저녁이랑 내일 저녁 바꿔", "오늘 저녁 메뉴 내일로 미뤄", "토요일은 여행 가"라고 말해 보세요', view: 'plan' },
     { emoji: '🍳', title: '새 요리 19가지', text: '햄치즈 토스트, 콩나물라면, 깍두기볶음밥, 콩국수, 단호박 수프 같은 쉬운 요리를 더했어요', view: 'recipes' },
     { emoji: '🧊', title: '빈 냉장고를 한 번에 채우기', text: '냉장고가 비어 있을 때 집에 있는 재료를 눌러 고르면 한 번에 넣어요', view: 'fridge' },
@@ -3056,7 +3076,7 @@
     if (!top.length) return '';
     return '<div class="item-recipes"><p class="suggest-title">' + esc(item.name) + (/[가-힣]$/.test(item.name) && (item.name.charCodeAt(item.name.length - 1) - 0xac00) % 28 === 8 ? '로' : C.josa(item.name, '으로', '로')) + ' 만들 요리</p><div class="chips wrap">' +
       top.map(function (m) {
-        var miss = m.missing.length ? ' <span class="hint">+' + m.missing.length + '</span>' : ' <span class="hint">✓</span>';
+        var miss = m.missing.length ? ' <span class="hint">' + m.missing.length + '개 없음</span>' : ' <span class="hint">다 있음</span>';
         return '<button class="chip" data-action="item-recipe" data-key="' + esc(m.recipe.id) + '">' + C.dishEmoji(m.recipe.name) + ' ' + esc(m.recipe.name) + miss + '</button>';
       }).join('') + '</div></div>';
   }
@@ -6399,7 +6419,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = C.airyEmoji(t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -6431,7 +6451,7 @@
   function showToast(msg, actions) {
     var el = $('toast');
     toastActions = actions || [];
-    el.innerHTML = C.airyEmoji('<span class="msg">' + esc(msg) + '</span>') +
+    el.innerHTML = airy('<span class="msg">' + esc(msg) + '</span>') +
       toastActions.map(function (a, i) { return '<button data-action="toast" data-index="' + i + '">' + esc(a.label) + '</button>'; }).join('');
     el.hidden = false;
     liftFab(el);
@@ -6496,7 +6516,7 @@
     if (focusId) { try { sel = [active.selectionStart, active.selectionEnd]; } catch (e) { sel = null; } }
 
     $('today-label').textContent = formatDate(today) + ' · 오늘';
-    view.innerHTML = C.airyEmoji(saveBanner() + RENDERERS[ui.view]());
+    view.innerHTML = airy(saveBanner() + RENDERERS[ui.view]());
     sizeFab();
     $('fab').hidden = ui.view !== 'fridge' || !fridgeItems().length;
     renderTabs();
@@ -6954,7 +6974,7 @@
       var from = ui.recipeShown || RECIPE_PAGE;
       ui.recipeShown = from + RECIPE_PAGE;
       var box = $('recipe-results');
-      box.innerHTML = C.airyEmoji(renderRecipeResults());
+      box.innerHTML = airy(renderRecipeResults());
       // 새로 나온 첫 요리로 초점을 옮겨 이어서 볼 수 있게(화면은 움직이지 않아요)
       var next = box.querySelectorAll('.recipe')[from];
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
@@ -7276,21 +7296,21 @@
     if (t.dataset.bind === 'query') {
       ui.query = t.value;
       var box = $('fridge-results');
-      if (box) box.innerHTML = C.airyEmoji(renderFridgeResults());
+      if (box) box.innerHTML = airy(renderFridgeResults());
       return;
     }
     if (t.dataset.bind === 'recipe-query') {
       ui.recipeQuery = t.value;
       ui.recipeFocus = null;
       var rb = $('recipe-results');
-      if (rb) rb.innerHTML = C.airyEmoji(renderRecipeResults());
+      if (rb) rb.innerHTML = airy(renderRecipeResults());
       return;
     }
     if (t.dataset.bind === 'chef-wish') { ui.chef.wish = t.value; return; }
     if (t.dataset.bind === 'pick-query' && ui.sheet && ui.sheet.type === 'plan-pick') {
       ui.sheet.query = t.value;
       var pr = $('pick-results');
-      if (pr) pr.innerHTML = C.airyEmoji(renderPlanPickList());
+      if (pr) pr.innerHTML = airy(renderPlanPickList());
       return;
     }
     if (t.hasAttribute('data-import-text') && ui.sheet && ui.sheet.type === 'import') { ui.sheet.text = t.value; return; }
@@ -7318,7 +7338,7 @@
         if (!ui.sheet.id && d.source === '남은 음식') d.source = '';
         if (ui.sheet.errors.name) { ui.sheet.errors.name = ''; t.classList.remove('is-invalid'); }
         var sug = $('name-suggest');
-        if (sug) sug.innerHTML = C.airyEmoji(suggestHtml(t.value));
+        if (sug) sug.innerHTML = airy(suggestHtml(t.value));
       }
       if (f === 'category') d.emoji = '';
       if (f === 'expiresAt') { ui.sheet.autoExpiry = false; $('exp-hint').textContent = expiryHint(t.value); }
