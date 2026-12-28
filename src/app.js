@@ -5003,6 +5003,38 @@
         voiceSay('answer', (sv0.count ? '💚 ' : '🌱 ') + esc(svLine), { buttons: [['voice-nav', '기록 보기', 'stats']], say: svLine, next: ['급한 거로 뭐 해먹지', '이번 달 얼마나 버렸어'] });
         return true;
       }
+      case 'record-ask': {
+        var rs = cmd.span, inR = function (d) { return typeof d === 'string' && (!rs || (d >= rs.from && d <= rs.to)); }, rl = rs ? rs.label + (rs.label === '올해' ? ' ' : '에 ') : '';
+        var rKey = cmd.name && C.canonical(cmd.name, D.SYNONYMS);
+        var same = function (n) { return !rKey || C.canonical(n, D.SYNONYMS) === rKey || String(n).split(/\s+/).some(function (w) { return C.normalize(w) === C.normalize(cmd.name); }); };
+        var ledger = state.purchases.filter(function (p) { return p && inR(p.at) && same(p.name); }), recs;
+        if (cmd.kind === 'buy') {
+          // 가계부와 냉장고에 남은 것. 같은 날 같은 이름은 한 번만 세요.
+          var rSeen = {};
+          recs = ledger.filter(function (p) { return !/(배달|외식)/.test(p.name); }).concat(state.items.filter(function (it) { return inR(it.boughtAt) && same(it.name); }).map(function (it) { return { name: it.name, at: it.boughtAt }; }))
+            .filter(function (x) { var k = x.at + '|' + C.canonical(x.name, D.SYNONYMS); if (rSeen[k]) return false; rSeen[k] = 1; return true; });
+        } else if (cmd.kind === 'cook') recs = (state.cooked || []).filter(function (c) { return inR(c.at) && (!cmd.name || C.normalize(c.name) === C.normalize(cmd.name)); });
+        else recs = state.history.filter(function (h) { return h.action === (cmd.kind === 'waste' ? 'wasted' : 'consumed') && inR(h.at) && same(h.name); });
+        recs = recs.slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+        var rDid = { buy: '샀어요', cook: '해 먹었어요', waste: '버렸어요', eat: '다 먹었어요' }[cmd.kind], rOf = { buy: '산', cook: '해 먹은', waste: '버린', eat: '다 먹은' }[cmd.kind];
+        var rNm = cmd.name ? cmd.name + C.josa(cmd.name, '은', '는') + ' ' : '', rMsg;
+        var rTip = cmd.kind === 'buy' && !/^(sum|total)$/.test(cmd.q) ? infoTip('냉장고에 남아 있는 재료와 가계부에 값을 적은 것만 세요. 값을 안 적고 다 먹은 재료는 빠질 수 있어요.') : cmd.kind === 'eat' ? infoTip('재료를 끝까지 다 먹었을 때만 기록돼요. 조금씩 먹은 것은 세지 않아요.') : '';
+        if (/^(sum|total)$/.test(cmd.q)) {
+          var rSum = ledger.reduce(function (a, p) { return a + (p.price > 0 ? p.price : 0); }, 0), rN = ledger.filter(function (p) { return p.price > 0; }).length;
+          rMsg = cmd.q === 'total' ? (rSum ? rl + '식비로 ' + won(rSum) + ' 썼어요.' : rl + '적힌 식비가 없어요.') : rSum ? rl + cmd.name + '에 ' + won(rSum) + ' 썼어요. ' + rN + '번 샀어요.' : rl + cmd.name + ' 값을 적은 기록이 없어요.';
+        } else if (!recs.length) rMsg = rNm + rl + rOf + ' 기록이 없어요.';
+        else if (cmd.q === 'top') {
+          var rTop = countNames(recs), rTxt = nameList(rTop, 5);
+          rMsg = rl + (rTop[0].n > 1 ? '가장 자주 ' : '') + rOf + ' 건 ' + rTxt + C.josa(rTxt.replace(/ 외 \d+개$/, ''), '이에요', '예요') + '.';
+          if (/ 외 \d+개$/.test(rTxt)) rMsg = rl + (rTop[0].n > 1 ? '가장 자주 ' : '') + rOf + ' 건 ' + rTxt + '예요.';
+        } else {
+          var rAgo = C.daysBetween(recs[0].at, today), rDay = formatDate(recs[0].at).replace(/\s*\(.\)$/, '') + (rAgo === 0 ? '(오늘)' : rAgo > 0 ? '(' + rAgo + '일 전)' : '');
+          rMsg = cmd.q === 'when' ? rNm + rl + rDay + '에 ' + (recs.length > 1 ? '마지막으로 ' : '') + rDid + '.' + (recs.length > 1 ? ' 모두 ' + recs.length + '번이에요.' : '') : rNm + rl + recs.length + '번 ' + rDid + '. ' + (recs.length > 1 ? '마지막은 ' : '') + rDay + (recs.length > 1 ? '이에요.' : '에요.');
+          if (cmd.q === 'count' && recs.length === 1) rMsg = rNm + rl + '1번 ' + rDid + '. ' + rDay + '이에요.';
+        }
+        voiceSay('answer', { buy: '🛒 ', cook: '🍳 ', waste: '🗑️ ', eat: '😋 ' }[cmd.kind] + esc(rMsg) + rTip, { buttons: [['voice-nav', '기록 보기', 'stats']], say: rMsg });
+        return true;
+      }
       case 'bought-ask': {
         if (cmd.span) {
           var bs2 = cmd.span, inB = function (d) { return typeof d === 'string' && d >= bs2.from && d <= bs2.to; };

@@ -1881,7 +1881,7 @@
    */
   function groupSay(t, ctx) {
     if (!ctx.presets || t.length > 60 || /[?？\d]|장보기|쇼핑|살 ?거/.test(t)) return null;
-    t = t.replace(/^((?:.+ )?(?:냉장실|냉동실|냉동고|팬트리))(?:을|를)? (비웠|비워|치웠|치워|정리했|정리해)/, '$1 다 $2'); // '냉장실 비웠어'
+    t = t.replace(/^((?:.+ )?(?:냉장고|냉장실|냉동실|냉동고|팬트리))(?:을|를)? (비웠|비워|치웠|치워|정리했|정리해)/, '$1 다 $2'); // '냉장실 비웠어'
     var m = /^(?:(.+?)(?:만|은|는)? ?(?:빼고|말고|남기고|제외하고)(?:는)? )?(?:(냉장실|냉동실|냉동고|실온|팬트리|냉장고)(?:에|에서)? ?(?:있는|있던|들어 ?있는)? ?)?(?:(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료수?|간식)(?:은|는|을|를|들)?|거|것|재료|음식)? ?(?:(?:나머지(?:는|를)? ?)?(?:다|전부|모두|싹)(?: 다)?) (.+)$/.exec(t);
     if (!m || !(m[1] || m[2] || m[3])) return null;
     var v = m[4], act, to = null, mv = /^(?:(냉동실|냉동고|냉장실|실온|팬트리)(?:에|로|으로) ?(?:옮겨|옮겼|넣어|넣었|보내|보냈|둬|뒀)|(얼려|얼렸))(?: ?(?:줘|주세요|둬|놔)|어|어요|다|음)*$/.exec(v);
@@ -1893,9 +1893,9 @@
     var keep = m[1] ? foodList(m[1].trim(), ctx) : [], loc = { '냉장실': 'fridge', '냉동실': 'freezer', '냉동고': 'freezer', '실온': 'pantry', '팬트리': 'pantry' }[m[2]] || null, cat = m[3] ? GROUP_CAT[m[3]] : null;
     if (!keep || (m[1] && !keep.length)) return null;
     // 묶음 이름만 말했으면('고기 다 먹었어') 그 이름의 재료가 있을 때는 그 재료 이야기예요. '냉장고 다 비웠어'는 따로 들어요.
-    if (!m[1] && !loc && (!cat || m[3] === '고기' || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(m[3]); }))) return null;
+    if (!m[1] && !loc && !(m[2] === '냉장고' && !cat && /^비웠/.test(v)) && (!cat || m[3] === '고기' || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(m[3]); }))) return null;
     // '두부 빼고 다 먹었어'처럼 묶음이 없는 말은 원래 규칙이 들어요.
-    if (!loc && !cat && act !== 'move') return null;
+    if (!loc && !cat && act !== 'move' && !(m[2] === '냉장고' && !m[1] && /^비웠/.test(v))) return null;
     return { intent: 'except-ask', names: keep, act: act, to: to, loc: loc, cat: cat, catWord: m[3] || '', done: /얼렸|옮겼|넣었|보냈|뒀/.test(v), text: t };
   }
 
@@ -2165,6 +2165,8 @@
   }
 
   function parseVoiceCommand(text, ctx) {
+    var rec = recordAsk(text, ctx || {});
+    if (rec) return rec;
     text = freezeList(measureSay(spaceFix(text, ctx || {})), ctx || {});
     var past = pastSay(text, ctx || {}) || cookLeft(text, ctx || {});
     if (past) return past;
@@ -2460,6 +2462,53 @@
       return l && !alike(l[1], n) ? l[1] : n;
     });
     return r;
+  }
+
+  /**
+   * 기록을 묻는 말: '지난달에 두부 몇 번 샀어'·'김치찌개 언제 해 먹었어'·'두부에 얼마 썼어'·'올해 얼마 썼어'. 아니면 null
+   */
+  function recordAsk(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[?？.!~]+$/, '').replace(/^(?:내가|우리가?|나) /, ''), m, span = null;
+    if (!ctx.presets || !ctx.today || t.length > 50) return null;
+    var P = '((?:작년|올해|(?:20)?[0-9]{2}년) ?[0-9]{1,2}월|[0-9]{1,2}월|(?:지지난|저저번|지난|저번|이번|요번) ?달|(?:지난|저번|이번|요번) ?주|올해|작년|지난해)(?:에는|에|엔|은|는|동안)?';
+    // 기간은 맨 앞이나 재료 바로 뒤에 와요: '지난달에 두부 …'·'두부 지난달에 …'
+    if ((m = new RegExp('^(?:(\\S+?)(?:을|를|은|는)? )?' + P + ' (.+)$').exec(t))) {
+      span = recordSpan(m[2], ctx.today);
+      if (!span) return null;
+      t = (m[1] ? m[1] + ' ' : '') + m[3];
+    }
+    var end = '(?:어|어요|지|지요|죠|더라|나|나요|니|는지|던가)?(?: (?:알려|말해|보여) ?(?:줘|주세요))?$', out = function (kind, q, name) { return { intent: 'record-ask', kind: kind, q: q, name: name || null, names: name ? [name] : [], span: span, text: String(text).trim() }; };
+    var food = function (w) { var l = foodList(w, ctx); return l && l.length === 1 ? l[0] : null; }, dish = function (w) { var d = ctx.dishes ? dishFind(w, ctx) : null; return d && d.name; }, n;
+    // 몇 번·언제: 요리 / 산 것 / 먹은 것 / 버린 것
+    if ((m = new RegExp('^(.+?)(?:을|를|은|는|이|가)? (?:지금까지 |여태 |총 |다 합쳐서? )?(몇 ?번(?:이나|쯤|정도)?|언제|마지막으로 언제|언제 마지막으로|얼마나 자주)(?: 마지막으로)? (해 ?먹었|만들어 ?먹었|만들었|끓였|끓여 ?먹었|볶아 ?먹었|먹었|샀|사 ?왔|버렸)' + end).exec(t))) {
+      var q = /언제/.test(m[2]) ? 'when' : 'count';
+      if (/^(샀|사)/.test(m[3])) return (n = food(m[1])) ? out('buy', q, n) : null;
+      if (m[3] === '버렸') return (n = food(m[1])) ? out('waste', q, n) : null;
+      n = dish(m[1]); if (n) return out('cook', q, n);
+      // 아직 남은 재료를 '언제 먹었지' 하면 다 먹은 기록이 없으니 그 재료를 보여 줘요
+      return m[3] === '먹었' && (n = food(m[1])) && !(q === 'when' && (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n); })) ? out('eat', q, n) : null;
+    }
+    if ((m = /^(.+?)(?:을|를|은|는)? (?:얼마나 )?자주 (?:사|사나|사니|샀어|샀나|사는 편이야|사는지)(?:요)?(?: 알려 ?줘)?$/.exec(t)) && (n = food(m[1]))) return out('buy', 'count', n);
+    // 한 재료에 쓴 돈
+    if ((m = new RegExp('^(.+?)(?: ?(?:에|값으로|값에|사는 ?데|사는데)) (?:돈 |총 )?(?:얼마나?|몇 원) (?:썼|들었|쓴 ?거야|썼는지)' + end).exec(t)) && (n = food(m[1]))) return out('buy', 'sum', n);
+    // 제일 많이·자주
+    if ((m = new RegExp('^(?:뭐|뭘|무엇을|무슨 (?:재료|요리)(?:를)?)(?:를)? ?(?:제일|가장) (?:많이|자주) (해 ?먹었|만들었|샀|버렸|먹었)' + end).exec(t)) || (m = /^(?:제일|가장) (?:많이|자주) (해 ?먹은|만든|산|버린|먹은) (?:거|것|건|게|재료|요리|음식|반찬)(?:은|는|이|가)?(?: ?(?:뭐|무엇|뭔지|알려|말해|보여).*)?$/.exec(t))) return out(/^(샀|산)/.test(m[1]) ? 'buy' : /^버/.test(m[1]) ? 'waste' : /^먹/.test(m[1]) ? 'eat' : 'cook', 'top');
+    // 기간이 '올해·작년·지난주'면 따로 세요(달은 원래 답이 있어요).
+    if (span && span.wide && new RegExp('^(?:(?:식비|돈|총|식비로|장보는 ?데) ?)*얼마나? 썼' + end).test(t)) return out('buy', 'total');
+    if (span && (span.wide || span.week) && new RegExp('^(?:(?:뭐|뭘|무엇을|얼마나|몇 번) ?버렸' + end.slice(0, -1) + '|버린 (?:거|것|재료)(?: ?(?:뭐|얼마|알려|보여).*)?)$').test(t)) return out('waste', 'top');
+    if (span && span.wide && new RegExp('^(?:뭐|뭘|무엇을) ?(?:(샀)|해 ?먹었|만들었)' + end).test(t)) return out(/샀/.test(t) ? 'buy' : 'cook', 'top');
+    return null;
+  }
+
+  /** '지난달'·'11월'·'지난주'·'올해' → { from, to, label, wide(한 해), week } */
+  function recordSpan(w, today) {
+    var y = Number(today.slice(0, 4)), ws = weekStart(today), last = /지난|저번/.test(w);
+    if (/주$/.test(w)) return last ? { from: addDays(ws, -7), to: addDays(ws, -1), label: '지난주', week: true } : { from: ws, to: today, label: '이번 주' };
+    if (w === '올해') return { from: y + '-01-01', to: today, label: '올해', wide: true };
+    if (/^(작년|지난해)$/.test(w)) return { from: y - 1 + '-01-01', to: y - 1 + '-12-31', label: '작년', wide: true };
+    var vm = voiceMonth(w, today);
+    if (vm) return { from: vm.ym + '-01', to: lastDayOfMonth(vm.ym), label: vm.label };
+    return { from: today.slice(0, 8) + '01', to: today, label: '이번 달' };
   }
 
   /** '두부 먹었다고 치자' → 정말 먹은 게 아니에요. */
@@ -4397,7 +4446,7 @@
   }
 
   function splitVoice(text, ctx) {
-    if (pretendAsk(text, ctx || {})) return [String(text).trim()];
+    if (pretendAsk(text, ctx || {}) || recordAsk(text, ctx || {})) return [String(text).trim()];
     text = multiSay(measureSay(spaceFix(text, ctx || {})), ctx || {});
     if (pastSay(text, ctx || {}) || cookLeft(text, ctx || {})) return [String(text).trim()];
     var pp = pastParts(text, ctx || {});
