@@ -1849,6 +1849,50 @@
   }
 
   /**
+   * 요리 재료를 장보기에 담거나 있는지 묻는 말. 레시피에 없는 요리(김밥·잡채)는 ctx.dishes의 재료 목록을 쓰고, 두 요리는 합쳐요.
+   * '김밥 만들 재료 담아 줘' → dish-shop / '된장찌개 만들려면 뭐가 필요해' → recipe-can / '김밥 재료 샀어' → 없던 재료를 넣을지 묻기
+   */
+  function mealSay(text, ctx) {
+    var raw = String(text || ''), t = raw.replace(/\s+/g, ' ').trim().replace(/[.!~?？]+$/, '').replace(/^(?:(?:오늘|내일|모레|이번 주|이번|주말에?|저녁에?|점심에?|아침에?|이따가?|저녁으로) )+/, ''), m, mode;
+    if (!ctx.recipes || !ctx.presets) return text;
+    if ((m = /^(\S+?)(?:을|를|은|는)? (?:샀는지|샀나|사 ?뒀는지|사 ?놨는지|언제 또 사야|언제 사야)(?: |$)/.exec(t)) && foodList(m[1], ctx)) return { intent: 'search', names: foodList(m[1], ctx), text: raw };
+    if (/^식단 재료(?:들)?(?:를|도)?(?: 좀| 다)?(?: 장보기에)?(?: 다)? (?:담아|넣어|추가해|사야)/.test(t)) return { intent: 'plan-shop', text: raw };
+    // 쉼표로 나눠 말한 아는 재료들은 붙이지 않고 하나씩 담아요: '소고기, 고사리 장보기에 담아 줘'
+    if ((m = /^([^,]+(?:, ?[^,]+)+?)(?:을|를)? (?:장보기에 |장바구니에 )(?:다 )?(?:담아|넣어|추가해)(?: ?줘)?$/.exec(t))) {
+      var parts = m[1].split(/, ?/).map(function (w) { return w.trim(); });
+      if (parts.every(function (w) { return !/[\s\d]/.test(w) && (findPreset(w, ctx.presets) || moreFood(w, ctx.presets.more)); })) return { intent: 'shop-add', names: parts, text: raw };
+    }
+    var DO = '(?:(?:만들|끓일|할|해 ?먹을|만들어 ?먹을|볶을|무칠|비빌|싸 ?먹을|구울|구워 ?먹을|해 ?먹게|만들게) )?', PUT = '(?:담아|넣어|추가해|적어|사야|사 ?줘|사자|살래)';
+    if ((m = new RegExp('^(.+?) ' + DO + '(?:부족한 |필요한 |없는 |레시피 )?재료(?:들)?(?:를|도|만|부터)?(?: 좀| 다)?(?: 장보기에| 장바구니에| 목록에)?(?: 다)? ' + PUT).exec(t))) mode = 'shop';
+    else if ((m = new RegExp('^(.+?)(?:에| 할 ?때| 만들 ?때| 하는 ?데| 만드는 ?데) (?:필요한|들어가는) (?:거|것|재료)(?:들)?(?:을|를|도)?(?: 좀| 다)?(?: 장보기에)? ' + PUT).exec(t))) mode = 'shop';
+    else if ((m = /^(.+?)(?:을|를)? (?:하려면|만들려면|끓이려면|해 ?먹으려면|싸려면|할 ?건데|만들 ?건데|해 ?먹을 ?건데|하려는데|만들려는데) (?:뭐가?|뭘|무슨 재료가?|어떤 재료가?|재료가?) ?(?:더 |또 )?(?:필요|사야|있어야|부족|없|사면)/.exec(t))) mode = 'can';
+    else if ((m = /^(.+?) 재료(?:가|는)? (?:다 )?(?:뭐가? ?(?:없|부족|모자)|있(?:어|나|지|을까)|충분)/.exec(t)) || (m = /^(.+?)(?:을|를)? (?:만들|해 ?먹을|끓일|할) 수 있(?:어|나|을까|지)/.exec(t))) mode = 'can';
+    else if ((m = /^(.+?) 재료(?:들)?(?:를|은|는)? (?:다 |전부 |모두 )?(?:샀|사 ?왔)(?:어|다|음|어요)$/.exec(t))) mode = 'bought';
+    else if ((m = /^(.+?) 재료(?:가|는)? (?:뭐|뭘|뭐가) ?(?:야|지|들어가|필요|사야)/.exec(t))) mode = 'what';
+    if (!m) return text;
+    var sq = function (s) { return normalize(s); };
+    var dishOf = function (w) {
+      var k = sq(w), rs = ctx.recipes, r;
+      if (k.length < 2) return null;
+      r = rs.filter(function (q) { return sq(q.name) === k; })[0];
+      if (!r) { var row = (ctx.dishes || []).map(function (l) { return l.split('|'); }).filter(function (c) { return [c[0]].concat((c[2] || '').split(',')).some(function (n) { return n && sq(n) === k; }); })[0]; if (row) return { name: row[0], parts: row[1].split(',') }; }
+      if (!r) { var near = rs.filter(function (q) { return sq(q.name).indexOf(k) === 0; }); if (near.length === 1) r = near[0]; }
+      return r ? { id: r.id, name: r.name } : null;
+    };
+    var one = dishOf(m[1]), words = one ? [m[1]] : m[1].split(/(?:이랑|랑|하고|와|과|,) +/), dishes = one ? [one] : words.map(function (w) { return dishOf(w) || dishOf(w + '이'); });
+    if (dishes.some(function (d) { return !d; })) {
+      // 모르는 요리는 '아귀찜 재료'를 살 것 이름으로 적지 않고 모른다고 알려요.
+      if (words.length === 1 && mode === 'shop' && !/ /.test(m[1]) && /..(?:찌개|전골|찜|조림|볶음|무침|구이|튀김|국수|파스타|스파게티|덮밥|비빔밥|볶음밥|리조또|스튜|카레|탕)$/.test(m[1])) return { intent: 'dish-shop', mode: 'unknown', dishes: [{ name: m[1] }], text: raw };
+      return text;
+    }
+    if (dishes.length === 1 && dishes[0].id) {
+      if (mode === 'what') return text;
+      if (mode !== 'bought') return { intent: mode === 'shop' ? 'recipe-shop' : 'recipe-can', recipeId: dishes[0].id, name: dishes[0].name, text: raw };
+    }
+    return { intent: 'dish-shop', mode: mode === 'what' ? 'can' : mode, dishes: dishes, text: raw };
+  }
+
+  /**
    * 순서로 가리킨 말: '장보기 맨 위 거 지워 줘'·'장보기 두 번째 거 샀어' → 화면에 보이는 그 순서의 이름으로 바꿔요.
    * '방금 넣은 거 얼려 줘' → 2분 안에 말한 재료, '두부 얼릴게' → 얼려 줘, '사과 먹을게' → 먹은 걸로 할지 묻기
    */
@@ -1944,6 +1988,7 @@
     text = measureSay(spaceFix(text, ctx || {}));
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = orderSay(text, ctx || {});
+    if (ny === text) ny = mealSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return ny;

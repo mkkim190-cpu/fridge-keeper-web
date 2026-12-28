@@ -3647,6 +3647,7 @@
       hides: state.settings.hides,
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
       shopOrder: shownShopNames(),
+      dishes: D.DISH_PARTS,
       learned: voiceData().learned,
       avoid: state.settings.avoid,
       today: today,
@@ -5201,6 +5202,36 @@
           return true;
         }
         closeSheet(true); setView('shopping');
+        return true;
+      }
+      case 'dish-shop': {
+        var dn = (cmd.dishes || []).map(function (d) { return d.name; }), dName = dn.join(', ');
+        if (cmd.mode === 'unknown') { voiceSay('answer', '🤔 ' + esc(dName) + ' 재료는 아직 몰라요. 살 것을 하나씩 말해 주세요.', { say: dName + ' 재료는 아직 몰라요.', next: ['양파랑 대파 사야 돼'] }); return true; }
+        var dAll = [], dMiss = [], dAvoid = (state.settings.avoid || []).map(function (a) { return C.canonical(a, D.SYNONYMS); });
+        (cmd.dishes || []).forEach(function (d) {
+          var dr = d.id ? findRecipe(d.id) : { id: '', name: d.name, minutes: 0, seasonings: [], steps: [], ingredients: d.parts.filter(function (p) { return dAvoid.indexOf(C.canonical(p, D.SYNONYMS)) < 0; }) };
+          if (!dr) return;
+          var dm = C.matchRecipes([dr], state.items, today, soonDays(), D.SYNONYMS)[0];
+          dr.ingredients.forEach(function (x) { if (dAll.indexOf(x) < 0) dAll.push(x); });
+          (dm ? dm.missing : dr.ingredients).forEach(function (x) { if (dMiss.indexOf(x) < 0) dMiss.push(x); });
+        });
+        var dBuy = buyNames(dMiss).filter(function (x) { return !inShoppingList(x); });
+        if (cmd.mode === 'bought') {
+          dMiss = dMiss.filter(function (x) { return x !== '밥'; }); // 밥은 사 온 재료가 아니라 지은 거예요
+          if (!dMiss.length) { voiceSay('answer', '👌 ' + esc(dName) + ' 재료는 이미 냉장고에 다 있어요.'); return true; }
+          var dbQ = dName + ' 재료 중에 냉장고에 없던 ' + dMiss.join(', ') + C.josa(dMiss[dMiss.length - 1], '을', '를') + ' 넣을까요?';
+          voiceSay('answer', '🧺 ' + esc(dbQ), { buttons: [['voice-try', '✅ 네, 넣어요', dMiss.join(', ') + ' 샀어']], say: dbQ });
+          return true;
+        }
+        if (cmd.mode === 'can') {
+          var dMsg = !dMiss.length ? dName + ' 재료가 다 있어요!' : dName + '에는 ' + dAll.join(', ') + C.josa(dAll[dAll.length - 1], '이', '가') + ' 들어가요. ' + (dMiss.length === dAll.length ? '지금은 하나도 없어요.' : '지금 ' + dMiss.join(', ') + C.josa(dMiss[dMiss.length - 1], '이', '가') + ' 없어요.');
+          voiceSay('answer', C.dishEmoji(dn[0]) + ' ' + esc(dMsg), { buttons: dBuy.length ? [['voice-try', '🛒 ' + dBuy.length + '개 담기', dBuy.join(', ') + ' 장보기에 담아 줘']] : [], say: dMsg });
+          return true;
+        }
+        if (!dBuy.length) { voiceSay('answer', '🛒 ' + esc(dName) + ' 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: dName + ' 재료는 이미 다 있어요.' }); return true; }
+        closeSheet(true);
+        commit(function () { dBuy.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() }); }); },
+          { msg: '🎙️ ' + dName + ' 재료 ' + dBuy.join(', ') + C.josa(dBuy[dBuy.length - 1], '을', '를') + ' 장보기에 담았어요.' });
         return true;
       }
       case 'recipe-shop': case 'recipe-can': {
