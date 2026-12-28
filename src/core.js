@@ -1003,6 +1003,15 @@
     if (/주말/.test(t)) { var tdw = new Date(today + 'T00:00:00Z').getUTCDay(); var sat = addDays(today, tdw === 0 ? -1 : 6 - tdw); if (sat < today) sat = today; return /(다음|담)\s*주말/.test(t) ? addDays(sat, 7) : sat; }
     // '연말', '이달 말'·'월말'
     if (/연말/.test(t)) return today.slice(0, 4) + '-12-31';
+    // '1월 말'·'1월 중순'·'다음 달 말'
+    m = t.match(/([0-9]{1,2})\s*월\s*(말|중순|초)(?![가-힣]*요일)/) || t.match(/(다음|담)\s*달\s*(말|중순|초)/);
+    if (m) {
+      var mm = /^[0-9]/.test(m[1]) ? Number(m[1]) : 0, first;
+      if (mm > 12) return null;
+      if (mm) { first = today.slice(0, 5) + pad(mm) + '-01'; if (first < today.slice(0, 7) + '-01') first = (Number(today.slice(0, 4)) + 1) + first.slice(4); }
+      else first = addDays(lastDayOfMonth(today.slice(0, 7)), 1);
+      return m[2] === '말' ? lastDayOfMonth(first.slice(0, 7)) : first.slice(0, 8) + (m[2] === '초' ? '05' : '15');
+    }
     if (/(이달|이번\s*달|월)\s*말/.test(t)) return lastDayOfMonth(today.slice(0, 7));
     // '크리스마스', '새해'·'신정'
     if (/크리스마스|성탄절/.test(t)) { var xm = today.slice(0, 4) + '-12-25'; return xm < today ? (Number(today.slice(0, 4)) + 1) + '-12-25' : xm; }
@@ -2541,8 +2550,56 @@
   var CLAUSE_END = { '샀고': '샀어', '썼고': '썼어', '넣고': '넣어', '담고': '담아', '빼고': '빼', '얼리고': '얼려', '지우고': '지워', '버리고': '버려', '먹고': '먹었어', '마시고': '마셨어' };
   // '우유 다 먹어서 장보기에 넣어줘', '대파 샀으니까 냉장고에 넣어줘': 앞은 끝난 말로 바꿔 나눠요.
   var CLAUSE_SO = { '먹어서': '먹었어', '먹었으니까': '먹었어', '써서': '썼어', '썼으니까': '썼어', '마셔서': '마셨어', '마셨으니까': '마셨어', '떨어져서': '떨어졌어', '떨어졌으니까': '떨어졌어', '샀으니까': '샀어', '사왔으니까': '샀어', '사\u0020왔으니까': '샀어' };
+  /** '우유는 1월 5일까지고 두부는 내일까지야': 재료마다 기한이 다르면 하나씩 나눠요. 아니면 null. */
+  function splitExpiries(t, ctx) {
+    if (!ctx || !ctx.today || /[?？]|(언제|며칠|알려|보여|뭐|먹을|먹자|해\s*먹|식단|요리|알림)/.test(t)) return null;
+    var names = (ctx.items || []).map(function (i) { return i.name; });
+    (ctx.presets || []).forEach(function (p) { names.push(p.name); names = names.concat(p.aliases || []); });
+    var DATE = '(?:(?:20)?\\d{2}\\s*년\\s*)?\\d{1,2}\\s*월\\s*(?:\\d{1,2}\\s*일|말|중순|초)|\\d{1,2}\\s*일(?=\\s*까지)|오늘|내일|모레|글피|(?:(?:이번|다음|담)\\s*주\\s*)?[월화수목금토일]요일|(?:이번|다음|담)\\s*(?:주말|주|달\\s*말)|(?:이달|월)\\s*말|일주일|열흘|보름|한\\s*달';
+    var re = new RegExp('(' + DATE + ')\\s*(까지)?(?:이고|고|이며|며|이랑|이야|야|이에요|예요|인데|,)*(?=\\s|$)', 'g');
+    var segs = [], at = 0, m;
+    while ((m = re.exec(t))) { segs.push({ head: t.slice(at, m.index).trim(), date: m[1], till: !!m[2] }); at = re.lastIndex; }
+    if (segs.length < 2) return null;
+    var tail = t.slice(at).trim(), buyTail = /^(인\s*(거|걸|것)\s*)?(로\s*)?(샀어|샀다|사\s*왔어|사왔어|넣어\s*줘|넣어|넣었어|추가해\s*줘|추가)(요)?[.!~]*$/.test(tail);
+    if (tail && !buyTail && !/^((이|로|으로)?\s*(야|이야|에요|예요|바꿔\s*줘|바꿔|해\s*줘|맞춰\s*줘|고쳐\s*줘))[.!~]*$/.test(tail)) return null;
+    // '우유 두 팩이랑 두부 샀는데 우유는 …' 앞에서 산 것과 양
+    var bought = /^(.*?)\s*(샀는데|샀고|샀어|사\s*왔는데|사왔는데|사\s*왔어|넣었는데|넣을\s*건데)[,.]?\s+(?=\S)/.exec(segs[0].head), first = '';
+    if (bought) { first = bought[1]; segs[0].head = segs[0].head.slice(bought[0].length); }
+    if (!segs.every(function (g, i) {
+      g.head = g.head.replace(/^(그리고|또)\s+/, '').replace(/\s*(의\s*)?(유통\s*기한|소비\s*기한|기한)\s*(은|는|이|을)?\s*$/, function () { g.key = true; return ''; }).trim();
+      g.names = mentionedNames(g.head, names);
+      return g.names.length && !/(먹|버리|얼려|버렸|얼렸|옮)/.test(g.head);
+    })) return null;
+    if (!segs.some(function (g) { return g.till || g.key; })) return null;
+    var buy = !!bought || buyTail;
+    var out = segs.map(function (g) {
+      var head = g.names.indexOf(g.head) >= 0 ? g.head : g.head.replace(/(은|는|이|가)$/, ''); // '오이'의 '이'는 떼지 않아요
+      if (bought) {
+        var am = new RegExp(g.names[0] + '\\s*((?:\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|열)\\s*(?:개|모|봉지|봉|팩|병|캔|통|마리|단|포기|송이|판|망|g|kg|L|ml))').exec(first);
+        if (am && g.names.length === 1) head = g.names[0] + ' ' + am[1];
+      }
+      return head + ' 유통기한 ' + g.date + '까지' + (buy ? ' 샀어' : '');
+    });
+    if (bought) {
+      // 산 것 중 기한을 따로 말하지 않은 재료
+      var told = segs.reduce(function (a, g) { return a.concat(g.names); }, []);
+      var rest = first.split(/\s*(?:,|이랑\s|랑\s|하고\s|와\s|과\s|그리고\s)\s*/).filter(function (w) { var x = mentionedNames(w, names); return x.length && !x.some(function (n) { return told.indexOf(n) >= 0; }); });
+      if (rest.length) out.unshift(rest.join(', ') + ' 샀어');
+    }
+    return out.every(function (x) { var z = parseVoiceCommand(x, ctx); return z.intent === (/샀어$/.test(x) ? 'add' : 'expiry'); }) ? out : null;
+  }
+
   function splitVoice(text, ctx) {
     var t = String(text || '').trim();
+    // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
+    if (ctx && ctx.today && /(까지|기한)/.test(t)) {
+      t = t.replace(/(?:20)?\d{2}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*월\s*(?:말|중순|초)(?=\s*(?:까지|인|로|으로|이|야|에|$))/g, function (m) {
+        var y = /년/.test(m), md = m.replace(/^.*년\s*/, ''), d = parseSpokenDate(md, ctx.today);
+        return !d || (y && d.slice(2, 4) !== /(\d{2})\s*년/.exec(m)[1]) ? m : Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일';
+      }).replace(/(까지|\d\s*일)\s*(인|짜리)\s*(거|걸|것|걸로)\s+(?=(샀|사\s*왔|사왔|넣|추가))/, function (m, a) { return (/까지/.test(a) ? a : a + '까지') + ' '; });
+    }
+    var exps = splitExpiries(t, ctx);
+    if (exps) return exps;
     // '우유 1팩은 얼리고 1팩은(나머지는) 먹었어' → 뒷말에도 재료 이름을 붙여요.
     var amtRe = '(?:\\d+|한|두|세|네|다섯)\\s*(?:개|모|봉지|봉|팩|병|캔|통|마리|알|덩이|조각|줄)|하나|둘|셋|반';
     t = t.replace(new RegExp('^(\\S+)\\s+(' + amtRe + ')(?:은|는)?\\s+(\\S+고)\\s+(' + amtRe + '|나머지)(은|는)?\\s+(?=\\S+$)'), function (m, nm, a1, v, a2) { return nm + ' ' + a1 + ' ' + v + ' ' + nm + ' ' + (a2 === '나머지' ? '다' : a2) + ' '; });
