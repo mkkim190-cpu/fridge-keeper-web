@@ -4076,6 +4076,16 @@
         } else if (cmd.ask === 'spoiled') {
           ah = an + ' 상한 것 같으면 아깝더라도 버리는 게 안전해요. 곰팡이는 보이는 부분만 떼어 내도 속까지 퍼져 있을 수 있어요.';
           abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
+        } else if (cmd.ask === 'sprout') {
+          ah = an === '감자' ? '싹이 나거나 초록색으로 변한 감자는 독성이 있어서 먹지 말고 버리는 게 안전해요.' : an + aj + ' 싹이 나면 맛과 영양이 줄어요. 무르거나 곰팡이가 없으면 싹을 떼고 빨리 드세요.';
+          abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
+        } else if (cmd.ask === 'sour') {
+          ah = '잘 익었거나 신 김치는 김치찌개나 김치볶음밥에 넣으면 맛있어요.';
+          abtn.push(['voice-try', '🍳 김치 요리 보기', '김치로 뭐 해 먹지']);
+        } else if (cmd.ask === 'tired') {
+          ah = an + aj + ' 곰팡이나 이상한 냄새가 없으면 오늘 먼저 드세요.';
+          abtn.push(['voice-try', '🍳 요리 찾기', an + '로 뭐 해 먹지']);
+          abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
         } else if (cmd.ask === 'where') {
           var pre = D.PRESETS.filter(function (p2) { return C.canonical(p2.name, D.SYNONYMS) === C.canonical(an, D.SYNONYMS); })[0];
           var locKey = pre ? pre.location : ai.location;

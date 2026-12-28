@@ -1592,6 +1592,31 @@
     return text;
   }
 
+  /**
+   * 재료의 일부나 상태를 말한 것을 버리거나 먹은 일로 듣지 않게. 명령이나 바꾼 문장, 상관없으면 받은 그대로
+   * '양파 껍질 버렸어'·'두부 물 갈아 줬어'·'시금치 다듬어 놨어' → 그대로 두기 / '감자 싹 났어'·'김치 시어졌어' → 어떻게 할지 알려 주기
+   */
+  function stateSay(text, ctx) {
+    if (!ctx.presets) return text;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (t.length > 50 || /[?？]$/.test(t)) return text;
+    var food = function (w) { return foodPreset(w, ctx.presets) ? w : (w = w.replace(/(?:을|를|은|는|이|가)$/, '')) && foodPreset(w, ctx.presets) ? w : null; };
+    var stock = function (w) { var k = canonical(w, ctx.synonyms), n = normalize(w); return (ctx.items || []).filter(function (it) { return canonical(it.name, ctx.synonyms) === k || normalize(it.name).indexOf(n) === 0; })[0]; };
+    var keep = function (w) { return { intent: 'keep-as-is', names: [w], text: text }; }, end = '(?:어|어요|다|네|네요|음|습니다)$';
+    if ((m = /^(?:(?:집에|집으로) )?(?:오는 길에|오다가|오는데|들르는 길에|지나가다가?|지나는 길에) (.+(?:샀|사 ?왔|사 ?와|사다 ?줘|사야|사 ?줘).*)$/.exec(t))) return m[1];
+    if ((m = new RegExp('^(\\S+) (?:껍질|껍데기|물|국물|씨|꼭지|뿌리|심|봉지|팩|병|통|뚜껑|용기|포장지?|비닐)(?:을|를|은|는|만)? (?:다 |좀 )?(?:버렸|갈았|갈아 ?줬|갈아 ?놨|따라 ?버렸|벗겼|벗겨 ?놨|벗겨 ?버렸|뗐|떼어 ?버렸|제거했)' + end).exec(t)) && food(m[1])) return keep(food(m[1]));
+    if ((m = new RegExp('^(\\S+) (?:(?:물|소금물|찬물)에 )?(?:다 |좀 |미리 )?(?:담가|다듬어|썰어|다져|씻어|깎아|손질해|옮겨 ?담아|양념해|양념에 재워|재워|까|갈아)(?:서)? ?(?:놨|놓았|뒀|두었)' + end).exec(t) || new RegExp('^(\\S+) (?:옮겨 ?담았|손질했|다듬었|씻었|양념했)' + end).exec(t)) && food(m[1]) && stock(food(m[1]))) return keep(food(m[1]));
+    if ((m = /^(\S+(?: [0-9]+\S*)?) (?:썰어서?|다져서?|씻어서|다듬어서|손질해서|나눠서|데쳐서|갈아서|까서) ?(?:다 )?(얼렸|얼려 ?(?:놨|뒀)|냉동했)(어|어요|다|음)$/.exec(t)) && food(m[1].split(' ')[0])) return m[1] + ' ' + m[2] + m[3];
+    if ((m = new RegExp('^(\\S+) (?:상한|쉰|맛이? 간|이상한) (?:것|거|듯) ?(?:같아서|해서) (?:그냥 |다 )?버렸' + end).exec(t)) && food(m[1])) return food(m[1]) + ' 버렸어';
+    if ((m = /^(\S+) (?:쉰|맛이? 간) (?:것|거) ?(?:같아|같은데|같네)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [(stock(food(m[1])) || (ctx.items || []).filter(function (it) { return normalize(it.name) === '남은' + normalize(food(m[1])); })[0] || { name: food(m[1]) }).name], ask: 'spoiled', text: text };
+    // 싹·시듦·익음
+    if ((m = new RegExp('^(\\S+) (?:다 |좀 |너무 |벌써 |조금 )*(?:(싹)이? ?났|(시들|물러졌|물렀|무르|까매졌|멍들|말랐|쭈글쭈글해졌)었?|(익|시어졌|시었|셔졌)었?)' + end).exec(t) || /^(\S+) (?:다 |좀 |너무 |벌써 )*()()(셔|시어|익었어)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [food(m[1])], ask: m[2] ? 'sprout' : m[4] && food(m[1]) === '김치' ? 'sour' : 'tired', text: text };
+    if ((m = /^(\S+) (?:조금|요만큼|쪼끔|찔끔)밖에 (?:안 남았|없)(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 얼마 안 남았어';
+    if ((m = /^(\S+?) ?(?:통|병|팩)?(?:이|가)? (?:텅 |다 )?비었(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 떨어졌어';
+    if ((m = /^(\S+) (반|절반|조금) 남겨서 (?:냉장고|냉장실)에 (?:넣|다시 넣)었(?:어|어요|다)$/.exec(t)) && food(m[1]) && stock(food(m[1]))) return food(m[1]) + ' 반 남았어';
+    return text;
+  }
+
   // 음력 명절(양력 날짜)
   var SEOLLAL = ['2026-02-17', '2027-02-07', '2028-01-27', '2029-02-13', '2030-02-03', '2031-01-23', '2032-02-11', '2033-01-31', '2034-02-19', '2035-02-08'];
   var CHUSEOK = ['2026-09-25', '2027-09-15', '2028-10-03', '2029-09-22', '2030-09-12', '2031-10-01', '2032-09-19', '2033-09-08', '2034-09-27', '2035-09-16'];
@@ -1726,7 +1751,8 @@
   }
 
   function parseVoiceCommand(text, ctx) {
-    var ny = notYetSay(text, ctx || {});
+    var ny = stateSay(text, ctx || {});
+    if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return ny;
     if (ny !== text) { var nr = parseVoiceCommand(ny, ctx); if (nr) nr.text = text; return nr; }
     var ds = dateSay(text, ctx || {});
@@ -3919,7 +3945,8 @@
 
   function splitVoice(text, ctx) {
     if (pretendAsk(text, ctx || {})) return [String(text).trim()];
-    var ny = notYetSay(text, ctx || {});
+    var ny = stateSay(text, ctx || {});
+    if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return [String(text).trim()];
     text = ny;
     var ds = dateSay(text, ctx || {});
