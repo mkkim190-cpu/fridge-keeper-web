@@ -1236,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛒', title: '마트에서 말로 장보기', text: '"대파 담았어"로 체크하고, "이거 다 사면 얼마야"로 예상 금액을 물어보세요', view: 'shopping' },
     { emoji: '🎀', title: '그림과 글자 사이 넉넉하게', text: '아이폰과 맥에서 붙어 보이던 그림문자와 글자를 띄웠어요', view: 'fridge' },
     { emoji: '🔁', title: '식단을 말로 맞바꾸기', text: '"오늘 저녁이랑 내일 저녁 바꿔", "오늘 저녁 메뉴 내일로 미뤄", "토요일은 여행 가"라고 말해 보세요', view: 'plan' },
     { emoji: '🍳', title: '새 요리 19가지', text: '햄치즈 토스트, 콩나물라면, 깍두기볶음밥, 콩국수, 단호박 수프 같은 쉬운 요리를 더했어요', view: 'recipes' },
@@ -5237,6 +5238,11 @@
         if (cmd.what === 'shopping') {
           var todo = state.shopping.filter(function (x) { return !x.done; }).map(function (x) { return x.name; });
           listLine = todo.length ? '장보기에 ' + todo.length + '개 있어요: ' + todo.slice(0, 8).join(', ') + (todo.length > 8 ? ' 외 ' + (todo.length - 8) + '개' : '') + '.' : '장보기 목록이 비어 있어요.';
+          // '고기 코너 왔어' → 그 코너에서 살 것만
+          if (cmd.category) {
+            var cor = (C.groupShopping(state.shopping.filter(function (x) { return !x.done; }), D.PRESETS).filter(function (g) { return g.category === cmd.category; })[0] || { items: [] }).items.map(function (x) { return x.name; });
+            listLine = cmd.category + ' 코너에서 살 건 ' + (cor.length ? cor.length + '개예요: ' + cor.join(', ') + '.' : '없어요.') + (todo.length > cor.length ? ' 다른 코너에 ' + (todo.length - cor.length) + '개 있어요.' : '');
+          }
           // '휴지 장보기에 있어?' → 그것부터 대답해요
           if (cmd.item && !/^(오늘|지금|내|우리|뭐|뭐가|혹시)$/.test(cmd.item)) listLine = cmd.item + C.josa(cmd.item, '은', '는') + ' 장보기에 ' + (inShoppingList(cmd.item) ? '있어요.' : '없어요.') + (todo.length ? ' 지금 ' + todo.length + '개 담겨 있어요.' : '');
           listBtn = ['voice-nav', '장보기 보기', 'shopping'];
@@ -5557,6 +5563,28 @@
         }
         closeSheet(true); setView('fridge');
         ACTIONS['pick-fridge']({ dataset: { value: target } });
+        return true;
+      }
+      case 'shop-cost': {
+        var scT = state.shopping.filter(function (x) { return !x.done; }), scD = state.shopping.filter(function (x) { return x.done; });
+        if (!scT.length && !scD.length) { voiceSay('answer', '🛒 장보기 목록이 비어 있어요.'); return true; }
+        var scSum = function (l) { return l.reduce(function (a, x) { return a + (C.priceGuess(x.name, state.purchases) || 0); }, 0); };
+        var scNo = scT.concat(scD).filter(function (x) { return !C.priceGuess(x.name, state.purchases); }).length;
+        var scB = budgetNow(), scAll = scSum(scT) + scSum(scD);
+        var scSay = '목록을 다 사면 약 ' + won(scAll) + '이에요.' + (scD.length && scT.length ? ' 담은 것 ' + won(scSum(scD)) + ', 남은 것 ' + won(scSum(scT)) + '이에요.' : '') + (scNo ? ' 값을 모르는 ' + scNo + '개는 뺐어요.' : '') +
+          (scB ? ' 이번 달 남은 식비는 ' + won(scB.left) + '이에요.' : '');
+        voiceSay('answer', '🧮 ' + esc(scSay), { say: scSay, buttons: [['voice-nav', '장보기 보기', 'shopping']] });
+        return true;
+      }
+      case 'shop-top': {
+        var tpK = C.canonical(shopBase(names[0]) || names[0], D.SYNONYMS);
+        closeSheet(true); setView('shopping');
+        commit(function () {
+          // 이미 담았다고 체크한 것이면 그 줄을 다시 살 것으로 올려요(두 줄이 되지 않게).
+          var same = state.shopping.filter(function (x) { return C.canonical(shopBase(x.name) || x.name, D.SYNONYMS) === tpK; });
+          var hit = same.filter(function (x) { return !x.done; })[0] || same[0] || { id: C.uid(), name: names[0], done: false, addedAt: Date.now() };
+          state.shopping = [Object.assign({}, hit, { done: false })].concat(state.shopping.filter(function (x) { return x !== hit; }));
+        }, { msg: '🎙️ 장보기 맨 위에 ' + names[0] + C.josa(names[0], '을', '를') + ' 올렸어요.' });
         return true;
       }
       case 'shop-stock-all': {

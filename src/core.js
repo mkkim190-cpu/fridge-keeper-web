@@ -2809,7 +2809,7 @@
       go('^(\\S+?)' + P + ' (?:집에 )?있는데 (?:또|더) (?:샀|사 ?왔|사버렸)' + E, ' 샀어') ||
       go('^(\\S+?)' + P + ' (?:새로|새 ?거|새 ?걸로|하나 새로) (?:뜯었|땄|열었|개봉했)' + E, ' 뜯었어') ||
       // 처음 듣는 이름이어도 '기름은'처럼 조사째 담지 않아요.
-      ((m = /^(\S{2,8})(?:은|는) (?:다음에|나중에) (?:사자|살게|살래|사야지|사야겠다)$/.exec(t)) ? [m[1] + ' 사야 돼'] : null) ||
+      ((m = /^(?!나머지)(\S{2,8})(?:은|는) (?:다음에|나중에) (?:사자|살게|살래|사야지|사야겠다)$/.exec(t)) ? [m[1] + ' 사야 돼'] : null) ||
       go('^(\\S+?)' + P + ' (?:유통 ?|소비 ?)?기한' + P + ' 얼마 ?(?:안|못) ?남았' + E, ' 언제까지야') ||
       ((m = /^(\S+?)(?:을|를|은|는)? (?:부쳐 ?|구워 ?|좀 |조금 )?(먹고|쓰고) (?:절)?반 ?남(?:은|아서) ?(?:거|것|건|걸)?(?:은|는)? (?:다시 )?(?:냉동실에 )?(?:얼렸|얼려 ?놨|얼려 ?뒀|냉동했)(?:어|어요|다|음)$/.exec(t)) && known(m[1]) ? [m[1] + ' 반 ' + m[2] + ' 반은 얼렸어'] : null) ||
       // '두부 부쳐 먹고 반 남았어': 다 먹었다고 지우지 않고 남은 양으로 맞춰요.
@@ -2955,6 +2955,41 @@
     return null;
   }
 
+  /** 마트에서 장 보며 하는 말: 담았다·없대·적어 둬·코너 왔어·다 사면 얼마야 */
+  function martSay(text, ctx) {
+    var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, f;
+    if (!ctx.presets || t.length > 50) return null;
+    var shop = ctx.shopping || [], home = ctx.nonFood || [];
+    var bare = function (n) { return normalize(String(n).replace(/ (?:[0-9.]+|한|두|세|네) ?\S*$/, '')); };
+    var onList = function (w) { var c = canonical(w, ctx.synonyms || {}); return shop.filter(function (n) { return bare(n) === normalize(w) || normalize(n) === normalize(w) || canonical(bare(n), ctx.synonyms || {}) === c; })[0] || null; };
+    // 재료나 생활용품 이름만 있을 때만(모르는 말이 섞이면 null)
+    var things = function (s) {
+      var l = foodList(s, ctx);
+      if (l && l.length) return l;
+      var ws = String(s).split(/\s*,\s*|\s+/).map(function (w) { return w.replace(/(?:이랑|랑|하고|와|과|은|는|을|를|도)$/, ''); }).filter(Boolean);
+      return ws.length && ws.every(function (w) { return home.indexOf(w) >= 0 || onList(w) || foodList(w, ctx); }) ? ws : null;
+    };
+    if (/^(?:이거|이것|목록|장보기|살 ?거|여기 ?있는 ?거)?(?:에 ?있는 ?거)?(?:를|을)? ?(?:다|전부|모두) (?:사면|하면|합치면|담으면) ?(?:얼마|몇 ?원)\S{0,4}$/.test(t) || /^(?:장보기|장 ?보는 ?거|살 ?거) ?(?:총|다 ?해서|전부|모두|예상)? ?(?:얼마|금액|비용)(?:야|지|나와|나올까|쯤|정도|일까|예요|들까|들어)?(?: ?(?:돼|될까|나와|들어|야))?$/.test(t)) return { intent: 'shop-cost', text: raw };
+    if (/^(?:지금까지 |지금 |여태 )?(?:얼마나|몇 ?개|뭐|뭐뭐)(?:나)? ?(?:담았|샀)(?:지|더라|나|니)$|^(?:지금까지 |지금 |여태 )(?:얼마나|몇 ?개나?|뭐) ?담았어$/.test(t)) return ['장보기 뭐 남았어'];
+    if (/^(?:나머지|남은 ?거|못 ?산 ?거|못 ?산 ?것|못 ?산 ?건|남은 ?건)(?:은|는)? ?(?:다음에|나중에|내일|다음 ?번에)(?: ?(?:사자|살게|살래|사야지|사야겠다|사지 ?뭐|사))?$|^(?:나머지|남은 ?거|못 ?산 ?거)(?:은|는)? (?:사자|살게|살래)$/.test(t)) return ['장보기 뭐 남았어'];
+    if ((m = /^(\S+) ((?:[0-9]+|[일이삼사오육칠팔구십백천만]+)(?:천|만)? ?원(?:어치)?)(에|에다)? 담았(어|어요|다|음)$/.exec(t)) && things(m[1])) return [m[1] + ' ' + m[2] + (m[3] ? '에' : '') + ' 샀' + m[4]];
+    if ((m = /^((?:[0-9]+|[일이삼사오육칠팔구십백천만]+)(?:천|만)? ?원어치) (\S+?)(?:을|를)? 샀(어|어요|다|음)$/.exec(t)) && things(m[2])) return [m[2] + ' ' + m[1] + ' 샀' + m[3]];
+    if (/^(?:장바구니에 |카트에 |이제 )?다 담았(?:어|어요|다|음)$/.test(t) && shop.length) return ['장 다 봤어'];
+    if (/^(?:이제 |방금 )?계산(?:은|도)? ?(?:다 )?(?:했|끝났|마쳤|끝냈)(?:어|어요|다|음)$/.test(t)) return { intent: 'shop-stock-all', text: raw };
+    if ((m = /^(?:지금 |이제 )?(채소|야채|과일|고기|정육|생선|수산|유제품|음료|냉동|과자|간식)(?: ?식품)? ?(?:코너|매장)(?:에|야|이야)?(?: ?(?:왔|도착했|있)(?:어|어요|는데))?(?: ?(?:뭐|뭘) ?(?:사야 ?(?:돼|해|하지|하나|되지)|사|살까|사지))?$/.exec(t))) {
+      var CAT = { '채소': '채소', '야채': '채소', '과일': '과일', '고기': '육류', '정육': '육류', '생선': '해산물', '수산': '해산물', '유제품': '유제품', '음료': '음료', '냉동': '냉동식품', '과자': '간식', '간식': '간식' };
+      return { intent: 'list-ask', what: 'shopping', item: null, category: CAT[m[1]], location: null, text: raw };
+    }
+    if ((m = /^(.+?)(?:은|는|을|를|도)? (?:(?:카트|장바구니|바구니)에 )?(?:담았|집었|골랐|챙겼)(?:어|어요|다|음)$/.exec(t)) && (f = things(m[1])) && f.every(onList)) return { intent: 'shop-done', names: f.map(function (w) { return w; }), text: raw };
+    if ((m = /^(.+?)(?:은|는|이|가)? (?:다 |벌써 )?(?:없대|없다네|없다던데|팔렸대|팔렸어|나갔대|안 ?들어왔대|안 ?판대|안 ?팔아|안 ?파네|안 ?팔던데)(?:요)?$/.exec(t)) && (f = things(m[1]))) return { intent: 'shop-keep', names: f, text: raw };
+    if ((m = /^(\S+)(?:을|를|도)?(?: ((?:[0-9]+|한|두|세|네|다섯) ?(?:개|판|모|팩|봉지|봉|단|통|병|캔|마리|근|박스)))? (?:좀 )?(?:적어|메모해|써) ?(?:줘|주세요|줄래|놔|둬|놔줘|둬줘)$/.exec(t)) && (f = things(m[1])) && f.length === 1) return [f[0] + (m[2] ? ' ' + m[2] : '') + ' 사야 돼'];
+    if ((m = /^(?:내일 |이따 |이따가 )?(.+?) (?:사는 ?거|사야 ?하는 ?거|사는 ?걸) (?:잊지|까먹지|잊어버리지) (?:말라고|않게|안게)(?: ?(?:해|말해|알려|적어))?(?: ?(?:줘|주세요))?$/.exec(t)) && (f = things(m[1]))) return [f.join('랑 ') + ' 사야 돼'];
+    if ((m = /^(?:\S+(?:이|가) )?(.+?) (?:사|사다|사 ?와|사 ?가지고 ?와) ?달래(?:요)?$/.exec(t)) && (f = things(m[1]))) return [f.join('랑 ') + ' 사야 돼'];
+    if ((m = /^(\S+?)(?:을|를|부터)? (?:먼저|제일 먼저|우선) (?:사야 ?(?:돼|해|겠다|지)|사자|살래|살게)$/.exec(t) || /^장보기(?:에서)? (?:맨|제일) ?위(?:로|에) (\S+?)(?:을|를)? (?:올려|옮겨|놔)(?: ?줘)?$/.exec(t) || /^(\S+?)(?:을|를)? 장보기(?:에서)? (?:맨|제일) ?위(?:로|에) (?:올려|옮겨|놔)(?: ?줘)?$/.exec(t)) && (f = things(m[1])) && f.length === 1) return { intent: 'shop-top', names: [onList(f[0]) || f[0]], text: raw };
+    if ((m = /^(\S+) (저지방|무지방|무가당|무항생제|유기농|국산|수입산|한우|냉동|냉장|큰 ?거|작은 ?거|대용량|소포장)(?:으로|로) (사야 ?(?:돼|해|겠다)|사자|사 ?줘)$/.exec(t)) && (f = things(m[1])) && f.length === 1) return [m[2].replace(/ ?거$/, '') + ' ' + f[0] + ' 사야 돼'];
+    return null;
+  }
+
   /** 식단 두 칸의 메뉴를 맞바꿔요. 없는 칸은 새로 만들고, 둘 다 비었거나 이미 먹은 끼니면 null */
   function planExchange(plan, today, a, b) {
     var at = function (p, s) { var hit = null; (p && p.days || []).forEach(function (d) { if (slotKey(d.date, d.meal) === slotKey(s.date, s.meal)) hit = d; }); return hit; };
@@ -2967,6 +3002,8 @@
   function homeSay(text, ctx) {
     var slots = !ctx.noHome && slotSay(text, ctx);
     if (slots) return slots;
+    var mart = !ctx.noHome && martSay(text, ctx);
+    if (mart) return mart;
     if (!ctx.noHome && planGapSay(text)) return planGapSay(text);
     if (!ctx.noHome && stockSay(text)) return stockSay(text);
     var led = !ctx.noHome && ledgerSay(text, ctx.today);
@@ -4931,7 +4968,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -4967,7 +5004,7 @@
     if (s) return s[1] + ' 사야 돼';
     // '양파 대신 쪽파 샀어' → 쪽파를 샀고, 장보기의 양파는 이제 안 사도 돼요
     s = /^(\S+)\s+대신(?:에)?\s+(.+(?:샀|사\s*왔|사왔)\S*)$/.exec(t);
-    if (s) return s[2] + (mentionedNames(s[1], shop).length ? '\n' + s[1] + ' 안 사도 돼' : '');
+    if (s) return s[2] + (mentionedNames(s[1], shop).length || shop.some(function (n) { return n.indexOf(s[1] + ' ') === 0; }) ? '\n' + s[1] + ' 안 사도 돼' : '');
     // '김치찌개 끓일 거 사야 돼' → 김치찌개 재료 장보기에 넣기
     s = /^(\S+)\s+(?:끓일|만들|해\s*먹을|할)\s*(?:거|것|재료)\s*(?:좀\s*)?(?:사야|살래|사자)\S*(\s*(돼|되|해|겠|하)\S*)?[\s.!~]*$/.exec(t);
     if (s && (ctx.recipes || []).some(function (q) { return normalize(q.name).indexOf(normalize(s[1])) >= 0; })) return s[1] + ' 재료 장보기에 넣어줘';
