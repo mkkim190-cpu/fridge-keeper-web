@@ -3625,6 +3625,13 @@
     return state.voice;
   }
 
+  /** 장보기 화면에 보이는 순서(코너별로 묶었으면 그 순서)의 이름들 */
+  function shownShopNames() {
+    var todo = state.shopping.filter(function (s) { return !s.done; });
+    if (todo.length >= 3 && state.settings.shopGroup !== false) todo = C.groupShopping(todo, D.PRESETS).reduce(function (a, g) { return a.concat(g.items); }, []);
+    return todo.map(function (s) { return s.name; });
+  }
+
   function voiceCtx() {
     return {
       presets: D.PRESETS, nonFood: D.NON_FOOD,
@@ -3632,6 +3639,7 @@
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       hides: state.settings.hides,
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
+      shopOrder: shownShopNames(),
       learned: voiceData().learned,
       avoid: state.settings.avoid,
       today: today,
@@ -4512,9 +4520,14 @@
       case 'except-ask': {
         var kept = [];
         names.forEach(function (n) { kept = kept.concat(itemsByName(n)); });
-        var others = state.items.filter(function (x) { return kept.indexOf(x) < 0; });
+        var others = state.items.filter(function (x) { return kept.indexOf(x) < 0 && (cmd.act !== 'freeze' || (cmd.done ? x.location !== 'freezer' : canFreeze(x))); });
         var kn = names.join(', '), oNames = others.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
-        if (!oNames.length) { voiceSay('answer', esc(kn) + ' 말고 다른 재료가 없어요.'); return true; }
+        if (!oNames.length) { voiceSay('answer', esc(kn) + ' 말고 ' + (cmd.act === 'freeze' ? '얼릴' : '다른') + ' 재료가 없어요.'); return true; }
+        if (cmd.act === 'freeze') {
+          var fzQ = kn + C.josa(kn, '은', '는') + ' 그대로 두고 ' + oNames.length + '가지를 ' + (cmd.done ? '얼린 걸로 적을까요?' : '얼릴까요?');
+          voiceSay('answer', '🧊 ' + esc(fzQ) + '<br><small>' + esc(oNames.join(', ')) + '</small>', { buttons: [['voice-try', '🧊 네, 얼려요', oNames.join(', ') + (cmd.done ? ' 얼렸어' : ' 얼려 줘')]], say: fzQ });
+          return true;
+        }
         var exQ = kn + '만 남기고 나머지 ' + oNames.length + '가지를 ' + (cmd.act === 'both' ? '정리할까요? 어떻게 했는지 골라 주세요.' : (cmd.act === 'waste' ? '버린' : '다 먹은') + ' 걸로 적을까요?');
         var exB = [];
         if (cmd.act !== 'waste') exB.push(['voice-try', cmd.act === 'both' ? '😋 다 먹었어요' : '😋 네, 먹었어요', oNames.join(', ') + ' 다 먹었어']);

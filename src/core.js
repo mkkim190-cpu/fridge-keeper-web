@@ -1837,6 +1837,26 @@
   }
 
   /**
+   * 순서로 가리킨 말: '장보기 맨 위 거 지워 줘'·'장보기 두 번째 거 샀어' → 화면에 보이는 그 순서의 이름으로 바꿔요.
+   * '방금 넣은 거 얼려 줘' → 2분 안에 말한 재료, '두부 얼릴게' → 얼려 줘, '사과 먹을게' → 먹은 걸로 할지 묻기
+   */
+  function orderSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (!ctx.presets || /[?？]/.test(t)) return text;
+    if ((m = /^(?:장보기|쇼핑 ?목록|살 ?거)(?: ?목록)?(?:에서|에|의)? (?:(맨|제일|가장) ?(위|아래|밑|처음|끝|마지막)(?:에)?(?: ?있는)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?번째|([0-9]{1,2}) ?번(?:째)?|(마지막)(에 (?:넣은|담은|적은))?)(?: ?(?:거|것|꺼|줄))?(?:은|는|을|를)? (?:좀 )?(지워|지웠|빼|뺐|없애|삭제해|샀|사 ?왔|담았|체크)/.exec(t))) {
+      var shown = ctx.shopOrder || ctx.shopping || [], added = ctx.shopping || [], n = m[3] ? ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'].indexOf(m[3]) : m[4] ? Number(m[4]) - 1 : m[2] && /위|처음/.test(m[2]) ? 0 : shown.length - 1;
+      var hit = m[6] ? added[0] : shown[n]; // 새로 담은 건 목록 맨 앞에 들어가요
+      return { intent: /^(샀|사|담았|체크)/.test(m[7]) ? 'shop-done' : 'shop-remove', names: hit ? [hit] : [], text: text };
+    }
+    if ((m = /^(?:방금|아까|지금) (?:넣은|산|담은|말한) (?:거|것|재료)(?:들)?(?:은|는|을|를)? ((?:(?:다|전부|모두) )?(?:얼려|얼렸|냉동실|냉장실|실온|팬트리).*)$/.exec(t)) && (ctx.lastNames || []).length) return ctx.lastNames.join(', ') + ' ' + m[1];
+    if ((m = /^(\S+?)(?:은|는|을|를)? (?:지금 |이제 )?(얼릴|먹을|마실)(?:게|게요|께)$/.exec(t))) {
+      var f = foodList(m[1], ctx), have = f && f.length === 1 && (ctx.items || []).some(function (it) { return canonical(it.name, ctx.synonyms) === canonical(f[0], ctx.synonyms); });
+      if (have) return m[2] === '얼릴' ? f[0] + ' 얼려 줘' : { intent: 'confirm', cmd: { intent: 'eat', names: f, text: f[0] + ' 먹었어' }, text: text };
+    }
+    return text;
+  }
+
+  /**
    * '빼고·말고·남기고'가 든 말을 거꾸로 듣지 않게. 바로 할 일(명령)이나 바꾼 문장을 돌려주고, 상관없는 말이면 받은 그대로 돌려줘요.
    * '두부 빼고 전부 지워 줘' → 묻기 / '대파 빼고 장보기 다 지워 줘' → 대파만 남기기 / '두부는 그대로 두고 계란 먹었어' → 계란만
    */
@@ -1844,6 +1864,10 @@
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
     if (!ctx.presets || /[?？]/.test(t) || !/(빼고|말고|남기고|제외하고|외에|두고|밖에)/.test(t)) return text;
     var foods = function (s) { return foodList(String(s).replace(/(?:만|은|는|을|를)$/, '').trim(), ctx); }, m;
+    // '두부 빼고 다 얼렸어'·'두부 빼고 전부 냉동실로 옮겨 줘' → 나머지를 얼릴지 물어봐요
+    if ((m = /^(.+?) ?(?:빼고|말고|제외하고|남기고)(?:는)? (?:나머지(?:는|를)? )?(?:다|전부|모두|싹|나머지(?:는|를)?) (?:다 )?(얼렸|얼려|냉동실로|냉동고로|냉장실로|실온으로|팬트리로)(.*)$/.exec(t)) && foods(m[1])) {
+      return /^(냉장|실온|팬트리)/.test(m[2]) ? { intent: 'unknown', text: text } : { intent: 'except-ask', names: foods(m[1]), act: 'freeze', done: /얼렸|옮겼|넣었/.test(m[2] + m[3]), text: text };
+    }
     // '계란 두 개밖에 안 먹었어' → 두 개만 먹었어
     if ((m = /^(.+ (?:[0-9]+|한|두|세|네|다섯|여섯) ?(?:개|알|모|팩|봉지|봉|병|캔|조각|장|마리|g|그램)|.+ (?:하나|둘|셋|넷))밖에 안 (먹었|마셨|썼|버렸|샀)(어|어요|다|음)$/.exec(t))) return m[1] + '만 ' + m[2] + m[3];
     // '두부 하나 빼고 다 먹었어' → 하나 남았어요
@@ -1907,6 +1931,7 @@
   function parseVoiceCommand(text, ctx) {
     text = spaceFix(text, ctx || {});
     var ny = fixSay(text, ctx || {});
+    if (ny === text) ny = orderSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return ny;
