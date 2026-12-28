@@ -1848,6 +1848,50 @@
     return r;
   }
 
+  /** 말한 요리 이름 → { id, name } (레시피) 또는 { name, parts } (재료 목록만 아는 요리). 모르면 null */
+  function dishFind(w, ctx) {
+    var k = normalize(w), rs = ctx.recipes || [], r;
+    if (k.length < 2) return null;
+    r = rs.filter(function (q) { return normalize(q.name) === k; })[0];
+    if (!r) {
+      var row = (ctx.dishes || []).map(function (l) { return l.split('|'); }).filter(function (c) { return [c[0]].concat((c[2] || '').split(',')).some(function (n) { return n && normalize(n) === k; }); })[0];
+      if (row) return { name: row[0], parts: row[1].split(',') };
+      var near = rs.filter(function (q) { return normalize(q.name).indexOf(k) === 0; });
+      if (near.length === 1) r = near[0];
+    }
+    return r ? { id: r.id, name: r.name } : null;
+  }
+
+  /** 요리 하나로 해 먹기보다 재료나 반찬으로 두고 먹는 것 */
+  var KEPT_DISH = /^(삼겹살|깍두기|김장|오이소박이|장조림|멸치볶음|오이무침)$/;
+
+  /**
+   * 레시피에 없는 요리를 해 먹은 말: '김밥 싸 먹었어'·'햄 빼고 김밥 만들었어'·'김밥이랑 떡볶이 해 먹었어' → 쓴 재료를 고르는 창(cook).
+   * '감자 쪄 먹었어'처럼 요리 이름이 아니면 '감자 먹었어'로 바꿔요.
+   */
+  function ateDishSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, skip = [];
+    if (!ctx.recipes || !ctx.presets || t.length > 50 || /[?？]|(?:^| )(?:안|못) /.test(t)) return text;
+    t = t.replace(/^(?:(?:오늘|방금|아까|저녁에?|점심에?|아침에?|저녁으로|점심으로|아침으로|집에서) )+/, '');
+    m = /^(.+?)(?:을|를|도)? (했|쌌|만들었|끓였|볶았|부쳤|비볐|(?:해|만들어|싸|끓여|볶아|부쳐|비벼|말아|쪄|삶아|튀겨|데쳐|구워) ?먹었)(?:어|어요|다|음|습니다)$/.exec(t);
+    if (!m) return text;
+    var body = m[1], stock = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name).indexOf(normalize(w)) === 0; }); }, sk;
+    if ((sk = /^(\S+)(?:에|에서|은|는) (.+?)(?:은|는|을|를|만)? (?:빼고|없이|안 넣고)$/.exec(body)) && dishFind(sk[1], ctx)) { skip = foodList(sk[2], ctx); body = sk[1]; }
+    else if ((sk = /^(.+?)(?:은|는|을|를|만)? (?:빼고|없이|안 넣고) (\S.*)$/.exec(body))) { skip = foodList(sk[1], ctx); body = sk[2]; }
+    if (!skip) return text;
+    var words = dishFind(body, ctx) ? [body] : body.split(/(?:이랑|랑|하고|와|과|,) */).filter(Boolean), ds = words.map(function (w) { return dishFind(w, ctx) || dishFind(w + '이', ctx); });
+    if (words.length < 5 && ds.every(function (d, i) { return d && !stock(words[i]) && !stock(d.name) && !KEPT_DISH.test(d.name); }) && ds.some(function (d) { return d.parts; })) {
+      var ids = ds.map(function (d) { return d.id || 'dish:' + d.name; });
+      if (ids.some(function (x, i) { return ids.indexOf(x) !== i; })) return text;
+      var out = { intent: 'cook', recipeId: ids[0], name: ds[0].name, read: false, text: text };
+      if (ids.length > 1) out.more = ids.slice(1);
+      if (skip.length) out.skip = skip;
+      return out;
+    }
+    if (words.length === 1 && !skip.length && !/ /.test(words[0]) && (foodList(words[0], ctx) || COOKED.test(normalize(words[0])) || /..(?:찌개|전골|찜|탕|국|조림|볶음|무침|구이|튀김|국수|파스타|덮밥|비빔밥|볶음밥|리조또|스튜|카레)$/.test(words[0])) && !(ds[0] && ds[0].id) && /^(해|쪄|싸|비벼|말아|튀겨|데쳐) ?먹었$/.test(m[2])) return words[0] + ' 먹었어';
+    return text;
+  }
+
   /**
    * 요리 재료를 장보기에 담거나 있는지 묻는 말. 레시피에 없는 요리(김밥·잡채)는 ctx.dishes의 재료 목록을 쓰고, 두 요리는 합쳐요.
    * '김밥 만들 재료 담아 줘' → dish-shop / '된장찌개 만들려면 뭐가 필요해' → recipe-can / '김밥 재료 샀어' → 없던 재료를 넣을지 묻기
@@ -1870,15 +1914,7 @@
     else if ((m = /^(.+?) 재료(?:들)?(?:를|은|는)? (?:다 |전부 |모두 )?(?:샀|사 ?왔)(?:어|다|음|어요)$/.exec(t))) mode = 'bought';
     else if ((m = /^(.+?) 재료(?:가|는)? (?:뭐|뭘|뭐가) ?(?:야|지|들어가|필요|사야)/.exec(t))) mode = 'what';
     if (!m) return text;
-    var sq = function (s) { return normalize(s); };
-    var dishOf = function (w) {
-      var k = sq(w), rs = ctx.recipes, r;
-      if (k.length < 2) return null;
-      r = rs.filter(function (q) { return sq(q.name) === k; })[0];
-      if (!r) { var row = (ctx.dishes || []).map(function (l) { return l.split('|'); }).filter(function (c) { return [c[0]].concat((c[2] || '').split(',')).some(function (n) { return n && sq(n) === k; }); })[0]; if (row) return { name: row[0], parts: row[1].split(',') }; }
-      if (!r) { var near = rs.filter(function (q) { return sq(q.name).indexOf(k) === 0; }); if (near.length === 1) r = near[0]; }
-      return r ? { id: r.id, name: r.name } : null;
-    };
+    var dishOf = function (w) { return dishFind(w, ctx); };
     var one = dishOf(m[1]), words = one ? [m[1]] : m[1].split(/(?:이랑|랑|하고|와|과|,) +/), dishes = one ? [one] : words.map(function (w) { return dishOf(w) || dishOf(w + '이'); });
     if (dishes.some(function (d) { return !d; })) {
       // 모르는 요리는 '아귀찜 재료'를 살 것 이름으로 적지 않고 모른다고 알려요.
@@ -1989,6 +2025,7 @@
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = orderSay(text, ctx || {});
     if (ny === text) ny = mealSay(text, ctx || {});
+    if (ny === text) ny = ateDishSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
     if (ny && ny.intent) return ny;

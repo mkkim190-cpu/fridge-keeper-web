@@ -946,6 +946,11 @@
   }
 
   function findRecipe(key) {
+    // 레시피는 없고 재료만 아는 요리: 'dish:김밥'
+    if (/^dish:/.test(key || '')) {
+      var dl = D.DISH_PARTS.filter(function (l) { return l.split('|')[0] === key.slice(5); })[0];
+      return dl ? { id: key, name: key.slice(5), minutes: 0, ingredients: dl.split('|')[1].split(','), seasonings: [], steps: [] } : null;
+    }
     var list = allRecipes().concat(ui.chef.results);
     for (var i = 0; i < list.length; i++) if (list[i].id === key) return list[i];
     return null;
@@ -2303,7 +2308,8 @@
       var it = h.item;
       var mode = C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all';
       // 레시피에 '계란 3개'처럼 양이 있고 단위가 같으면 그만큼(고른 인분 기준) 쓰는 걸 먼저 골라 둬요.
-      var need = C.stepAmount(r.steps, h.ingredient) || D.AMOUNT_2[h.ingredient] || '';
+      // 재료만 아는 요리는 양을 몰라서 하나만 골라 둬요.
+      var need = r.steps.length ? C.stepAmount(r.steps, h.ingredient) || D.AMOUNT_2[h.ingredient] || '' : '';
       var nm = String(C.scaleStepText(need, servings() / 2)).match(/^(\d+(?:\.\d+)?)\s*(\S+)$/);
       var n = nm && nm[2] === it.unit ? Math.round(Number(nm[1]) * 10) / 10 : 0;
       // '두부 빼고 끓였어' → 두부는 '안 씀'으로 골라 둬요
