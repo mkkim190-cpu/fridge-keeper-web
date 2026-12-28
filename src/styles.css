@@ -1368,7 +1368,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 @media (max-width: 480px) {
   .import-mini .mini-txt { display: none; }
   .import-mini { padding: 0; width: 44px; font-size: 20px; }
-  .toolbar #sort { max-width: 92px; }
+  .toolbar #sort { max-width: 5.75rem; }
 }
 .spend-cats { margin-top: 12px; } .spend-cats .name { min-width: 7em; }
 .more-settings { border-top: 1px solid var(--line); padding-top: 10px; }
@@ -1639,3 +1639,21 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 제목 앞 이모지와 글자 사이를 조금 띄워요 */
 .t-ic { margin-right: 5px; }
+
+/* 큰 글씨(휴대폰 글자 크기를 키운 경우): 겹치거나 잘리지 않게, 자리가 모자라면 기한과 버튼이 아랫줄로 내려가요 */
+.item { flex-wrap: wrap; }
+.item-main { flex: 1 1 0; min-width: min-content; max-width: 100%; flex-wrap: wrap; row-gap: 2px; }
+.item-body { flex: 1 1 0; min-width: min-content; }
+.item-name { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.item-main > .tape { margin-left: auto; }
+.item-use { height: auto; min-height: 36px; margin-left: auto; }
+.seg { flex-wrap: wrap; }
+.seg button { min-width: min-content; }
+.btn.paste-btn { white-space: normal; word-break: keep-all; height: auto; }
+.status-actions { display: flex; flex-wrap: wrap; }
+.status-actions .btn { flex: 1 1 90px; min-width: max-content; height: auto; }
+.sheet-foot { flex-wrap: wrap; }
+.sheet-foot .btn { min-width: max-content; }
+.row-wrap, .row-tip { flex-wrap: wrap; }
+.row-wrap > *, .row-tip > * { max-width: 100%; }
+.row-wrap input, .row-wrap select, .row-tip input, .row-tip select { min-width: 0; }
