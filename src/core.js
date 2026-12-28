@@ -2813,6 +2813,28 @@
     return rows.slice(i);
   }
 
+  /**
+   * '계란 3개 삶아 놨어'·'고구마 쪄서 냉동실에 넣었어' → 원래 재료를 빼고 '삶은 계란'·'찐 고구마'로 넣어요.
+   * { intent: 'prep', list: [{ name, made, amount, unit }], all: '다' 했다는 말, location } 또는 null
+   */
+  var PREP_VERB = { '삶': '삶은', '쪄': '찐', '데쳐': '데친', '구워': '구운', '볶': '볶은' };
+  function prepSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
+    if (!ctx.presets || t.length > 50) return null;
+    var DONE = '(?:어|어요|다|음|네|지|습니다)?';
+    var m = new RegExp('^(?:방금 |아까 |오늘 |어제 )?(.+?) ?((?:삶|볶)(?=아)|쪄|데쳐|구워)아? ?(?:(?:놨|놓았|뒀|두었)' + DONE + '|놔 ?뒀' + DONE + '|서 ?(?:(냉장고|냉장실|냉동실|냉동고)(?:에|에다)? ?)?(?:넣었|넣어 ?(?:놨|뒀)|보관했|얼렸|얼려 ?(?:놨|뒀))' + DONE + ')$').exec(t);
+    if (!m) return null;
+    var all = / (?:다|전부|모두)$/.test(m[1]), list = [], bad = false, U = '(개|알|봉지|봉|팩|단|줌|g|그램|kg|모|통|줄기|송이|마리|쪽|장|병|포기|판|망|박스)';
+    m[1].replace(/ (?:다|전부|모두)$/, '').split(/(?:이랑|랑|하고|와|과)(?= |$) ?|, ?/).filter(Boolean).forEach(function (w) {
+      var q = new RegExp('^(.+?) ?([0-9]+(?:\\.[0-9]+)?|반|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?' + U + '(?:를|을)?$').exec(w);
+      var n = foodList((q ? q[1] : w).trim(), ctx);
+      if (!n || n.length !== 1 || /^(고기|육류|생선|해산물|콩)$|(볶이|볶음|구이|찜|튀김|무침|조림)$/.test(n[0])) { bad = true; return; }
+      list.push({ name: n[0], made: PREP_VERB[m[2]] + ' ' + n[0], amount: q ? (q[2] === '반' ? 0.5 : Number(q[2]) || KO_NUM[q[2]]) : null, unit: q ? q[3] : '' });
+    });
+    if (bad || !list.length) return null;
+    return { intent: 'prep', list: list, all: all, location: /냉동|얼[렸려]/.test(t.slice(m[1].length)) ? 'freezer' : 'fridge', text: String(text) };
+  }
+
   /** '산 거 다 냉장고에 넣어줘' → 장보기에서 체크한 것을 한 번에, '장 봐 왔어' → 재료 넣기 창('장 보고 왔어'와 같게) */
   function stockSay(text) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
@@ -2842,6 +2864,8 @@
     if (!ctx.noHome && stockSay(text)) return stockSay(text);
     var led = !ctx.noHome && ledgerSay(text, ctx.today);
     if (led) return led;
+    var prep = !ctx.noHome && prepSay(text, ctx);
+    if (prep) return prep;
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, l;
     if (!ctx.presets || !ctx.today || ctx.noHome || t.length > 60 || /[?？]/.test(t)) return null;
     if ((m = /^장보기에(?=[가-힣])(\S+) (있어|있나|있니)$/.exec(t)) && foodList(m[1], ctx)) return { intent: 'list-ask', what: 'shopping', item: foodList(m[1], ctx)[0], category: null, location: null, text: String(text).trim() };
@@ -3115,7 +3139,7 @@
     if (!name) return { name: String(line || '').trim(), dish: false };
     var n = normalize(name.replace(/\s+\d+(\.\d+)?\s*\S*$/, '')), t = String(text || '');
     var bought = /(샀|사\s*왔|사\s*옴|구매|주문|장\s*봤|배송|택배)/.test(t), made = MADE.test(t);
-    var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (COOKED.test(n) || (COOKED_IF_HOME.test(n) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
+    var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (/^(?:삶은|찐|데친) /.test(name) || COOKED.test(n) || (COOKED_IF_HOME.test(n) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
     return { name: name, dish: dish };
   }
 
@@ -4798,7 +4822,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -6692,6 +6716,7 @@
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
     monthGrid: monthGrid,
+    prepDone: function (made) { return { '삶은': '삶았어', '찐': '쪘어', '데친': '데쳤어', '구운': '구웠어', '볶은': '볶았어' }[String(made).split(' ')[0]] || '했어'; },
     trimMonths: trimMonths,
     stockShopping: stockShopping,
     isDishKind: isDishKind,

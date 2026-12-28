@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥚', title: '삶고 쪄 둔 재료도 말로', text: '"계란 3개 삶아 놨어", "고구마 쪄서 냉동실에 넣었어"라고 하면 원래 재료에서 빼고 삶은 계란, 찐 고구마로 넣어요', view: 'fridge' },
     { emoji: '📅', title: '달을 눌러 그달 가계부 보기', text: '월별 가계부에서 달을 누르면 그달 달력이 열려요. "10월 가계부 보여줘"라고 해도 돼요', view: 'stats' },
     { emoji: '🧺', title: '산 것을 한 번에 냉장고로', text: '장보기에서 체크한 재료를 버튼 하나로 모두 넣어요. "산 거 다 냉장고에 넣어줘"라고 해도 돼요', view: 'shopping' },
     { emoji: '🍝', title: '요리 종류로 물어보세요', text: '"파스타 해 먹자", "볶음밥 레시피"라고 하면 재료가 덜 모자란 요리부터 보여 줘요', action: 'voice-open' },
@@ -5684,6 +5685,39 @@
         try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {}
         showToast('🎙️ ' + ({ name: '이름순', recent: '최근 넣은 순', expiry: '임박순', 'expiry-late': '여유순', oldest: '오래 둔 순', category: '종류별' }[ui.sort] || '임박순') + '으로 보여 드려요.');
         return true;
+      case 'prep': {
+        // 여러 개 있는데 몇 개인지 말하지 않았으면('계란 삶아 놨어') 물어봐요.
+        var verb = String(cmd.text).slice(String(cmd.text).search(/(삶아|쪄|데쳐|구워|볶아)(?!.*(삶아|쪄|데쳐|구워|볶아))/));
+        var jobs = cmd.list.map(function (p) {
+          var raw = itemsByName(p.name).filter(function (x) { return x.source !== C.LEFTOVER; })[0];
+          var have = raw ? Number(raw.qty) || 0 : 0, use = !raw ? 0 : p.amount ? C.fitAmount(have, raw.unit, p.amount, p.unit) : have;
+          return { p: p, raw: raw, have: have, use: use, ask: !!raw && (use === null || (!p.amount && !cmd.all && (have > 1 || /^(통|병|포기)$/.test(raw.unit || '')) && !/^(g|kg|ml|L)$/.test(raw.unit || ''))) };
+        });
+        var unsure = jobs.filter(function (j) { return j.ask; });
+        if (unsure.length) {
+          var u0 = unsure[0], uu = u0.raw.unit || '개', uSay = u0.p.name + C.josa(u0.p.name, '이', '가') + ' ' + C.formatQty(u0.have, uu) + ' 있어요. 얼마나 ' + C.prepDone(u0.p.made) + '요?';
+          voiceSay('answer', '🍳 ' + esc(uSay), { say: uSay, buttons: jobs.length > 1 ? [['voice-try', '모두', cmd.list.map(function (p) { return p.name; }).join('랑 ') + ' 다 ' + verb]] :
+            (u0.have > 1 ? [1, 2, 3] : ['반 ']).filter(function (n) { return !(n >= u0.have); }).map(function (n) { return ['voice-try', n + uu, u0.p.name + ' ' + n + uu + ' ' + verb]; }).concat([['voice-try', '모두', u0.p.name + ' 다 ' + verb]]) });
+          return true;
+        }
+        var prepped = jobs.map(function (j) {
+          var pr = C.foodPreset(j.p.name, D.PRESETS) || {}, gone = j.raw && j.use >= j.have;
+          var qty = j.p.amount || (j.raw ? j.use : 1), unit = j.p.amount ? (j.p.unit === '알' ? '개' : j.p.unit === '그램' ? 'g' : j.p.unit) : (j.raw && j.raw.unit) || pr.unit || '개';
+          return { j: j, gone: gone, item: C.normalizeItem({ name: j.p.made, emoji: (j.raw && j.raw.emoji) || pr.emoji || '🍱', category: '반찬·김치', location: cmd.location, qty: qty, unit: unit,
+            boughtAt: today, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3), memo: '', source: C.LEFTOVER, fridgeId: j.raw ? j.raw.fridgeId : targetFridge(), addedAt: Date.now() }) };
+        });
+        closeSheet(true);
+        commit(function () {
+          prepped.forEach(function (x) {
+            var raw = x.j.raw;
+            if (raw && x.gone) state.items = state.items.filter(function (y) { return y.id !== raw.id; });
+            else if (raw) { var left = C.applyUse(raw, x.j.use).item; state.items = state.items.map(function (y) { return y.id === raw.id ? left : y; }); }
+            state.items.push(x.item);
+          });
+        }, { msg: '🍳 ' + prepped.map(function (x) { return x.item.name + ' ' + C.formatQty(x.item.qty, x.item.unit); }).join(', ') + C.josa(C.formatQty(prepped[prepped.length - 1].item.qty, prepped[prepped.length - 1].item.unit), '을', '를') + (cmd.location === 'freezer' ? ' 냉동실에 넣었어요. 30일' : ' 냉장실에 넣었어요. 3일') + ' 안에 드세요.' +
+          (prepped.some(function (x) { return x.j.raw; }) ? ' 쓴 만큼 원래 재료에서 뺐어요.' : '') });
+        return true;
+      }
       case 'ledger-view':
         closeSheet(true);
         ui.month = cmd.ym || today.slice(0, 7); ui.ledger = cmd.period; ui.ledgerDate = ''; ui.ledgerAll = false;
