@@ -1840,3 +1840,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .festive-list p { margin: 2px 0 10px; }
 .festive-list .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .festive-list .btn:not(.btn-primary) { background: var(--surface); }
+
+/* 재료만 아는 요리(검색했을 때만) */
+.dish-only { margin: 20px 4px 10px; font-size: 15px; font-weight: 700; }
+.dish-only:first-child { margin-top: 4px; }

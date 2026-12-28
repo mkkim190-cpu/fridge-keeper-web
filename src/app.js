@@ -1236,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔎', title: '파먹기에서 더 많은 요리 찾기', text: '찜닭·감자탕처럼 레시피가 없던 요리도 검색하면 재료와 없는 것을 보여 드려요', view: 'recipes' },
     { emoji: '🍱', title: '도시락과 간단한 한 끼', text: '"내일 도시락 뭐 싸지", "내일 아침은 간단하게"라고 하면 어울리는 요리를 골라 식단에 넣어요', view: 'plan' },
     { emoji: '🍗', title: '아는 요리 91가지 더', text: '"찜닭 재료 사야 돼", "감자탕 만드는 법"처럼 말하면 들어가는 재료를 알려 드려요', view: 'shopping' },
     { emoji: '🌅', title: '새해·명절 음식 챙기기', text: '떡국, 삼계탕, 팥죽처럼 그날 먹는 음식을 며칠 전에 알려 주고 재료도 담아 드려요', view: 'fridge' },
@@ -2237,7 +2238,12 @@
     var exact = free && list.some(function (m) { return m.recipe.name === free; });
     var freeRow = free && !exact ? '<li><button class="pick-row pick-free" data-action="plan-pick-free">' +
       '<span class="pick-name">✏️ ' + esc(free) + C.josa(free, '으로', '로') + ' 적기</span><span class="hint">레시피 없이 메뉴 이름만</span></button></li>' : '';
-    if (!list.length) return freeRow ? '<ul class="pick-list">' + freeRow + '</ul>' : '<p class="hint">맞는 요리가 없어요.</p>';
+    var dishRows = free ? dishMatches(free, list.map(function (m) { return m.recipe.name; })).map(function (m) {
+      return '<li><button class="pick-row" data-action="plan-pick-free" data-value="' + esc(m.recipe.name) + '"><span class="pick-name">' + esc(m.recipe.name) + '</span><span class="hint">재료만 알아요</span>' +
+        '<span class="match' + (m.missing.length ? '' : ' full') + '">' + m.have.length + '/' + m.recipe.ingredients.length + '</span></button></li>';
+    }).join('') : '';
+    if (free && dishRows.indexOf('data-value="' + esc(free) + '"') >= 0) freeRow = '';
+    if (!list.length) return freeRow || dishRows ? '<ul class="pick-list">' + freeRow + dishRows + '</ul>' : '<p class="hint">맞는 요리가 없어요.</p>';
     return '<ul class="pick-list">' + freeRow + list.map(function (m) {
       var r = m.recipe;
       return '<li><button class="pick-row" data-action="plan-pick-set" data-key="' + esc(r.id) + '">' +
@@ -2245,7 +2251,7 @@
         '<span class="hint">' + r.minutes + '분' + (m.urgentCount ? ' · 임박 재료 ' + m.urgentCount + '개' : '') + '</span>' +
         '<span class="match' + (m.missing.length ? '' : ' full') + '">' + m.have.length + '/' + r.ingredients.length + '</span>' +
         '</button></li>';
-    }).join('') + '</ul>';
+    }).join('') + dishRows + '</ul>';
   }
 
   function renderPlanPickSheet() {
@@ -2335,6 +2341,21 @@
   /** 재료가 하나도 없을 때 다른 화면에서 냉장고로 가는 버튼 */
   function startFillBtn() { return state.items.length ? '' : '<button class="btn btn-primary" data-action="start-fill">' + icon('plus') + '재료 넣으러 가기</button>'; }
 
+  /** 검색한 이름과 맞는, 레시피 없이 재료만 아는 요리 */
+  function dishMatches(query, taken) {
+    var rs = C.findDishes(query, D.DISH_PARTS).filter(function (n) { return taken.indexOf(n) < 0; }).slice(0, 8).map(function (n) { return findRecipe('dish:' + n); });
+    rs = C.filterAvoided(rs, state.settings.avoid, D.SYNONYMS);
+    var ms = C.matchRecipes(rs, state.items, today, soonDays(), D.SYNONYMS);
+    return rs.map(function (r) { return ms.filter(function (m) { return m.recipe.id === r.id; })[0] || { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; });
+  }
+  function dishResults(q, list) {
+    if (!q || ui.recipeFilter !== 'all' || ui.recipeTaste) return '';
+    var ds = dishMatches(q, list.map(function (m) { return m.recipe.name; }));
+    if (!ds.length) return '';
+    return '<h2 class="dish-only row-tip">재료만 아는 요리' + infoTip('만드는 법은 아직 없지만 들어가는 재료를 알아요. 없는 재료를 장보기에 담거나, 만드는 법은 만개의레시피에서 볼 수 있어요.', '재료만 아는 요리 안내') + '</h2>' +
+      '<div class="recipes">' + ds.map(function (m) { return recipeCard(m, {}); }).join('') + '</div>';
+  }
+
   var RECIPE_PAGE = 10;
   function renderRecipeResults() {
     var q = C.normalize(ui.recipeQuery);
@@ -2349,6 +2370,8 @@
       list.forEach(function (m, i) { if (m.recipe.id === ui.recipeFocus) fi = i; });
       if (fi > 0) list.unshift(list.splice(fi, 1)[0]);
     }
+    var more = dishResults(q, list);
+    if (!list.length && more) return more;
     if (!list.length) {
       var why = !state.items.length && !q ? '냉장고에 재료를 넣으면 만들 수 있는 요리를 찾아 드려요.'
         : ui.recipeFilter === 'fav' ? '요리 카드의 ♡를 누르면 여기에 모여요.'
@@ -2361,7 +2384,7 @@
     if (ui.recipeSig !== sig) { ui.recipeSig = sig; ui.recipeShown = RECIPE_PAGE; }
     var rest = list.length - ui.recipeShown;
     return '<div class="recipes">' + list.slice(0, ui.recipeShown).map(function (m) { return recipeCard(m, { open: m.recipe.id === ui.recipeFocus }); }).join('') + '</div>' +
-      (rest > 0 ? '<button class="btn recipe-more" data-action="recipe-more">🍳 요리 더 보기 <span class="sub">' + rest + '</span></button>' : '');
+      (rest > 0 ? '<button class="btn recipe-more" data-action="recipe-more">🍳 요리 더 보기 <span class="sub">' + rest + '</span></button>' : '') + more;
   }
 
   /** opts: { open: 만드는 법 펼침, ai: AI 추천 결과 카드 } */
@@ -2408,8 +2431,8 @@
     return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + (r.photo ? ' has-photo' : '') + '" id="recipe-' + key + '">' +
       (r.photo && !opts.ai ? '<img class="recipe-photo" src="' + esc(r.photo) + '" alt="' + esc(r.name) + ' 사진" loading="lazy">' : '') +
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
-      '<span class="meta">' + r.minutes + '분</span>' +
-      (opts.ai ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
+      '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + '</span>' +
+      (opts.ai || /^dish:/.test(r.id) ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
       '<span class="match' + (m.missing.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? m.missing.length + '개 없음' : '다 있어요') + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
@@ -5906,7 +5929,7 @@
         }
         if (cmd.mode === 'can') {
           var dMsg = !dMiss.length ? dName + ' 재료가 다 있어요!' : dName + '에는 ' + dAll.join(', ') + C.josa(dAll[dAll.length - 1], '이', '가') + ' 들어가요. ' + (dMiss.length === dAll.length ? '지금은 하나도 없어요.' : '지금 ' + dMiss.join(', ') + C.josa(dMiss[dMiss.length - 1], '이', '가') + ' 없어요.');
-          voiceSay('answer', C.dishEmoji(dn[0]) + ' ' + esc(dMsg), { buttons: dBuy.length ? [['voice-try', '🛒 ' + dBuy.length + '개 담기', dBuy.join(', ') + ' 장보기에 담아 줘']] : [], say: dMsg });
+          voiceSay('answer', C.dishEmoji(dn[0]) + ' ' + esc(dMsg), { buttons: (dBuy.length ? [['voice-try', '🛒 ' + dBuy.length + '개 담기', dBuy.join(', ') + ' 장보기에 담아 줘']] : []).concat(cmd.noRecipe ? [['voice-kind-all', '카드로 보기', dn[0]]] : []), say: dMsg });
           return true;
         }
         if (!dBuy.length) { voiceSay('answer', '🛒 ' + esc(dName) + ' 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: dName + ' 재료는 이미 다 있어요.' }); return true; }
@@ -7369,9 +7392,9 @@
         d.skip = [];
       }, { msg: '골라 둔 요리는 다시 짜도 그대로 둬요.' });
     },
-    'plan-pick-free': function () {
+    'plan-pick-free': function (el) {
       var i = ui.sheet.index;
-      var name = String(ui.sheet.query || '').trim().slice(0, 20);
+      var name = String((el && el.dataset.value) || ui.sheet.query || '').trim().slice(0, 20);
       if (!name) return;
       closeSheet(true);
       commit(function () {

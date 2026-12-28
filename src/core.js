@@ -127,6 +127,19 @@
     return /[ㄱ-ㅎ]/.test(q) && /^[ㄱ-ㅎa-z0-9]+$/.test(q) && chosung(t).indexOf(q) >= 0;
   }
 
+  /** 재료만 아는 요리(DISH_PARTS)를 이름·다른 이름·첫소리로 찾아요. 딱 맞는 것, 앞이 같은 것 순서 */
+  function findDishes(q, table) {
+    var k = normalize(q);
+    if (!k) return [];
+    return (table || []).map(function (l, i) {
+      var c = l.split('|'), names = [c[0]].concat(c[2] ? c[2].split(',') : []);
+      var hit = names.filter(function (n) { return textMatches(n, k); });
+      if (!hit.length) return null;
+      var rank = hit.some(function (n) { return normalize(n) === k; }) ? 0 : hit.some(function (n) { return normalize(n).indexOf(k) === 0; }) ? 1 : 2;
+      return { name: c[0], rank: rank, i: i };
+    }).filter(Boolean).sort(function (a, b) { return a.rank - b.rank || a.i - b.i; }).map(function (x) { return x.name; });
+  }
+
   /** 동의어 사전으로 대표 이름을 찾습니다. '냉동삼겹살' → '돼지고기' */
   // 재료가 많으면 같은 이름을 수만 번 다시 맞춰 보게 돼서(300개에 식단 짜기 2초), 한 번 맞춘 결과를 기억해 둬요.
   // 동의어 표마다 따로 두고, 너무 쌓이면 비워요. 동의어 표는 처음 만든 뒤 바뀌지 않아요.
@@ -7054,6 +7067,7 @@
     trimMonths: trimMonths,
     stockShopping: stockShopping,
     isDishKind: isDishKind,
+    findDishes: findDishes,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
