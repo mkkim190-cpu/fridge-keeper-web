@@ -1753,3 +1753,20 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .datefix-to s { color: var(--muted); font-size: .85em; }
 .datefix-to .is-sooner { color: var(--bad-text); }
 .datefix-lead { display: flex; align-items: center; gap: 6px; margin: 0; }
+
+/* 가계부 달력 */
+.cal { padding: 12px 8px; margin: 0 0 10px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-week span { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; }
+.cal-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-height: 46px; padding: 5px 0 3px; border: 2px solid transparent; border-radius: 12px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.cal-day b { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.cal-day span { font-size: 11px; line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cal-day.lv1 { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cal-day.lv2 { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.cal-day.lv3 { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.cal-day.is-today b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.cal-day[aria-pressed="true"] { border-color: var(--ink); }
+.cal-day:disabled { color: var(--muted); opacity: .55; cursor: default; }
+.ledger-more { display: block; margin: 6px auto 12px; }
+.ledger-form .ledger-btns { flex-direction: row; align-items: flex-end; gap: 8px; }
+.ledger-form .ledger-btns .btn-primary { flex: 1 1 auto; }

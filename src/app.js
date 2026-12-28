@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🗓️', title: '가계부를 달력으로 봐요', text: '많이 쓴 날일수록 진하게 보여요. 날짜를 누르면 그날 쓴 것만 볼 수 있어요', view: 'stats' },
     { emoji: '🍳', title: '해 먹은 말을 더 잘 알아들어요', text: '“고구마 구워 먹었어”, “쏘야 해 먹었어”, “내일 카레 해 먹자”처럼 말해 보세요' , action: 'voice-open' },
     { emoji: '📅', title: '잘못 적힌 기한을 한 번에 고쳐요', text: '앱이 예전에 날수를 잘못 알고 적은 재료가 있으면 냉장고 화면에서 알려 드려요', view: 'fridge' },
     { emoji: '🧊', title: '재료 이름을 더 많이 알아요', text: '참치회·짜파게티·냉동 딸기·깐양파처럼 자주 사는 이름 100여 가지의 보관 기한을 알맞게 적어요', view: 'fridge' },
@@ -1925,7 +1926,7 @@
 
     if (!plan) {
       html += '<div class="empty"><strong>아직 식단이 없어요</strong><p>' +
-        (state.items.length ? '식단 짜기를 누르면 지금 냉장고 재료로 ' + n + '일치 저녁 메뉴를 만들어요.' : '냉장고에 재료를 넣으면 그 재료로 식단을 짜 드려요.') +
+        (state.items.length ? '식단 짜기를 누르면 지금 냉장고 재료로 ' + n + '일치 ' + planMealsSetting().map(function (m) { return C.MEAL_LABEL[m]; }).join('·') + ' 메뉴를 만들어요.' : '냉장고에 재료를 넣으면 그 재료로 식단을 짜 드려요.') +
         '</p></div>';
       return html;
     }
@@ -2676,6 +2677,19 @@
     return fresh[0];
   }
 
+  /** 고른 달의 날짜별 지출을 달력으로. 많이 쓴 날일수록 진해요. 날을 누르면 그날 쓴 것만 아래에 보여요. */
+  function renderLedgerCal(rows, picked) {
+    var by = {}, max = 1;
+    rows.forEach(function (d) { by[d.date] = d.total; if (d.total > max) max = d.total; });
+    return '<div class="panel cal"><div class="cal-grid cal-week" aria-hidden="true">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div>' +
+      '<div class="cal-grid" role="group" aria-label="날짜별 지출 달력">' + C.monthGrid(ui.month).map(function (d) {
+        if (!d) return '<span></span>';
+        var n = by[d], lv = n ? Math.max(1, Math.ceil(Math.sqrt(n / max) * 3)) : 0;
+        return '<button class="cal-day lv' + lv + (d === today ? ' is-today' : '') + '" data-action="ledger-pick" data-value="' + d + '" aria-pressed="' + (d === picked) + '"' + (d > today ? ' disabled' : '') +
+          ' aria-label="' + esc(C.formatDate(d) + (n ? ' ' + won(n) + ' 썼어요' : ' 쓴 돈 없음')) + '"><b>' + Number(d.slice(8)) + '</b><span>' + (n ? shortWon(n) : '') + '</span></button>';
+      }).join('') + '</div></div>';
+  }
+
   function renderLedger() {
     var period = ui.ledger || 'day';
     var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
@@ -2701,14 +2715,19 @@
         }).join('') + '</div>' +
         '<div class="row2"><div class="field"><label for="lg-name">무엇</label><input class="input" id="lg-name" maxlength="40" placeholder="예: 마트 장보기"></div>' +
         '<div class="field"><label for="lg-price">얼마</label><input class="input" id="lg-price" inputmode="numeric" placeholder="원"></div></div>' +
-        '<div class="row2"><div class="field"><label for="lg-date">날짜</label><input class="input" type="date" id="lg-date" value="' + today + '" max="' + today + '"></div>' +
+        '<div class="row2"><div class="field"><label for="lg-date">날짜</label><input class="input" type="date" id="lg-date" value="' + (period === 'day' && ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : today) + '" max="' + today + '"></div>' +
         '<div class="field ledger-btns"><button class="btn" type="button" data-action="ledger-add-close">취소</button><button class="btn btn-primary" type="submit">적기</button></div></div></form>';
     }
     var rows = C.spendingBy(state.purchases, period, ui.month);
     var total = C.spendingBy(state.purchases, 'week', ui.month).reduce(function (a, w) { return a + w.total; }, 0);
     if (period === 'day') {
+      var picked = ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : '';
+      html += '<p class="ledger-total">' + esc(C.formatMonth(ui.month)) + ' 합계 <strong>' + won(total) + '</strong></p>' + renderLedgerCal(rows, picked);
       if (!rows.length) return html + '<p class="hint ledger-empty">' + esc(C.formatMonth(ui.month)) + '에 적힌 지출이 없어요.</p>';
-      html += '<p class="ledger-total">' + esc(C.formatMonth(ui.month)) + ' 합계 <strong>' + won(total) + '</strong></p><ul class="ledger-days">' + rows.map(function (d) {
+      // 날을 고르면 그날만, 아니면 최근 3일만 보여 주고 나머지는 펼쳐 봐요.
+      var shown = picked ? rows.filter(function (d) { return d.date === picked; }) : ui.ledgerAll ? rows : rows.slice(0, 3);
+      if (picked && !shown.length) html += '<p class="hint ledger-empty">' + esc(C.formatDate(picked)) + '에는 쓴 돈이 없어요.</p>';
+      html += '<ul class="ledger-days">' + shown.map(function (d) {
         var one = d.rows.length === 1 ? d.rows[0] : null;
         return '<li><div class="ledger-day"><span>' + mmdd(d.date) + ' (' + C.weekday(d.date) + ')' + (one ? ' <span class="hint">' + esc(one.name) + '</span>' : '') + '</span><strong>' + won(d.total) + '</strong>' +
           (one ? '<button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(one.id) + '" aria-label="' + esc(one.name) + ' 지출 지우기">✕</button>' : '') + '</div>' +
@@ -2716,6 +2735,8 @@
             return '<li><span>' + esc(r.name) + '</span><span>' + won(r.price) + '</span><button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 지출 지우기">✕</button></li>';
           }).join('') + '</ul>') + '</li>';
       }).join('') + '</ul>';
+      if (picked) html += '<button class="btn btn-sm btn-ghost ledger-more" data-action="ledger-pick" data-value="' + picked + '">이달 전체 보기</button>';
+      else if (rows.length > 3) html += '<button class="btn btn-sm btn-ghost ledger-more" data-action="ledger-all">' + (ui.ledgerAll ? '접기' : '지난 지출 ' + (rows.length - 3) + '일 더 보기') + '</button>';
       return html + renderSpendByCategory();
     }
     var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([period === 'month' && budget() ? budget() : 1]));
@@ -6538,6 +6559,8 @@
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       showToast('🧾 ' + C.formatMonth(ui.month) + ' 가계부를 표로 내보냈어요.');
     },
+    'ledger-pick': function (el) { ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
+    'ledger-all': function () { ui.ledgerAll = !ui.ledgerAll; render(); },
     'ledger-period': function (el) { ui.ledger = el.dataset.value; render(); },
     'ledger-add-open': function () { ui.ledgerAdd = true; render(); focusLater('lg-name'); },
     'ledger-kind': function (el) {

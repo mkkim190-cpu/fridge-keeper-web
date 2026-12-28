@@ -696,6 +696,13 @@
     return { now: now, before: before, diff: now - before };
   }
 
+  /** 달력 칸(월요일 시작, 주별 보기와 같게): 앞뒤 빈 칸은 '' */
+  function monthGrid(month) {
+    var first = month + '-01', last = lastDayOfMonth(month), out = [];
+    for (var d = weekStart(first); d <= last || out.length % 7; d = addDays(d, 1)) out.push(d >= first && d <= last ? d : '');
+    return out;
+  }
+
   function spendRows(purchases) { return (purchases || []).filter(function (p) { return p && p.price > 0 && isISODate(p.at); }); }
 
   /**
@@ -6532,6 +6539,7 @@
     parseReceiptText: parseReceiptText,
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
+    monthGrid: monthGrid,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
     rescuedSavings: rescuedSavings,
