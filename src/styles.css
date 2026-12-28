@@ -1657,3 +1657,4 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .row-wrap, .row-tip { flex-wrap: wrap; }
 .row-wrap > *, .row-tip > * { max-width: 100%; }
 .row-wrap input, .row-wrap select, .row-tip input, .row-tip select { min-width: 0; }
+.recipe .btn, .day .btn { max-width: 100%; min-width: 0; height: auto; white-space: normal; word-break: keep-all; }
