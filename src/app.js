@@ -4878,6 +4878,13 @@
         voiceSay('help', '이렇게 말해 보세요');
         return true;
       default:
+        // 재료 이름만 말했는데 냉장고에 없으면: 샀는지, 살 건지만 물어봐요.
+        var bare = C.bareFood(cmd.text, D.PRESETS);
+        if (bare) {
+          voiceSay('answer', esc(bare.name) + C.josa(bare.name, '은', '는') + ' 냉장고에 없어요. 어떻게 할까요?', {
+            buttons: [['voice-try', '📥 샀어요', bare.text + ' 샀어'], ['voice-try', '🛒 살 거예요', bare.text + ' 사야 돼']], next: [] });
+          return true;
+        }
         voiceSay('unknown', '무슨 뜻인지 몰랐어요. 아래에서 골라 주면 다음부터 알아들어요.', { teach: true });
         return false;
     }

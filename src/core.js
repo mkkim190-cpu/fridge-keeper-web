@@ -1068,6 +1068,20 @@
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   // '감자칩'의 감자, '딸기잼'의 딸기, '감자전분'의 감자전은 그 재료(요리)를 말한 게 아니에요.
   var COMPOUND_TAIL = /^(만두|칩|깡|과자|쿠키|잼|주스|소스|전분|드레싱|식빵|빵|젤리|아이스크림)/;
+  /** '김치만두'·'두부 두 모'처럼 재료 이름(과 양)만 말했으면 { name, text }, 아니면 null. */
+  function bareFood(text, presets) {
+    var t = joinCompound(String(text || '').trim().replace(/[.!?~]+$/, '').replace(/\s+/g, ' '));
+    var m = t.match(/^(.*?)(\s*(?:\d+(?:\.\d+)?|한|두|세|네|다섯|여섯|반)\s*(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|판|망|박스|kg|g|근|줄))?$/);
+    var known = function (nm) {
+      if (!/^[가-힣]{1,8}$/.test(nm)) return false;
+      var k = normalize(nm);
+      return (presets || []).some(function (p) { return presetKeys(p).indexOf(k) >= 0; }) || !!headPreset(nm, presets || []);
+    };
+    // '두부요'·'귤이요'의 말끝은 떼고, '오이'의 '이'는 떼지 않아요.
+    var nm = [m[1], m[1].replace(/요$/, ''), m[1].replace(/이요$/, '')].filter(known)[0];
+    return nm ? { name: nm, text: nm + (m[2] || '') } : null;
+  }
+
   /** '감자'라고 했는데 냉장고에 '감자칩'만 있으면 그건 감자가 아니에요. */
   function tailOnly(itemName, word) {
     var n = normalize(itemName), w = normalize(word), at = n.indexOf(w);
@@ -3836,6 +3850,7 @@
     parseVoiceCommand: parseVoiceCommand,
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice,
+    bareFood: bareFood,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
     priceGuess: priceGuess,
