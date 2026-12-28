@@ -1735,3 +1735,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .ledger-head .ledger-btns { margin-left: auto; }
 /* 흰 카드 위의 입력 칸은 회색으로: 어디를 누를지 보이게 */
 .panel .input, .panel .select { background-color: var(--surface-2); }
+
+/* 직접 그린 재료 그림: 이모지와 같은 크기로 */
+.food-pic { width: 1.2em; height: 1.2em; vertical-align: -.22em; }
+.item-emoji .food-pic, .check-big .food-pic, .cand-emoji .food-pic { display: inline-block; vertical-align: middle; }

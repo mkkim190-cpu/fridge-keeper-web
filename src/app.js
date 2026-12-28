@@ -827,6 +827,15 @@
     return (p && p.emoji) || D.categoryEmoji(item.category);
   }
 
+  /** 재료 그림(HTML). 이모지에 없는 우리 재료는 직접 그린 그림, 나머지는 이모지 */
+  function foodPic(name, emoji, item) {
+    // 남은 음식과 '김치찌개' 같은 요리는 요리 그림 그대로
+    var p = (!item || item.source !== C.LEFTOVER) && C.foodPreset(name, D.PRESETS, item);
+    var pic = p && !p.dish && Object.prototype.hasOwnProperty.call(D.FOOD_PICS, p.name) ? D.FOOD_PICS[p.name] : '';
+    return pic ? '<svg class="food-pic" viewBox="0 0 32 32" aria-hidden="true">' + pic + '</svg>' : esc(emoji);
+  }
+  function itemPic(it) { return foodPic(it.name, emojiFor(it), it); }
+
   function soonDays() { return state.settings.soonDays; }
 
   function itemStatus(item) { return C.freshness(C.daysLeft(item, today), soonDays()); }
@@ -1206,6 +1215,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎨', title: '우리 재료 그림이 생겼어요', text: '두부·김치·대파·콩나물·간장처럼 이모지에 없던 재료를 귀엽게 그려 넣었어요', view: 'fridge' },
     { emoji: '🛒', title: '장 보며 하는 말을 더 알아들어요', text: '"식빵 안 팔더라", "휴지 필요 없어졌어", "두부 부쳐 먹고 반 남았어"처럼 편하게 말해 보세요', action: 'voice-open' },
     { emoji: '🍗', title: '남은 음식을 말로 넣어요', text: '"치킨 남아서 냉장고에 넣었어", "밥 두 공기 남아서 얼렸어"처럼 말하면 기한까지 적어요. "남은 음식 뭐 있어"도 돼요', action: 'voice-open' },
     { emoji: '⏰', title: '타이머를 여러 개 함께 켜요', text: '"밥 타이머 20분", "국 5분 타이머"처럼 5개까지 함께 재요. "밥 타이머 꺼줘"라고 하면 그것만 꺼요', action: 'voice-open' },
@@ -1324,7 +1334,7 @@
     var pct = Math.round(s.i / s.ids.length * 100);
     var body2 = '<div class="check-progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + s.ids.length + '" aria-valuenow="' + s.i + '"><span style="width:' + pct + '%"></span></div>' +
       '<p class="check-count">' + (s.i + 1) + ' / ' + s.ids.length + infoTip('목록에 있는데 실제로는 없는 재료를 정리해요. 기한 지난 것과 오래된 것부터 물어봐요.', '냉장고 점검') + '</p>' +
-      '<div class="check-card' + (left !== null && left < 0 ? ' is-bad' : '') + '"><span class="check-big" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
+      '<div class="check-card' + (left !== null && left < 0 ? ' is-bad' : '') + '"><span class="check-big" aria-hidden="true">' + itemPic(it) + '</span>' +
       '<h3>' + esc(it.name) + '</h3>' +
       '<p class="hint">' + esc([loc, C.formatQty(it.qty, it.unit), left === null ? '기한 없음' : C.leftText(left)].filter(Boolean).join(' · ')) + '</p>' +
       '<p class="check-q">아직 냉장고에 있나요?</p></div>' +
@@ -1612,7 +1622,7 @@
     var useAria = finishes ? it.name + ' 다 먹음' : it.name + ' 1' + it.unit + ' 먹음';
     return '<li class="item st-' + st + ' loc-' + it.location + '">' +
       '<button class="item-main" data-action="open-item" data-id="' + esc(it.id) + '">' +
-      '<span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
+      '<span class="item-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
       '<span class="item-body"><span class="item-name">' + esc(it.name) + (function () { var lt = (state.lowAlerts || {})[C.canonical(it.name, D.SYNONYMS)]; return lt ? ' <span class="low-bell" title="' + esc(C.formatQty(lt, it.unit)) + ' 이하로 남으면 알려 드려요">🔔' + esc(String(lt)) + '</span>' : ''; })() + (it.openedAt ? ' <span class="opened-tag" title="' + esc(formatDate(it.openedAt)) + ' 뜯음">뜯음</span>' : '') + '</span><span class="item-meta">' + meta.map(function (m, i) { return '<span class="mp' + (m.length > 14 ? ' mp-long' : '') + '">' + esc(m) + (i < meta.length - 1 ? ',' : '') + '</span>'; }).join(' ') + '</span></span>' +
       '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
       '</button>' +
@@ -1657,7 +1667,7 @@
     if (sugg.length) {
       extras += '<div><p class="suggest-title">최근 다 먹은 재료</p><div class="chips wrap">' +
         sugg.map(function (s) {
-          return '<button class="chip" data-action="shop-add-name" data-name="' + esc(s.name) + '">' + icon('plus') + esc((s.emoji ? s.emoji + ' ' : '') + s.name) + '</button>';
+          return '<button class="chip" data-action="shop-add-name" data-name="' + esc(s.name) + '">' + icon('plus') + (s.emoji ? foodPic(s.name, s.emoji) + ' ' : '') + esc(s.name) + '</button>';
         }).join('') + '</div></div>';
     }
 
@@ -1668,7 +1678,7 @@
       html += '<div class="empty"><strong>살 것이 없어요</strong><p>자주 사는 것을 눌러 바로 담아 보세요.</p>' +
         '<div class="chips wrap empty-chips">' + ['우유', '계란', '두부', '대파', '양파', '라면'].map(function (n) {
           var pr = C.findPreset(n, D.PRESETS);
-          return '<button type="button" class="chip" data-action="voice-try" data-value="' + esc(n + ' 장보기에 넣어줘') + '">' + (pr && pr.emoji ? pr.emoji + ' ' : '') + esc(n) + '</button>';
+          return '<button type="button" class="chip" data-action="voice-try" data-value="' + esc(n + ' 장보기에 넣어줘') + '">' + (pr && pr.emoji ? foodPic(pr.name, pr.emoji) + ' ' : '') + esc(n) + '</button>';
         }).join('') + '</div></div>';
       return html + (extras ? '<div class="shop-extras">' + extras + '</div>' : '');
     }
@@ -1741,7 +1751,7 @@
 
   function shopRow(s) {
     var preset = C.foodPreset(s.name, D.PRESETS, null, '샀어');
-    var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + esc(preset.emoji) + '</span>' : '';
+    var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + foodPic(preset.name, preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
       '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
@@ -1904,7 +1914,7 @@
         '<div class="chips wrap">' + unused.slice(0, 4).map(function (it) {
           var fz = canFreeze(it);
           // 재료와 얼리기 버튼을 한 덩어리로 묶어 줄이 바뀌어도 떨어지지 않게 해요.
-          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' + esc(it.name) + ' <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
+          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + itemPic(it) + '</span>' + esc(it.name) + ' <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
             (fz ? '<button class="unused-freeze" data-action="voice-try" data-value="' + esc(it.name + ' 얼려줘') + '" aria-label="' + esc(it.name) + ' 얼리기">🧊 얼리기</button>' : '') + '</span>';
         }).join('') + '</div></div>';
     }
@@ -2380,7 +2390,7 @@
       if (u.n) opts.push(['n', u.n + it.unit + ' 씀']);
       if (bulk || Number(it.qty) > 1) opts.push(['half', '절반 씀']);
       opts.push(['all', '다 씀']);
-      return '<li class="cook-row"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(it)) + '</span>' +
+      return '<li class="cook-row"><span class="item-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
         '<label for="cook-' + i + '" class="cook-name">' + esc(it.name) + ' <span class="hint">' + esc(C.formatQty(it.qty, it.unit)) + '</span></label>' +
         '<select class="input select cook-sel" id="cook-' + i + '" data-cook="' + i + '">' +
         opts.map(function (o) { return opt(o[0], o[1], u.mode); }).join('') + '</select></li>';
@@ -2769,7 +2779,7 @@
       var max = st.topWasted[0].count;
       html += '<div class="panel"><h3>자주 버린 재료</h3><ul class="bars bars-bad">' +
         st.topWasted.map(function (w) {
-          return '<li class="bar-row"><span class="name">' + (w.emoji ? '<span class="em" aria-hidden="true">' + esc(w.emoji) + '</span>' : '') + esc(w.name) + '</span>' +
+          return '<li class="bar-row"><span class="name">' + (w.emoji ? '<span class="em" aria-hidden="true">' + foodPic(w.name, w.emoji) + '</span>' : '') + esc(w.name) + '</span>' +
             '<span class="bar-track"><span class="bar-fill" style="width:' + Math.round((w.count / max) * 100) + '%; display:block"></span></span>' +
             '<span class="n">' + w.count + '번</span></li>';
         }).join('') + '</ul></div>';
@@ -2779,7 +2789,7 @@
       st.rows.map(function (h) {
         var p = h.at.split('-');
         return '<li><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
-          '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + esc(h.emoji) + '</span>' : '') + esc(h.name) + '</span>' +
+          '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + foodPic(h.name, h.emoji) + '</span>' : '') + esc(h.name) + '</span>' +
           '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></li>';
       }).join('') + '</ul></div>';
     return html;
@@ -2890,7 +2900,7 @@
       var st = C.freshness(left, soonDays());
       var finishes = C.isBulkUnit(original.unit) || Number(original.qty) <= 1;
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
-        '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + esc(emojiFor(original)) + '</span>' +
+        '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + itemPic(original) + '</span>' +
         '<div class="txt"><div class="sc-name">' + esc(original.name) + '</div>' +
         '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + ' 산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
         '<span class="tape" title="' + esc(C.leftText(left)) + '">' + esc(C.dday(left)) + '</span></div>' +
@@ -3016,7 +3026,7 @@
     return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap' + (String(name || '').trim() ? '' : ' chips-popular') + '">' +
       list.map(function (p) {
         return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '"' + (p.dish || p.more ? ' data-dish="1"' : '') + '>' +
-          esc(p.emoji + ' ' + p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
+          foodPic(p.name, p.emoji) + ' ' + esc(p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
       }).join('') + '</div>';
   }
 
@@ -3435,7 +3445,7 @@
         return '<li class="cand st-' + st + (c.selected ? '' : ' is-off') + '">' +
           '<button class="check" role="checkbox" aria-checked="' + c.selected + '" data-action="cand-toggle" data-index="' + i + '" aria-label="' + esc(c.name) + ' 넣기">' + (c.selected ? icon('check') : '') + '</button>' +
           '<div class="cand-body">' +
-          '<div class="cand-top"><span class="cand-emoji" aria-hidden="true">' + esc(c.emoji || D.categoryEmoji(c.category)) + '</span>' +
+          '<div class="cand-top"><span class="cand-emoji" aria-hidden="true">' + foodPic(c.name, c.emoji || D.categoryEmoji(c.category), c) + '</span>' +
           '<label class="sr-only" for="cand-name-' + i + '">이름</label><input class="input input-sm" id="cand-name-' + i + '" data-cand="name" data-index="' + i + '" maxlength="40" value="' + esc(c.name) + '">' +
           '<span class="tape" id="cand-tape-' + i + '">' + esc(C.dday(left)) + '</span></div>' +
           '<div class="cand-fields">' +
@@ -4534,7 +4544,7 @@
         }
         voiceSay('answer', '<p class="voice-head">' + esc(head) + '</p><ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
           var left = C.daysLeft(x, today);
-          return '<li>' + esc(emojiFor(x) + ' ' + x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
+          return '<li>' + itemPic(x) + ' ' + esc(x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
             (left !== null ? ' <strong class="' + (left < 0 ? 'bad' : left <= 2 ? 'warn' : '') + '">' + esc(C.dday(left)) + '</strong>' : '') + '</li>';
         }).join('') + '</ul>', { say: say });
         return true;

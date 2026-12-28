@@ -130,9 +130,9 @@
     P('생크림', '🥛', '유제품', 'fridge', 7, '팩'),
     // 달걀·두부
     P('계란', '🥚', '달걀·두부', 'fridge', 21, '개', ['달걀', '특란', '대란', '왕란', '유정란', '구운란', '신선란', '무항생제란', '맥반석란']),
-    P('두부', '🫘', '달걀·두부', 'fridge', 5, '모', ['순두부', '연두부']),
-    P('유부', '🫘', '달걀·두부', 'fridge', 14, '봉', ['유부초밥']),
-    P('묵', '🫘', '달걀·두부', 'fridge', 5, '모', ['도토리묵', '청포묵']),
+    P('두부', '🧈', '달걀·두부', 'fridge', 5, '모', ['순두부', '연두부']),
+    P('유부', '🧈', '달걀·두부', 'fridge', 14, '봉', ['유부초밥']),
+    P('묵', '🧈', '달걀·두부', 'fridge', 5, '모', ['도토리묵', '청포묵']),
     // 반찬·김치
     P('김치', '🥬', '반찬·김치', 'fridge', 60, '통', ['배추김치']),
     P('반찬', '🍱', '반찬·김치', 'fridge', 5, '통', ['밑반찬']),
@@ -819,7 +819,7 @@
       sample: true,
       settings: { soonDays: 3 },
       items: [
-        item('두부', '🫘', '달걀·두부', 'fridge', 1, '모', 4, 0, '찌개용', 2160),
+        item('두부', '🧈', '달걀·두부', 'fridge', 1, '모', 4, 0, '찌개용', 2160),
         item('우유', '🥛', '유제품', 'fridge', 1, '팩', 6, 1, '', 2990),
         item('애호박', '🥒', '채소', 'fridge', 1, '개', 5, 2),
         item('식빵', '🍞', '곡물·빵·면', 'pantry', 1, '봉', 1, 3),
@@ -851,7 +851,7 @@
         hist('버섯', '🍄', '채소', 'wasted', 6, 2490),
         hist('식빵', '🍞', '곡물·빵·면', 'consumed', 8),
         hist('상추', '🥬', '채소', 'wasted', 9, 1990),
-        hist('두부', '🫘', '달걀·두부', 'consumed', 10),
+        hist('두부', '🧈', '달걀·두부', 'consumed', 10),
         hist('계란', '🥚', '달걀·두부', 'consumed', 12),
         hist('딸기', '🍓', '과일', 'wasted', 13, 8900),
         hist('라면', '🍜', '곡물·빵·면', 'consumed', 15),
@@ -878,7 +878,30 @@
     };
   }
 
+  /**
+   * 이모지에 없는 우리 재료 그림(32×32). 이모지로는 두부가 콩, 김치가 생배추로 보여서 직접 그렸어요.
+   * 이름은 PRESETS의 이름. 얼굴이 있는 건 냉장고 캐릭터와 짝이에요.
+   */
+  var FACE = '<g fill="#4A3B36"><circle cx="12.5" cy="19" r="1.2"/><circle cx="19.5" cy="19" r="1.2"/></g><path d="M14.5 21q1.5 1.4 3 0" fill="none" stroke="#4A3B36" stroke-width="1.1" stroke-linecap="round"/>';
+  function jar(body, lid) { return '<rect x="6" y="9" width="20" height="19" rx="4" fill="' + body + '"/><rect x="7.5" y="4" width="17" height="6" rx="2" fill="' + lid + '"/><rect x="9" y="13.5" width="14" height="10.5" rx="2.5" fill="#FFF6E3"/>' + FACE; }
+  function bottle(body, cap) { return '<path d="M13 7h6v4q5 2 5 7v8a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3v-8q0-5 5-7z" fill="' + body + '"/><rect x="12.5" y="3" width="7" height="5" rx="1.5" fill="' + cap + '"/><rect x="9.5" y="15" width="13" height="9.5" rx="2.5" fill="#FFF6E3"/>' + FACE; }
+  function sprout(head) { return '<g fill="none" stroke="#F4EBD0" stroke-width="2.8" stroke-linecap="round"><path d="M10 12q-3 9 1 17M16 10q3 9 0 19M22 12q4 8-1 17"/></g><g fill="none" stroke="#D9C894" stroke-width=".9" stroke-linecap="round"><path d="M8.3 14q-2.3 8 1 14.500M17.8 13q1.6 8 0 16M24 14q2.3 7-1.7 14.5"/></g><g fill="' + head + '"><ellipse cx="10.5" cy="9" rx="4" ry="3.2" transform="rotate(-20 10.5 9)"/><ellipse cx="16" cy="6.5" rx="4" ry="3.2"/><ellipse cx="22" cy="9" rx="4" ry="3.2" transform="rotate(20 22 9)"/></g>'; }
+  function scallion(w) { return '<g stroke-linecap="round" fill="none"><path d="M16 17Q9 11 8 4M16 17Q15 9 16 3M16 17Q23 11 24 4" stroke="#3FA45B" stroke-width="' + w + '"/><path d="M16 16v9" stroke="#8CCB7A" stroke-width="' + (w + 1.5) + '"/><path d="M16 21v5" stroke="#F6F3E2" stroke-width="' + (w + 1.5) + '"/><path d="M13 28l-1 2M16 28.500v2M19 28l1 2" stroke="#CDBE93" stroke-width="1.2"/></g>'; }
+  var FOOD_PICS = {
+    '두부': '<path d="M4 12l6-6h18l-5 6z" fill="#FFFDF5"/><path d="M23 12l5-6v14l-5 6z" fill="#E5D7B5"/><rect x="4" y="12" width="19" height="14" rx="1.5" fill="#F8EFD8"/><path d="M4 12h19M23 12v14" stroke="#E0D0A8" stroke-width=".8"/><g fill="#4A3B36"><circle cx="10" cy="18.5" r="1.2"/><circle cx="17" cy="18.5" r="1.2"/></g><path d="M12 20.500q1.5 1.4 3 0" fill="none" stroke="#4A3B36" stroke-width="1.1" stroke-linecap="round"/>',
+    '묵': '<path d="M4 12l6-6h18l-5 6z" fill="#B08B72"/><path d="M23 12l5-6v14l-5 6z" fill="#7D5B47"/><rect x="4" y="12" width="19" height="14" rx="1.5" fill="#97735C"/><path d="M7 15.500h6" stroke="#C7A68F" stroke-width="1.5" stroke-linecap="round"/>',
+    '김치': '<path d="M5 16q0-5 5-5 1-5 6-5t6 5q5 0 5 5z" fill="#E4572E"/><path d="M9 15q1-4 5-3M15 11q2-4 5-1M20 15q1-3 4-2" stroke="#FCE3C4" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M12 9.500l3-1M22 11l2 1.5" stroke="#7DB85A" stroke-width="2" stroke-linecap="round"/><g fill="#B8321A"><circle cx="8.5" cy="13.5" r=".9"/><circle cx="17.5" cy="13.5" r=".9"/></g><path d="M3 15.500h26q0 12-9 12.500h-8q-9-.5-9-12.500z" fill="#FFFDF8"/><path d="M3 15.500h26l-.3 2.500H3.300z" fill="#BFD9E8"/><g fill="#4A3B36"><circle cx="12.5" cy="21.5" r="1.2"/><circle cx="19.5" cy="21.5" r="1.2"/></g><path d="M14.5 23.500q1.5 1.4 3 0" fill="none" stroke="#4A3B36" stroke-width="1.1" stroke-linecap="round"/><path d="M3 15.500q0 12 9 12.500h8q9-.5 9-12.5" fill="none" stroke="#D5CFC0" stroke-width=".7"/>',
+    '깍두기': '<g stroke="#C9401F" stroke-width=".8"><rect x="4" y="15" width="11" height="11" rx="2" fill="#F2805A"/><rect x="17" y="16" width="11" height="11" rx="2" fill="#EE7049"/><rect x="10.5" y="5" width="11" height="11" rx="2" fill="#F79A78"/></g><g fill="#B8321A"><circle cx="8" cy="19" r="1"/><circle cx="12" cy="23" r=".9"/><circle cx="21" cy="20" r="1"/><circle cx="25" cy="24" r=".9"/><circle cx="14" cy="9" r="1"/><circle cx="18.5" cy="12.5" r=".9"/></g>',
+    '대파': scallion(4), '쪽파': scallion(2.6),
+    '콩나물': sprout('#F5C93B'), '숙주': sprout('#A9CF7C'),
+    '무': '<path d="M16 13Q10 9 9 3M16 13V3M16 13q6-4 7-10" stroke="#4FAE5B" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M8 15q0-5 8-5t8 5q0 8-8 15-8-7-8-15z" fill="#FFFDF5"/><path d="M8 15q0-5 8-5t8 5q0 1.5-.5 3-7.5 2.5-15 0-.5-1.5-.5-3z" fill="#C5E3A0"/><path d="M8 15q0-5 8-5t8 5q0 8-8 15-8-7-8-15z" fill="none" stroke="#D9D3BC" stroke-width=".8"/>',
+    '김': '<rect x="5" y="5" width="20" height="20" rx="1.5" fill="#1F3D33" transform="rotate(-5 15 15)"/><rect x="7.5" y="7.5" width="20" height="20" rx="1.5" fill="#2F5A4A" stroke="#5E8F7E" stroke-width=".7"/><g stroke="#4C7D69" stroke-width="1.1" stroke-linecap="round"><path d="M11 12h5M19 11h4M10 17h3M16 16h7M12 22h6M21 22h3"/></g>',
+    '고추장': jar('#D8392B', '#8E2219'), '된장': jar('#A8713A', '#6E4520'), '쌈장': jar('#B9512F', '#3F8F4E'),
+    '간장': bottle('#75483A', '#D8392B'), '참기름': bottle('#B9722E', '#E9B93A'), '식용유': bottle('#F2CB4B', '#E08A2B')
+  };
+
   return {
+    FOOD_PICS: FOOD_PICS,
     LOCATIONS: LOCATIONS,
     CATEGORIES: CATEGORIES,
     UNITS: UNITS,
