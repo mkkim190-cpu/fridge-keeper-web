@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔁', title: '식단을 말로 맞바꾸기', text: '"오늘 저녁이랑 내일 저녁 바꿔", "오늘 저녁 메뉴 내일로 미뤄", "토요일은 여행 가"라고 말해 보세요', view: 'plan' },
     { emoji: '🍳', title: '새 요리 19가지', text: '햄치즈 토스트, 콩나물라면, 깍두기볶음밥, 콩국수, 단호박 수프 같은 쉬운 요리를 더했어요', view: 'recipes' },
     { emoji: '🧊', title: '빈 냉장고를 한 번에 채우기', text: '냉장고가 비어 있을 때 집에 있는 재료를 눌러 고르면 한 번에 넣어요', view: 'fridge' },
     { emoji: '🍎', title: '하나만 상했을 때는 하나만', text: '"사과 하나가 썩었어"는 하나만 버리고, "간장 다 써 가"는 장보기에 담아요', view: 'fridge' },
@@ -1951,7 +1952,18 @@
   }
   function buyWords(list) { return list.slice(0, 3).join(', ') + (list.length > 3 ? ' 외 ' + (list.length - 3) + '개' : ''); }
 
-  function isGap(d) { return !!d && !d.recipeId && !d.label && !d.done && d.date >= today; }
+  /** 재료가 모자라 못 채운 끼니. 일부러 비운(고정한) 끼니는 빼요. */
+  function isGap(d) { return !!d && !d.recipeId && !d.label && !d.done && !d.locked && d.date >= today; }
+
+  /** 여행·집에 없음처럼 요리하지 않는 날. 이어지면 카드 하나로 묶어요. */
+  function isAway(d) { return !!d && !d.recipeId && !d.done && d.date >= today && /^(여행|출장|캠핑|집에 없음|외식)$/.test(d.label || ''); }
+  function planAwayCard(from, to) {
+    var days = state.plan.days, a = planDowLabel(days[from].date), b = planDowLabel(days[to].date);
+    return '<li class="day"><div class="day-date"><span class="dow">' + a.dow + '</span><span class="dnum">' + a.num + '</span></div><div class="day-body">' +
+      '<div class="day-title"><strong>' + C.dishEmoji(days[from].label) + ' ' + esc(days[from].label) + '</strong><span class="meta">' + (a.num === b.num ? (to - from + 1) + '끼' : b.num + ' (' + b.dow + ')까지') + '</span>' +
+      infoTip('이 끼니들은 요리를 넣지 않고, 장보기에서도 빼요. 계획이 바뀌면 \'집에서 먹어요\'를 눌러 다시 비워 주세요.', '집에 없는 날') + '</div>' +
+      '<div class="day-actions"><button class="btn btn-sm" data-action="plan-away-off" data-index="' + from + '" data-to="' + to + '">집에서 먹어요</button></div></div></li>';
+  }
 
   /** 이어진 빈 끼니(2칸부터)는 카드 하나로 접어 보여 줘요. */
   function planGapCard(from, to, withFill) {
@@ -2035,6 +2047,8 @@
       if (!showPast && d.date < today) continue;
       if (!ui.planGapOpen && isGap(d)) while (isGap(plan.days[end + 1])) end++;
       if (end > i) { html += planGapCard(i, end, !gapDone); gapDone = true; i = end; continue; }
+      while (isAway(d) && isAway(plan.days[end + 1]) && plan.days[end + 1].label === d.label) end++;
+      if (end > i) { html += planAwayCard(i, end); i = end; continue; }
       html += planDayCard(d, i, sim.days[i], i > 0 && plan.days[i - 1].date === d.date);
     }
     html += '</ol>';
@@ -5577,6 +5591,35 @@
         }, pwT);
         return true;
       }
+      case 'plan-exchange': {
+        if (!activePlan()) { voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
+        var exSlot = function (s, other) {
+          var i = s.meal ? -1 : voicePlanIndex(s.day, null);
+          return { date: C.addDays(today, s.day), meal: s.meal || (i >= 0 ? state.plan.days[i].meal || 'dinner' : other || 'dinner') };
+        };
+        var exA = exSlot(cmd.from), exB = exSlot(cmd.to, exA.meal);
+        // 끼니를 말하지 않았으면 두 날의 같은 끼니끼리 바꿔요.
+        if (!cmd.to.meal) exB.meal = exA.meal;
+        var exWord = function (day, x) { return dayWord(day) + ' ' + C.MEAL_LABEL[x.meal]; };
+        var exPlan = cmd.from.day < 0 || cmd.to.day < 0 ? null : C.planExchange(state.plan, today, exA, exB);
+        if (!exPlan) { voiceSay('answer', '바꿀 메뉴가 없거나 이미 먹은 끼니예요.', { buttons: [['voice-try', '📅 식단 보기', '식단 보여줘']] }); return true; }
+        var exEmpty = !state.plan.days.some(function (d) { return d.date === exB.date && (d.meal || 'dinner') === exB.meal && (d.recipeId || d.label); });
+        closeSheet(true); setView('plan');
+        commit(function () { state.plan = exPlan; }, { msg: exEmpty ? '➡️ ' + exWord(cmd.from.day, exA) + ' 메뉴를 ' + exWord(cmd.to.day, exB) + C.josa(exWord(cmd.to.day, exB), '으로', '로') + ' 옮겼어요.' : '🔁 ' + exWord(cmd.from.day, exA) + C.josa(exWord(cmd.from.day, exA), '과', '와') + ' ' + exWord(cmd.to.day, exB) + ' 메뉴를 바꿨어요.' });
+        return true;
+      }
+      case 'plan-away': {
+        var awPlan = state.plan, awN = 0;
+        cmd.days.forEach(function (day) {
+          var date = C.addDays(today, day), meals = cmd.meal ? [cmd.meal] : planMealsSetting().slice();
+          if (!cmd.meal && activePlan()) state.plan.days.forEach(function (d) { if (d.date === date && meals.indexOf(d.meal || 'dinner') < 0) meals.push(d.meal || 'dinner'); });
+          meals.forEach(function (m) { var np = day < 0 ? null : C.planPut(awPlan, today, date, m, { recipeId: null, label: cmd.label }); if (np) { awPlan = np; awN++; } });
+        });
+        if (!awN) { voiceSay('answer', '이미 지났거나 먹었다고 기록한 끼니예요.'); return true; }
+        closeSheet(true); setView('plan');
+        commit(function () { state.plan = awPlan; }, { msg: '🧳 ' + cmd.days.map(dayWord).join('·') + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '') + ' 식단에 \'' + cmd.label + '\'' + C.josa(cmd.label, '을', '를') + ' 적었어요. 장보기에서도 빠져요.' });
+        return true;
+      }
       case 'plan-gap': {
         if (!activePlan()) { voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
         if (!cmd.meal && cmd.day === undefined) {
@@ -5584,7 +5627,7 @@
           closeSheet(true); setView('plan'); ACTIONS['plan-gap-fill'](); return true;
         }
         var gDate = C.addDays(today, cmd.day || 0), gIdx = -1;
-        activePlan().days.forEach(function (d, i) { if (gIdx < 0 && d.date === gDate && (!cmd.meal || (d.meal || 'dinner') === cmd.meal) && isGap(d)) gIdx = i; });
+        activePlan().days.forEach(function (d, i) { if (gIdx < 0 && d.date === gDate && (!cmd.meal || (d.meal || 'dinner') === cmd.meal) && !d.recipeId && !d.label && !d.done) gIdx = i; });
         if (gIdx < 0) { voiceSay('answer', dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '') + '에는 빈 끼니가 없어요.'); return true; }
         closeSheet(true); setView('plan'); ACTIONS['plan-fill']({ dataset: { index: String(gIdx) } });
         return true;
@@ -6973,7 +7016,13 @@
       var TW = { spicy: '매콤한', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
       ui.planWithout = (el && el.without) || [];
       var wo = ui.planWithout.length ? ui.planWithout.join(', ') + C.josa(ui.planWithout[ui.planWithout.length - 1], '을', '를') + ' 빼고 ' : '';
-      commit(function () { generatePlan(true, taste); }, { msg: wo + (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') });
+      var pm = { msg: '' };
+      commit(function () {
+        generatePlan(true, taste);
+        var gaps = state.plan.days.filter(isGap).length, all = state.plan.days.filter(function (d) { return d.date >= today; }).length;
+        pm.msg = wo + (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : gaps ? '있는 재료로 ' + (all - gaps) + '끼를 짰어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') +
+          (gaps ? ' 재료가 모자라 ' + gaps + '끼는 비어 있어요.' : '');
+      }, pm);
     },
     'plan-swap': function (el) {
       var i = Number(el.dataset.index);
@@ -7006,6 +7055,10 @@
       var fr = findRecipe(next), fd = state.plan.days[i];
       commit(function () { var d = state.plan.days[i]; d.recipeId = next; d.label = undefined; d.locked = false; },
         { msg: C.formatShortDate(fd.date) + ' ' + (mealLabel(fd) ? mealLabel(fd) + '을 ' : '끼니를 ') + fr.name + C.josa(fr.name, '으로', '로') + ' 채웠어요.' + (buy.length ? ' 살 것: ' + buyWords(buy) : '') });
+    },
+    'plan-away-off': function (el) {
+      var a = Number(el.dataset.index), b = Number(el.dataset.to);
+      commit(function () { for (var i = a; i <= b; i++) { state.plan.days[i].label = undefined; state.plan.days[i].locked = false; } }, { msg: '🏠 ' + (b - a + 1) + '끼를 다시 비워 뒀어요. 채우기를 누르면 메뉴를 골라요.' });
     },
     'plan-gap-open': function () { ui.planGapOpen = !ui.planGapOpen; render(); },
     'plan-gap-fill': function () {
