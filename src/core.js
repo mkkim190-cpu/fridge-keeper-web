@@ -391,7 +391,19 @@
     if (unit && !/^(g|kg|ml|l|L|그램|cc)$/.test(unit) && Math.round(n * 2) === n * 2 && n % 1 !== 0) {
       return n < 1 ? '반 ' + unit : Math.floor(n) + unit + ' 반';
     }
+    // '1500g'보다 '1.5kg'이 읽기 쉬워요. 딱 떨어지지 않는 양(1234g)은 그대로 둬요.
+    if (n >= 1000 && n % 10 === 0 && /^(g|ml)$/.test(unit || '')) return round2(n / 1000) + (unit === 'g' ? 'kg' : 'L');
     return n + (unit || '');
+  }
+
+  /**
+   * 넣은 재료를 알려 주는 말: '돼지고기 1.5kg을 냉장실에', '우유 2팩, 두부 1모를 냉장실에'
+   * 넷까지는 양도 같이 말하고, 자리가 모두 같을 때만 자리를 붙여요. locs는 { fridge: '냉장실' } 같은 이름표
+   */
+  function addedText(list, locs) {
+    var words = list.map(function (c) { return list.length > 4 || !(c.qty > 0) ? c.name : c.name + ' ' + formatQty(c.qty, c.unit); });
+    var loc = list[0].location, same = locs && list.every(function (c) { return c.location === loc; });
+    return words.join(', ') + josa(words[words.length - 1], '을', '를') + (same && locs[loc] ? ' ' + locs[loc] + '에' : '');
   }
 
   /* ---------- 레시피 ---------- */
@@ -5869,6 +5881,7 @@
     chosung: chosung,
     groupShopping: groupShopping,
     spokenQty: spokenQty,
+    addedText: addedText,
     checkOrder: checkOrder,
     checkDue: checkDue,
     longExpiry: longExpiry,

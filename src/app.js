@@ -3625,6 +3625,11 @@
     return state.voice;
   }
 
+  /** 자리 이름표: { fridge: '냉장실', … } */
+  function locLabels() {
+    return D.LOCATIONS.reduce(function (o, l) { o[l.key] = { '냉장': '냉장실', '냉동': '냉동실' }[l.label] || l.label; return o; }, {});
+  }
+
   /** 장보기 화면에 보이는 순서(코너별로 묶었으면 그 순서)의 이름들 */
   function shownShopNames() {
     var todo = state.shopping.filter(function (s) { return !s.done; });
@@ -3952,7 +3957,7 @@
           state.shopping = state.shopping.filter(function (sh) {
             return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
           });
-        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + list.map(function (c) { return c.name; }).join(', ') + C.josa(list[list.length - 1].name, '을', '를') + ' 넣었어요.' + (cmd.expiresAt ? ' 기한은 ' + formatDate(cmd.expiresAt) + C.josa(formatDate(cmd.expiresAt), '으로', '로') + ' 했어요.' : '') + (voiceShopRemoved ? ' 장보기 목록에서도 지웠어요.' : '') + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
+        }, { msg: '🎙️ ' + (cmd.fridge ? cmd.fridge + '에 ' : '') + C.addedText(list.map(function (c) { return { name: c.name, qty: c.qty, unit: c.unit, location: cmd.location || c.location }; }), cmd.fridge ? null : locLabels()) + ' 넣었어요.' + (cmd.expiresAt ? ' 기한은 ' + formatDate(cmd.expiresAt) + C.josa(formatDate(cmd.expiresAt), '으로', '로') + ' 했어요.' : '') + (voiceShopRemoved ? ' 장보기 목록에서도 지웠어요.' : '') + (list.some(function (c) { return c.guessed; }) ? (cmd.location === 'freezer' ? ' 처음 보는 재료는 냉동 30일로 적었어요.' : ' 처음 보는 재료는 7일로 적었어요.') : '') });
         return true;
       }
       case 'eat': case 'waste': {
@@ -5909,13 +5914,21 @@
     el.innerHTML = '<span class="msg">' + esc(msg) + '</span>' +
       toastActions.map(function (a, i) { return '<button data-action="toast" data-index="' + i + '">' + esc(a.label) + '</button>'; }).join('');
     el.hidden = false;
+    liftFab(el);
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(hideToast, toastActions.length ? 6500 : 3000);
+  }
+
+  /** 안내가 떠 있는 동안 '재료 넣기' 버튼을 안내 위로 비켜 두어 '되돌리기'와 헷갈려 눌리지 않게 해요. */
+  function liftFab(toast) {
+    var root = document.documentElement, up = toast && !toast.hidden ? toast.offsetHeight : 0;
+    root.style.setProperty('--toast-up', up ? up + 'px' : '0px');
   }
 
   function hideToast() {
     var el = $('toast');
     el.hidden = true;
+    liftFab(null);
     el.innerHTML = '';
     toastActions = [];
   }
