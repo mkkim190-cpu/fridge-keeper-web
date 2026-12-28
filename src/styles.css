@@ -1778,3 +1778,4 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 .kind-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 400; }
 .kind-list button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bought-head { margin-top: 14px; }

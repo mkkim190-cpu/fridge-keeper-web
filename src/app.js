@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧺', title: '산 것을 한 번에 냉장고로', text: '장보기에서 체크한 재료를 버튼 하나로 모두 넣어요. "산 거 다 냉장고에 넣어줘"라고 해도 돼요', view: 'shopping' },
     { emoji: '🍝', title: '요리 종류로 물어보세요', text: '"파스타 해 먹자", "볶음밥 레시피"라고 하면 재료가 덜 모자란 요리부터 보여 줘요', action: 'voice-open' },
     { emoji: '🍽️', title: '빈 끼니를 장 봐서 채워요', text: '재료가 모자라 비어 있던 끼니를, 조금만 더 사면 되는 요리로 한 번에 채워요', view: 'plan' },
     { emoji: '🗓️', title: '가계부를 달력으로 봐요', text: '많이 쓴 날일수록 진하게 보여요. 날짜를 누르면 그날 쓴 것만 볼 수 있어요', view: 'stats' },
@@ -1738,21 +1739,29 @@
           infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. 값을 모르는 건 빼고 더했어요.', '예상 금액 안내') + '</p>';
       }
       html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
-        (todo.length >= 3 ? '<button class="btn btn-ghost btn-sm" data-action="shop-group" aria-pressed="' + (state.settings.shopGroup !== false) + '">🛒 코너별</button>' : '') +
+        (todo.length >= 3 ? '<button class="btn btn-ghost btn-sm" data-action="shop-group" aria-pressed="' + shopGrouped() + '">🛒 코너별</button>' : '') +
         '<button class="btn btn-ghost btn-sm" data-action="shop-share">' + icon('share') + '목록 보내기</button></div>' +
         renderShopTodo(todo);
     }
-    if (extras) html += '<div class="shop-extras">' + extras + '</div>';
+    // 산 것은 살 것 바로 아래에 둬요. 마트에서 체크하고 바로 냉장고에 넣을 수 있게.
     if (done.length) {
-      html += '<h2 class="section-title row-tip">산 것 ' + done.length + infoTip('\'냉장고에 넣기\'를 누르면 재료가 냉장고로 들어가고 이 목록에서 빠져요.', '산 것 안내') + '</h2><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
+      var canStock = stockPlan(done).items.length;
+      html += '<div class="section-head bought-head"><h2 class="section-title row-tip">산 것 ' + done.length + infoTip('냉장고에 넣으면 이 목록에서 빠져요. 모두 넣기는 흔한 양과 보관 기한으로 넣으니, 넣은 뒤 냉장고에서 눌러 고칠 수 있어요. 휴지처럼 음식이 아닌 것은 목록에서만 빠져요.', '산 것 안내') + '</h2>' +
+        (canStock > 1 ? '<button class="btn btn-sm btn-primary" data-action="shop-stock-all">모두 냉장고에 넣기</button>' : '') + '</div><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
         '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
     }
+    if (extras) html += '<div class="shop-extras">' + extras + '</div>';
     return html;
   }
 
-  /** 살 것: 3개 이상이면 마트 코너 순서로 묶어 보여 줘요(끌 수 있음). */
+  /** 산 것을 냉장고 재료로 바꿔 본 결과 */
+  function stockPlan(done) { return C.stockShopping(done, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, base: shopBase }); }
+  /** 코너별로 묶을지: 직접 고르지 않았으면 6개부터 묶어요. 장 보며 체크하는 동안 순서가 바뀌지 않게 산 것까지 세요. */
+  function shopGrouped() { return typeof state.settings.shopGroup === 'boolean' ? state.settings.shopGroup : state.shopping.length >= 6; }
+
+  /** 살 것: 마트 코너 순서로 묶어 보여 줘요(끌 수 있음). */
   function renderShopTodo(todo) {
-    if (todo.length < 3 || state.settings.shopGroup === false) return '<ul class="shop-list">' + todo.map(shopRow).join('') + '</ul>';
+    if (todo.length < 3 || !shopGrouped()) return '<ul class="shop-list">' + todo.map(shopRow).join('') + '</ul>';
     var emo = {};
     D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
     return C.groupShopping(todo, D.PRESETS).map(function (g) {
@@ -1802,7 +1811,7 @@
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
       '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
-      (s.done ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
+      (s.done && !stockPlan([s]).goods.length ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
       '</li>';
   }
@@ -3848,7 +3857,7 @@
   /** 장보기 화면에 보이는 순서(코너별로 묶었으면 그 순서)의 이름들 */
   function shownShopNames() {
     var todo = state.shopping.filter(function (s) { return !s.done; });
-    if (todo.length >= 3 && state.settings.shopGroup !== false) todo = C.groupShopping(todo, D.PRESETS).reduce(function (a, g) { return a.concat(g.items); }, []);
+    if (todo.length >= 3 && shopGrouped()) todo = C.groupShopping(todo, D.PRESETS).reduce(function (a, g) { return a.concat(g.items); }, []);
     return todo.map(function (s) { return s.name; });
   }
 
@@ -5471,6 +5480,12 @@
         ACTIONS['pick-fridge']({ dataset: { value: target } });
         return true;
       }
+      case 'shop-stock-all': {
+        // 체크한 게 없으면 예전처럼 구매내역 가져오기를 열어요.
+        if (!stockPlan(state.shopping.filter(function (x) { return x.done; })).items.length) return doVoice({ intent: 'import', text: cmd.text });
+        closeSheet(true); setView('shopping'); ACTIONS['shop-stock-all']();
+        return true;
+      }
       case 'shop-clear-done': {
         var doneN = state.shopping.filter(function (x) { return x.done; }).length;
         if (!doneN) { voiceSay('answer', '🛒 체크한 줄이 없어요. 산 건 "양파 샀어"라고 말하면 냉장고에 넣고 지워 줘요.'); return true; }
@@ -6756,8 +6771,20 @@
       var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
     },
+    'shop-stock-all': function () {
+      var plan = stockPlan(state.shopping.filter(function (s) { return s.done; }));
+      if (!plan.items.length) { showToast('냉장고에 넣을 재료가 없어요.'); return false; }
+      var gone = plan.goods.concat(plan.items.map(function (c) { return c.shopId; }));
+      commit(function () {
+        plan.items.forEach(function (c) {
+          state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', fridgeId: targetFridge(), addedAt: Date.now() }));
+        });
+        state.shopping = state.shopping.filter(function (s) { return gone.indexOf(s.id) < 0; });
+      }, { msg: '🧊 ' + buyWords(plan.items.map(function (c) { return c.name; })) + C.josa(plan.items.length > 3 ? '개' : plan.items[plan.items.length - 1].name, '을', '를') + ' 냉장고에 넣었어요.' + (plan.unknown.length ? ' ' + buyWords(plan.unknown) + C.josa(plan.unknown.length > 3 ? '개' : plan.unknown[plan.unknown.length - 1], '은', '는') + ' 몰라서 남겨 뒀어요.' : '') });
+      return true;
+    },
     'shop-share': function () {
-      var text = C.shoppingText(state.shopping, today, D.PRESETS, state.settings.shopGroup !== false);
+      var text = C.shoppingText(state.shopping, today, D.PRESETS, shopGrouped());
       if (!text) return;
       shareOut({ text: text, title: '장보기 목록' }).then(function (r) {
         if (r === 'copied') showToast('장보기 목록을 복사했어요. 메신저에 붙여 넣으세요.');
@@ -6949,7 +6976,8 @@
     },
     'cook-save': function () { saveCook(); },
     'shop-group': function () {
-      commit(function () { state.settings.shopGroup = state.settings.shopGroup === false; }, { msg: state.settings.shopGroup === false ? '마트 코너별로 묶어 볼게요.' : '넣은 순서대로 볼게요.' });
+      var on = shopGrouped();
+      commit(function () { state.settings.shopGroup = !on; }, { msg: !on ? '마트 코너별로 묶어 볼게요.' : '넣은 순서대로 볼게요.' });
     },
     'cook-day': function (el) { ui.sheet.at = el.dataset.value || null; renderSheet(); },
     'cook-leftover': function (el) { ui.sheet.leftover = el.dataset.value; renderSheet(); },
