@@ -1130,6 +1130,23 @@
       '<button class="btn btn-sm" data-action="low-shop-all">장보기에 담기</button></div>';
   }
 
+  /* ---------- 너무 길게 적힌 기한 ---------- */
+
+  // '맞아요'를 누른 재료는 이 기기에서 다시 묻지 않아요.
+  var LONG_OK_KEY = 'fridge-keeper/long-ok';
+  function longOk() { try { var v = JSON.parse(localStorage.getItem(LONG_OK_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function longRows() { return C.longExpiry(fridgeItems(), D.PRESETS, longOk()); }
+
+  function renderLongExpiry() {
+    var rows = longRows();
+    if (!rows.length) return '';
+    return '<div class="banner low-stock long-exp"><p><span aria-hidden="true">🗓️</span> <strong>기한이 너무 길어요</strong> ' + rows.slice(0, 3).map(function (r) {
+      return esc(r.item.name) + ' <span class="hint">' + r.from + '일 → ' + r.days + '일' + '</span>';
+    }).join(' · ') + (rows.length > 3 ? ' 외 ' + (rows.length - 3) + '개' : '') + ' ' +
+      infoTip('예전에 간장게장을 간장처럼 1년으로 적던 문제가 있었어요. 고치면 산 날부터 다시 세요. 포장에 적힌 날짜라면 그대로 두세요.') + '</p>' +
+      '<span class="long-btns"><button class="btn btn-sm" data-action="long-keep">그대로 두기</button><button class="btn btn-sm" data-action="long-fix">고치기</button></span></div>';
+  }
+
   /* ---------- 새로 생긴 기능 ---------- */
 
   var APP_VERSION = '0.31';
@@ -1342,6 +1359,7 @@
     // 기한 알림은 위쪽 🔔을 눌렀을 때만 펼쳐요.
     if (ui.alertsOpen) html += renderAlertsPanel(sum, items);
     html += renderNewsBanner();
+    html += renderLongExpiry();
     html += renderLowStock();
     html += todaysPick();
 
@@ -5922,6 +5940,19 @@
       if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
     },
     'avoid-add': function (el) { addAvoid(el.dataset.value); },
+    'long-keep': function () {
+      var ids = longRows().map(function (r) { return r.item.id; });
+      keySet(LONG_OK_KEY, JSON.stringify(longOk().concat(ids).slice(-200)));
+      render(); showToast('👌 기한을 그대로 둘게요.');
+    },
+    'long-fix': function () {
+      var rows = longRows(), to = {};
+      if (!rows.length) return;
+      rows.forEach(function (r) { to[r.item.id] = r.expiresAt; });
+      var past = rows.filter(function (r) { return r.expiresAt < today; }).length;
+      commit(function () { state.items = state.items.map(function (x) { return to[x.id] ? Object.assign({}, x, { expiresAt: to[x.id] }) : x; }); },
+        { msg: '🗓️ ' + rows.map(function (r) { return r.item.name; }).join(', ') + ' 기한을 고쳤어요.' + (past ? ' 기한이 지난 게 ' + past + '개 있어요. 먹기 전에 살펴봐 주세요.' : '') });
+    },
     'low-shop-all': function () {
       var rows = lowStockList();
       if (!rows.length) return;

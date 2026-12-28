@@ -560,6 +560,23 @@
   }
 
   /** 마지막 점검(없으면 가장 오래 넣은 재료) 뒤로 7일이 지났고 재료가 5개 이상이면 점검할 때. */
+  /**
+   * 금방 상하는 음식인데 원재료의 긴 기한이 적힌 것(0.45.27 전에 넣은 간장게장 = 간장 365일).
+   * 산 날부터 기한까지가 기본 재료의 긴 기한과 똑같을 때만 골라요. 직접 적은 날짜는 이렇게 딱 맞기 어려워요.
+   */
+  function longExpiry(items, presets, okIds) {
+    var long = {};
+    (presets || []).forEach(function (p) { if (p.days >= 90) long[p.days] = true; });
+    return (items || []).filter(function (x) {
+      if (x.location !== 'fridge' || !isISODate(x.expiresAt) || !isISODate(x.boughtAt) || (okIds || []).indexOf(x.id) >= 0) return false;
+      if (!long[daysBetween(x.boughtAt, x.expiresAt)]) return false;
+      var p = findPreset(x.name, presets);
+      return !!p && p.days <= 10;
+    }).map(function (x) { var d = findPreset(x.name, presets).days;
+      return { item: x, from: daysBetween(x.boughtAt, x.expiresAt), days: d, expiresAt: addDays(x.boughtAt, d) };
+    });
+  }
+
   function checkDue(items, lastCheck, today) {
     if (!items || items.length < 5) return false;
     var since = isISODate(lastCheck) ? lastCheck : null;
@@ -5074,6 +5091,7 @@
     groupShopping: groupShopping,
     checkOrder: checkOrder,
     checkDue: checkDue,
+    longExpiry: longExpiry,
     slotKey: slotKey, planPut: planPut, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,

@@ -1582,6 +1582,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .low-stock p .hint { margin-left: 2px; }
 /* 🛒 곧 떨어져요: 따뜻한 주황 톤, 종이 살짝 흔들려요 */
 .banner.low-stock { background: var(--warn-soft); border: 1px dashed color-mix(in srgb, var(--warn) 45%, transparent); }
+.long-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .banner.low-stock strong { color: var(--warn-text); }
 .banner.low-stock > p > span[aria-hidden] { display: inline-block; transform-origin: 50% 10%; animation: bell-wiggle 2.4s ease-in-out 0.4s 2; }
 @keyframes bell-wiggle { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 20% { transform: rotate(-12deg); } 30% { transform: rotate(8deg); } 40% { transform: rotate(-5deg); } }
