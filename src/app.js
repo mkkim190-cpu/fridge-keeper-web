@@ -3861,15 +3861,19 @@
     ui.voiceBatch = [];
     try {
       // 요리는 쓴 재료를 고르는 창이 열리니 맨 나중에. 요리가 둘이면 한 창에 모아요.
-      var ctxB = voiceCtx(), cooks = [];
+      var ctxB = voiceCtx(), cooks = [], leftNames = [];
       parts.forEach(function (p) {
         var pc = C.parseVoiceCommand(p, ctxB);
-        if (pc.intent === 'cook' && pc.recipeId && !pc.read) cooks.push(pc); else runVoiceOne(p);
+        if (pc.intent === 'cook' && pc.recipeId && !pc.read) cooks.push(pc);
+        else {
+          if (/남았/.test(p)) leftNames = leftNames.concat(pc.names || []); // 남은 양을 말한 재료는 요리 창에서 또 빼지 않아요
+          runVoiceOne(p);
+        }
       });
       if (cooks.length) {
         var c0 = Object.assign({}, cooks[0]);
         c0.more = cooks.slice(1).reduce(function (a, c) { return a.concat([c.recipeId], c.more || []); }, (c0.more || []).slice()).filter(function (id, i, a) { return id !== c0.recipeId && a.indexOf(id) === i; });
-        c0.skip = cooks.reduce(function (a, c) { return a.concat(c.skip || []); }, []);
+        c0.skip = cooks.reduce(function (a, c) { return a.concat(c.skip || []); }, leftNames);
         cooks.forEach(function (c) { if (c.at) c0.at = c.at; if (c.leftover) c0.leftover = c.leftover; });
         doVoice(c0);
         cooks.forEach(function (c) { logVoice(c.text || text, 'cook', true); });

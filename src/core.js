@@ -1875,12 +1875,36 @@
     return Object.assign(r, { at: pl.at, text: text });
   }
 
+  var LEFT_AMT = '(?:[0-9]+(?:\\.[0-9]+)?|한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열|반)(?: ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|조각|줄|송이|포기|판|토막|덩이|인분|g|그램|kg|키로|킬로|ml|L|리터))?(?: 반)?';
+  /**
+   * 남은 양을 말한 것 → 재료마다 'OO 두 개 남았어'로 나눈 말들. 상관없으면 null
+   * '감자 두 개랑 양파 하나 남았어' → 둘 다 / '계란 다섯 개 남았는데 두 개 먹었어' → 5개로 맞춘 뒤 2개 먹기 / '감자 이제 두 개야'·'감자 2개 남음'
+   */
+  function leftSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (!ctx.presets || t.length > 60 || /[?？]/.test(t)) return null;
+    var food = function (w) { return !/ /.test(w) && ((ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }) || !!foodList(w, ctx)); };
+    var END = '(?:남았(?:어|어요|다|네|음|습니다)|남음|남아 ?있(?:어|어요|음))$', NAME = '(\\S+?)(?:은|는|이|가|도)?';
+    // 먹고 난 뒤에 남은 양
+    if ((m = new RegExp('^' + NAME + '(?:을|를)? (?:(?:' + LEFT_AMT + ') )?(?:먹고|쓰고|마시고|먹었는데|썼는데|마셨는데) (?:이제 |지금 )?(' + LEFT_AMT + ')(?:만|밖에 안)? ' + END).exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 남았어'];
+    if ((m = new RegExp('^' + NAME + ' (' + LEFT_AMT + ') 남(?:았는데|아서|았었는데) (?:(?:오늘|방금|아까|거기서) )?(' + LEFT_AMT + ') ?(?:를|을)? ?((?:먹었|썼|마셨|버렸)(?:어|어요|다|음|습니다))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 남았어', m[1] + ' ' + m[3] + ' ' + m[4]];
+    if ((m = new RegExp('^' + NAME + ' (?:이제|지금은?) (' + LEFT_AMT + ')(?: ?(?:야|이야|예요|이에요|뿐이야|뿐이에요|뿐)|(?:밖에|만) (?:없어|없어요|있어|있어요|남았어|안 남았어))$').exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + ' 남았어'];
+    // 여러 재료
+    if (!new RegExp('^(.+) (?:' + LEFT_AMT + ')(?:만|씩)? ' + END).test(t) || /씩 /.test(t)) return null;
+    var body = t.replace(new RegExp('(?:만)? ' + END), ''), out = [], one = new RegExp('^' + NAME + ' (' + LEFT_AMT + ')(?:만)?(?: ?(?:이랑|랑|하고|과|와|이고)| (?:남고|남았고|있고))?,?(?: 그리고)?(?: |$)');
+    while (body) {
+      if (!(m = one.exec(body)) || !food(m[1])) return null;
+      out.push(m[1] + ' ' + m[2].trim() + ' 남았어'); body = body.slice(m[0].length);
+    }
+    return out.length > 1 || /남음$|남아 ?있/.test(t) ? out : null;
+  }
+
   var COOK_AND = { '끓이고': '끓였어', '만들고': '만들었어', '볶고': '볶았어', '부치고': '부쳤어', '비비고': '비볐어', '싸고': '쌌어' };
   /** '된장찌개 끓이고 우유 버렸어' → ['된장찌개 끓였어', '우유 버렸어']. 아니면 null */
   function cookThen(text, ctx) {
-    var t = String(text || '').replace(/\s+/g, ' ').trim(), m = /^(.+?) (끓이고|만들고|볶고|부치고|비비고|싸고)(?: 나서)?,? (?!싶|있|말|나서)(.+)$/.exec(t);
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), m = /^(.+?) (끓이고|만들고|볶고|부치고|비비고|싸고)(?: 나서)?,? (?!싶|있|말|나서)(.+)$/.exec(t) || /^(.+?) ((?:끓였|만들었|볶았|부쳤|비볐|했|(?:해|끓여|만들어|볶아|부쳐|싸) ?먹었)는데) (?=.*남[았음])(.+)$/.exec(t);
     if (!m || !ctx.recipes || !ctx.presets || t.length > 60 || /[?？]/.test(t)) return null;
-    var first = m[1] + ' ' + COOK_AND[m[2]], whole = parseVoiceCommand(t, ctx);
+    var first = m[1] + ' ' + (/카레$/.test(m[1]) ? '해 먹었어' : COOK_AND[m[2]] || m[2].replace(/는데$/, '어')), whole = parseVoiceCommand(t, ctx);
     if (whole.intent === 'cook' && whole.more || parseVoiceCommand(first, ctx).intent !== 'cook') return null;
     var rest = splitVoice(m[3].replace(/^남은 (?=\S+ (?:다 )?(?:버|먹|얼|썼))/, ''), ctx);
     return rest.every(function (p) { return !/^(?:unknown|nav|recipe|recommend|help)$/.test(p.intent || parseVoiceCommand(p, ctx).intent); }) ? [first].concat(rest) : null;
@@ -4326,6 +4350,8 @@
     if (pp) return pp;
     var ctn = cookThen(text, ctx || {});
     if (ctn) return ctn;
+    var lft = leftSay(text, ctx || {});
+    if (lft) return lft;
     var ny = fixSay(text, ctx || {});
     if (ny === text) ny = stateSay(text, ctx || {});
     if (ny === text) ny = notYetSay(text, ctx || {});
