@@ -1129,6 +1129,18 @@
       .replace(/(^|\s)(땅콩|피넛)\s+버터/g, '$1$2버터').replace(/(^|\s)(감자|고구마)\s+칩/g, '$1$2칩');
   }
 
+  /** 양을 말하지 않고 요리했을 때 쓴 양: 보통 하나, g·ml이나 하나뿐인 통·병(김치·고추장)은 절반 */
+  function cookedUse(item) {
+    var q = Number(item.qty) || 0;
+    return isBulkUnit(item.unit) || (q <= 1 && /^(통|병)$/.test(item.unit || '')) ? q / 2 : 1;
+  }
+
+  /** 말할 때 쓸 만한 이름들: '돼지고기 앞다리살' → 그대로, '앞다리살', '돼지고기' / '유기농 계란' → '계란' */
+  function spokenForms(name) {
+    var ws = String(name).split(/\s+/);
+    return ws.length < 2 ? [String(name)] : [String(name), ws[ws.length - 1]].concat(/고기$/.test(ws[0]) ? [ws[0]] : []);
+  }
+
   /** 먹었다·버렸다는 말에서 이름 앞뒤를 보고, 재료가 아니라 그걸로 만든 반찬·상품이면 true ('사과즙'·'오이소박이'·'새우튀김'의 김). */
   function insideOther(k, before, after, attached, started) {
     // '파김치'를 먹었다고 '김치'를 지우지 않아요('배추김치'·'신김치'는 그 김치예요).
@@ -1452,6 +1464,27 @@
       });
     }
     // '고기 얼려줘'처럼 이름 일부만 말해도 냉장고 재료를 찾아요.
+    // '돼지고기랑 김치로 찌개 끓였어'인데 냉장고엔 '돼지고기 앞다리살'·'유기농 계란'으로 적혀 있으면 그 재료예요.
+    itemNames.forEach(function (n) {
+      if (inItems.indexOf(n) >= 0) return;
+      var hit = spokenForms(n).slice(1).some(function (w) {
+        return /^[가-힣]{2,}$/.test(w) && itemNames.indexOf(w) < 0 && !inItems.some(function (m) { return m.indexOf(w) >= 0; }) &&
+          new RegExp('(^|\\s)' + w + '(은|는|이|가|을|를|도|랑|이랑|하고|와|과|로|으로)?(?=\\s|$)').test(t);
+      });
+      if (hit) inItems.push(n);
+    });
+    // '우유랑 두부 샀어' 다음의 '둘 다 내일까지야': 방금 말한 재료들이에요. 수가 안 맞으면 짐작하지 않고 되물어요.
+    var both = !inItems.length && /^(둘|셋)\s*다\s+(?=\S)/.exec(t);
+    var allTill = !inItems.length && !both && /^(전부|모두|다)\s*(다\s+)?(?=\S.*까지)/.exec(t);
+    if (both || allTill) {
+      var lastAll = (ctx.lastNames || []).filter(function (n) { return itemNames.indexOf(n) >= 0; });
+      if (both ? lastAll.length === (both[1] === '둘' ? 2 : 3) : lastAll.length > 1) inItems = lastAll.slice();
+      var bRest = t.slice((both || allTill)[0].length);
+      if (inItems.length) t = inItems.join('랑 ') + ' ' + bRest;
+      else if (both && /(까지|먹었|마셨|버렸|버려|상했|썼|얼려|냉동|냉장|옮겨|넣어)/.test(bRest)) return { intent: 'chat', kind: 'which', text: raw, example: '우유랑 두부 ' + bRest };
+    }
+    // '우유 두부 둘 다 먹었어'의 '둘'은 두부 2개가 아니라 두 재료 모두예요.
+    if (inItems.length > 1) t = t.replace(/\s(둘|셋|넷)\s*(다|모두)\s/, ' 다 ');
     if (!inItems.length) {
       var words = voiceItemsText(t).split(' ').filter(function (w) { return w.length >= 2; });
       inItems = itemNames.filter(function (n) { return words.some(function (w) { return n.indexOf(w) >= 0 && !tailOnly(n, w); }); }).slice(0, 3);
@@ -2255,7 +2288,7 @@
           names = names.filter(function (n) { return !/^(다|전부|모두|싹|몽땅)(\s|$)/.test(n); });
           // '김치찌개에 대파 넣었어': 요리 이름 속 '김치'는 쓴 재료가 아니에요(다른 재료가 따로 있을 때만 빼요)
           if (names.length > 1) {
-            var standalone = names.filter(function (n) { var e = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(e + '(은|는|이|가|을|를|도|만|랑|이랑|하고|와|과|좀)?(?![가-힣])').test(t); });
+            var standalone = names.filter(function (n0) { return (itemNames.indexOf(n0) >= 0 ? spokenForms(n0) : [n0]).some(function (n) { var e = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(e + '(은|는|이|가|을|를|도|만|랑|이랑|하고|와|과|좀|로|으로)?(?![가-힣])').test(t); }); });
             if (standalone.length) names = standalone;
           }
           // 냉장고에 없는 재료면 이름에 붙은 수·말끝('요거트 1개', '콜라 1캔 마셨어')을 떼요.
@@ -2317,13 +2350,18 @@
             }
           }
           // '계란 7분 삶았어'·'라면 끓였어'처럼 수를 말하지 않고 요리했다고 하면 하나만 쓴 걸로 봐요(다 먹은 걸로 지우지 않게).
-          if (intent === 'eat' && names.length === 1 && !extra.amount && !extra.half && !extra.little && /(삶았|끓였|구웠|부쳤|볶았|쪘어|데쳤|프라이)/.test(t) && !/(다\s|전부|모두)/.test(t)) extra.amount = 1;
+          if (intent === 'eat' && names.length === 1 && !extra.amount && !extra.half && !extra.little && /(삶았|끓였|구웠|부쳤|볶았|쪘어|데쳤|프라이)/.test(t) && !/(다\s|전부|모두)/.test(t)) { extra.amount = 1; extra.cooked = true; }
+          // '두부랑 대파로 찌개 끓였어'·'김치로 볶음밥 해 먹었어': 요리에 쓴 만큼만 줄여요(통째로 지우지 않게).
+          var cooked = intent === 'eat' && !/(^|\s)(다|전부|모두|몽땅|싹)(\s|$)/.test(t) && !/(남은|남았던)\s/.test(t) &&
+            (/(로|으로|넣고|넣어서?)\s+\S.*(했|해\s*먹었|만들었|만들어\s*먹었|끓였|끓여\s*먹었|볶았|볶아\s*먹었|구웠|부쳤|부쳐\s*먹었|무쳤|무쳐\s*먹었|쪘)/.test(t) || (names.length > 1 && /(끓였|끓여\s*먹었|볶았|볶아\s*먹었|부쳤|부쳐\s*먹었|무쳤|무쳐\s*먹었|만들었|만들어\s*먹었)/.test(t)));
+          if (cooked && names.length === 1 && (!extra.amount || extra.amount === 1 && !extra.amountUnit) && !extra.half && !extra.little && !extra.frac && !extra.vague) { extra.amount = 1; extra.cooked = true; }
           // '만두 5개랑 계란 1개 먹었어'인데 만두가 냉장고에 없으면 '만두는 없어요'라고 알려 주게 적어 둬요.
           if ((intent === 'eat' || intent === 'waste') && names.length && /(이랑|랑|하고|와|과|,)\s/.test(t)) {
             var gone = inPresets.filter(function (n) {
               return !names.concat(inItems).some(function (m) { return m.indexOf(n) >= 0 || n.indexOf(m) >= 0; }) &&
                 !inPresets.some(function (m) { return m !== n && m.indexOf(n) >= 0; }) &&
-                new RegExp('(^|\\s|,)' + n + '(이랑|랑|하고|와|과|,|\\s|을|를|도)').test(t);
+                !(cooked && new RegExp(n + '(을|를)?\\s*(했|해\\s*먹|만들|끓|볶|부쳤|부쳐)').test(t)) &&
+                new RegExp('(^|\\s|,)' + n + '(이랑|랑|하고|와|과|,|\\s|을|를|도|로|으로)').test(t);
             });
             // '냉동만두'가 있는데 '만두'라고 했으면 없는 게 아니라 그 재료예요.
             var alike = gone.filter(function (n) { return (ctx.items || []).some(function (x) { var nm = String(x.name || ''); return nm.length > n.length && nm.slice(-n.length) === n; }); });
@@ -2334,7 +2372,7 @@
           // 여러 재료에 양이 따로 붙었으면('계란 두 개랑 우유 반 먹었어') 재료마다 양을 적어 둬요(다 지우지 않게).
           if ((intent === 'eat' || intent === 'waste') && names.length > 1) {
             var KNE = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
-            var posE = names.concat(extra.absent || []).map(function (n) { var w = String(n).split(' ').pop(); var at = t.indexOf(n); if (at < 0) at = t.indexOf(w); return { n: n, w: at === t.indexOf(n) ? n : w, at: at }; }).filter(function (p) { return p.at >= 0; }).sort(function (a2, b2) { return a2.at - b2.at; });
+            var posE = names.concat(extra.absent || []).map(function (n) { var w = spokenForms(n).filter(function (f) { return t.indexOf(f) >= 0; })[0] || String(n).split(' ').pop(); var at = t.indexOf(n); if (at < 0) at = t.indexOf(w); return { n: n, w: at === t.indexOf(n) ? n : w, at: at }; }).filter(function (p) { return p.at >= 0; }).sort(function (a2, b2) { return a2.at - b2.at; });
             var eachE = {};
             posE.forEach(function (p, i) {
               var seg = voiceAmountText(t.slice(p.at + p.w.length, i + 1 < posE.length ? posE[i + 1].at : t.length)).replace(/^\s*(이랑|랑|하고|와|과)(?=\s)/, '');
@@ -2346,13 +2384,13 @@
               if (/^\s*(여러|몇)\s*(개|모|봉지|봉|팩|병|알|줄|장|마리|송이|조각)/.test(seg)) { eachE[p.n] = { vague: true }; return; }
               var mE = seg.match(/^\s*(이|가|을|를|은|는|도)?\s*([0-9]+(?:\.[0-9]+)?|한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|덩이|조각|알|컵|잔|판|줄|장|g|kg|그램)?(?=\s|$|,|랑|이랑|하고|와|과|만|씩|도|은|는|을|를|이|가)/);
               if (mE) { eachE[p.n] = { amount: KNE[mE[2]] || Number(mE[2]), unit: mE[3] || null }; return; }
-              eachE[p.n] = { all: true };
+              eachE[p.n] = cooked ? { cooked: true } : { all: true };
             });
             // '계란이랑 감자 하나씩'·'조금 썼어'·'여러 개': 끝에 한 번만 말한 양은 앞의 재료에도 똑같이 적용해요.
             var lastE = posE.length ? eachE[posE[posE.length - 1].n] : null;
             if (lastE && !lastE.all && (lastE.little || lastE.vague || /(하나|둘|셋|넷|반|조금|[0-9한두세네섯곱덟홉열]\s*\S{1,2})씩/.test(t))) posE.forEach(function (p) { if (eachE[p.n].all) eachE[p.n] = lastE; });
             (extra.absent || []).forEach(function (n) { delete eachE[n]; });
-            if (Object.keys(eachE).some(function (k) { return !eachE[k].all; })) extra.each = eachE;
+            if (Object.keys(eachE).some(function (k) { return !eachE[k].all; })) { extra.each = eachE; if (cooked) extra.cooked = true; }
           }
           return out(intent, Object.assign(extra, { names: names }));
         case 'plan-meals':
@@ -4191,7 +4229,7 @@
     filterItems: filterItems,
     sortItems: sortItems,
     summarize: summarize,
-    isBulkUnit: isBulkUnit,
+    isBulkUnit: isBulkUnit, cookedUse: cookedUse,
     applyUse: applyUse,
     lowAlertHit: lowAlertHit,
     lowStockList: lowStockList,

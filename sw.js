@@ -1,5 +1,5 @@
 /* 냉장고지기 서비스 워커 — 앱 파일을 캐시해 오프라인에서도 열리게 합니다. */
-var CACHE = 'fridge-keeper-v487';
+var CACHE = 'fridge-keeper-v488';
 var ASSETS = [
   './',
   './index.html',

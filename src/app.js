@@ -3570,6 +3570,14 @@
       });
   }
 
+  /** 기한·자리를 고칠 재료: 같은 이름이 여럿이면 2분 안에 말로 산 것을 먼저, 그다음 기한이 가까운 것 */
+  function itemsToEdit(name) {
+    var ids = ui.voiceAdded && Date.now() - ui.voiceAdded.at < 120000 ? ui.voiceAdded.ids : [];
+    var isNew = function (x) { return ids.indexOf(x.id) >= 0; };
+    var list = itemsByName(name);
+    return list.filter(isNew).concat(list.filter(function (x) { return !isNew(x); }));
+  }
+
   /** 들은 말(그리고 다른 후보들)을 기능으로 실행해요. */
   function runVoice(text, alts) {
     var parts = C.splitVoice(text, voiceCtx());
@@ -3634,10 +3642,18 @@
   // 대답 아래에 '이어서 말해 보기' 칩(누르면 바로 실행). 기능을 몰라도 찾아갈 수 있게요.
   var VOICE_NEXT = D.VOICE_NEXT;
 
+  /** 방금 말한 재료를 기억해 둬요('둘 다 내일까지야'). 한 번에 여러 일을 말했으면 모아서요. */
+  function rememberVoice(names) {
+    var prev = ui.voiceBatch ? ui.voiceBatch.names || [] : [];
+    var all = prev.concat(names.filter(function (n) { return prev.indexOf(n) < 0; }));
+    if (ui.voiceBatch) ui.voiceBatch.names = all;
+    ui.voiceLast = { names: all.slice(0, 3), at: Date.now() };
+  }
+
   function doVoice(cmd) {
     var names = cmd.names || [];
     ui.voiceIntent = cmd.intent;
-    if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) ui.voiceLast = { names: names.slice(0, 3), at: Date.now() };
+    if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) rememberVoice(names);
     switch (cmd.intent) {
       case 'add': {
         // '라면 샀어'인데 장보기에 '라면 20개'가 있으면 그 양으로 넣어요.
@@ -3671,6 +3687,10 @@
           list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 7), guessed: true });
         });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
+        rememberVoice(list.map(function (c) { return c.name; }));
+        var freshIds = (ui.voiceBatch && ui.voiceBatch.added) || [];
+        if (ui.voiceBatch) ui.voiceBatch.added = freshIds;
+        ui.voiceAdded = { ids: freshIds, at: Date.now() };
         var addFridge = targetFridge();
         if (cmd.fridge) state.fridges.forEach(function (f) { if (f.name === cmd.fridge) addFridge = f.id; });
         closeSheet(true);
@@ -3684,10 +3704,11 @@
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
             }
             if (cmd.expiresAt) exp = cmd.expiresAt; // '우유 샀어 금요일까지'
-            state.items.push(C.normalizeItem({
+            var fresh = C.normalizeItem({
               name: c.name, emoji: c.emoji, category: c.category, location: loc, qty: c.qty, unit: c.unit,
               boughtAt: today, expiresAt: exp, memo: '', fridgeId: addFridge, addedAt: Date.now()
-            }));
+            });
+            state.items.push(fresh); freshIds.push(fresh.id);
           });
           state.shopping = state.shopping.filter(function (sh) {
             return sh.done || !list.some(function (c) { var k = C.canonical(c.name, D.SYNONYMS); return k === C.canonical(sh.name, D.SYNONYMS) || k === C.canonical(shopBase(sh.name), D.SYNONYMS); });
@@ -3717,6 +3738,7 @@
             // 몇 개인지 모르거나('여러 개') 단위가 달라 얼마인지 모르면('1봉'인데 '5개') 지우지 말고 물어봐요.
             var ask = (e.vague && q > 1) || (amt && eu && xu && eu !== xu && !/^(g|kg|ml)$/.test(eu) && q <= amt);
             if (e.little) { if (q > 1) amt = 1; else amt = q / 2; }
+            if (e.cooked) amt = C.cookedUse(x);
             var use = e.half ? (e.halfUnit && uo(e.halfUnit) === xu ? 0.5 : q / 2) : e.frac ? Math.round(q * e.frac * 100) / 100 : amt || null;
             if (ask) return { x: x, ask: true };
             return { x: x, use: use, gone: e.all || use === null || use >= q };
@@ -3732,7 +3754,7 @@
               if (pl.gone) { state.items = state.items.filter(function (y) { return y.id !== pl.x.id; }); state.history.push(historyEntry(pl.x, action)); }
               else { var r2 = C.applyUse(pl.x, pl.use); state.items = state.items.map(function (y) { return y.id === pl.x.id ? r2.item : y; }); }
             });
-          }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') + missNote });
+          }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : cmd.cooked ? ' 썼어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') + missNote });
           return true;
         }
         // '계란 여러 개 먹었어'처럼 몇 개인지 모르면 다 지우지 말고 물어봐요.
@@ -3746,6 +3768,7 @@
           var one = picked[0];
           // '조금 썼어': 여러 개면 하나, 하나뿐이면 반만 줄여요.
           if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
+          if (cmd.cooked) cmd.amount = C.cookedUse(one);
           // '만두 5개 먹었어'인데 냉장고엔 '1봉'으로 적혀 있으면 단위가 달라서 몇 봉인지 모르니 다 지우지 말고 물어봐요.
           var unitOf = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : u; };
           // '1키로 먹었어'인데 g로 적혀 있으면 1000g, '300그램'인데 kg면 0.3kg
@@ -3766,7 +3789,7 @@
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
-            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : '') + missNote, extra: lowHit ? addToShoppingAction(one.name) : [] });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.cooked ? ' 썼어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : '') + missNote, extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
         }
@@ -3784,7 +3807,7 @@
       case 'expiry': {
         // 여러 재료를 한 번에('대파랑 시금치 유통기한 금요일까지'): 이름마다 하나씩 찾아요.
         var its = [];
-        names.forEach(function (nm) { var f = itemsByName(nm)[0]; if (f && its.indexOf(f) < 0) its.push(f); });
+        names.forEach(function (nm) { var f = itemsToEdit(nm)[0]; if (f && its.indexOf(f) < 0) its.push(f); });
         var it = its[0] || null;
         if (it && cmd.clear) {
           closeSheet(true);
@@ -3965,7 +3988,7 @@
         };
         var mv = names.map(function (n) {
           // 같은 재료가 냉장·냉동에 나뉘어 있으면 옮길 수 있는 쪽을 골라요('해동'은 냉동실 것).
-          var all = itemsByName(n);
+          var all = itemsToEdit(n);
           return all.filter(function (x) { return cmd.thaw ? x.location === 'freezer' : x.location !== cmd.to; })[0] || all[0];
         }).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
         if (!mv.length) { var ms = cmd.missing && cmd.missing[0]; voiceSay('unknown', ms ? esc(ms) + C.josa(ms, '은', '는') + ' 냉장고 목록에 없어요. 새로 샀으면 “' + esc(ms) + ' 샀어”라고 말해 주세요.' : '옮길 재료를 찾지 못했어요.'); return false; }
@@ -3992,7 +4015,7 @@
       case 'freeze': {
         // 이미 얼렸다고 하면('두부 얼렸어') 권하지 않는 재료여도 그대로 적어요.
         var fzOk = cmd.done ? function (x) { return x.location !== 'freezer'; } : canFreeze;
-        var fz = names.map(function (n) { return itemsByName(n).filter(fzOk)[0]; }).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
+        var fz = names.map(function (n) { return itemsToEdit(n).filter(fzOk)[0]; }).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
         if (!fz.length) {
           // 냉장고에 있지만 얼리면 안 되는 재료면 이유를 알려 줘요(캔은 터질 수 있어요).
           var nf = names.map(function (n) { return itemsByName(n).filter(function (x) { return x.location !== 'freezer'; })[0]; }).filter(Boolean)[0];
