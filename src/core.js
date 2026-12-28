@@ -267,6 +267,28 @@
     return bestPresetMatch(title, presets);
   }
 
+  // 예전엔 다른 재료로 읽던 이름과 그때 적던 날수(지금은 기본 재료의 다른 이름이라 계산으로는 알 수 없는 것)
+  var OLD_DAYS = { '고추가루': 14, '국수호박': 365, '땅콩잼': 90 };
+
+  /**
+   * 앱이 예전에 날수를 잘못 알고 적은 기한 찾기: 산 날부터 기한까지가 '그때 적던 날수'와 똑같은 재료만 골라요.
+   * 직접 고친 날짜는 날수가 달라서 걸리지 않아요. before(밀리초) 뒤에 넣은 재료, 얼린 것, 뜯은 것, 남은 음식은 빼요.
+   */
+  function wrongDates(items, presets, before) {
+    return (items || []).filter(function (it) {
+      return it && isISODate(it.expiresAt) && it.location !== 'freezer' && !it.openedAt && it.source !== LEFTOVER && Number(it.addedAt) < before;
+    }).map(function (it) {
+      var p = foodPreset(it.name, presets, it);
+      if (!p || p.dish) return null;
+      var from = isISODate(it.boughtAt) ? it.boughtAt : toISODate(new Date(Number(it.addedAt)));
+      var span = daysBetween(from, it.expiresAt), base = findPreset(it.name, presets), olds = [];
+      if (p.more) { olds.push(7); if (base) olds.push(base.days); }
+      if (OLD_DAYS[normalize(it.name)]) olds.push(OLD_DAYS[normalize(it.name)]);
+      if (span === p.days || olds.indexOf(span) < 0) return null;
+      return { id: it.id, name: it.name, from: it.expiresAt, to: addDays(from, p.days), days: p.days, was: span };
+    }).filter(Boolean);
+  }
+
   /** 보관 위치에 맞는 보관 일수. 냉동은 최소 30일로 봅니다. '냉동 딸기'처럼 얼려 파는 과일·채소는 180일(집에서 얼린 건 30일). */
   function presetShelfDays(preset, location, title) {
     if (location === 'freezer' && title && /^(과일|채소)$/.test(preset.category) && /냉동\s*(?!실[에로 ]|고[에로 ]|에|했|해|시[켰키]|칸|보관)[가-힣]/.test(title)) return Math.max(preset.days, 180);
@@ -6537,6 +6559,7 @@
     cookedLine: cookedLine,
     pastDate: pastDate,
     foodPreset: foodPreset,
+    wrongDates: wrongDates,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,
