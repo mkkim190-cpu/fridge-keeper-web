@@ -4363,10 +4363,36 @@
       (n[key] || []).forEach(function (x) { if (x && x.id) base.lists[key][x.id] = stableHash(x); });
     });
     Object.keys(n).forEach(function (key) { if (!base.lists[key] && MERGE_OWN.indexOf(key) < 0) base.rest[key] = stableHash(n[key]); });
+    // 설정은 칸마다, 이름 목록(못 먹는 재료·즐겨찾기·뺀 요리)은 이름마다 견줘요.
+    base.names = {};
+    MERGE_NAMES.forEach(function (key) { base.names[key] = (n.settings[key] || []).slice(); });
+    base.set = {};
+    Object.keys(n.settings).forEach(function (key) { if (MERGE_NAMES.indexOf(key) < 0) base.set[key] = stableHash(n.settings[key]); });
+    base.low = Object.assign({}, n.lowAlerts);
     return base;
   }
   // 따로 합치거나 합칠 필요가 없는 칸
-  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version'];
+  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version', 'settings', 'lowAlerts'];
+  var MERGE_NAMES = ['avoid', 'favs', 'hides'];
+
+  /** 이름 목록: 어느 쪽에서든 넣은 것은 남기고, 맞춘 뒤 한쪽에서 뺀 것만 빼요. 기준이 없으면 모두 남겨요(알레르기가 사라지지 않게). */
+  function mergeNames(newer, older, was) {
+    newer = newer || []; older = older || []; was = was || [];
+    return newer.concat(older).filter(function (x, i, arr) {
+      return arr.indexOf(x) === i && !(was.indexOf(x) >= 0 && (newer.indexOf(x) < 0 || older.indexOf(x) < 0));
+    });
+  }
+  /** 칸이 여럿인 것(설정·개수 알림): 최근 쪽이 안 바꾼 칸은 다른 쪽 값을 써요. same(값, 열쇠)는 맞춘 뒤 안 바뀌었는지. */
+  function mergeFields(newer, older, had, same) {
+    newer = newer || {}; older = older || {};
+    var out = Object.assign({}, newer);
+    Object.keys(newer).concat(Object.keys(older)).forEach(function (k) {
+      if (had && (k in had) ? same(newer[k], k) : newer[k] === undefined) {
+        if (older[k] === undefined) delete out[k]; else out[k] = older[k];
+      }
+    });
+    return out;
+  }
 
   /** 한쪽에서만 바뀐 것은 그쪽을, 한쪽에서 지운 것은 지우고(다른 쪽이 고쳤으면 남겨요), 둘 다 바뀐 것은 최근 것을 써요. */
   function mergeList(newer, older, was) {
@@ -4451,8 +4477,19 @@
     out.fridges = mergeList(newer.fridges, older.fridges, lists.fridges);
     // 설정·식단처럼 통째로 쓰는 칸: 최근 쪽에서 안 바꿨고 다른 쪽만 바꿨으면 바꾼 쪽을 써요.
     Object.keys((base && base.rest) || {}).forEach(function (key) {
+      if (MERGE_OWN.indexOf(key) >= 0) return;
       if (stableHash(newer[key]) === base.rest[key]) out[key] = JSON.parse(JSON.stringify(older[key] === undefined ? null : older[key]));
     });
+    // 통째로 고르면 한 기기에서 넣은 알레르기가 다른 기기의 설정 하나 때문에 사라져요. 그래서 칸마다 합쳐요.
+    var ns = newer.settings || {}, os = older.settings || {}, setWas = base && base.set;
+    var restWas = base && !setWas && base.rest && base.rest.settings; // 예전 판이 남긴 기준
+    var useOld = restWas && stableHash(ns) === restWas;
+    out.settings = useOld ? Object.assign({}, os) : mergeFields(ns, os, setWas, function (v, k) { return stableHash(v) === setWas[k]; });
+    MERGE_NAMES.forEach(function (key) { out.settings[key] = mergeNames(ns[key], os[key], base && base.names && base.names[key]); });
+    out.settings.favs = out.settings.favs.filter(function (x) { return out.settings.hides.indexOf(x) < 0; });
+    var lowWas = base && base.low;
+    out.lowAlerts = mergeFields(newer.lowAlerts, older.lowAlerts, lowWas, function (v, k) { return v === lowWas[k]; });
+    out = JSON.parse(JSON.stringify(out));
     var imp = {};
     out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
     out.barcodes = Object.assign({}, older.barcodes || {}, newer.barcodes || {});
@@ -4463,7 +4500,7 @@
   }
 
   function isBlankState(st) {
-    return !st || st.sample || (!(st.items || []).length && !(st.history || []).length && !(st.shopping || []).length && !(st.myRecipes || []).length);
+    return !st || st.sample || (!(((st.settings || {}).avoid) || []).length && !(st.items || []).length && !(st.history || []).length && !(st.shopping || []).length && !(st.myRecipes || []).length);
   }
 
   /**
