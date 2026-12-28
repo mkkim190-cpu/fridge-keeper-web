@@ -3932,10 +3932,11 @@
           var plan = picked.map(function (x) {
             var e = eachKey(x), q = Number(x.qty) || 0;
             var uo = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : /^(키로|킬로)$/.test(u) ? 'kg' : u; };
-            var amt = e.amount, eu = uo(e.unit), xu = uo(x.unit);
-            if (amt && eu === 'kg' && xu === 'g') { amt *= 1000; eu = 'g'; } else if (amt && eu === 'g' && xu === 'kg') { amt /= 1000; eu = 'kg'; }
+            var amt = e.amount, xu = uo(x.unit);
+            var fit = amt ? C.fitAmount(q, x.unit, amt, e.unit) : null;
             // 몇 개인지 모르거나('여러 개') 단위가 달라 얼마인지 모르면('1봉'인데 '5개') 지우지 말고 물어봐요.
-            var ask = (e.vague && q > 1) || (amt && eu && xu && eu !== xu && !/^(g|kg|ml)$/.test(eu) && q <= amt);
+            var ask = (e.vague && q > 1) || (amt && fit === null);
+            if (amt && fit !== null) amt = fit;
             if (e.little) { if (q > 1) amt = 1; else amt = q / 2; }
             if (e.cooked) amt = C.cookedUse(x);
             var use = e.half ? (e.halfUnit && uo(e.halfUnit) === xu ? 0.5 : q / 2) : e.frac ? Math.round(q * e.frac * 100) / 100 : amt || null;
@@ -3971,9 +3972,10 @@
           // '만두 5개 먹었어'인데 냉장고엔 '1봉'으로 적혀 있으면 단위가 달라서 몇 봉인지 모르니 다 지우지 말고 물어봐요.
           var unitOf = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : u; };
           // '1키로 먹었어'인데 g로 적혀 있으면 1000g, '300그램'인데 kg면 0.3kg
-          if (cmd.amount && unitOf(cmd.amountUnit) === 'kg' && one.unit === 'g') { cmd.amount *= 1000; cmd.amountUnit = 'g'; }
-          else if (cmd.amount && unitOf(cmd.amountUnit) === 'g' && one.unit === 'kg') { cmd.amount /= 1000; cmd.amountUnit = 'kg'; }
-          if (!cmd.half && cmd.amountUnit && one.unit && unitOf(cmd.amountUnit) !== unitOf(one.unit) && unitOf(cmd.amountUnit) !== 'g' && cmd.amountUnit !== 'ml' && cmd.amountUnit !== 'kg' && Number(one.qty) <= cmd.amount) {
+          // 1팩인데 '200ml'·'한 잔'이면 몇 팩인지 알 수 없어요.
+          var fitOne = cmd.amount && !cmd.little && !cmd.cooked ? C.fitAmount(one.qty, one.unit, cmd.amount, cmd.amountUnit) : cmd.amount;
+          if (fitOne && fitOne !== cmd.amount) { cmd.amount = fitOne; cmd.amountUnit = one.unit; }
+          if (!cmd.half && fitOne === null) {
             voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요.', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
             return true;
           }

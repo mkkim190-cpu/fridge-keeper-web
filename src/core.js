@@ -3186,7 +3186,13 @@
               if (hE) { eachE[p.n] = hE[1] ? { half: true, halfUnit: hE[1] } : { half: true }; return; }
               var fE = seg.match(/^\s*(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/);
               if (fE) { var fv = ({ '일': 1, '한': 1, '하나': 1, '이': 2 }[fE[2]] || Number(fE[2])) / ({ '두': 2, '세': 3, '네': 4 }[fE[1]] || Number(fE[1])); if (fv > 0 && fv < 1) { eachE[p.n] = { frac: Math.round(fv * 100) / 100 }; return; } }
-              if (/^\s*(조금|약간|살짝|일부)/.test(seg)) { eachE[p.n] = { little: true }; return; }
+              if (/^\s*(조금|약간|살짝|일부|(?:한|두|세|네)\s*(?:줌|접시|그릇|숟갈|숟가락|스푼|꼬집|입|모금|국자))/.test(seg)) { eachE[p.n] = { little: true }; return; }
+              if (/^\s*반쪽/.test(seg)) { eachE[p.n] = { half: true, halfUnit: '개' }; return; }
+              var dE = /^\s*두어\s*(개|알|장|쪽|모|봉지|봉|팩|병|마리|송이|조각)/.exec(seg);
+              if (dE) { eachE[p.n] = { amount: 2, unit: dE[1] }; return; }
+              if (/^\s*(대부분|거의\s*다)/.test(seg)) { eachE[p.n] = { frac: 0.75 }; return; }
+              var vE = /^\s*(\d+(?:\.\d+)?)\s*(ml|미리|리터|L)(?=\s|$|,|랑|이랑|하고|와|과|만|씩|정도|쯤|을|를|은|는)/i.exec(seg);
+              if (vE) { eachE[p.n] = { amount: Number(vE[1]), unit: /^(ml|미리)$/i.test(vE[2]) ? 'ml' : 'L' }; return; }
               if (/^\s*(여러|몇)\s*(개|모|봉지|봉|팩|병|알|줄|장|마리|송이|조각)/.test(seg)) { eachE[p.n] = { vague: true }; return; }
               var mE = seg.match(/^\s*(이|가|을|를|은|는|도)?\s*([0-9]+(?:\.[0-9]+)?|한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|덩이|조각|알|컵|잔|판|줄|장|g|kg|그램)?(?=\s|$|,|랑|이랑|하고|와|과|만|씩|도|은|는|을|를|이|가)/);
               if (mE) { eachE[p.n] = { amount: KNE[mE[2]] || Number(mE[2]), unit: mE[3] || null }; return; }
@@ -4518,6 +4524,20 @@
     return false;
   }
 
+  /**
+   * 말한 양을 냉장고에 적힌 단위로 바꿔요. 바꿀 수 없으면 null(지우지 말고 물어봐요).
+   * 600g에서 '0.2kg' → 200 / 1L에서 '한 잔' → 0.2 / 1팩에서 '200ml'·'한 잔' → null
+   */
+  function fitAmount(qty, unit, amount, amountUnit) {
+    var fix = function (u) { u = String(u || '').trim(); return u === '봉지' ? '봉' : u === '그램' ? 'g' : /^(키로|킬로)$/.test(u) ? 'kg' : u === '리터' || u === 'l' ? 'L' : u; };
+    var a = fix(amountUnit), x = fix(unit), G = { g: 1, kg: 1000 }, V = { ml: 1, L: 1000, '잔': 200, '컵': 200 };
+    if (!a || !x || a === x) return amount;
+    var T = G[a] && G[x] ? G : V[a] && V[x] ? V : null;
+    if (T) return Math.round(amount * T[a] / T[x] * 100) / 100;
+    if (G[a] || V[a] || G[x] || V[x]) return null;
+    return Number(qty) > amount ? amount : null;
+  }
+
   // 상품명에서 음식 이름 뒤에 붙는 말: '삼치 순살', '문어 다리', '크로플 생지'
   var PRODUCT_TAIL = /^(순살|손질|다리|앞다리|몸통|세트|양념|생물|냉동|냉장|구이용|찜용|국거리|슬라이스|모둠|혼합|특대|특|대|중|소|국산|국내산|수입산|유기농|무농약|햇|반마리|한마리|팩|봉|박스|선물세트|대용량|소용량|실속|못난이|가정용)$/;
   /**
@@ -5261,6 +5281,7 @@
     ownFood: ownFood,
     productFood: productFood,
     isGoods: isGoods,
+    fitAmount: fitAmount,
     slotKey: slotKey, planPut: planPut, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
