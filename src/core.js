@@ -267,8 +267,9 @@
     return bestPresetMatch(title, presets);
   }
 
-  /** 보관 위치에 맞는 보관 일수. 냉동은 최소 30일로 봅니다. */
-  function presetShelfDays(preset, location) {
+  /** 보관 위치에 맞는 보관 일수. 냉동은 최소 30일로 봅니다. '냉동 딸기'처럼 얼려 파는 과일·채소는 180일(집에서 얼린 건 30일). */
+  function presetShelfDays(preset, location, title) {
+    if (location === 'freezer' && title && /^(과일|채소)$/.test(preset.category) && /냉동\s*(?!실[에로 ]|고[에로 ]|에|했|해|시[켰키]|칸|보관)[가-힣]/.test(title)) return Math.max(preset.days, 180);
     if (location === 'freezer' && preset.location !== 'freezer') return Math.max(preset.days, 30);
     return preset.days;
   }
@@ -2881,7 +2882,7 @@
     return s === s0 ? text : s;
   }
 
-  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(wholeDish(parseVoiceRaw(text, ctx), text, ctx || {}), ctx || {}); }
+  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(wholeDish(keepDa(parseVoiceRaw(text, ctx), text, ctx || {}), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -3124,6 +3125,16 @@
     var side = p && /^(반찬|밀키트)$/.test(p.name);
     if (!side && !COOKED.test(n) && !COOKED_IF_HOME.test(n) && !(ctx.recipes || []).some(function (q) { return normalize(q.name) === n; })) return null;
     return { intent: 'add', lines: [m[1]], location: m[3] || m[4] ? 'freezer' : 'fridge', text: raw };
+  }
+
+  /** '다시다 떨어졌어'·'베이킹소다 다 떨어졌어'의 끝 글자 '다'를 '다 떨어졌어'의 '다'로 떼지 않아요. */
+  function keepDa(r, text, ctx) {
+    if (!r || !(r.names || []).length || !ctx.presets) return r;
+    var names = r.names.map(function (n) {
+      var full = n + '다';
+      return new RegExp('(^|\\s)' + full.replace(/[^가-힣a-zA-Z0-9 ]/g, '.') + '(?=[이가을를은는도]?(\\s|$))').test(text) && !foodPreset(n, ctx.presets) && foodPreset(full, ctx.presets) ? full : n;
+    });
+    return names.join() === r.names.join() ? r : Object.assign({}, r, { names: names });
   }
 
   /** '김치찌개 냉동실에 넣어 줘'를 김치로 알아들었으면, 요리 이름을 통째로 한 음식으로 보고 다시 들어요. */
@@ -5810,7 +5821,7 @@
       if (inList[key]) return;
       inList[key] = true;
       var price = row.price !== undefined && row.price !== null && Number(row.price) > 0 ? Math.round(Number(row.price)) : q.price;
-      var expiresAt = isISODate(row.expiresAt) ? row.expiresAt : addDays(date, presetShelfDays(preset, location));
+      var expiresAt = isISODate(row.expiresAt) ? row.expiresAt : addDays(date, presetShelfDays(preset, location, title));
       var duplicate = !!seen[key];
       var stale = expiresAt < today;
       items.push({

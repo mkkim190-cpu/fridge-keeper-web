@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧊', title: '재료 이름을 더 많이 알아요', text: '참치회·짜파게티·냉동 딸기·깐양파처럼 자주 사는 이름 100여 가지의 보관 기한을 알맞게 적어요', view: 'fridge' },
     { emoji: '🎨', title: '재료 그림이 34가지 더 생겼어요', text: '애호박·깻잎·연근·어묵·순대·떡·미역·당면 같은 재료가 제 모습으로 보여요', view: 'fridge' },
     { emoji: '🍳', title: '요리가 26가지 늘었어요', text: '배추된장국·고구마맛탕·잡채·깻잎찜·볶음우동처럼 흔한 재료로 하는 요리를 더했어요', view: 'recipes' },
     { emoji: '🎨', title: '우리 재료 그림이 생겼어요', text: '두부·김치·대파·콩나물·간장처럼 이모지에 없던 재료를 귀엽게 그려 넣었어요', view: 'fridge' },
@@ -4083,7 +4084,7 @@
             var exp = c.expiresAt;
             if (loc === 'freezer' && c.location !== 'freezer') {
               var pr = c.source !== '남은 음식' && C.foodPreset(c.name, D.PRESETS, null, '샀어');
-              exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer') : 30);
+              exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer', cmd.text) : 30);
             }
             // '두부 어제 샀어' → 산 날은 어제, 기한도 어제부터 세요.
             var bought = cmd.at || /(샀|사\s*왔)/.test(cmd.text || '') && C.pastDate(cmd.text, today) || today;
