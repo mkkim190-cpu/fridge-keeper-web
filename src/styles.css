@@ -1825,3 +1825,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .year-top li strong { flex: 1; min-width: 0; font-weight: 600; }
 #sheet-body .year-stats + .tip, #sheet-body .year-top + .tip { margin-top: 14px; }
 .bar-row .name .em { margin-right: 9px; }
+
+/* 넣기 버튼은 가운데에: 재료 줄의 이름과 남은 날 사이 빈 곳이라 '버림'·'다 먹음' 버튼을 가리지 않아요 */
+.fab { left: 0; right: 0; width: fit-content; margin-inline: auto; }
+.fab.fab-mini { padding: 13px; }
