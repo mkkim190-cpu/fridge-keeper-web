@@ -1103,6 +1103,37 @@
 
   /* ---------- 기록 ---------- */
 
+  /**
+   * 한 해 돌아보기. data: { history, cooked, purchases }
+   * 반환: { year, eaten, wasted, rate(버린 비율), cooked, topCooked[], topEaten[], spent, best:{month, rate}|null, months, title:{emoji, name, why} } 기록이 없으면 null
+   */
+  function yearReview(data, year) {
+    var y = String(year), inY = function (d) { return typeof d === 'string' && d.slice(0, 4) === y; };
+    var hist = (data.history || []).filter(function (h) { return inY(h.at); });
+    var cooked = (data.cooked || []).filter(function (c) { return inY(c.at); });
+    var buys = spendRows(data.purchases).filter(function (p) { return inY(p.at); });
+    if (!hist.length && !cooked.length && !buys.length) return null;
+    var top = function (rows) {
+      var by = {};
+      rows.forEach(function (r) { var k = 'n:' + r.name; by[k] = by[k] || { name: r.name, emoji: r.emoji || '', count: 0 }; by[k].count++; });
+      return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'ko'); }).slice(0, 3);
+    };
+    var eatenRows = hist.filter(function (h) { return h.action === 'consumed'; }), wasted = hist.filter(function (h) { return h.action === 'wasted'; }).length;
+    var months = {}, best = null;
+    hist.forEach(function (h) { var k = h.at.slice(5, 7), o = months[k] = months[k] || { n: 0, bad: 0 }; o.n++; if (h.action === 'wasted') o.bad++; });
+    // 기록이 5건은 있는 달이 둘 이상일 때만 '가장 알뜰했던 달'을 뽑아요.
+    var ok = Object.keys(months).filter(function (k) { return months[k].n >= 5; }).sort();
+    if (ok.length >= 2) ok.forEach(function (k) { var r = months[k].bad / months[k].n; if (!best || r < best.rate) best = { month: Number(k), rate: r }; });
+    var total = eatenRows.length + wasted, rate = total ? wasted / total : 0;
+    var title = total >= 10 && !wasted ? { emoji: '👑', name: '버림 없는 냉장고 왕', why: '하나도 버리지 않았어요' }
+      : cooked.length >= 100 ? { emoji: '👩‍🍳', name: '우리 집 셰프', why: '요리를 ' + cooked.length + '번이나 했어요' }
+      : total >= 10 && rate <= 0.1 ? { emoji: '🌱', name: '알뜰 냉장고지기', why: '열에 아홉은 다 먹었어요' }
+      : cooked.length >= 20 ? { emoji: '🍳', name: '집밥 단골', why: '집밥을 자주 해 먹었어요' }
+      : total >= 10 && rate <= 0.25 ? { emoji: '😋', name: '야무진 먹보', why: '산 것을 거의 다 먹었어요' }
+      : { emoji: '🐣', name: '새싹 냉장고지기', why: '기록을 시작한 것만으로도 잘했어요' };
+    return { year: Number(year), eaten: eatenRows.length, wasted: wasted, rate: rate, cooked: cooked.length, topCooked: top(cooked), topEaten: top(eatenRows), spent: buys.reduce(function (a, p) { return a + p.price; }, 0), best: best, months: Object.keys(months).length, title: title };
+  }
+
   function monthlyStats(history, key) {
     var rows = history.filter(function (h) { return typeof h.at === 'string' && h.at.slice(0, 7) === key; });
     var consumed = rows.filter(function (h) { return h.action === 'consumed'; }).length;
@@ -3027,6 +3058,8 @@
   function kitchenSay(text, ctx) {
     var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, today = ctx.today;
     if (t.length > 40) return null;
+    if ((m = /^(올해|올 ?한 ?해|한 ?해|이번 ?해|작년|지난 ?해|연말)(?:를|을|은|의)? ?(?:돌아 ?보기|돌아 ?보자|돌아 ?봐(?: ?줘)?|돌아볼래|결산|정리)(?:해 ?줘|해줘|하자| 해 ?줘| 보여 ?줘|을 보여 ?줘)?$/.exec(t))) return { intent: 'year-review', last: /작년|지난/.test(m[1]), text: raw };
+    if ((m = /^(올해|작년)(?:에)? (?:몇 ?번(?:이나)?|얼마나) (?:요리|해 ?먹)\S*$/.exec(t))) return { intent: 'year-review', last: m[1] === '작년', text: raw };
     var MK = { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }, MAKE = '(?:짜|만들어) ?(?:줘|주세요|줄래|봐|줘봐)$';
     if (new RegExp('^(?:하루 ?)?(?:세 ?끼|삼시 ?세 ?끼)(?:를|을)? ?(?:다|전부|모두)? ?(?:식단 ?)?' + MAKE).test(t)) return { intent: 'plan-only', meals: ['breakfast', 'lunch', 'dinner'], text: raw };
     if ((m = new RegExp('^((?:아침|점심|저녁)(?:(?:이랑|하고|랑|이하고|과|와|,)? ?(?:아침|점심|저녁)){0,2}) ?(?:식단|메뉴|끼니)?만 ?(?:식단 ?)?' + MAKE).exec(t))) {
@@ -5033,7 +5066,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -7030,6 +7063,7 @@
     stepAmount: stepAmount,
     reminderPlan: reminderPlan,
     monthlyStats: monthlyStats,
+    yearReview: yearReview,
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
     dishEmoji: dishEmoji,

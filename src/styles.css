@@ -1806,3 +1806,22 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 넓은 말에서 살 것 고르기: 예상 금액을 버튼 가운데에 맞춰요 */
 .broad-cost { align-self: center; white-space: nowrap; }
+
+/* 한 해 돌아보기 */
+.year-card { width: 100%; flex-direction: row; align-items: center; gap: 12px; border: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; background: linear-gradient(120deg, var(--accent-soft), var(--surface) 70%); }
+.year-card > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.year-emoji { font-size: 1.75rem; line-height: 1; }
+.year-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 16px; text-align: center; }
+.year-hero strong { font-size: 1.375rem; }
+.year-big { font-size: 3.5rem; line-height: 1.2; }
+.year-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.year-stats .stat { background: var(--surface-2); border-radius: 16px; padding: 12px 14px; }
+.year-stats .lbl { order: -1; }
+.year-stats .num { font-family: var(--font-body); font-weight: 700; font-size: 1.25rem; }
+.year-top { margin-top: 18px; }
+.year-top h3 { margin: 0 0 6px; font-size: var(--fs-md); }
+.year-top ol { list-style: none; margin: 0; padding: 0; }
+.year-top li { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.year-top li strong { flex: 1; min-width: 0; font-weight: 600; }
+#sheet-body .year-stats + .tip, #sheet-body .year-top + .tip { margin-top: 14px; }
+.bar-row .name .em { margin-right: 9px; }

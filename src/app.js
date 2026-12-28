@@ -1236,6 +1236,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎁', title: '올해 돌아보기', text: '많이 해 먹은 요리와 다 먹은 재료, 나는 어떤 냉장고지기였는지 기록 탭에서 보세요', view: 'stats' },
     { emoji: '📅', title: '원하는 끼니만 식단 짜기', text: '"내일 저녁만 짜줘", "주말 식단 짜줘"처럼 말하면 그 끼니만 채워요', view: 'plan' },
     { emoji: '🍊', title: '과일, 뭐 살까요?', text: '장보기에 "과일"이나 "국거리"만 적어도 제철과 자주 산 것을 보고 고를 수 있어요', view: 'shopping' },
     { emoji: '🛒', title: '마트에서 말로 장보기', text: '"대파 담았어"로 체크하고, "이거 다 사면 얼마야"로 예상 금액을 물어보세요', view: 'shopping' },
@@ -2939,6 +2940,39 @@
     return function (m) { return C.missingCost(m, state.purchases); };
   }
 
+  /* ---------- 한 해 돌아보기 ---------- */
+
+  // 12월에는 올해, 1월에는 작년을 기록 탭 맨 위에 보여 줘요. 다른 달에는 '올해 돌아보기'라고 말하면 열려요.
+  function renderYearCard() {
+    var mon = Number(today.slice(5, 7)), y = Number(today.slice(0, 4)) - (mon === 1 ? 1 : 0);
+    if ((mon !== 12 && mon !== 1) || ui.month !== today.slice(0, 7)) return '';
+    var r = C.yearReview(state, y);
+    if (!r || r.eaten + r.wasted + r.cooked < 5) return '';
+    return '<button type="button" class="panel year-card" data-action="year-open" data-value="' + y + '"><span class="year-emoji" aria-hidden="true">🎁</span><span><strong>' + y + '년 돌아보기</strong><span class="hint">나는 어떤 냉장고지기였을까요?</span></span>' + icon('right') + '</button>';
+  }
+  function openYear(y) {
+    ui.sheet = { type: 'year', year: y, returnFocus: document.activeElement };
+    renderSheet();
+  }
+  function renderYearSheet() {
+    var y = ui.sheet.year, r = C.yearReview(state, y), prev = C.yearReview(state, y - 1), next = y < Number(today.slice(0, 4)) && C.yearReview(state, y + 1);
+    var go = (prev ? '<button class="btn btn-sm" data-action="year-open" data-value="' + (y - 1) + '">' + (y - 1) + '년</button>' : '') + (next ? '<button class="btn btn-sm" data-action="year-open" data-value="' + (y + 1) + '">' + (y + 1) + '년</button>' : '');
+    var foot = go + '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">좋아요</button>';
+    if (!r) return sheetFrame('🎁 ' + y + '년 돌아보기', '<div class="empty"><strong>' + y + '년 기록이 없어요</strong></div>', foot);
+    var stat = function (cls, num, lbl) { return '<div class="stat ' + cls + '"><span class="num">' + num + '</span><span class="lbl">' + lbl + '</span></div>'; };
+    var best = function (title, rows, pic) {
+      return rows.length ? '<div class="year-top"><h3>' + title + '</h3><ol>' + rows.map(function (x, i) {
+        return '<li>' + (rows[0].count > 1 ? '<span aria-hidden="true">' + ['🥇', '🥈', '🥉'][i] + '</span>' : '') + '<span class="year-pic" aria-hidden="true">' + pic(x) + '</span><strong>' + esc(x.name) + '</strong><span class="hint">' + x.count + '번</span></li>';
+      }).join('') + '</ol></div>' : '';
+    };
+    var body = '<div class="year-hero"><span class="year-big" aria-hidden="true">' + r.title.emoji + '</span><strong>' + esc(r.title.name) + '</strong><span class="hint">' + esc(r.title.why) + '</span></div>' +
+      '<div class="year-stats">' + stat('ok', r.cooked + '번', '해 먹은 요리') + stat('ok', r.eaten + '개', '다 먹은 재료') + stat(r.wasted ? 'bad' : 'ok', r.eaten + r.wasted ? Math.round(r.rate * 100) + '%' : '–', '버린 비율') + stat('', r.spent ? won(r.spent) : '–', '쓴 돈') + '</div>' +
+      best('많이 해 먹은 요리', r.topCooked, function (x) { return C.dishEmoji(x.name); }) +
+      best('많이 다 먹은 재료', r.topEaten, function (x) { return x.emoji ? foodPic(x.name, x.emoji) : '🥄'; }) +
+      (r.best ? '<p class="tip">🌟 가장 알뜰했던 달은 <strong>' + r.best.month + '월</strong>이에요. ' + (r.best.rate ? '버린 비율이 ' + Math.round(r.best.rate * 100) + '%였어요.' : '하나도 버리지 않았어요!') + '</p>' : '');
+    return sheetFrame('🎁 ' + y + '년 돌아보기', body, foot);
+  }
+
   function renderStats() {
     var thisMonth = today.slice(0, 7);
     var st = C.monthlyStats(state.history, ui.month);
@@ -2949,6 +2983,7 @@
       '<button class="icon-btn" data-action="month" data-step="1" aria-label="다음 달"' + (ui.month >= thisMonth ? ' disabled' : '') + '>' + icon('right') + '</button>' +
       '</div>';
 
+    html += renderYearCard();
     html += renderLedger();
     html += renderBadges();
 
@@ -2979,7 +3014,7 @@
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
       html += '<div class="panel"><h3>' + monthWord + '에 해 먹은 요리</h3><div class="chips wrap">' +
         Object.keys(cookCount).sort(function (a, b) { return cookCount[b] - cookCount[a]; }).map(function (n) {
-          return '<span class="chip static">' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</span>';
+          return '<span class="chip static">' + C.dishEmoji(n) + ' ' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</span>';
         }).join('') + '</div></div>';
     }
 
@@ -5691,6 +5726,11 @@
         commit(function () { state.plan = exPlan; }, { msg: exEmpty ? '➡️ ' + exWord(cmd.from.day, exA) + ' 메뉴를 ' + exWord(cmd.to.day, exB) + C.josa(exWord(cmd.to.day, exB), '으로', '로') + ' 옮겼어요.' : '🔁 ' + exWord(cmd.from.day, exA) + C.josa(exWord(cmd.from.day, exA), '과', '와') + ' ' + exWord(cmd.to.day, exB) + ' 메뉴를 바꿨어요.' });
         return true;
       }
+      case 'year-review': {
+        closeSheet(true); setView('stats');
+        openYear(Number(today.slice(0, 4)) - (cmd.last ? 1 : 0));
+        return true;
+      }
       case 'plan-only': {
         var poW = cmd.meals.map(function (x) { return C.MEAL_LABEL[x]; }).join('·'), poT = { msg: '' };
         closeSheet(true); setView('plan');
@@ -6542,7 +6582,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7041,6 +7081,7 @@
       var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (s) openItemSheet(null, { name: s.name, shoppingId: s.id });
     },
+    'year-open': function (el) { openYear(Number(el.dataset.value)); },
     'broad-open': function (el) {
       var s = state.shopping.filter(function (x) { return x.id === el.dataset.id; })[0], k = s && broadOf(s);
       if (k) openBroad(k, s.id);
