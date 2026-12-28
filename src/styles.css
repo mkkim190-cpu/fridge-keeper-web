@@ -1479,7 +1479,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 
 /* 파먹기 맛 고르기: 작은 칩 한 줄 */
 .taste-chips { margin-top: 6px; }
-.taste-chips .chip-sm { padding: 4px 10px; font-size: 13px; min-height: 30px; }
+.taste-chips .chip-sm { padding: 4px 11px; font-size: 13px; min-height: 36px; }
 
 /* 글씨 크게(설정·말로): 화면 전체를 조금 키워요 */
 html.big-text body { zoom: 1.12; }
@@ -1684,3 +1684,12 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .row-wrap input, .row-wrap select, .row-tip input, .row-tip select { min-width: 0; }
 .recipe .btn, .day .btn { max-width: 100%; min-width: 0; height: auto; white-space: normal; word-break: keep-all; }
 .hide-row { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+
+/* 작은 버튼은 보이는 크기는 그대로 두고, 손가락으로 눌리는 자리만 넓혀요. */
+.check, .fav-btn, .ledger-del, .step-timer { position: relative; }
+.check::after, .fav-btn::after, .ledger-del::after { content: ''; position: absolute; inset: -8px; }
+.step-timer::after { content: ''; position: absolute; inset: -8px -3px; }
+.shop-name { cursor: pointer; align-self: stretch; display: flex; align-items: center; flex-wrap: wrap; column-gap: 4px; }
+.recipe details > summary, .day details > summary, details.medals > summary { padding-block: 10px; margin-block: -10px; }
+.brand-date { white-space: nowrap; }
+@media (max-width: 359px) { .topbar-inner { gap: 4px; } .brand { gap: 8px; } }
