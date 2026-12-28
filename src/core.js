@@ -1670,6 +1670,12 @@
     if ((m = /^(\S+(?: [0-9]+\S*)?) (?:썰어서?|다져서?|씻어서|다듬어서|손질해서|나눠서|데쳐서|갈아서|까서) ?(?:다 )?(얼렸|얼려 ?(?:놨|뒀)|냉동했)(어|어요|다|음)$/.exec(t)) && food(m[1].split(' ')[0])) return m[1] + ' ' + m[2] + m[3];
     if ((m = new RegExp('^(\\S+) (?:상한|쉰|맛이? 간|이상한) (?:것|거|듯) ?(?:같아서|해서) (?:그냥 |다 )?버렸' + end).exec(t)) && food(m[1])) return food(m[1]) + ' 버렸어';
     if ((m = /^(\S+) (?:쉰|맛이? 간) (?:것|거) ?(?:같아|같은데|같네)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [(stock(food(m[1])) || (ctx.items || []).filter(function (it) { return normalize(it.name) === '남은' + normalize(food(m[1])); })[0] || { name: food(m[1]) }).name], ask: 'spoiled', text: text };
+    // 다녀왔다는 말: 장 보러 갔으면 산 것을 묻고, 다른 곳이면 재료로 넣지 않아요.
+    var CAME = '(?:다녀 ?왔|갔다 ?왔|갔다가 ?왔)(?:어|어요|다|음|습니다)$';
+    if (/^(?:택배|배달|장바구니|주문한 ?(?:거|것)|시킨 ?(?:거|것))(?:가|이)? 왔(?:어|어요|다|음)$/.test(t) || new RegExp('^(?:마트|시장|슈퍼|편의점|이마트|홈플러스|롯데마트|코스트코|트레이더스|하나로마트|장보러|장 ?보러)(?:에|을|를)? ?' + CAME).test(t)) return '장 보고 왔어';
+    if ((m = new RegExp('^(\\S+)(?:을|를)? 사러 ' + CAME).exec(t)) && food(m[1])) { var went = parseVoiceCommand(food(m[1]) + ' 샀어', ctx); return went && went.intent === 'add' ? { intent: 'confirm', cmd: went, text: text } : text; }
+    if (new RegExp('^\\S+(?: \\S+)? ' + CAME).test(t) || /^\S+(?: \S+)?고 왔(?:어|어요|다|음)$/.test(t) && !/장 ?보고/.test(t) && !/(사|챙기|가지|받|담|들)고 왔/.test(t) || /^(?:집에|집|회사에?|학교에?|엄마|아빠|남편|아내|와이프|언니|누나|오빠|형|동생|친구|손님|아이|애들|아들|딸|할머니|할아버지|시어머니|장모님)(?:가|이|들)? 왔(?:어|어요|다|음)$/.test(t)) return { intent: 'unknown', text: text };
+    if ((m = /^(.+) 사 ?(?:줘|주라|줄래|다오)(?:요)?$/.exec(t)) && food(m[1].split(' ')[0])) return m[1] + ' 사야 돼';
     // 싹·시듦·익음
     if ((m = new RegExp('^(\\S+) (?:다 |좀 |너무 |벌써 |조금 )*(?:(싹)이? ?났|(시들|물러졌|물렀|무르|까매졌|멍들|말랐|쭈글쭈글해졌)었?|(익|시어졌|시었|셔졌)었?)' + end).exec(t) || /^(\S+) (?:다 |좀 |너무 |벌써 )*()()(셔|시어|익었어)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [food(m[1])], ask: m[2] ? 'sprout' : m[4] && food(m[1]) === '김치' ? 'sour' : 'tired', text: text };
     if ((m = /^(?:제일|가장) 오래된 (\S+) (버렸|버림).*$/.exec(t)) && food(m[1])) return food(m[1]) + ' 버렸어';
@@ -2357,7 +2363,7 @@
         else if (!exact && k.length >= 2 && k.length > len && n.slice(-k.length) === k) { best = c; len = k.length; }
       });
     });
-    return best ? { name: h, aliases: [], emoji: best[1], category: best[2], location: best[3], days: Number(best[4]), unit: best[5], more: true } : null;
+    return best ? { name: h, aliases: [], emoji: best[1], category: best[2], location: best[3], days: Number(best[4]), unit: best[5], more: true, row: best[0] } : null;
   }
 
   /** 기본 재료보다 이 표가 더 맞는 이름: 똑같은 이름이거나, '간장치킨'(간장이 아니라 치킨)처럼 끝말이 여기 있을 때 */
@@ -5006,6 +5012,8 @@
     var p = bestPresetMatch(title, presets), pl = 0;
     if (p) presetKeys(p).forEach(function (k) { if (last.slice(-k.length) === k) pl = Math.max(pl, k.length); });
     if (p && headPreset(w.join(' '), presets) === p) pl = 99;
+    // '한우 등심 300g'은 부위 이름이라 소고기로, 산 무게 그대로 넣어요.
+    if (p && p.category === '육류' && best.category === '육류' && /^(등심|항정살)$/.test(best.row)) return null;
     return pl >= len ? null : best;
   }
 
