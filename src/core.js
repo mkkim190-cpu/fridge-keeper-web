@@ -1504,6 +1504,8 @@
       var list = voiceItemsText(t);
       var lines = list ? spokenToList(list, ctx.presets || [], ctx.nonFood || []) : null;
       var out = lines ? lines.split('\n').filter(Boolean).map(dropJosa) : list ? list.split(' ').filter(function (w) { return w.length >= 1 && !/^[0-9]+$/.test(w); }) : [];
+      // '세제 휴지'처럼 낱말마다 생활용품 이름이면 하나씩
+      out = out.reduce(function (acc, l) { var w = l.split(' '); return acc.concat(w.length > 1 && w.every(function (z) { return (ctx.nonFood || []).indexOf(z) >= 0; }) ? w : [l]); }, []);
       // 말에 그대로 나온 재료 이름이 깎였으면('또띠아'→'띠아', '냉동만두가'→'만두가') 낱말마다 원래 이름으로 돌려놔요
       return out.map(function (line) {
         return line.split(' ').map(function (l) {
@@ -2156,7 +2158,7 @@
       if (intent === 'item-open') return out('item-open', Object.assign(extra, { names: inItems.slice(0, 1) }));
       if (intent === 'opened') return out('opened', Object.assign(extra, { names: inItems.slice(0, 1) }));
       if (intent === 'opened-list') return out('opened-list', extra);
-      if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
+      if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), item: intent === 'list-ask:shopping' ? (/^(\S{1,12}?)(?:은|는|이|가|도)?\s+(?:장보기|쇼핑\s*목록)/.exec(t) || [])[1] || null : null, category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
         case 'add':
           var loc = /(냉동|얼린|얼려|얼렸)/.test(tLoc) ? 'freezer' : /(실온|베란다|상온|찬장|선반)/.test(tLoc) ? 'pantry' : /냉장/.test(tLoc) ? 'fridge' : null;
@@ -2559,7 +2561,27 @@
    * '두부는 먹었는데 우유는 상했어' → 두 문장, '우유 먹었는데 오이는 아직 있어' → '우유 먹었어'
    */
   function untangle(t, ctx) {
-    if (!ctx || /[?？]/.test(t)) return t;
+    if (!ctx) return t;
+    t = t.replace(/^장보기\s*(?:목록)?\s*에\s*(\S+?)(?:도|이|가|은|는)?\s+(?:있어|있나|있니|들어\s*있어|있었나)(?:요)?\s*[?？]\s*$/, function (m0, w) { return /^(뭐|뭐뭐|무엇|몇|얼마나)$/.test(w) ? m0 : w + ' 장보기에 있어?'; });
+    if (/[?？]/.test(t)) return t;
+    var shop = ctx.shopping || [], mine = (ctx.items || []).map(function (i) { return i.name; }), s;
+    // '양파 사지 마'·'양파는 집에 있어' → 장보기에 있던 거면 장보기에서 빼요
+    s = /^(\S+?)(?:은|는|이|가)?\s+(?:사지\s*마|안\s*사도\s*돼|(?:집에|이미|벌써)\s*(?:많이\s*)?있어)(?:요|라|세요)?[\s.!~]*$/.exec(t);
+    if (s && mentionedNames(s[1], shop).length && (/사지|안/.test(t) || !mentionedNames(s[1], mine).length)) return s[1] + ' 안 사도 돼';
+    // '귤 사는 거 까먹지 마'·'귤 사라고 알려줘' → 귤 사야 돼
+    s = /^(.+?)\s+(?:(?:사는|살)\s*(?:거|것)\s*(?:까먹지|잊지|잊어버리지)\s*(?:마|말아)\S*(?:\s*줘)?|사라고\s*(?:알려|말해|얘기해|해)\s*줘)[\s.!~]*$/.exec(t);
+    if (s) return s[1] + ' 사야 돼';
+    // '양파 대신 쪽파 샀어' → 쪽파를 샀고, 장보기의 양파는 이제 안 사도 돼요
+    s = /^(\S+)\s+대신(?:에)?\s+(.+(?:샀|사\s*왔|사왔)\S*)$/.exec(t);
+    if (s) return s[2] + (mentionedNames(s[1], shop).length ? '\n' + s[1] + ' 안 사도 돼' : '');
+    // '김치찌개 끓일 거 사야 돼' → 김치찌개 재료 장보기에 넣기
+    s = /^(\S+)\s+(?:끓일|만들|해\s*먹을|할)\s*(?:거|것|재료)\s*(?:좀\s*)?(?:사야|살래|사자)\S*(\s*(돼|되|해|겠|하)\S*)?[\s.!~]*$/.exec(t);
+    if (s && (ctx.recipes || []).some(function (q) { return normalize(q.name).indexOf(normalize(s[1])) >= 0; })) return s[1] + ' 재료 장보기에 넣어줘';
+    // '세제랑 휴지 사야 돼': 생활용품 이름 뒤의 '랑'·'하고'도 나눠요
+    if (/(사야|샀|장보기|사\s*와|살\s*거)/.test(t)) t = t.replace(/(\S+?)(이랑|랑|하고|와|과)\s+(?=\S)/g, function (m0, w) { return (ctx.nonFood || []).indexOf(w) >= 0 ? w + ', ' : m0; });
+    t = t.replace(/사야\s*(겠|될|할)(어|다|네|지|듯|것\s*같아|거\s*같아)(요)?/, '사야 돼')
+      .replace(/\s+(큰|작은|싼|좋은|새)\s*(걸로|거로|것으로)\s+(?=(사야|사자|살래|사\s*와))/, ' ')
+      .replace(/^(\S+?)(은|는|이|가)?\s+(하나|한\s*(개|모|팩|병|봉지?|통|캔))\s*밖에\s*(안\s*남았|없)(어|다|네)(요)?/, function (m0, a, b, c, u) { return a + ' ' + (u ? '한 ' + u : '하나') + ' 남았어'; });
     var names = (ctx.items || []).map(function (i) { return i.name; });
     (ctx.presets || []).forEach(function (p) { names.push(p.name); names = names.concat(p.aliases || []); });
     var has = function (x) { return mentionedNames(x, names).length > 0; };
@@ -2623,6 +2645,7 @@
   function splitVoice(text, ctx) {
     var t = String(text || '').trim();
     t = untangle(t, ctx);
+    if (/\n/.test(t)) return t.split('\n');
     // '1월 말까지'·'2027년 1월 5일'·'…까지인 거 샀어' → '1월 31일까지 샀어'처럼 날짜만 남겨 이름에 섞이지 않게
     if (ctx && ctx.today && /(까지|기한)/.test(t)) {
       t = t.replace(/(?:20)?\d{2}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*월\s*(?:말|중순|초)(?=\s*(?:까지|인|로|으로|이|야|에|$))/g, function (m) {

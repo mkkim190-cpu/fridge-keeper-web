@@ -4501,6 +4501,8 @@
         if (cmd.what === 'shopping') {
           var todo = state.shopping.filter(function (x) { return !x.done; }).map(function (x) { return x.name; });
           listLine = todo.length ? '장보기에 ' + todo.length + '개 있어요: ' + todo.slice(0, 8).join(', ') + (todo.length > 8 ? ' 외 ' + (todo.length - 8) + '개' : '') + '.' : '장보기 목록이 비어 있어요.';
+          // '휴지 장보기에 있어?' → 그것부터 대답해요
+          if (cmd.item && !/^(오늘|지금|내|우리|뭐|뭐가|혹시)$/.test(cmd.item)) listLine = cmd.item + C.josa(cmd.item, '은', '는') + ' 장보기에 ' + (inShoppingList(cmd.item) ? '있어요.' : '없어요.') + (todo.length ? ' 지금 ' + todo.length + '개 담겨 있어요.' : '');
           listBtn = ['voice-nav', '장보기 보기', 'shopping'];
         } else if (cmd.what === 'badges') {
           var bl = C.badges(state, today), bg = bl.filter(function (b) { return b.got; });
