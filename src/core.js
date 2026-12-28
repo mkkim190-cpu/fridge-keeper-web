@@ -2796,6 +2796,23 @@
    * 몇 달·몇 년짜리 기한과 직접 만든 음식. 명령, 바꿔 쓴 문장(배열), 상관없으면 null
    * '고추장 유통기한 1년이야' · '김치 6개월 남았어' · '김치 기한 두 달 늘려줘' / '장조림 만들었어' → 넣을까요? · '밥 해서 얼렸어' → 냉동실에 · '김장했어' → 김치 담갔어
    */
+  /** '월별 가계부 보여줘', '10월 가계부 보여줘' → 가계부를 그 보기·그 달로 열어요. */
+  function ledgerSay(text, today) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
+    if (!/^.{0,14}(?:가계부|식비|지출)(?:를|을)? ?(?:달력 ?)?(?:으로 ?)?(?:보여 ?(?:줘|주세요|줄래)|볼래|보자|열어 ?(?:줘|주세요)?)$/.test(t)) return null;
+    var p = /월별|달별/.test(t) ? 'month' : /주별|주간/.test(t) ? 'week' : /일별|날짜별|달력/.test(t) ? 'day' : '';
+    var m = isISODate(today) ? voiceMonth(t, today) : null;
+    if (!p && !m) return null;
+    return { intent: 'ledger-view', period: p || 'day', ym: m && m.ym <= String(today).slice(0, 7) ? m.ym : '', label: m ? m.label : '', text: String(text) };
+  }
+
+  /** 월별 가계부 줄: 기록이 시작되기 전의 빈 앞달은 빼요(고른 달은 늘 남겨요). */
+  function trimMonths(rows) {
+    var i = 0;
+    while (i < rows.length - 1 && !rows[i].total) i++;
+    return rows.slice(i);
+  }
+
   /** '산 거 다 냉장고에 넣어줘' → 장보기에서 체크한 것을 한 번에, '장 봐 왔어' → 재료 넣기 창('장 보고 왔어'와 같게) */
   function stockSay(text) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
@@ -2823,6 +2840,8 @@
   function homeSay(text, ctx) {
     if (!ctx.noHome && planGapSay(text)) return planGapSay(text);
     if (!ctx.noHome && stockSay(text)) return stockSay(text);
+    var led = !ctx.noHome && ledgerSay(text, ctx.today);
+    if (led) return led;
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, l;
     if (!ctx.presets || !ctx.today || ctx.noHome || t.length > 60 || /[?？]/.test(t)) return null;
     if ((m = /^장보기에(?=[가-힣])(\S+) (있어|있나|있니)$/.exec(t)) && foodList(m[1], ctx)) return { intent: 'list-ask', what: 'shopping', item: foodList(m[1], ctx)[0], category: null, location: null, text: String(text).trim() };
@@ -4779,7 +4798,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -6673,6 +6692,7 @@
     parseAnyText: parseAnyText,
     spendingBy: spendingBy,
     monthGrid: monthGrid,
+    trimMonths: trimMonths,
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     airyEmoji: airyEmoji,

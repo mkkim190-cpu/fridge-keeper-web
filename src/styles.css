@@ -1779,3 +1779,12 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .kind-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 400; }
 .kind-list button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .bought-head { margin-top: 14px; }
+
+/* 가계부 막대: 금액이 두 줄로 갈리지 않게, 달은 눌러 볼 수 있게 */
+.ledger-bars .bar-row { grid-template-columns: 6.4em 1fr 4em; }
+.ledger-bars .bar-row .n { white-space: nowrap; }
+.ledger-bars.is-month { gap: 2px; margin: 0 -8px 14px; }
+.ledger-bars.is-month .bar-row { grid-template-columns: 2.6em 1fr 4em; width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.ledger-bars.is-month .bar-row:active { background: var(--surface-2); }
+.log .name .em { margin-right: 9px; }
+.next-medal { column-gap: 9px; }

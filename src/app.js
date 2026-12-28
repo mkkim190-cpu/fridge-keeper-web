@@ -1217,6 +1217,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '📅', title: '달을 눌러 그달 가계부 보기', text: '월별 가계부에서 달을 누르면 그달 달력이 열려요. "10월 가계부 보여줘"라고 해도 돼요', view: 'stats' },
     { emoji: '🧺', title: '산 것을 한 번에 냉장고로', text: '장보기에서 체크한 재료를 버튼 하나로 모두 넣어요. "산 거 다 냉장고에 넣어줘"라고 해도 돼요', view: 'shopping' },
     { emoji: '🍝', title: '요리 종류로 물어보세요', text: '"파스타 해 먹자", "볶음밥 레시피"라고 하면 재료가 덜 모자란 요리부터 보여 줘요', action: 'voice-open' },
     { emoji: '🍽️', title: '빈 끼니를 장 봐서 채워요', text: '재료가 모자라 비어 있던 끼니를, 조금만 더 사면 되는 요리로 한 번에 채워요', view: 'plan' },
@@ -2768,6 +2769,7 @@
         '<div class="field ledger-btns"><button class="btn" type="button" data-action="ledger-add-close">취소</button><button class="btn btn-primary" type="submit">적기</button></div></div></form>';
     }
     var rows = C.spendingBy(state.purchases, period, ui.month);
+    if (period === 'month') rows = C.trimMonths(rows);
     var total = C.spendingBy(state.purchases, 'week', ui.month).reduce(function (a, w) { return a + w.total; }, 0);
     if (period === 'day') {
       var picked = ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : '';
@@ -2791,11 +2793,13 @@
     var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([period === 'month' && budget() ? budget() : 1]));
     html += '<p class="ledger-total">' + (period === 'week' ? esc(C.formatMonth(ui.month)) + ' 합계 ' : '최근 6달 평균 ') + '<strong>' +
       won(period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0) + '</strong>' +
-      (period === 'month' && budget() ? infoTip('예산 ' + won(budget()) + '을 넘은 달은 막대가 빨갛게 보여요.', '월별 안내') : '') + '</p>';
-    html += '<ul class="bars ledger-bars">' + rows.map(function (r) {
+      (period === 'month' ? infoTip('달을 누르면 그달 달력이 열려요.' + (budget() ? ' 예산 ' + won(budget()) + '을 넘은 달은 막대가 빨갛게 보여요.' : ''), '월별 안내') : '') + '</p>';
+    html += '<ul class="bars ledger-bars' + (period === 'month' ? ' is-month' : '') + '">' + rows.map(function (r) {
       var label = period === 'week' ? mmdd(r.start) + '~' + mmdd(r.end) : Number(r.month.slice(5)) + '월';
       var over = period === 'month' && budget() && r.total > budget();
-      return '<li class="bar-row"><span class="name">' + label + '</span><span class="bar-track"><span class="bar-fill' + (over ? ' over' : '') + '" style="width:' + Math.round(r.total / max * 100) + '%; display:block"></span></span><span class="n">' + (r.total ? shortWon(r.total) : '–') + '</span></li>';
+      // 월별은 누르면 그달 달력으로 가요.
+      var tag = period === 'month' ? ['<li><button class="bar-row" data-action="ledger-month" data-value="' + r.month + '" aria-label="' + esc(C.formatMonth(r.month)) + ' ' + (r.total ? won(r.total) : '지출 없음') + (over ? ', 예산 넘음' : '') + ', 달력 보기">', '</button></li>'] : ['<li class="bar-row">', '</li>'];
+      return tag[0] + '<span class="name">' + label + '</span><span class="bar-track"><span class="bar-fill' + (over ? ' over' : '') + '" style="width:' + Math.round(r.total / max * 100) + '%; display:block"></span></span><span class="n">' + (r.total ? shortWon(r.total) : '–') + '</span>' + tag[1];
     }).join('') + '</ul>';
     return html + (period === 'week' ? renderSpendByCategory() : '');
   }
@@ -5680,6 +5684,11 @@
         try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {}
         showToast('🎙️ ' + ({ name: '이름순', recent: '최근 넣은 순', expiry: '임박순', 'expiry-late': '여유순', oldest: '오래 둔 순', category: '종류별' }[ui.sort] || '임박순') + '으로 보여 드려요.');
         return true;
+      case 'ledger-view':
+        closeSheet(true);
+        ui.month = cmd.ym || today.slice(0, 7); ui.ledger = cmd.period; ui.ledgerDate = ''; ui.ledgerAll = false;
+        if (ui.view === 'stats') { render(); window.scrollTo(0, 0); } else setView('stats');
+        return true;
       case 'nav':
         closeSheet(true);
         if (/(배지|뱃지|메달)/.test(cmd.text || '')) {
@@ -6646,6 +6655,7 @@
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       showToast('🧾 ' + C.formatMonth(ui.month) + ' 가계부를 표로 내보냈어요.');
     },
+    'ledger-month': function (el) { ui.month = el.dataset.value; ui.ledger = 'day'; ui.ledgerDate = ''; ui.ledgerAll = false; render(); },
     'ledger-pick': function (el) { ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
     'ledger-all': function () { ui.ledgerAll = !ui.ledgerAll; render(); },
     'ledger-period': function (el) { ui.ledger = el.dataset.value; render(); },
