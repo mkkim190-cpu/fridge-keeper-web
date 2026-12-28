@@ -3023,7 +3023,48 @@
     return planPut(planPut(plan, today, a.date, a.meal, y || none), today, b.date, b.meal, x || none);
   }
 
+  /** 부엌에서 흔히 하는 말: 저녁만 짜줘·내일 저녁만 짜줘·굶었어·밖에서 먹었어·찜닭 만드는 법·커피 내렸어 */
+  function kitchenSay(text, ctx) {
+    var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, today = ctx.today;
+    if (t.length > 40) return null;
+    var MK = { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }, MAKE = '(?:짜|만들어) ?(?:줘|주세요|줄래|봐|줘봐)$';
+    if (new RegExp('^(?:하루 ?)?(?:세 ?끼|삼시 ?세 ?끼)(?:를|을)? ?(?:다|전부|모두)? ?(?:식단 ?)?' + MAKE).test(t)) return { intent: 'plan-only', meals: ['breakfast', 'lunch', 'dinner'], text: raw };
+    if ((m = new RegExp('^((?:아침|점심|저녁)(?:(?:이랑|하고|랑|이하고|과|와|,)? ?(?:아침|점심|저녁)){0,2}) ?(?:식단|메뉴|끼니)?만 ?(?:식단 ?)?' + MAKE).exec(t))) {
+      return { intent: 'plan-only', meals: normalizeMeals(m[1].match(/아침|점심|저녁/g).map(function (w) { return MK[w]; })), text: raw };
+    }
+    if (isISODate(today)) {
+      var DAY = '(?:오늘|내일|모레|글피|(?:이번 ?|다음 ?)?주말|(?:(?:이번|다음) ?주 ?)?[월화수목금토일]요일)';
+      if ((m = new RegExp('^(' + DAY + ')(?:의|은|는)? ?(아침|점심|저녁)?(?:은|는)? ?(?:하루)? ?(?:식단|메뉴|끼니)?(?:을|를)?(만)? ?(?:식단 ?|메뉴 ?)?' + MAKE).exec(t)) && (m[2] || m[3] || /주말/.test(m[1]))) {
+        var days;
+        if (/주말/.test(m[1])) {
+          var wd = new Date(today + 'T00:00:00').getDay(), sat = (wd === 0 ? -1 : 6 - wd) + (/다음/.test(m[1]) ? 7 : 0);
+          days = [sat, sat + 1].filter(function (d) { return d >= 0; });
+        } else days = [voiceDay(m[1], today)];
+        if (days.every(function (d) { return typeof d === 'number' && d >= 0; })) return { intent: 'plan-slots', days: days, meal: m[2] ? MK[m[2]] : null, text: raw };
+      }
+      if ((m = /^(?:오늘 ?)?(?:은|는)? ?(아침|점심|저녁)?(?:은|는|을|도)? ?(?:그냥 )?(굶었|안 ?먹었|못 ?먹었|건너 ?뛰었|걸렀|(?:밖에서|나가서|식당에서|회사에서|급식(?:으로)?) ?(?:사 ?)?먹었|(?:시켜|배달 ?시켜) ?먹었)(?:어|어요|다|음)$/.exec(t)) && (m[1] || /^오늘/.test(t))) {
+        return { intent: 'meal-skip', meal: m[1] ? MK[m[1]] : null, label: /시켜/.test(m[2]) ? '배달' : /밖|나가|식당|회사|급식/.test(m[2]) ? '외식' : '건너뜀', text: raw };
+      }
+    }
+    // 레시피가 없는 요리도 들어가는 재료는 알려 줘요
+    if (ctx.dishes && (m = /^(\S+)(?:은|는|을|를)? (?:레시피|만드는 ?(?:법|방법)|조리법|어떻게 ?(?:만들어|해|해 ?먹어|끓여)|재료(?:가|는)? ?(?:뭐야|뭐지|알려 ?줘)|(?:에 )?뭐 ?(?:들어가|넣어|필요해))(?: ?(?:알려|보여) ?줘)?(?:요)?$/.exec(t))) {
+      var dish = dishFind(m[1].replace(/에$/, ''), ctx);
+      if (dish && !dish.id && dish.parts && dish.parts.length) return { intent: 'dish-shop', mode: 'can', noRecipe: true, dishes: [{ name: dish.name, parts: dish.parts }], text: raw };
+    }
+    if ((m = /^(커피|차|녹차|홍차)(?:를|을)?(?: (한|두|세|네) ?잔)? ?(?:내렸|탔|우렸|타 ?마셨|내려 ?마셨|끓여 ?마셨)(어|어요|다|음)$/.exec(t))) return [m[1] + (m[2] ? ' ' + m[2] + ' 잔' : '') + ' 마셨' + m[3]];
+    if ((m = /^(\S+?)(?:을|를)? ?깎았(어|어요|다|음)$/.exec(t)) && ctx.presets && foodPreset(m[1], ctx.presets)) return [m[1] + ' 깎아 먹었' + m[2]];
+    if (/^(?:이거|이것|그거)(?:는|은)? ?(?:언제|며칠)까지 ?(?:먹어야 ?(?:돼|해|하지|되지)|먹을 ?수 ?있어|먹으면 ?돼)$/.test(t) && !(ctx.lastNames || []).length) return ['급한 거 뭐 있어'];
+    // '빵에 잼 발라 먹었어': 둘 다 아는 재료인데 냉장고에 없으면 앞의 것만 적어요
+    if ((m = /^(\S+)에 (\S+?)(?:을|를)? (?:발라|찍어|뿌려|얹어|올려) ?먹었(어|어요|다|음)$/.exec(t)) && ctx.presets && foodPreset(m[1], ctx.presets) && foodPreset(m[2], ctx.presets)) {
+      var own = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }); };
+      if (!own(m[1]) && !own(m[2])) return [m[1] + ' 먹었' + m[3]];
+    }
+    return null;
+  }
+
   function homeSay(text, ctx) {
+    var kitchen = !ctx.noHome && kitchenSay(text, ctx);
+    if (kitchen) return kitchen;
     var slots = !ctx.noHome && slotSay(text, ctx);
     if (slots) return slots;
     var mart = !ctx.noHome && martSay(text, ctx);
@@ -4992,7 +5033,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
