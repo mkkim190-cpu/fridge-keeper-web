@@ -5893,6 +5893,7 @@
         var rDid = { buy: '샀어요', cook: '해 먹었어요', waste: '버렸어요', eat: '다 먹었어요' }[cmd.kind], rOf = { buy: '산', cook: '해 먹은', waste: '버린', eat: '다 먹은' }[cmd.kind];
         var rNm = cmd.name ? cmd.name + C.josa(cmd.name, '은', '는') + ' ' : '', rMsg;
         var rTip = cmd.kind === 'buy' && !/^(sum|total)$/.test(cmd.q) ? infoTip('냉장고에 남아 있는 재료와 가계부에 값을 적은 것만 세요. 값을 안 적고 다 먹은 재료는 빠질 수 있어요.') : cmd.kind === 'eat' ? infoTip('재료를 끝까지 다 먹었을 때만 기록돼요. 조금씩 먹은 것은 세지 않아요.') : '';
+        if (cmd.unsaid) rTip = infoTip('누가·왜·어디서인지는 적어 두지 않아서 언제인지만 알려 드려요.');
         if (/^(sum|total)$/.test(cmd.q)) {
           var rSum = ledger.reduce(function (a, p) { return a + (p.price > 0 ? p.price : 0); }, 0), rN = ledger.filter(function (p) { return p.price > 0; }).length;
           rMsg = cmd.q === 'total' ? (rSum ? rl + '식비로 ' + won(rSum) + ' 썼어요.' : rl + '적힌 식비가 없어요.') : rSum ? rl + cmd.name + '에 ' + won(rSum) + ' 썼어요. ' + rN + '번 샀어요.' : rl + cmd.name + ' 값을 적은 기록이 없어요.';
