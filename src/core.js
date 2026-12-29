@@ -2588,6 +2588,39 @@
     return { text: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(), daysAgo: daysBetween(d, today), guess: guess };
   }
 
+  /**
+   * 적은 지출을 고치는 말: '방금 적은 거 어제로 바꿔 줘'·'가계부 우유 3000원으로 고쳐 줘' → { intent: 'spend-fix', name, amount, daysAgo }.
+   * '아니 3만원이야'·'어제 쓴 거야' 같은 짧은 말은 방금 지출을 적었을 때(ctx.spent)만 그 지출 이야기로 들어요.
+   */
+  function spendFix(text, ctx) {
+    if (!ctx || !ctx.today) return null;
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[.!~]+$/, '').trim(), m;
+    if (/[?？]/.test(t)) return null;
+    var FIX = ' ?(?:으로|로) (?:다시 )?(?:바꿔|고쳐|수정해|변경해|옮겨|바꾸자|고치자)(?: ?(?:줘|주세요|줄래))?$';
+    var what = null, name = null, bare = false;
+    if ((m = new RegExp('^(?:(?:방금|아까|마지막(?:에)?|제일 나중에) )?(?:그 )?(?:(?:적은|쓴|말한|넣은) )?(?:가계부|지출|(?:쓴 )?돈|금액)(?:에서|에|의)? ?(?:적은 )?(?:거|것)?(?: ?(?:날짜|금액))?(?:을|를|은|는)? (.+?)' + FIX).exec(t))) what = m[1];
+    else if (ctx.spent && (m = new RegExp('^(?:아니 )?(?:(?:방금|아까|그) ?)?(?:(?:적은|쓴|말한) )?(?:그거|이거|거|것|날짜|금액)?(?: ?(?:날짜|금액))?(?:을|를|은|는)? ?(.+?)' + FIX).exec(t))) what = m[1];
+    else if (ctx.spent && (m = /^(?:아니야?,? |아니다,? )?(?:(?:그거|이거|방금 거|그건|이건)(?:는|은)? )?(?:\S+(?: \S+)? (?:아니고|말고) )?(.+?) ?(?:이야|야|이에요|예요|이었어|였어|에 쓴 ?(?:거|돈)(?:야|예요|였어)|(?:에 )?산 ?거(?:야|예요)|쓴 ?(?:거|돈)(?:야|예요|였어)|인데)$/.exec(t))) what = m[1];
+    if (!what) return null;
+    bare = !/(?:가계부|지출|돈|금액)/.test(t); // 가계부 이야기라고 말하지 않았으면 이름이 붙은 말은 재료 이야기예요
+    // '우유 3000원'·'마트 장보기 20일': 앞에 붙은 이름
+    var when = null, won = null, rest = what;
+    var MON = /(?:^| )((?:[0-9][0-9,.]*|[일이삼사오육칠팔구십백천만]+)[0-9일이삼사오육칠팔구십백천만,. ]*원)$/.exec(what);
+    if (MON) { won = parseWon(MON[1]); rest = what.slice(0, MON.index).trim(); }
+    else {
+      m = /(?:^| )((?:(?:지난|저번|이번) ?주 ?)?[월화수목금토일]요일(?:날)?|(?:[0-9]{1,2} ?월 ?)?[0-9]{1,2} ?일(?:날)?|(?:하루|이틀|사흘|나흘|닷새|일주일|[0-9]{1,2} ?일) ?전(?:에)?|오늘|어제|그저께|그제|엊그제|(?:지난 ?)?주말)$/.exec(what);
+      if (!m) return null;
+      rest = what.slice(0, m.index).trim();
+      var w = m[1].replace(/에$/, '');
+      if (/^(오늘|어제|그저께|그제|엊그제)$/.test(w)) when = { '오늘': 0, '어제': 1 }[w] === undefined ? 2 : { '오늘': 0, '어제': 1 }[w];
+      else { var sw = spendWhen(w + '에 1원 썼어', ctx.today); if (!sw) return null; when = sw.daysAgo; }
+    }
+    if (won === null && when === null) return null;
+    rest = rest.replace(/^(?:적은 |쓴 )?(?:거|것)(?:을|를)?$/, '').replace(/(?:을|를|은|는|도)$/, '').replace(/ ?(?:날짜|금액|값)$/, '').trim();
+    if (rest) { if (bare || rest.length > 14) return null; name = rest; }
+    return { intent: 'spend-fix', name: name, amount: won, daysAgo: when, text: text };
+  }
+
   /** '장 5만원 봤어'·'장 5만원어치 봤어' → '장 봤는데 5만원 나왔어' */
   function marketSay(text) {
     return String(text || '').replace(/(^|\s)장(?:을|은)? ?((?:총 |한 |거의 )?[0-9일이삼사오육칠팔구십백천만][0-9일이삼사오육칠팔구십백천만,. ]*원)(?: ?(?:어치|정도|쯤|이나|넘게))? ?(?:봤|보고 ?왔)(?:어|어요|다|음|습니다)(?=[\s.!~]*$)/, '$1장 봤는데 $2 나왔어');
@@ -2769,6 +2802,8 @@
     if (glued !== text) { var one = parseVoiceCommand(glued, ctx); if (one) one.text = text; return one; }
     var kit = kitchenQuiz(text, ctx);
     if (kit) return kit;
+    var sf = typeof text === 'string' ? spendFix(text, ctx) : null;
+    if (sf) return sf;
     var mk = marketSay(text);
     if (typeof text === 'string' && mk !== text) { var mkr = parseVoiceCommand(mk, ctx); if (mkr) mkr.text = text; return mkr; }
     var sw = ctx && spendWhen(text, ctx.today), swr = sw && parseVoiceCommand(sw.text, ctx);
@@ -5651,7 +5686,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(spend-fix|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

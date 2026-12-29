@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🎙️', title: '가계부를 말로 고쳐요', text: '지출을 적은 뒤 "아니 3만원이야", "어제 쓴 거야"라고 말해 보세요', view: 'stats' },
     { emoji: '✏️', title: '가계부를 고칠 수 있어요', text: '지출 이름을 누르면 이름·금액·날짜를 고쳐요', view: 'stats' },
     { emoji: '🛒', title: '장 본 돈을 더 편하게 말해요', text: '"장 5만원 봤어", "지난주에 장 5만원 봤어"처럼 말하면 가계부에 적어요', view: 'stats' },
     { emoji: '🧩', title: '"나머지"를 알아들어요', text: '"두부 반 모 쓰고 남은 거 얼렸어", "나머지는 다 버렸어"처럼 말해도 돼요', view: 'fridge' },
@@ -4246,6 +4247,7 @@
       // 2분 안에 이어 말하면 앞에서 말한 재료로 알아들어요('그거 다 먹었어').
       fridges: state.fridges.map(function (f) { return f.name; }),
       // 방금 '얼마나 남았는지' 물었으면 그 재료 이름(짧게 답해도 알아듣게).
+      spent: !!(ui.lastSpend && Date.now() - ui.lastSpend.at < 120000 && state.purchases.some(function (p) { return p.id === ui.lastSpend.id; })),
       askLeft: ui.askLeft && Date.now() - ui.askLeft.at < 120000 ? ui.askLeft.name : '',
       lastNames: ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : []
     };
@@ -4497,6 +4499,7 @@
   }
 
   function doVoice(cmd) {
+    if (cmd.intent !== 'spend' && cmd.intent !== 'spend-fix') ui.lastSpend = null; // 다른 이야기로 넘어갔어요
     var names = cmd.names || [];
     ui.voiceIntent = cmd.intent;
     if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) rememberVoice(names);
@@ -5239,6 +5242,7 @@
           var bp = C.parseAnyText(cmd.foods.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
           boughtList = C.buildImportCandidates(bp.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: spendDay, source: '', seen: [], fuzzy: false }).items.filter(function (c) { return String(c.name || '').trim(); });
         }
+        ui.lastSpend = { id: spendId, at: Date.now() };
         commit(function () {
           state.purchases.push({ id: spendId, name: cmd.name, price: cmd.amount, at: spendDay, source: '직접' });
           boughtList.forEach(function (c) {
@@ -5399,6 +5403,20 @@
         var kWord = cmd.kind === '간식·카페' ? '카페·간식' : cmd.kind;
         var kSay = !kRows.length ? kLabel + ' ' + kWord + ' 기록이 없어요.' : kLabel + ' ' + kWord + C.josa(kWord, '은', '는') + ' ' + kRows.length + '번, ' + won(kSum) + ' 썼어요.' + (kRows.length > 1 ? ' 한 번에 평균 ' + won(kSum / kRows.length) + '이에요.' : '');
         voiceSay('answer', (cmd.kind === '배달' ? '🛵 ' : cmd.kind === '외식' ? '🍽️ ' : '☕ ') + esc(kSay), { say: kSay, buttons: [['voice-nav', '가계부 보기', 'stats']] });
+        return true;
+      }
+      case 'spend-fix': {
+        // 이름을 말하면 그 이름의 가장 최근 지출, 아니면 방금 적은 지출(없으면 마지막에 직접 적은 지출)
+        var fixList = state.purchases.filter(function (p) { return p && p.price > 0; });
+        var fixRow = cmd.name
+          ? fixList.filter(function (p) { return C.normalize(p.name).indexOf(C.normalize(cmd.name)) >= 0; }).sort(function (x, y) { return x.at < y.at ? -1 : x.at > y.at ? 1 : 0; }).slice(-1)[0]
+          : ui.lastSpend && fixList.filter(function (p) { return p.id === ui.lastSpend.id; })[0] || fixList.filter(function (p) { return p.source === '직접'; }).slice(-1)[0];
+        if (!fixRow) { voiceSay('answer', cmd.name ? '가계부에 ' + esc(cmd.name) + C.josa(cmd.name, '이', '가') + ' 없어요.' : '고칠 지출이 없어요.'); return true; }
+        var fixNew = Object.assign({}, fixRow, cmd.amount ? { price: cmd.amount } : {}, cmd.daysAgo !== null ? { at: C.addDays(today, -cmd.daysAgo) } : {});
+        closeSheet(true);
+        ui.lastSpend = { id: fixRow.id, at: Date.now() };
+        commit(function () { state.purchases = state.purchases.map(function (p) { return p.id === fixRow.id ? fixNew : p; }); },
+          { msg: '🎙️ ' + fixRow.name + ' ' + (cmd.amount ? won(fixRow.price) + '을 ' + won(fixNew.price) + '으로' : '날짜를 ' + C.formatShortDate(fixNew.at) + '로') + ' 고쳤어요.' });
         return true;
       }
       case 'spend-undo': {
