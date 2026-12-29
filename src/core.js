@@ -9236,6 +9236,30 @@
     return normalizeState(out);
   }
 
+  /**
+   * 예시(sample)를 보면서 직접 넣은 것만 남긴 냉장고. 예시 줄은 id가 'sample-'로 시작해요.
+   * 예시를 먹거나 나누거나 담아서 생긴 줄은 새 id를 받으니, 그 이름의 예시 줄이 처음 그대로 있을 때만 내 것으로 봐요.
+   */
+  function ownFromSample(st, sample) {
+    var out = normalizeState(JSON.parse(JSON.stringify(st)));
+    var mine = function (x) { return !/^sample-/.test(x.id); };
+    var now = {}, touched = {};
+    ['items', 'shopping'].forEach(function (key) { (st[key] || []).forEach(function (x) { now[x.id] = x; }); });
+    ['items', 'shopping'].forEach(function (key) {
+      ((sample || {})[key] || []).forEach(function (x) {
+        var n = now[x.id];
+        if (!n || n.name !== x.name || n.qty !== x.qty || !!n.done !== !!x.done) touched[x.name] = 1;
+      });
+    });
+    ['items', 'shopping', 'purchases'].forEach(function (key) {
+      out[key] = out[key].filter(function (x) { return mine(x) && !touched[x.name]; });
+    });
+    out.history = []; out.cooked = []; out.plan = null; // 예시로 먹고 짜 본 것은 내 기록이 아니에요
+    out.sample = false;
+    out.savedAt = 0; // 저장된 냉장고의 설정이 앞서요
+    return out;
+  }
+
   function isBlankState(st) {
     if (!st || st.sample) return true;
     // 재료가 없어도 가계부·해 먹은 요리·식단·예산이 있으면 빈 냉장고가 아니에요(비었다고 보면 덮어써서 사라져요).
@@ -9619,7 +9643,7 @@
     mergeStates: mergeStates,
     autoNickname: autoNickname,
     autoFridgeName: autoFridgeName,
-    readSaved: readSaved, hangulDates: hangulDates, voiceMonth: voiceMonth, syncDecision: syncDecision, syncBase: syncBase,
+    readSaved: readSaved, hangulDates: hangulDates, voiceMonth: voiceMonth, syncDecision: syncDecision, ownFromSample: ownFromSample, isBlankState: isBlankState, syncBase: syncBase,
     uid: uid,
     validateItem: validateItem,
     normalizeItem: normalizeItem,

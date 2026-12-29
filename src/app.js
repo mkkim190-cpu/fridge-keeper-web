@@ -657,13 +657,21 @@
       uid = syncKey();
       return remoteRow();
     }).then(function (remote) {
-      var first = keyGet(SYNC_USER_KEY) !== uid;
-      var d = C.syncDecision(state, remote, first, loadBase());
+      var first = keyGet(SYNC_USER_KEY) !== uid, base = loadBase();
+      // 예시를 보다가 로그인했으면, 직접 넣은 것만 골라 저장된 냉장고와 합쳐요.
+      if (state.sample) {
+        var own = dropSample();
+        if (!C.isBlankState(own)) {
+          first = true; base = null;
+          if (!remote || C.isBlankState(remote)) { own.savedAt = Date.now(); applyState(own); } else state = own;
+        }
+      }
+      var d = C.syncDecision(state, remote, first, base);
       if (remote) cloud.remoteAt = remote.savedAt;
       if (d === 'pull' || (d === 'none' && remote)) saveBase(remote);
       if (d === 'pull') { applyState(remote); if (first) showToast('저장된 냉장고를 불러왔어요.'); return null; }
       if (d === 'merge') {
-        var merged = C.mergeStates(state, remote, loadBase());
+        var merged = C.mergeStates(state, remote, base);
         merged.savedAt = Date.now();
         applyState(merged);
         showToast('이 기기와 저장된 냉장고를 합쳤어요.');
@@ -686,6 +694,11 @@
   function schedulePush() {
     if (!cloud.user || !cloud.client) return;
     window.clearTimeout(cloud.pushTimer);
+    if (state.sample) {
+      // 예시로 저장된 냉장고를 덮어쓰지 않아요. 예시를 비운 뒤에도 '다 지웠다'고 보지 않게 맞춘 기준을 잊고 새로 합쳐요.
+      cloud.remoteAt = -1; keySet(SYNC_BASE_KEY, null); keySet(SYNC_USER_KEY, null);
+      return;
+    }
     cloud.pushTimer = window.setTimeout(function () {
       if (cloud.busy) { schedulePush(); return; }
       var t = remoteTable();
@@ -1025,6 +1038,8 @@
   }
 
   function emptyState() { return C.normalizeState({ settings: state.settings, fridges: state.fridges }); }
+  /** 예시만 걷어 내고, 예시를 보면서 직접 넣은 것은 남겨요. */
+  function dropSample() { return C.ownFromSample(state, C.normalizeState(D.sampleState(today, C))); }
 
   function icon(name) {
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + '</svg>';
@@ -7554,7 +7569,7 @@
     var removedShopping = 0;
     closeSheet(true);
     commit(function () {
-      if (clearSample) state = emptyState();
+      if (clearSample) state = dropSample();
       chosen.forEach(function (c) {
         var item = C.normalizeItem({
           name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit,
@@ -7772,8 +7787,9 @@
     category: function (el) { ui.category = el.dataset.value; render(); },
     'reset-filters': function () { ui.location = 'all'; ui.category = 'all'; ui.status = 'all'; ui.query = ''; render(); },
     'clear-sample': function () {
-      commit(function () { state = emptyState(); },
-        { msg: '예시를 비웠어요. 첫 재료를 넣어 보세요.' });
+      var own = state.sample ? dropSample() : emptyState(), n = own.items.length;
+      commit(function () { state = own; },
+        { msg: n ? '예시를 비웠어요. 직접 넣은 재료 ' + n + '개는 남겨 뒀어요.' : '예시를 비웠어요. 첫 재료를 넣어 보세요.' });
     },
     'close-sheet': function () { closeSheet(false); },
     'pick-preset': function (el) {
