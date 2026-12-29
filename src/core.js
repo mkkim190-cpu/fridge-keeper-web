@@ -317,6 +317,25 @@
     }).filter(Boolean);
   }
 
+  /**
+   * 예전에 말의 군더더기까지 이름으로 들어간 재료 찾기: '두부 식단에'·'배추 로 바꿔'·'두부 맞아' → 앞의 재료 이름만.
+   * 아는 재료 이름 뒤에 정해 둔 군말이 '전부'일 때만 골라요('우유 저지방'·'두부 부침용'은 그대로). keep은 그대로 두기로 한 이름이에요.
+   */
+  var JUNK_TAIL = new RegExp('^(?:\\d+(?:\\.\\d+)? ?(?:개|모|봉|봉지|팩|병|통|마리|단|포기|장|캔)? ?)?(?:' +
+    '(?:식단|메뉴|아침|점심|저녁)에|표시|스티커|가격|레시피|그냥|빨리|얼른|먼저|일단|여기에?|거기에?|저기에?|이거|그거|엄청|한가득|잘못|언제|어디서|빌려줬어|나눠|없으면 뭐|맛없어|' +
+    '(?:맨 )?(?:위|아래|밑|안) ?(?:쪽|칸)에|(?:야채|채소|과일|신선|육류|고기) ?칸에|문 ?쪽에|서랍에|(?:통|밀폐 ?용기|비닐|지퍼백|봉지|그릇|반찬통|용기|락앤락)에|' +
+    '(?:작은|큰|새)(?: 거| 것)?|(?:이)?인데|맞아|아니야|뿐이야|더해|로|(?:개수|수량) ?(?:로 ?)?(?:바꿔|고쳐)?|(?:개수|수량)? ?\\d* ?(?:개|봉지|팩)?(?:로|으로) ?(?:바꿔|고쳐|수정해|변경해)' +
+    ')(?: ?\\d+ ?(?:개|모|봉|봉지|팩))?$');
+  function wrongNames(list, presets, more, keep) {
+    var known = function (w) { return (presets || []).some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) || !!(more && moreFood(w, more, true)); };
+    return (list || []).map(function (it) {
+      var name = String(it && it.name || '').trim().replace(/\s+/g, ' ');
+      if (!name || (keep || []).indexOf(name) >= 0 || known(name)) return null;
+      var m = /^(\S+) (.+)$/.exec(name);
+      return m && known(m[1]) && JUNK_TAIL.test(m[2]) ? { id: it.id, from: name, to: m[1] } : null;
+    }).filter(Boolean);
+  }
+
   /** 보관 위치에 맞는 보관 일수. 냉동은 최소 30일로 봅니다. '냉동 딸기'처럼 얼려 파는 과일·채소는 180일(집에서 얼린 건 30일). */
   function presetShelfDays(preset, location, title) {
     if (location === 'freezer' && title && /^(과일|채소)$/.test(preset.category) && /냉동\s*(?!실[에로 ]|고[에로 ]|에|했|해|시[켰키]|칸|보관)[가-힣]/.test(title)) return Math.max(preset.days, 180);
@@ -7322,6 +7341,7 @@
     pastDate: pastDate,
     foodPreset: foodPreset,
     wrongDates: wrongDates,
+    wrongNames: wrongNames,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,

@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🏷️', title: '이상한 이름 한 번에 정리', text: '"두부 식단에"처럼 잘못 들어간 이름이 있으면 냉장고 목록 위에서 알려 드려요. 골라서 고칠 수 있어요', view: 'fridge' },
     { emoji: '🧹', title: '이상한 이름이 덜 생겨요', text: '"두부 식단에 넣어 줘", "배추 야채칸에 넣어 줘"처럼 말해도 재료 이름만 깔끔하게 알아들어요', view: 'fridge' },
     { emoji: '📥', title: '없는 재료는 바로 넣을 수 있어요', text: '"배추 두 개 남았어"라고 했는데 냉장고에 없으면, 개수와 기한까지 넣는 버튼을 보여 드려요', view: 'fridge' },
     { emoji: '🍐', title: '배추를 옮겨도 배는 그대로', text: '이름이 겹치는 다른 재료를 헷갈리지 않아요. 배와 배추, 무와 무화과, 멸치와 멸치액젓', view: 'fridge' },
@@ -1420,6 +1421,30 @@
   }
 
   function stopDateFix() { try { localStorage.setItem(DATEFIX_KEY, '0'); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ } }
+
+  /* ---------- 군말이 붙은 이름 고치기 ---------- */
+
+  // 그대로 두기로 한 이름들. 다시 묻지 않아요.
+  var NAMEKEEP_KEY = 'fridge-keeper/namekeep';
+  function keptNames() { try { var v = JSON.parse(localStorage.getItem(NAMEKEEP_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function keepNames(list) { try { localStorage.setItem(NAMEKEEP_KEY, JSON.stringify(keptNames().concat(list).slice(-100))); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ } }
+  function wrongNames() {
+    var keep = keptNames();
+    return C.wrongNames(fridgeItems(), D.PRESETS, D.MORE_FOODS, keep).concat(
+      C.wrongNames(state.shopping.filter(function (s) { return !s.done; }), D.PRESETS, D.MORE_FOODS, keep).map(function (w) { return Object.assign(w, { shop: true }); }));
+  }
+
+  function renderNameFixSheet() {
+    var rows = wrongNames().map(function (w) {
+      var pr = C.findPreset(w.to, D.PRESETS), it = w.shop ? null : findItem(w.id);
+      return '<li><label class="datefix-row"><input type="checkbox" class="namefix-pick" value="' + esc(w.id) + '" checked>' +
+        '<span class="news-emoji" aria-hidden="true">' + (it ? itemPic(it) : pr && pr.emoji ? foodPic(pr.name, pr.emoji) : '🛒') + '</span>' +
+        '<span class="datefix-txt"><strong>' + esc(w.to) + '</strong><span class="hint"><s>' + esc(w.from) + '</s>' + (w.shop ? ' · 장보기' : '') + '</span></span></label></li>';
+    });
+    if (!rows.length) return sheetFrame('이름 정리', '<p>정리할 이름이 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
+    return sheetFrame('이름 정리', '<p class="datefix-lead">바꿀 재료만 골라 주세요.' + infoTip('이름만 바꾸고 개수와 기한은 그대로 둬요. 일부러 적은 이름이면 체크를 풀어 주세요. 다시 묻지 않을게요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
+      '<button class="btn btn-ghost" data-action="namefix-keep">그대로 두기</button><button class="btn btn-primary" data-action="namefix-apply">고른 것 고치기</button>');
+  }
 
   /* ---------- 냉장고 점검 ---------- */
 
@@ -1774,6 +1799,9 @@
     var wrongN = wrongDates().length;
     if (wrongN) sweep += '<div class="sweep-row"><button class="sweep-chip is-date" data-action="datefix-open">📅 기한을 다시 볼 재료 ' + wrongN + '개</button>' +
       infoTip('앱이 예전에 보관 날수를 잘못 알고 적은 재료예요. 눌러서 바뀔 날짜를 보고 고를 수 있어요. 직접 고친 날짜는 건드리지 않아요.', '기한 다시 보기 안내') + '</div>';
+    var nameN = wrongNames().length;
+    if (nameN) sweep += '<div class="sweep-row"><button class="sweep-chip is-date" data-action="namefix-open">🏷️ 이름을 정리할 재료 ' + nameN + '개</button>' +
+      infoTip('말로 넣을 때 "두부 식단에"처럼 다른 말까지 이름에 들어간 재료예요. 눌러서 바뀔 이름을 보고 고를 수 있어요.', '이름 정리 안내') + '</div>';
     return sweep + '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
   }
 
@@ -6693,7 +6721,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7487,6 +7515,23 @@
       commit(function () { state.myRecipes.push(saved); }, { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에 저장했어요.' });
     },
     'check-start': function () { startCheck(); },
+    'namefix-open': function () { ui.sheet = { type: 'namefix', returnFocus: document.activeElement }; renderSheet(); },
+    'namefix-keep': function () { keepNames(wrongNames().map(function (w) { return w.from; })); closeSheet(); render(); showToast('이름은 그대로 뒀어요.'); },
+    'namefix-apply': function () {
+      var ids = [].slice.call(document.querySelectorAll('.namefix-pick:checked')).map(function (x) { return x.value; });
+      var all = wrongNames(), fix = all.filter(function (w) { return ids.indexOf(w.id) >= 0; });
+      if (!fix.length) { showToast('고칠 재료를 골라 주세요.'); return; }
+      keepNames(all.filter(function (w) { return fix.indexOf(w) < 0; }).map(function (w) { return w.from; }));
+      closeSheet(true);
+      commit(function () {
+        fix.forEach(function (w) {
+          if (!w.shop) { state.items = state.items.map(function (x) { return x.id === w.id ? Object.assign({}, x, { name: w.to }) : x; }); return; }
+          // 장보기에 같은 이름이 이미 있으면 두 줄이 되지 않게 이 줄은 빼요.
+          var dup = state.shopping.some(function (s) { return s.id !== w.id && !s.done && s.name === w.to; });
+          state.shopping = dup ? state.shopping.filter(function (s) { return s.id !== w.id; }) : state.shopping.map(function (s) { return s.id === w.id ? Object.assign({}, s, { name: w.to }) : s; });
+        });
+      }, { msg: '🏷️ ' + fix[0].to + (fix.length > 1 ? ' 등 ' + fix.length + '개' : '') + ' 이름을 정리했어요.' });
+    },
     'datefix-open': function () { openDateFix(); },
     'datefix-keep': function () { stopDateFix(); closeSheet(); render(); showToast('기한은 그대로 뒀어요.'); },
     'datefix-apply': function () {
