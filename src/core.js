@@ -6448,7 +6448,7 @@
     WILL + '까 봐',
     DID + '어야 (?:했는데|했어|하는데|했나)',
     DID + '으면 (?:좋겠다|좋겠어|좋았을 ?텐데)',
-    DID + '는 ?줄 (?:알았어|알았는데|알고 있었어)',
+    '(?:' + DID + '는|(?:다 )?(?:먹은|마신|산|버린|얼린|넣은|만든|쓴|뜯은|꺼낸|옮긴|끓인|시킨|한|해 먹은|상한|떨어진)) ?줄 (?:알았어|알았네|알았는데|알고 있었어)',
     '안 ' + WILL + '(?:래| ?거야|게)',
     '(?:나중에|이따가?|내일|모레|다음에|주말에) (?:버릴|얼릴|넣을|뜯을|꺼낼|옮길|녹일)(?:게|래| ?거야| ?예정이야)',
     '(?:버릴|얼릴|넣을|뜯을|꺼낼|옮길|녹일) (?:예정이야|생각이야|계획이야)'
@@ -6467,9 +6467,10 @@
     var no = NOT_DONE.exec(t.replace(/\?$/, '')), odd = NOT_SURE.exec(t) || (no ? null : NOT_SURE.exec(t.replace(/\?$/, '')));
     var m = no && !ask ? no : odd;
     if (!m) return null;
-    var names = m[1].replace(/^(?:아 |참 |나 |내가 |오늘 |어제 |아까 |아침에 |점심에 |저녁에 |냉장고에 있는 )+/, '').replace(/ (?:아직|오늘|어제|아까|결국|그냥|또|하나도|전부|다)$/, '')
+    var names = m[1].replace(/^(?:아 |참 |나 |내가 |(?:오늘|어제|그저께|아까|지난주에|마트에서) (?:산|사 온|받은|만든|먹다 남은) |오늘 |어제 |아까 |아침에 |점심에 |저녁에 |냉장고에 있는 )+/, '').replace(/ (?:아직|오늘|어제|아까|결국|그냥|또|하나도|전부|다)$/, '')
       .split(/(?:이랑|랑|하고|,) ?| (?:그리고) /).map(function (n) { return n.trim().replace(/(\S)(?:은|는|을|를|도|이|가)$/, function (all, a) { return knownFood(n.trim(), ctx) ? all : a; }).trim(); }).filter(Boolean);
-    if (!names.length || !names.every(function (n) { return knownFood(n, ctx); })) return null;
+    // '비비고 만두'·'어제 산 두부'·'마라샹궈'처럼 목록에 없는 이름도 짧은 이름이면 막아요. 다른 일이 섞인 말은 원래 길로.
+    if (!names.length || !names.every(function (n) { return knownFood(n, ctx) || (n.split(' ').length <= 3 && !/밖에|빼고|남기고|말고|(?:었|았|했|렸|갔|왔|됐)|(?:는데|려고|려다|려다가|하고|먹고|사고|버리고|넣고|아서|어서|해서|니까|면서)(?: |$)/.test(n)); })) return null;
     // 원래 길로 들어 보고, 무언가를 적으려 할 때만 막아요.
     var quiet = Object.assign({}, ctx, { noGuard: true });
     var writes = splitVoice(text, quiet).some(function (x) { var r = x && x.intent ? x : parseVoiceCommand(x, quiet); return WRITES.test(r.intent) && !r.undo; }); // '안 뜯었어'는 뜯은 표시를 되돌리는 말
@@ -6480,6 +6481,26 @@
     if (m === no) return [{ intent: /사려|샀어야|못 ?(?:샀|사)|사지 ?못/.test(body) ? 'shop-keep' : 'keep-as-is', names: names, text: text }];
     if (/뜯었|열었|개봉했/.test(body)) return [{ intent: 'opened-ask', names: names.slice(0, 1), text: text }];
     return [{ intent: 'search', names: names, text: text }];
+  }
+  /**
+   * 하려던 일·착각·까닭을 떼고 실제로 한 말만 남겨요.
+   * '김치찌개 하려다가 된장찌개 했어' → '된장찌개 했어', '두부가 없어서 계란 샀어' → '계란 샀어',
+   * '계란 다 먹은 줄 알았는데 두 개 남았어' → '계란 두 개 남았어', '두부 상한 줄 알고 버렸어' → '두부 버렸어'
+   */
+  function realPart(text) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), m;
+    if (t.length > 60) return text;
+    var END = '(?:었|았|했|렸|샀|꼈|왔|켰|썼|냈|겼)(?:어|어요|다|네|음)?[.!~]*$', done = new RegExp(END);
+    if ((m = /^(\S+(?: \S+)?) (?:다 |벌써 )?(?:없는|있는|먹은|산|버린|상한|떨어진|남은|얼린|넣은|쓴|지난|안 산|안 먹은) 줄 (?:알고|알았는데|알았더니|몰랐는데|모르고) (?!(?:아직 |그대로 |또 )?있)(.+)$/.exec(t))) return m[1].replace(/(\S{2,})(?:이|가|은|는|을|를)$/, '$1') + ' ' + m[2];
+    // '감자 비싸서 두 개만 샀어' → '감자 두 개만 샀어'
+    if ((m = /^(\S+?)(?:이|가|은|는)? (?:너무 )?(?:비싸서|싸서|없어서|떨어져서) ((?:한|두|세|네|\d+) ?[가-힣]+(?:만|씩)? (?:더 )?(?:샀|담았|시켰)\S*)$/.exec(t))) return m[1] + ' ' + m[2].replace(/(\S)만 /, '$1 ');
+    // 앞에 말한 것 대신 다른 것을 했을 때만. 뒤에 이름이 없으면('두부 버리려다가 먹었어') 그대로 둬요.
+    if ((m = /^(\S+(?: \S+)?) (?:해 ?먹으려|시켜 ?먹으려|만들려|끓이려|하려|사려|먹으려|시키려|넣으려|쓰려)(?:다가?|고 ?(?:했는데|했다가|하다가)) (.+)$/.exec(t)) ||
+        (m = /^(\S+?)(?:이|가|은|는)? (?:없어서|안 팔아서|다 팔려서|품절이라|품절이라서|비싸서|너무 비싸서) (?:대신 )?(.+)$/.exec(t))) {
+      var rest = m[2].replace(/^(?:그냥|결국|대신|못 사고|안 사고) /, '');
+      if (done.test(rest) && /^\S+(?: \S+)* (?:\S+ )?(?:해 ?|끓여 ?|시켜 ?|사 ?)?\S+$/.test(rest) && !/^(?:안|못|다|또|더|그만|그냥|결국|많이|조금|하나|한|두|세|네|\d+)(?: |개)/.test(rest) && !/(?:^| )(?:안|못) \S+$/.test(rest)) return rest;
+    }
+    return text;
   }
   function dishNamed(n, ctx) { return (ctx.allRecipes || ctx.recipes || []).some(function (x) { return normalize(x.name) === normalize(n); }); }
   /** 냉장고에 있거나, 앱이 아는 재료·요리 이름인지 */
@@ -6522,6 +6543,7 @@
   }
 
   function splitVoice(text, ctx) {
+    text = realPart(text);
     var held = heldBack(text, ctx);
     if (held) return held;
     text = joinBuy(text);
