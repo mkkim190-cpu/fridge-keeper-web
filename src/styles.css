@@ -2038,3 +2038,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .setting > .stepper output { min-width: 2.2em; }
   .account h3 { font-size: 1rem; letter-spacing: -.04em; }
 }
+
+/* 식단: 예상 금액이 두 줄로 갈라지지 않게, 좁은 화면에서는 날짜 칸을 줄여 버튼을 한 줄에 */
+.plan-shop h3 .hint { white-space: nowrap; }
+/* 접힌 끼니의 '아침'·'저녁'은 요리 이름과 나란히 */
+.day.can-fold:not(.is-open) .meal-tag { align-self: center; }
+@media (max-width: 359px) {
+  .day { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 8px; padding: 14px 12px; }
+  .day-actions { gap: 4px; }
+  .day-actions .btn { padding-inline: 9px; }
+}
