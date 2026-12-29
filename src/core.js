@@ -8070,10 +8070,16 @@
     (rows || []).forEach(function (row) {
       var title = String((row && row.title) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (!title) return;
+      // '양념 돼지갈비 1kg 18,900원': 뒤에 붙은 값은 이름이 아니에요. 값은 따로 챙겨 둬요.
+      var paid = /^(.*[가-힣a-zA-Z].*?)\s+(\d{1,3}(?:,\d{3})+|\d{3,7})\s*원$/.exec(title);
+      if (paid) {
+        title = paid[1].trim();
+        if (!(Number(row.price) > 0)) row = Object.assign({}, row, { price: Number(paid[2].replace(/,/g, '')) });
+      }
       if (row.food === false || isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)) { skipped += 1; return; }
       var brand = brandFood(title, opts.presets);
       if (brand && brand.skip) { skipped += 1; return; }
-      var plain = brand ? title : plainTitle(title, opts.presets);
+      var plain = brand ? title : plainTitle(title, opts.presets).replace(/자반 볶음/, '자반볶음').replace(/^((?:.* )?)(?:닭볶음탕용|닭도리탕용|백숙용|삼계탕용)(?! *(?:닭|생닭))/, '$1닭고기').replace(/(^| )(?:생닭|손질 ?닭|통닭 ?생닭)(?= |$)/, '$1닭고기');
       var preset = brand || titleFood(plain, opts.presets) || productFood(plain, opts.presets) || matchProduct(plain, opts.presets, opts.nonFood) ||
         (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
         (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
@@ -8109,7 +8115,8 @@
       if (unit === '캔' && /(^|[^\d.])(1(\.\d+)?|[2-9](\.\d+)?)\s*(L|리터)(?![a-z])/i.test(title)) unit = '병';
       if (unit === '캔' && /\d\s*병\s*$/.test(title)) unit = '병';
       // '감자빵 3개'는 감자빵 3개로
-      var own = !brand && keepTitle(plain, opts.presets);
+      var own = !brand && keepTitle(plain, opts.presets), lastWord = productWords(plain).pop() || '';
+      if (!own && !brand && KIN_NAME.test(preset.name) && keepSaid(lastWord, opts.presets) && !/^(?:삶은|볶음|무침|조림|튀김)$/.test(lastWord)) own = lastWord;
       if (own && unit === '봉' && /\d\s*개/.test(title)) unit = '개';
       var key = normalize(cleanTitle(title)) + '|' + date;
       if (inList[key]) return;
