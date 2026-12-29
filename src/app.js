@@ -712,6 +712,12 @@
     if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
   }
 
+  /** 새 휴대폰에서 처음 열었을 때: 쓰던 냉장고를 불러올 길. 로그인했거나 로그인 정보가 남아 있으면 안 보여요. */
+  function loginHint(cls) {
+    if (!cloudEnabled() || cloud.user || hasSavedSession()) return '';
+    return '<button type="button" class="' + cls + '" data-action="open-settings">쓰던 냉장고 불러오기</button>';
+  }
+
   function renderAccount() {
     if (!cloudEnabled()) return '';
     var html = '<div class="account">';
@@ -1779,7 +1785,7 @@
 
     if (state.sample) {
       html += '<div class="banner"><p>지금 보이는 재료와 기록은 <strong>예시</strong>예요. 둘러본 뒤 비우고 내 냉장고를 채워 보세요.</p>' +
-        '<button class="btn btn-sm" data-action="clear-sample">예시 비우고 시작</button></div>';
+        '<button class="btn btn-sm" data-action="clear-sample">예시 비우고 시작</button>' + loginHint('link-btn banner-login') + '</div>';
     }
 
     // 기한 알림은 위쪽 🔔을 눌렀을 때만 펼쳐요.
@@ -2013,7 +2019,7 @@
         }).join('') + '</div>' +
         (picked.length ? '<button class="btn btn-primary starter-go" data-action="starter-add">' + picked.length + '개 냉장고에 넣기</button>' : '') +
         '<div class="empty-actions"><button class="btn" data-action="add-item">' + icon('plus') + '직접 적기</button>' +
-        '<button class="btn" data-action="voice-open">🎤 말로 넣기</button></div></div>';
+        '<button class="btn" data-action="voice-open">🎤 말로 넣기</button></div>' + loginHint('link-btn empty-login') + '</div>';
     }
     if (!list.length) {
       return '<div class="empty"><strong>조건에 맞는 재료가 없어요</strong><p>검색어나 거르기 조건을 바꿔 보세요.</p>' +
@@ -3531,6 +3537,13 @@
 
   function renderStats() {
     var thisMonth = today.slice(0, 7);
+    // 아직 아무 기록도 없으면 빈 달력과 0만 늘어놓지 않고 카드 하나로 보여 줘요.
+    if (!state.history.length && !state.purchases.length && !state.cooked.length && !ui.ledgerAdd && !ui.budgetEdit && !budget()) {
+      return '<h1 class="view-title">기록</h1><div class="empty"><strong>아직 기록이 없어요</strong>' +
+        '<p>먹은 것, 버린 것, 쓴 돈이 여기에 쌓여요.</p>' + startFillBtn() +
+        '<div class="empty-actions"><button class="btn" data-action="ledger-add-open">' + icon('plus') + '지출 적기</button>' +
+        '<button class="btn" data-action="budget-edit">🐷 식비 정하기</button></div></div>';
+    }
     var st = C.monthlyStats(state.history, ui.month);
     var monthWord = ui.month === thisMonth ? '이달' : Number(String(ui.month).slice(5, 7)) + '월';
     var html = '<div class="month-nav">' +
