@@ -6114,8 +6114,8 @@
       }
       case 'waste-ask': {
         var wFrom = cmd.period === 'week' ? C.addDays(today, -6) : today.slice(0, 8) + '01';
-        var wl = state.history.filter(function (h) { return h.action === 'wasted' && typeof h.at === 'string' && (cmd.month ? h.at.slice(0, 7) === cmd.month.ym : h.at >= wFrom && h.at <= today); });
-        var wWhen = cmd.month ? cmd.month.label : cmd.period === 'week' ? '이번 주' : '이번 달';
+        var wl = state.history.filter(function (h) { return h.action === 'wasted' && typeof h.at === 'string' && (cmd.year ? h.at.slice(0, 4) === String(cmd.year) && h.at <= today : cmd.month ? h.at.slice(0, 7) === cmd.month.ym : h.at >= wFrom && h.at <= today); });
+        var wWhen = cmd.year ? (cmd.year === Number(today.slice(0, 4)) ? '올해' : '작년') : cmd.month ? cmd.month.label : cmd.period === 'week' ? '이번 주' : '이번 달';
         if (!wl.length) { voiceSay('answer', '🌱 ' + wWhen + '에는 버린 재료가 없어요. 잘하고 있어요!', { say: wWhen + '에는 버린 재료가 없어요.' }); return true; }
         var wc = {};
         wl.forEach(function (h) { wc[h.name] = (wc[h.name] || 0) + 1; });

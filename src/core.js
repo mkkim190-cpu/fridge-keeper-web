@@ -3792,7 +3792,7 @@
     var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, today = ctx.today;
     if (t.length > 40) return null;
     if ((m = /^(올해|올 ?한 ?해|한 ?해|이번 ?해|작년|지난 ?해|연말)(?:를|을|은|의)? ?(?:돌아 ?보기|돌아 ?보자|돌아 ?봐(?: ?줘)?|돌아볼래|결산|정리)(?:해 ?줘|해줘|하자| 해 ?줘| 보여 ?줘|을 보여 ?줘)?$/.exec(t))) return { intent: 'year-review', last: /작년|지난/.test(m[1]), text: raw };
-    if ((m = /^(올해|작년)(?:에)? (?:몇 ?번(?:이나)?|얼마나) (?:요리|해 ?먹)\S*$/.exec(t))) return { intent: 'year-review', last: m[1] === '작년', text: raw };
+    if ((m = /^(올해|작년)(?:에)? (?:몇 ?번(?:이나)?|얼마나|(?:뭐|뭘|무슨 요리|어떤 요리)(?:를)?(?: 제일| 가장)?(?: 많이| 자주)?) (?:요리|해 ?먹)\S*$/.exec(t))) return { intent: 'year-review', last: m[1] === '작년', text: raw };
     // '월남쌈피 있어?'·'우엉 얼마나 남았어': 냉장고에 없는, 덜 흔한 재료를 물어도 없다고 답해요(돈 이야기로 새지 않게)
     if (ctx.more && (m = /^(\S+?)(?:은|는|이|가)? ?(?:지금 |아직 |냉장고에 )?(?:있어|있나|있니|있어요|있나요|남았어|남았나|있지|(?:어디(?:에)? ?|어딨)(?:있어|있지|뒀지|어|지)|(?:얼마나|몇 ?\S{1,2}) ?(?:남았어|남았지|있어|있지)|(?:유통 ?|소비 ?)?기한(?:은|이)? ?(?:언제야|언제까지야|언제지|며칠 ?남았어)|언제까지야)$/.exec(t))) {
       // '냉이 있어'의 '이'는 조사가 아니라 이름이에요
@@ -5833,7 +5833,10 @@
         case 'price-ask':
           return out('price-ask', Object.assign(extra, { names: (inItems.length ? inItems : inShop).slice(0, 3) }));
         case 'waste-ask':
-          return out('waste-ask', Object.assign(extra, { period: /(이번\s*주|일주일|한\s*주)/.test(t) ? 'week' : 'month', month: ctx.today ? voiceMonth(t, ctx.today) : null }));
+          extra = Object.assign(extra, { period: /(이번\s*주|일주일|한\s*주)/.test(t) ? 'week' : 'month', month: ctx.today ? voiceMonth(t, ctx.today) : null });
+          // '올해 뭐 많이 버렸어'·'작년에 버린 거 얼마야'
+          if (!extra.month && ctx.today && /올해|올\s*한\s*해|작년|지난해/.test(t)) extra.year = Number(ctx.today.slice(0, 4)) - (/작년|지난해/.test(t) ? 1 : 0);
+          return out('waste-ask', extra);
         case 'bought-ask':
           return out('bought-ask', Object.assign(extra, { period: /오늘/.test(t) ? 'today' : /어제/.test(t) ? 'yesterday' : /그제/.test(t) ? 'twodays' : 'week' }));
         case 'saved-ask':
@@ -7133,8 +7136,23 @@
     return n ? { intent: 'move-ask', names: [n], text: text } : null;
   }
 
+  /** '2026년에 얼마 썼어' → '올해에 …'나 '작년에 …'. '2026년 12월'처럼 달까지 말한 것은 그대로 둬요. */
+  function yearWord(text, ctx) {
+    var y = ctx && ctx.today ? Number(ctx.today.slice(0, 4)) : 0;
+    return !y ? text : String(text || '').replace(/(^| )(20\d\d) ?년(?:도)?(?! ?\d)/, function (all, sp, n) { return Number(n) === y ? sp + '올해' : Number(n) === y - 1 ? sp + '작년' : all; });
+  }
+  /** '우유 어제 샀어'·'두부 12월 30일에 먹었어'처럼 날짜를 뒤에 말하면 앞으로 옮겨요. 날짜를 놓치고 오늘 일로 적지 않게요. */
+  function dateFirst(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    var m = ctx && ctx.today && /^(\S.*?) ((?:지난 ?주 |저번 ?주 )?(?:어제|어저께|그저께|그제|엊그제|엊그저께|\d{1,2}월 ?\d{1,2}일|(?:\d{1,2}|이틀|사흘|나흘) ?(?:일 )?전|[월화수목금토일]요일))(?:에)? ((?:다 )?(?:샀|사 ?왔|먹었|마셨|버렸)(?:어|어요|다|음|습니다)?)[.!~]*$/.exec(t);
+    if (!m || pastLead(t, ctx)) return text;
+    var turned = m[2] + '에 ' + m[1] + ' ' + m[3];
+    if (/^(?:어제|어저께|그저께|그제|엊그제|엊그저께)/.test(m[2]) || /전$/.test(m[2])) turned = m[2] + (/전$/.test(m[2]) ? '에 ' : ' ') + m[1] + ' ' + m[3];
+    return pastLead(turned, ctx) ? turned : text;
+  }
+
   function splitVoice(text, ctx) {
-    text = kindWords(plainWords(realPart(tidySay(text)), ctx), ctx);
+    text = kindWords(plainWords(realPart(tidySay(dateFirst(yearWord(text, ctx), ctx))), ctx), ctx);
     // '두부 사는 걸 깜빡하고 우유 샀어': 두부는 장보기로, 우유는 산 것으로
     var fg = /^(\S+(?: \S+)?) (?:사는|살) (?:걸|거|것을|것) (?:깜빡하|깜박하|까먹|잊|잊어버리)고 (?:그냥 )?(\S+ .+)$/.exec(String(text || '').trim());
     if (fg && ctx) return splitVoice(fg[1] + ' 사는 걸 깜빡했어', ctx).concat(splitVoice(fg[2], ctx));
