@@ -1958,3 +1958,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 장보기 줄: 지난번에 산 값 */
 .shop-paid { flex: none; margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shop-paid + .btn { margin-left: 0; }
+
+/* 못 알아들었을 때: 어울리는 뜻 네 개만, 나머지는 접어 둬요 */
+.voice-teach { justify-content: flex-start; }
+.voice-teach .chip { background: var(--surface); }
+.voice-teach + .voice-help { margin: 8px 0 0; background: none; padding-inline: 0; }

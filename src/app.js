@@ -6591,7 +6591,7 @@
             buttons: [['voice-try', '📥 샀어요', bare.text + ' 샀어'], ['voice-try', '🛒 살 거예요', bare.text + ' 사야 돼']], next: [] });
           return true;
         }
-        voiceSay('unknown', '무슨 뜻인지 몰랐어요. 아래에서 골라 주면 다음부터 알아들어요.', { teach: true });
+        voiceSay('unknown', '무슨 뜻인지 몰랐어요.' + infoTip('어떤 말이었는지 골라 주면 바로 하고, 다음부터 알아들어요. 다르게 말해 봐도 돼요.', '뜻 가르치기'), { teach: true, say: '무슨 뜻인지 몰랐어요.' });
         return false;
     }
   }
@@ -6626,9 +6626,11 @@
         return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">“' + esc(x) + '”</button>';
       }).join('') + '</div>';
       if (r.teach && s.heard) {
-        body += '<div class="chips wrap voice-teach" role="group" aria-label="이 말은 무엇이었나요">' + VOICE_TEACH.map(function (t) {
-          return '<button class="chip" data-action="voice-teach" data-value="' + t[0] + '">' + esc(t[1]) + '</button>';
-        }).join('') + '</div>';
+        var tPick = C.teachPicks(s.heard, voiceCtx()), tChip = function (t) { return '<button class="chip" data-action="voice-teach" data-value="' + t[0] + '">' + esc(t[1]) + '</button>'; };
+        body += '<div class="chips wrap voice-teach" role="group" aria-label="이 말은 무엇이었나요">' +
+          tPick.map(function (id) { return tChip(VOICE_TEACH.filter(function (t) { return t[0] === id; })[0]); }).join('') + '</div>' +
+          '<details class="voice-help"><summary>다른 뜻이에요</summary><div class="chips wrap">' +
+          VOICE_TEACH.filter(function (t) { return tPick.indexOf(t[0]) < 0; }).map(tChip).join('') + '</div></details>';
       }
       body += '</div>';
     } else if (!s.listening && !s.heard) {

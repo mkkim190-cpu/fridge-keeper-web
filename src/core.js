@@ -6728,6 +6728,32 @@
     if (!side || list.length < 2) return list;
     return list.filter(function (x) { return x.location === side; }).concat(list.filter(function (x) { return x.location !== side; }));
   }
+  /**
+   * 못 알아들은 말에 먼저 보여 줄 뜻 네 개. 말에 든 낱말로 고르고, 모자라면 재료가 냉장고에 있는지로 채워요.
+   * 묻는 말이면 기록을 바꾸는 뜻을 앞세우지 않아요.
+   */
+  function teachPicks(text, ctx) {
+    var t = String(text || ''), out = [], add = function () { for (var i = 0; i < arguments.length; i++) if (out.indexOf(arguments[i]) < 0) out.push(arguments[i]); };
+    var asks = /[?？]\s*$|(?:까|나|니|냐|가|지|돼|되)(?:요)?[\s.!~]*$/.test(t) && !/(?:했|었|았|졌|샀|썼|렸|셨)지[\s.!~]*$/.test(t);
+    if (/원|돈|값|비싸|비싼|싸게|결제|영수증|카드/.test(t)) add.apply(null, asks ? ['spend-ask', 'spend'] : ['spend', 'spend-ask']);
+    if (/식단|메뉴|아침|점심|저녁|도시락/.test(t)) add('plan-what', 'plan-set', 'recommend');
+    if (/요리|해 ?먹|레시피|만들/.test(t)) add('recommend', 'plan-what');
+    if (/장보|마트|시장|사야|사자|살 ?거|떨어/.test(t)) add('shop-add', 'nav:shopping');
+    if (!asks) {
+      if (/얼[리려렸]|냉동/.test(t)) add('freeze');
+      if (/옮|꺼내|꺼냈|칸|자리/.test(t)) add('move');
+      if (/까지|기한|날짜/.test(t)) add('expiry');
+      if (/버[리려렸]|상했|썩|곰팡|쉬었|쉰/.test(t)) add('waste');
+      if (/먹|마[시셨]|썼|비웠/.test(t)) add('eat');
+      if (/샀|사 ?왔|받|넣|생겼|들어왔/.test(t)) add('add');
+    }
+    var has = (ctx && ctx.items || []).some(function (it) { return it.name.length > 1 && t.indexOf(it.name) >= 0; });
+    if (asks) add('search', 'recommend', 'list-ask', 'today');
+    else if (has) add('eat', 'waste', 'search', 'expiry');
+    else add('add', 'shop-add', 'eat', 'recommend');
+    return out.slice(0, 4);
+  }
+
   /** 뜻은 그대로 두고 헷갈리는 꾸밈말만 떼요. 묻는 말은 건드리지 않아요. */
   function tidySay(text) {
     var t = String(text || '').replace(/\s+/g, ' ').trim(), m;
@@ -8654,7 +8680,7 @@
     bareFood: bareFood,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
-    priceGuess: priceGuess, paidFor: paidFor, lastPaid: lastPaid, comparePrice: comparePrice, spendFood: spendFood,
+    priceGuess: priceGuess, paidFor: paidFor, lastPaid: lastPaid, teachPicks: teachPicks, comparePrice: comparePrice, spendFood: spendFood,
     broadKey: broadKey,
     broadPicks: broadPicks,
     recipeTastes: recipeTastes,
