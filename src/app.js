@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🏷️', title: '잘못 들어간 이름을 찾아 드려요', text: '“급하게 우유”처럼 꾸밈말까지 이름이 된 재료가 있으면 냉장고 탭에 이름 정리 버튼이 떠요', view: 'fridge' },
     { emoji: '💬', title: '까닭까지 말해도 알아들어요', text: '“맛없어서 우유 버렸지 뭐야”, “까먹지 말고 딸기 사야 해”처럼 평소 말투로 말해 보세요', action: 'voice-open' },
     { emoji: '🛍️', title: '사 온 말을 편하게 해도 돼요', text: '“싸길래 딸기 두 팩 샀어”, “퇴근길에 마트 들러서 두부 사 왔어”라고 해도 딸기와 두부만 넣어요', action: 'voice-open' },
     { emoji: '📦', title: '자리를 옮긴 말을 알아들어요', text: '이미 있는 사과를 “냉장고에 넣어 뒀어”라고 하면 하나 더 넣지 않고 자리만 옮겨요', action: 'voice-open' },
