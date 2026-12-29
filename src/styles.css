@@ -2125,3 +2125,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .sweep-row.is-many { overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
 .sweep-row.is-many::-webkit-scrollbar { display: none; }
 .sweep-row.is-many .sweep-chip { flex: none; padding-inline: 11px; }
+/* 기록 줄을 눌러 고쳐요 */
+.log li:has(> .log-row) { padding: 0; }
+.log-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.log-row:active { background: var(--surface-2); }
+.log-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; font-size: 17px; }
+.log-pick { display: flex; width: 100%; }
+.log-pick button { flex: 1; }

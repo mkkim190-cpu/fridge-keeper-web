@@ -1213,6 +1213,33 @@
     renderSheet();
   }
 
+  function logEntry(id) { return state.history.filter(function (h) { return h.id === id; })[0]; }
+
+  function renderLogSheet() {
+    var s = ui.sheet, h = logEntry(s.id);
+    if (!h) return sheetFrame('기록 고치기', '<p>기록이 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
+    return sheetFrame('기록 고치기', '<div class="log-head"><span class="news-emoji" aria-hidden="true">' + (h.emoji ? foodPic(h.name, h.emoji) : '') + '</span><strong>' + esc(h.name) + '</strong>' + (h.amount ? '<span class="hint">' + esc(h.amount) + '</span>' : '') + '</div>' +
+      '<div class="field"><span class="label">어떻게 됐나요' + infoTip('‘아직 있어요’를 고르면 이 기록을 빼고, 냉장고에 다시 넣는 창을 열어요. 기록에는 양이 없어서 양과 기한은 다시 적어야 해요.', '고르는 방법 안내') + '</span><div class="seg sweep-pick log-pick" role="group" aria-label="어떻게 됐나요">' +
+      [['consumed', '먹었어요'], ['wasted', '버렸어요'], ['back', '아직 있어요']].map(function (k) {
+        return '<button data-action="log-pick" data-value="' + k[0] + '" aria-pressed="' + (s.pick === k[0]) + '">' + k[1] + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="field"><label for="log-date">날짜</label><input class="input" type="date" id="log-date" value="' + esc(s.at) + '" max="' + today + '"></div>',
+      '<button class="btn btn-ghost btn-danger" data-action="log-del">기록 지우기</button><button class="btn btn-primary" data-action="log-save">저장</button>');
+  }
+
+  function saveLog(pick) {
+    var s = ui.sheet, h = logEntry(s.id);
+    if (!h) return closeSheet();
+    var next = C.fixLog(h, pick === 'back' ? 'none' : pick, s.at, today), name = h.name;
+    var same = next && next.action === h.action && next.at === h.at;
+    closeSheet(true);
+    if (same) { render(); return; }
+    commit(function () {
+      state.history = state.history.map(function (x) { return x.id === h.id ? next : x; }).filter(Boolean);
+    }, { msg: '✏️ ' + name + ' 기록을 ' + (next ? '고쳤어요.' : '뺐어요.') + (!next && pick === 'consumed' ? ' 일부만 먹은 것은 기록하지 않아요.' : '') });
+    if (pick === 'back') openItemSheet(null, { name: name });
+  }
+
   /** 정리 창에 아직 있는 재료와 고른 답(처음엔 '버렸어요') */
   function sweepRows() {
     var s = ui.sheet;
@@ -1341,6 +1368,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '✏️', title: '먹은·버린 기록 고치기', text: '기록 탭 아래 목록에서 잘못 적은 것을 누르세요', view: 'stats' },
     { emoji: '🔌', title: '정전·반려동물도 물어보세요', text: '“정전됐어”, “강아지한테 포도 줘도 돼?”라고 말하면 조심할 점을 알려 줘요.', view: 'fridge' },
     { emoji: '📦', title: '묶음으로 산 개수도 그대로', text: '햇반 12개 묶음을 가져오면 12개로 들어가요. 밀키트는 요리 이름까지 남아요.', view: 'fridge' },
     { emoji: '🧹', title: '기한 지난 재료, 먹은 것과 버린 것을 나눠요', text: '‘한 번에 정리’를 누르면 재료마다 버렸는지 먹었는지 고를 수 있어요', view: 'fridge' },
@@ -3438,7 +3466,7 @@
       var extra = { '직접 적음': '🧾', '마트 장보기': '🛒', '배달': '🍱', '편의점': '🏪', '외식': '🍽️', '간식·카페': '☕', '그 밖에': '🧺' }[r.category];
       return '<li class="bar-row"><span class="name">' + esc((emo[r.category] ? emo[r.category] + ' ' : extra ? extra + ' ' : '') + r.category) + '</span>' +
         '<span class="bar-track"><span class="bar-fill" style="width:' + Math.max(4, Math.round(r.share * 100)) + '%; display:block"></span></span>' +
-        '<span class="n">' + shortWon(r.total) + '원</span></li>';
+        '<span class="n">' + won(r.total) + '</span></li>';
     }).join('') + '</ul></div>';
   }
 
@@ -3544,12 +3572,12 @@
     }
 
     var logCut = !ui.logAll && st.rows.length > 10;
-    html += '<div class="panel"><h3>기록 ' + st.rows.length + '건</h3><ul class="log">' +
+    html += '<div class="panel"><h3>기록 ' + st.rows.length + '건' + infoTip('잘못 적은 기록은 눌러서 고치거나 지울 수 있어요.', '기록 안내') + '</h3><ul class="log">' +
       (logCut ? st.rows.slice(0, 7) : st.rows).map(function (h) {
         var p = h.at.split('-');
-        return '<li><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
+        return '<li><button type="button" class="log-row" data-action="log-open" data-id="' + esc(h.id) + '" aria-label="' + esc(h.name + ' ' + (h.action === 'wasted' ? '버림' : '다 먹음')) + '. 기록 고치기"><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
           '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + foodPic(h.name, h.emoji) + '</span>' : '') + esc(h.name) + (h.amount ? ' <span class="sub">' + esc(h.amount) + '</span>' : '') + '</span>' +
-          '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></li>';
+          '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></button></li>';
       }).join('') + '</ul>' + (st.rows.length > 10 ? '<button class="btn btn-sm btn-ghost ledger-more" data-action="log-all">' + (logCut ? (st.rows.length - 7) + '건 더 보기' : '접기') + '</button>' : '') + '</div>';
     return html;
   }
@@ -7484,7 +7512,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'log' ? renderLogSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7909,6 +7937,18 @@
     'ledger-month': function (el) { ui.ledgerEdit = ''; ui.month = el.dataset.value; ui.ledger = 'day'; ui.ledgerDate = ''; ui.ledgerAll = false; render(); },
     'ledger-edit': function (el) { openLedgerEdit(el.dataset.id); },
     'ledger-pick': function (el) { ui.ledgerEdit = ''; ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
+    'log-open': function (el) {
+      var h = logEntry(el.dataset.id);
+      if (!h) return;
+      ui.sheet = { type: 'log', id: h.id, pick: h.action, at: h.at, returnFocus: el };
+      renderSheet();
+    },
+    'log-pick': function (el) {
+      ui.sheet.pick = el.dataset.value;
+      [].forEach.call(el.parentNode.children, function (b) { b.setAttribute('aria-pressed', String(b === el)); });
+    },
+    'log-save': function () { saveLog(ui.sheet.pick); },
+    'log-del': function () { saveLog('none'); },
     'log-all': function () { ui.logAll = !ui.logAll; render(); },
     'away-open': function (el) { ui.sheet = { type: 'away', from: C.addDays(today, 1), to: C.addDays(today, 2), label: '여행', freeze: [], returnFocus: el }; renderSheet(); },
     'away-kind': function (el) { ui.sheet.label = el.dataset.value; renderSheet(); },
@@ -8625,6 +8665,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.bind === 'sort') { ui.sort = t.value; try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {} render(); return; }
+    if (t.id === 'log-date' && ui.sheet && ui.sheet.type === 'log') { ui.sheet.at = t.value; return; }
     if ((t.id === 'aw-from' || t.id === 'aw-to') && ui.sheet && ui.sheet.type === 'away') {
       ui.sheet[t.id === 'aw-from' ? 'from' : 'to'] = t.value;
       if (t.id === 'aw-from' && ui.sheet.to < t.value) ui.sheet.to = t.value;

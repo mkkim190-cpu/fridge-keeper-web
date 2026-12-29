@@ -1494,6 +1494,21 @@
     return bad >= 2 && bad >= ok ? bad : 0;
   }
 
+  /**
+   * 잘못 적은 먹은·버린 기록 고치기. 기록을 빼야 하면 null.
+   * 일부만 먹은 것은 원래 적지 않으니(양이 적힌 건 '버림'뿐), 일부 버린 기록을 '먹었어요'로 바꾸면 빼요.
+   */
+  function fixLog(entry, action, at, today) {
+    if (!entry || action === 'none') return null;
+    var out = Object.assign({}, entry);
+    if (isISODate(at) && at <= today) out.at = at;
+    if (action === entry.action) return out;
+    if (action === 'consumed' && entry.amount) return null;
+    out.action = action;
+    if (action === 'wasted') delete out.rescued;
+    return out;
+  }
+
   function monthlyStats(history, key) {
     var rows = history.filter(function (h) { return typeof h.at === 'string' && h.at.slice(0, 7) === key; });
     var consumed = rows.filter(function (h) { return h.action === 'consumed'; }).length;
@@ -9381,7 +9396,7 @@
     isISODate: isISODate,
     addDays: addDays,
     addMonths: addMonths,
-    daysBetween: daysBetween,
+    daysBetween: daysBetween, fixLog: fixLog,
     weekday: weekday,
     formatDate: formatDate,
     formatShortDate: formatShortDate,
