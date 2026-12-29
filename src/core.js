@@ -769,12 +769,12 @@
   }
 
   /** 그날 해 먹기 좋은 순서로 요리를 줄 세웁니다. exclude: 뺄 레시피 id */
-  function rankForDay(recipes, pool, date, soonDays, synonyms, exclude, costOf) {
+  function rankForDay(recipes, pool, date, soonDays, synonyms, exclude, costOf, alike) {
     var ex = exclude || [];
     return matchRecipes(recipes.filter(function (r) { return ex.indexOf(r.id) < 0; }), pool, date, soonDays, synonyms)
       // 알뜰 모드(costOf): 더 사야 할 재료 값 2,000원마다 1점씩(최대 4점) 뒤로 보내 있는 재료로 되는 요리를 앞에 둬요.
       // score(그날 해 먹을 만한지)는 그대로 두고, 줄 세울 때만 값(최대 4점)을 깎아요. 그래서 빈 끼니가 생기지 않아요.
-      .map(function (m) { var sc = planScore(m, date); return { match: m, score: sc, rank: sc - (costOf ? Math.min(4, costOf(m) / 2000) : 0) }; })
+      .map(function (m) { var sc = planScore(m, date); return { match: m, score: sc, rank: sc - (costOf ? Math.min(4, costOf(m) / 2000) : 0) - (alike ? alike(m) : 0) }; })
       .sort(function (a, b) {
         return (b.score > 0) - (a.score > 0) || b.rank - a.rank || a.match.missing.length - b.match.missing.length || a.match.recipe.name.localeCompare(b.match.recipe.name, 'ko');
       });
@@ -1285,6 +1285,24 @@
     return hour >= 15 ? ['breakfast', 'lunch'] : hour >= 11 ? ['breakfast'] : [];
   }
 
+  // 연달아 먹으면 물리는 비슷한 요리: 이름에 든 주재료와 요리 종류
+  var DISH_MAIN = /된장|청국장|김치|감자|고구마|계란|달걀|두부|콩나물|버섯|참치|어묵|닭|돼지|제육|삼겹|소고기|불고기|오징어|새우|고등어|미역|카레|짜장|호박|가지|시금치|만두|떡/g;
+  var DISH_FORM = [[/볶음밥|덮밥|비빔밥|주먹밥|김밥|리조또/, '밥'], [/찌개|전골|국$|탕$|국밥|짬뽕/, '국물'], [/국수|면$|파스타|스파게티|우동|칼국수|수제비/, '면'], [/부침|동그랑땡|[가-힣]전$/, '전'], [/죽$|스프|수프/, '죽'], [/토스트|샌드위치/, '빵']];
+  /** 두 요리가 얼마나 비슷한지: 주재료가 같으면 2, 종류가 같으면 1 (둘 다면 3) */
+  function dishAlike(a, b) {
+    var tags = function (n) {
+      n = String(n || '').replace(/\s/g, '');
+      var form = DISH_FORM.filter(function (f) { return f[0].test(n); })[0];
+      return { main: (n.match(DISH_MAIN) || []).map(function (w) { return { '달걀': '계란', '청국장': '된장', '제육': '돼지', '삼겹': '돼지', '불고기': '소고기' }[w] || w; }), form: form ? form[1] : '' };
+    };
+    var x = tags(a), y = tags(b);
+    return (x.main.some(function (w) { return y.main.indexOf(w) >= 0; }) ? 2 : 0) + (x.form && x.form === y.form ? 1 : 0);
+  }
+  /** 가까운 끼니와 비슷할수록 큰 값. near: [{ name, sameDay }] */
+  function alikeCost(name, near) {
+    return near.reduce(function (s, p) { return s + dishAlike(name, p.name) * (p.sameDay ? 1.2 : 0.7); }, 0);
+  }
+
   function planMeals(opts) {
     var pool = clonePool(opts.items);
     var used = [];
@@ -1295,7 +1313,7 @@
     opts.recipes.forEach(function (r) { byId[r.id] = r; });
     var out = [];
     var meals = normalizeMeals(opts.meals);
-    var all = opts.pickFrom || opts.recipes;
+    var all = opts.pickFrom || opts.recipes, names = [];
     for (var d = 0; d < opts.days; d++) {
       var date = addDays(opts.start, d);
       for (var mi = 0; mi < meals.length; mi++) {
@@ -1306,6 +1324,9 @@
         if (d === 0 && (opts.passed || []).indexOf(meal) >= 0 && !Object.prototype.hasOwnProperty.call(fixed, key)) continue;
         var rid = null;
         var match = null;
+        // 바로 앞 두 끼니와 비슷한 요리는 뒤로 미뤄요. 줄 세울 때만 깎아서 빈 끼니가 생기지는 않아요.
+        var near = names.slice(-2).filter(function (x) { return x.name; }).map(function (x) { return { name: x.name, sameDay: x.date === date }; });
+        var alike = function (m) { return alikeCost(m.recipe.name, near); };
         if (Object.prototype.hasOwnProperty.call(fixed, key)) {
           rid = fixed[key] && byId[fixed[key]] ? fixed[key] : null;
           if (rid) match = matchRecipes([byId[rid]], pool, date, opts.soonDays, opts.synonyms)[0] || null;
@@ -1313,8 +1334,8 @@
           var ex = used.concat(skip[key] || []);
           var cap = MEAL_MAX_MINUTES[meal];
           var best = null;
-          if (cap) best = rankForDay(from.filter(function (r) { return r.minutes <= cap; }), pool, date, opts.soonDays, opts.synonyms, ex, opts.costOf)[0];
-          if (!best || best.score <= 0) best = rankForDay(from, pool, date, opts.soonDays, opts.synonyms, ex, opts.costOf)[0];
+          if (cap) best = rankForDay(from.filter(function (r) { return r.minutes <= cap; }), pool, date, opts.soonDays, opts.synonyms, ex, opts.costOf, alike)[0];
+          if (!best || best.score <= 0) best = rankForDay(from, pool, date, opts.soonDays, opts.synonyms, ex, opts.costOf, alike)[0];
           if (best && best.score > 0) { rid = best.match.recipe.id; match = best.match; }
         }
         if (rid) used.push(rid);
@@ -1323,6 +1344,7 @@
           consumePool(pool, match.have, match.recipe, opts.useOf, { date: date, synonyms: opts.synonyms });
         }
         out.push({ date: date, meal: meal, recipeId: rid });
+        names.push({ date: date, name: rid ? byId[rid].name : '' });
       }
     }
     return { days: out, unusedUrgent: unusedUrgentItems(opts.items, usedItems, opts.start, opts.days, opts.soonDays) };
@@ -1356,12 +1378,17 @@
       if (d.recipeId || d.label || d.done || d.date < opts.today || (d.locked && opts.only !== i)) return; // 일부러 비운 끼니는 그대로
       if (opts.only !== undefined && opts.only !== i) return;
       var cap = MEAL_MAX_MINUTES[d.meal], best = null;
+      // 앞뒤 끼니(이번에 채운 것까지)와 비슷한 요리는 뒤로
+      var near = [i - 2, i - 1, i + 1].map(function (k) {
+        var o = opts.days[k], f = fills.filter(function (x) { return x.index === k; })[0], r = o && byId[f ? f.recipeId : o.recipeId];
+        return r ? { name: r.name, sameDay: o.date === d.date } : null;
+      }).filter(Boolean);
       matchRecipes(opts.pickFrom.filter(function (r) { return fitsMeal(r, d.meal || 'dinner') && used.indexOf(r.id) < 0 && (d.skip || []).indexOf(r.id) < 0; }), pool, d.date, opts.soonDays, opts.synonyms).forEach(function (m) {
         var fresh = m.missing.filter(function (n) { return !bought[key(n)] && !opts.listed(n); });
         var price = fresh.reduce(function (a, n) { return a + opts.priceOf(n); }, 0);
         if (opts.money !== null && opts.money !== undefined && price > 0 && spent + cost + price > opts.money) return;
         // 아침·점심은 빨리 되는 요리를 먼저, 그다음은 돈이 덜 들고 있는 재료를 많이 쓰는 요리
-        var rank = price + (cap && m.recipe.minutes > cap ? 100000 : 0) - m.have.length * 300 - m.urgentCount * 1000;
+        var rank = price + (cap && m.recipe.minutes > cap ? 100000 : 0) - m.have.length * 300 - m.urgentCount * 1000 + alikeCost(m.recipe.name, near) * 700;
         if (!best || rank < best.rank) best = { m: m, fresh: fresh, price: price, rank: rank };
       });
       if (!best) { left++; return; }
@@ -10050,6 +10077,7 @@
     foodPreset: foodPreset,
     itemPreset: itemPreset,
     fabSpot: fabSpot,
+    dishAlike: dishAlike,
     wrongDates: wrongDates,
     keepSaid: keepSaid,
     soldDish: soldDish,

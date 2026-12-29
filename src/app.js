@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍽️', title: '식단이 덜 물려요', text: '된장국 다음에 된장찌개처럼 비슷한 요리가 연달아 나오지 않게 짜요', view: 'plan' },
     { emoji: '📅', title: '예전에 적힌 기한도 살펴봐요', text: '농어·대구처럼 7일로 잘못 적힌 재료가 있으면 냉장고 탭에 기한 확인 버튼이 떠요', view: 'fridge' },
     { emoji: '🐟', title: '생선 기한을 짧게 잡아요', text: '대구·농어·전어·안심처럼 처음 보는 재료로 7일이 적히던 것을 알맞은 기한으로 고쳤어요', view: 'fridge' },
     { emoji: '🍣', title: '초밥은 초밥으로', text: '초밥이 김밥으로 들어가던 것을 고치고, 찐빵·브라우니·핫바처럼 21가지를 더했어요', view: 'fridge' },
