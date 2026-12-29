@@ -542,13 +542,15 @@
     if (!cloud.user || cloud.busy) return;
     cloud.busy = true; cloud.error = ''; refreshAccount();
     if (!state.savedAt) state.savedAt = Date.now();
-    cloud.client.rpc('create_household', { start_data: JSON.parse(JSON.stringify(state)), start_saved_at: state.savedAt, nick: userLabel() }).then(function (r) {
+    var start = JSON.parse(JSON.stringify(state));
+    cloud.client.rpc('create_household', { start_data: start, start_saved_at: start.savedAt, nick: userLabel() }).then(function (r) {
       if (r.error) throw r.error;
       var row = Array.isArray(r.data) ? r.data[0] : r.data;
       cloud.household = { id: row.id, code: row.invite_code };
       cloud.members = [{ me: true, nick: userLabel() }];
-      cloud.remoteAt = state.savedAt;
+      cloud.remoteAt = start.savedAt;
       keySet(SYNC_USER_KEY, syncKey());
+      saveBase(start); // 만들자마자 식구가 지운 재료가 되살아나지 않게
       cloud.lastSync = Date.now();
       showToast('가족 냉장고를 만들었어요. 초대 코드를 알려 주세요!');
     }).catch(function (e) { cloud.error = householdError(e); }).then(function () { cloud.busy = false; refreshAccount(); });
@@ -575,9 +577,17 @@
     cloud.client.rpc('leave_household').then(function (r) {
       if (r.error) throw r.error;
       cloud.household = null; cloud.members = [];
-      cloud.busy = false;
       showToast('가족 냉장고에서 나왔어요. 이 기기의 재료는 그대로 있어요.');
-      return syncNow();
+      if (state.sample) { cloud.busy = false; return syncNow(); }
+      // 들어가기 전의 옛 냉장고와 합치면 이미 먹은 재료가 되살아나요. 지금 모습을 그대로 내 냉장고로 저장해요.
+      state.savedAt = Date.now();
+      storageSet(JSON.stringify(state));
+      return pushState().then(function () {
+        keySet(SYNC_USER_KEY, syncKey());
+        cloud.lastSync = Date.now();
+        cloud.busy = false;
+        refreshAccount();
+      });
     }).catch(function (e) { cloud.busy = false; cloud.error = householdError(e); refreshAccount(); });
   }
   function inviteText() {
