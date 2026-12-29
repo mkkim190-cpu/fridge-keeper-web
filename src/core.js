@@ -1509,6 +1509,16 @@
     return out;
   }
 
+  /** 해 먹은 기록 고치기: rows = [{id, at, off}]. off면 빼고, 날짜는 오늘까지만 바꿔요. */
+  function fixCooked(list, rows, today) {
+    return (list || []).map(function (c) {
+      var r = (rows || []).filter(function (x) { return x.id === c.id; })[0];
+      if (!r) return c;
+      if (r.off) return null;
+      return isISODate(r.at) && r.at <= today && r.at !== c.at ? Object.assign({}, c, { at: r.at }) : c;
+    }).filter(Boolean);
+  }
+
   function monthlyStats(history, key) {
     var rows = history.filter(function (h) { return typeof h.at === 'string' && h.at.slice(0, 7) === key; });
     var consumed = rows.filter(function (h) { return h.action === 'consumed'; }).length;
@@ -9396,7 +9406,7 @@
     isISODate: isISODate,
     addDays: addDays,
     addMonths: addMonths,
-    daysBetween: daysBetween, fixLog: fixLog,
+    daysBetween: daysBetween, fixLog: fixLog, fixCooked: fixCooked,
     weekday: weekday,
     formatDate: formatDate,
     formatShortDate: formatShortDate,

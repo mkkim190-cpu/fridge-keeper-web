@@ -1227,6 +1227,24 @@
       '<button class="btn btn-ghost btn-danger" data-action="log-del">기록 지우기</button><button class="btn btn-primary" data-action="log-save">저장</button>');
   }
 
+  function renderAteSheet() {
+    var s = ui.sheet, rec = allRecipes().filter(function (r) { return r.name === s.name; })[0];
+    return sheetFrame(C.dishEmoji(s.name) + ' ' + s.name, '<ul class="news-list ate-list">' + s.rows.map(function (r, i) {
+      return '<li class="' + (r.off ? 'is-off' : '') + '"><input class="input ate-date" type="date" data-i="' + i + '" aria-label="해 먹은 날" value="' + esc(r.at) + '" max="' + today + '"' + (r.off ? ' disabled' : '') + '>' +
+        '<button class="btn btn-sm' + (r.off ? '' : ' btn-danger') + '" data-action="ate-off" data-i="' + i + '">' + (r.off ? '되살리기' : '빼기') + '</button></li>';
+    }).join('') + '</ul>',
+      (rec ? '<button class="btn btn-ghost" data-action="voice-recipe" data-value="' + esc(rec.id) + '">만드는 법</button>' : '<button class="btn btn-ghost" data-action="close-sheet">취소</button>') +
+      '<button class="btn btn-primary" data-action="ate-save">저장</button>');
+  }
+
+  function saveAte() {
+    var s = ui.sheet, next = C.fixCooked(state.cooked, s.rows, today), gone = state.cooked.length - next.length;
+    var moved = next.some(function (c) { return state.cooked.indexOf(c) < 0; });
+    closeSheet(true);
+    if (!gone && !moved) { render(); return; }
+    commit(function () { state.cooked = next; }, { msg: '✏️ ' + s.name + (moved ? ' 기록을 고쳤어요.' : ' 기록 ' + gone + '개를 뺐어요.') });
+  }
+
   function saveLog(pick) {
     var s = ui.sheet, h = logEntry(s.id);
     if (!h) return closeSheet();
@@ -1368,7 +1386,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
-    { emoji: '✏️', title: '먹은·버린 기록 고치기', text: '기록 탭 아래 목록에서 잘못 적은 것을 누르세요', view: 'stats' },
+    { emoji: '✏️', title: '잘못 적은 기록 고치기', text: '기록 탭에서 먹은·버린 재료나 해 먹은 요리를 누르세요', view: 'stats' },
     { emoji: '🔌', title: '정전·반려동물도 물어보세요', text: '“정전됐어”, “강아지한테 포도 줘도 돼?”라고 말하면 조심할 점을 알려 줘요.', view: 'fridge' },
     { emoji: '📦', title: '묶음으로 산 개수도 그대로', text: '햇반 12개 묶음을 가져오면 12개로 들어가요. 밀키트는 요리 이름까지 남아요.', view: 'fridge' },
     { emoji: '🧹', title: '기한 지난 재료, 먹은 것과 버린 것을 나눠요', text: '‘한 번에 정리’를 누르면 재료마다 버렸는지 먹었는지 고를 수 있어요', view: 'fridge' },
@@ -3548,9 +3566,9 @@
     if (cookedRows.length) {
       var cookCount = {};
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });
-      html += '<div class="panel"><h3>' + monthWord + '에 해 먹은 요리</h3><div class="chips wrap">' +
+      html += '<div class="panel"><h3>' + monthWord + '에 해 먹은 요리' + infoTip('요리를 누르면 날짜를 고치거나, 잘못 적은 기록을 뺄 수 있어요.', '해 먹은 요리 안내') + '</h3><div class="chips wrap">' +
         Object.keys(cookCount).sort(function (a, b) { return cookCount[b] - cookCount[a]; }).map(function (n) {
-          return '<span class="chip static">' + C.dishEmoji(n) + ' ' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</span>';
+          return '<button type="button" class="chip" data-action="ate-open" data-value="' + esc(n) + '">' + C.dishEmoji(n) + ' ' + esc(n) + (cookCount[n] > 1 ? ' <span class="sub">' + cookCount[n] + '번</span>' : '') + '</button>';
         }).join('') + '</div></div>';
     }
 
@@ -7512,7 +7530,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'log' ? renderLogSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'log' ? renderLogSheet() : t === 'ate' ? renderAteSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7943,6 +7961,13 @@
       ui.sheet = { type: 'log', id: h.id, pick: h.action, at: h.at, returnFocus: el };
       renderSheet();
     },
+    'ate-open': function (el) {
+      var n = el.dataset.value;
+      ui.sheet = { type: 'ate', name: n, returnFocus: el, rows: state.cooked.filter(function (c) { return c.name === n && c.at.slice(0, 7) === ui.month; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).map(function (c) { return { id: c.id, at: c.at, off: false }; }) };
+      renderSheet();
+    },
+    'ate-off': function (el) { var row = ui.sheet.rows[Number(el.dataset.i)]; row.off = !row.off; renderSheet(); refocus('[data-action="ate-off"][data-i="' + el.dataset.i + '"]'); },
+    'ate-save': function () { saveAte(); },
     'log-pick': function (el) {
       ui.sheet.pick = el.dataset.value;
       [].forEach.call(el.parentNode.children, function (b) { b.setAttribute('aria-pressed', String(b === el)); });
@@ -8665,6 +8690,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.bind === 'sort') { ui.sort = t.value; try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {} render(); return; }
+    if (t.classList.contains('ate-date') && ui.sheet && ui.sheet.type === 'ate') { ui.sheet.rows[Number(t.dataset.i)].at = t.value; return; }
     if (t.id === 'log-date' && ui.sheet && ui.sheet.type === 'log') { ui.sheet.at = t.value; return; }
     if ((t.id === 'aw-from' || t.id === 'aw-to') && ui.sheet && ui.sheet.type === 'away') {
       ui.sheet[t.id === 'aw-from' ? 'from' : 'to'] = t.value;

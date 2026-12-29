@@ -2132,3 +2132,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .log-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; font-size: 17px; }
 .log-pick { display: flex; width: 100%; }
 .log-pick button { flex: 1; }
+/* 해 먹은 요리 기록 */
+.ate-list li { display: flex; align-items: center; gap: 10px; }
+.ate-list .ate-date { flex: 1; min-width: 0; }
+.ate-list .btn { flex: none; min-width: 74px; }
+.ate-list li.is-off .ate-date { opacity: 0.45; text-decoration: line-through; }
