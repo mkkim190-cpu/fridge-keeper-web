@@ -7028,7 +7028,7 @@
     else if ((m = /^(\S+?)(?:을|를|이|가|은|는)? (.+)$/.exec(t)) && (knownFood(m[1], ctx) || (m = /^(\S+) (.+)$/.exec(t)) && knownFood(m[1], ctx))) at = { food: m[1], amt: '', did: m[2] };
     if (!at) return null;
     var P = '(?:어|았어|었어|어요|다|음|네|네요|습니다)?$', is = function (re) { return new RegExp('^(?:다 |미리 |좀 )?(?:' + re + ')' + P).test(at.did); };
-    if (is('다졌|썰었|(?:껍질(?:을)? ?)깠|(?:껍질(?:을)? ?)벗겼|양념했|양념해 ?(?:뒀|놨|놓았)|재웠|재워 ?(?:뒀|놨|놓았)|씻었|손질했|절였|(?:썰어|다져|씻어|깎아|손질해|절여|삶아|데쳐) ?(?:뒀|놨|놓았)')) return [at.food + ' 손질했어'];
+    if (is('다졌|썰었|(?:껍질(?:을)? ?)깠|(?:껍질(?:을)? ?)벗겼|양념했|양념해 ?(?:뒀|놨|놓았)|재웠|재워 ?(?:뒀|놨|놓았)|씻었|손질했|절였|(?:썰어서|잘라서|다져서) ?(?:통|봉지|지퍼백|그릇)에 ?(?:담았|넣었|담아 ?(?:뒀|놨)|넣어 ?(?:뒀|놨))|(?:썰어|다져|씻어|깎아|손질해|절여|삶아|데쳐) ?(?:뒀|놨|놓았)')) return [at.food + ' 손질했어'];
     if (/^(?:집에 |그냥 |아직 )?굴러 ?다(?:녀|니네|닌다|녀요)$/.test(at.did)) return [at.food + '로 뭐 해 먹지'];
     if (is('맛봤|맛 봤|맛만 봤')) return [at.food + ' 손질했어'];
     // '우유 먹으려고 샀어'는 산 거예요
@@ -7055,9 +7055,60 @@
     return null;
   }
 
+  /**
+   * 산 다음에 한 일까지 이어 말한 것 → 남은 만큼만 넣어요. 첫 번째 양을 버리거나 먹은 양으로 듣지 않게요.
+   * '계란 한 판 샀는데 두 개 깨졌어' → '계란 28개 샀어'. 아니면 null
+   */
+  function boughtThen(t, ctx) {
+    var BUY = '(?:샀|사 ?왔|사 ?놨|받았|얻었|왔|주문했|시켰)(?:는데|고|지만)|사서|사 ?와서|받아서|얻어서';
+    var m = new RegExp('^((?:오늘|방금|아까|어제|그저께|마트에서|시장에서|쿠팡에서|엄마가|친구가) )?(\\S+(?: \\S+){1,3}?) (?:' + BUY + ') ?(?:그 ?중에? |벌써 |오는 길에 )?(하나|둘|셋|넷|반|(?:\\d+|한|두|세|네|다섯|여섯) ?(?:개|장|봉지|봉|팩|병|캔|모|g|그램|그람|마리|송이|알|쪽|조각|줄|컵)|\\d+)(?:은|는|이|가|을|를)? (.+)$').exec(t);
+    var p = m && shopParts(m[2].replace(/(?:을|를|이|가)$/, ''));
+    if (!p || !(p.qty > 0) || !p.unit || !knownFood(p.name, ctx)) return null;
+    var word = { '하나': 1, '둘': 2, '셋': 3, '넷': 4 }[m[3]], part = word ? { qty: word, unit: p.unit } : m[3] === '반' ? { qty: p.qty / 2, unit: p.unit } : shopParts(p.name + ' ' + m[3]);
+    var same = function (u) { return /^(?:그램|그람)$/.test(u) ? 'g' : u; };
+    if (!(part.qty > 0) || part.qty > p.qty || same(part.unit || p.unit) !== same(p.unit)) return null;
+    var how = m[4], rest = null, f = /^(.+?)(?:고|어서|아서) (?:나머지|남은 ?(?:거|것|건)|반)(?:은|는)? (.+)$/.exec(how);
+    if (f) { how = f[1] + '었어'; rest = f[2]; }
+    var FRZ = /^(?:다 )?(?:(?:썰어서|소분해서|나눠서|씻어서|손질해서) )?(?:얼렸|얼려 ?(?:놨|뒀)|냉동했|냉동실에 ?(?:넣었|뒀|넣어 ?(?:놨|뒀)))(?:어|어요|다|음)?$/;
+    var act = function (h) {
+      h = h.replace(/(?:어|아)?(?:요|네|네요)$/, function (x) { return /^(?:네|네요)$/.test(x) ? '어' : x.replace('요', ''); });
+      if (/(?:안|못|덜) |지 않/.test(h)) return '';
+      if (/(?:깨졌|깼|깨져|썩었|썩어|상했|상해|곰팡이|터졌|버렸|물렀)/.test(h)) return '버렸어';
+      if (/(?:줬|드렸|나눴)(?:어|다)?$/.test(h)) return '나눠 줬어';
+      if (/^(?:\S+ ){0,3}(?:먹|마시|마셨|썼|해치웠|먹어 ?치웠)(?:었)?(?:어|다)?$/.test(h) && /(?:먹|마시|마셨|썼|해치웠)/.test(h)) return '먹었어';
+      if (/^(?:다 )?(?:삶았|구웠|볶았|끓였|부쳤|튀겼|쪘|요리했)(?:어|다)?$/.test(h)) return '먹었어';
+      return FRZ.test(h) ? '얼렸어' : '';
+    };
+    var a = act(how), b = rest ? act(rest) : '', amt = function (q) { return p.name + ' ' + formatQty(q, p.unit); }, lead = m[1] || '', left = p.qty - part.qty;
+    // 남겨 두었거나 앞으로 먹을 것이면 산 것만 적어요
+    if (!a && !rest && /^(?:안|못|아직 안) ?(?:먹|마시|마셨|썼|뜯)\S*$|^(?:먹을|쓸|버릴|줄|얼릴) (?:거야|거예요|예정이야)$|^(?:내일|나중에|이따) .*(?:자|게|래|거야)$/.test(how)) return [lead + amt(p.qty) + ' 샀어'];
+    if (!a || (rest && b !== '얼렸어')) return null;
+    if (a === '얼렸어') return rest || !(left > 0) ? null : [lead + amt(left) + ' 샀어', lead + amt(part.qty) + ' 냉동실에 넣었어'];
+    // 전부터 있던 것 말고 산 것에서 빼고, 남은 만큼만 넣어요
+    if (rest) return left > 0 ? [lead + amt(left) + ' 냉동실에 넣었어'] : null;
+    return left > 0 ? [lead + amt(left) + ' 샀어'] : null;
+  }
+
   /** 혼잣말처럼 하는 일상 말 → 이미 알아듣는 말로. '입맛 없어'(장보기에 담지 않게), '두부 거의 상했어'(바로 버리지 않게). 아니면 null */
   function everydaySay(t, ctx) {
     var m, food = function (w) { return w && knownFood(w, ctx) ? w : ''; };
+    var CNT = '(?:하나|둘|셋|넷|(?:\\d+|한|두|세|네|다섯|여섯) ?(?:개|장|봉지|봉|팩|병|캔|모|마리|송이|알|쪽|조각|줄))';
+    // '감자 세 개 중에 하나 썩어서 버렸어'
+    if ((m = new RegExp('^(\\S+?) \\S+ ?(?:개|장|봉지|봉|팩|병|캔|모|마리|송이|알|쪽|조각|줄|판) ?(?:중에?|중에서) (' + CNT + ')(?:은|는|이|가|을|를)? (?:썩어서 |상해서 |곰팡이 ?(?:나서|펴서) |깨져서 )?(버렸|먹었|썼|깨졌|썩었|상했)(?:어|어요|다|음)$').exec(t)) && food(m[1]))
+      return [m[1] + ' ' + m[2].replace(/^하나$/, '1개').replace(/^둘$/, '2개').replace(/^셋$/, '3개').replace(/^넷$/, '4개') + (/먹|썼/.test(m[3]) ? ' 먹었어' : ' 버렸어')];
+    // '두부 유통기한 1월 5일로 바꾸고 하나 먹었어'
+    if ((m = new RegExp('^((\\S+?)(?:은|는|이|가)? (?:유통|소비)?기한(?:을|은)? .+?(?:로|으로)) ?(?:바꾸고|고치고|하고) (' + CNT + '|다|조금|반)(?:은|는)? (먹었|버렸|썼|마셨)(?:어|어요|다)$').exec(t)) && food(m[2])) return [m[1] + ' 바꿔 줘', m[2] + ' ' + m[3] + ' ' + m[4] + '어'];
+    // '우유 반 팩 남았는데 상한 것 같아'
+    if ((m = /^(\S+?)(?:이|가|은|는)? (?:.+ )?남았는데 (?:좀 |이제 )?(상한 것 ?같아|냄새 ?이상해|냄새 ?나|먹어도 ?돼)(?:요)?$/.exec(t)) && food(m[1])) return [m[1] + ' ' + (/먹어도/.test(m[2]) ? '먹어도 돼' : '상한 것 같아')];
+    // '김치찌개 끓였는데 반 남았어'는 요리한 이야기예요(남은 양은 기록 창에서 골라요)
+    if ((m = /^(.+ (?:끓였|만들었|볶았|부쳤|구웠|했))는데 (?:반(?: ?정도)?|조금|많이|좀) ?남았(?:어|어요|다|네)$/.exec(t)) && ctx.recipes) {
+      var made = splitVoice(m[1] + '어', ctx).map(function (x) { return x.intent ? x : parseVoiceCommand(x, ctx); });
+      if (made.length === 1 && made[0].intent === 'cook') return [m[1] + '어'];
+    }
+    if ((m = /^(\S+?)(?:을|를|은|는)? (?:씻어|썰어|삶아|데쳐|손질해|다듬어) ?(?:놨|뒀|놓았)(?:으니까|으니|는데) ?(?:오늘 |얼른 |빨리 )?(?:먹자|먹어야지|먹어야 ?(?:돼|해)|해 ?먹자|뭐 해 ?먹지)$/.exec(t)) && food(m[1])) return [m[1] + '로 뭐 해 먹지'];
+    if ((m = /^(\S+?)(?:을|를)? (?:사 ?오라고 했는데|사야 ?(?:됐|했)는데|산다는 게|사려고 했는데) ?(?:까먹었|깜빡했|잊어버렸|잊었|못 샀)(?:어|어요|다|네)$/.exec(t)) && food(m[1])) return [m[1] + ' 사야 돼'];
+    if ((m = /^(\S+?)(?:을|를)? 냉동실에서 (?:꺼내서|꺼내) 냉장실(?:로|에) ?(?:옮겼|넣었|뒀|넣어 ?(?:놨|뒀))(?:어|어요|다)$/.exec(t)) && food(m[1])) return [m[1] + ' 냉장실로 옮겼어'];
+    if ((m = /^(?:오늘 )?(?:아침|점심|저녁)(?:은|에|에는)? ((\S+?)에 (\S+?)(?:을|를)? (?:넣어|넣어서|풀어|풀어서|올려|올려서|넣고) 먹었(?:어|어요|다))$/.exec(t)) && food(m[2]) && food(m[3])) return [m[1]];
     if (/^(?:요즘 |오늘 )?(?:입맛|밥맛)(?:이|도)? ?(?:없어|없네|없다|없는데|떨어졌어)(?:요)?$/.test(t)) return ['매콤한 거 추천해 줘'];
     if (/^(?:오늘 |너무 )?(?:요리|밥|밥상|저녁|아침|점심)? ?(?:하기|차리기|해 ?먹기)?(?:도)? ?(?:너무 |다 )?귀찮(?:아|네|다|은데)(?:요)?$/.test(t) && /하기|차리기|먹기/.test(t) ||
       /^(?:시간(?:이|도)? ?없(?:어|는데|어서)|바쁜데|바빠서)(?:요)? ?(?:빨리|금방|간단히|얼른)?(?: ?(?:되는|할 수 있는|해 ?먹을|먹을) (?:거|것|요리|만한 거)|(?: 해 ?먹을)? 뭐 먹지)?$/.test(t)) return ['간단한 거 추천해 줘'];
@@ -7114,8 +7165,10 @@
     if (!ctx || !ctx.presets || t.length > 40 || /[?？]/.test(t)) return null;
     var known = function (w) { return knownFood(w, ctx); }, ago = pastLead(t, ctx), cooked = ctx.recipes && cookedWith((ago ? ago.rest : t).replace(/^(?:(?:오늘|방금|아까|저녁에?|점심에?|아침에?|집에서) )+/, ''), ctx);
     var did = doneSay(t, ctx);
+    var then = boughtThen(t, ctx);
+    if (then) return then.reduce(function (a, x) { return a.concat(splitVoice(x, ctx)); }, []);
     var day = everydaySay(t, ctx);
-    if (day) return day[0].intent ? day : splitVoice(day[0], ctx);
+    if (day) return day[0].intent ? day : day.reduce(function (a, x) { return a.concat(splitVoice(x, ctx)); }, []);
     if (did && did[0].intent) return did;
     if (did && did[0] !== t) return splitVoice(did[0], ctx);
     if (cooked) return [ago ? Object.assign(cooked, { at: ago.at }) : cooked];
