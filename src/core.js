@@ -7923,6 +7923,8 @@
    * 연도가 없으면 오늘 기준 가장 가까운 과거로 봅니다.
    */
   function parseDateIn(line, today) {
+    // '주문일자 2026.12.27 (주문번호 …)', '12월 29일 (화) 오후 7:12' → 번호와 시각은 떼고 봐요
+    line = line.replace(/[([]?\s*주문\s*번호.*$/, ' ').replace(/(?:오전|오후|AM|PM)?\s*\d{1,2}:\d{2}(?::\d{2})?\s*$/i, ' ').trim();
     var m = line.match(FULL_DATE);
     var y;
     var mo;
@@ -7957,11 +7959,17 @@
   // 주문 상태 줄: 아직 안 온 것 / 받은 것
   var IN_TRANSIT = /^(배송\s*중|배송\s*준비\s*중|상품\s*준비\s*중|결제\s*완료|주문\s*완료|주문\s*접수|출고\s*완료|발송\s*완료|배송\s*시작)$/;
   var ARRIVED = /^(배송\s*완료|구매\s*확정(\s*완료)?|수령\s*완료)$/;
+  // 취소·반품이 끝난 상품은 냉장고에 넣지 않아요('취소'·'반품' 한 낱말은 단추라서 안 봐요)
+  var CALLED_OFF = /^(?:(?:주문|결제|배송|구매|전체|부분)\s?)?(?:취소|반품|환불)\s?(?:완료|됨|되었습니다|처리\s?완료)(?:$|[\s·(,])/;
+  var COMING = /^(?:[^가-힣]*)?(?:내일|모레|글피)?\s*(?:\([월화수목금토일]\))?\s*(?:새벽|오전|오후)?\s*(?:까지\s*)?도착\s*(?:예정|보장)$/;
   var NOISE = /^(배송\s*완료|배송\s*중|배송\s*준비\s*중|결제\s*완료|구매\s*확정(\s*완료)?|주문\s*완료|주문\s*접수|상품\s*준비\s*중|출고\s*완료|장바구니(\s*담기)?|재구매|다시\s*구매|리뷰\s*(작성|쓰기)(하기)?|배송\s*조회|교환|반품|취소|교환\s*[,·/]?\s*반품(\s*신청)?|주문\s*상세(\s*보기)?|주문\s*상세보기|판매자.*|문의(하기)?|.*문의하기|더\s*보기|전체|주문\s*내역|주문\s*목록|로켓\s*(배송|프레시|와우)|무료\s*배송|스마일\s*배송|새벽\s*도착|도착\s*보장|오늘\s*도착|내일\s*도착|선물하기|공유하기|쿠폰.*|적립.*|할인.*|.*주문\s*번호.*|배송비.*|총\s*결제.*|결제\s*금액.*|상품\s*금액.*|최종\s*결제.*|받는\s*(분|사람).*|배송지.*|연락처.*|주소.*|결제\s*수단.*|카드.*결제.*|구매\s*내역|상품\s*명|상품\s*정보|주문\s*상품|배송\s*정보|홈|검색|마이(?!셰프).*|my.*)$/i;
   var PRICE_PAIR = /^(?:[가-힣]{0,4}\s*:?\s*)?[\d,]{3,10}\s*원\s*(?:→|->|>|\/|\s)\s*(?:[가-힣]{0,4}\s*:?\s*)?([\d,]{3,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var PRICE_ONLY = /^(?:판매가|결제|가격|금액)?\s*:?\s*([\d,]{1,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var COUNT_PRICE = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개\s*[/|·,]?\s*([\d,]{1,10})\s*원$/;
   var COUNT_ONLY = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개$|^수량\s*:?\s*(\d{1,3})/;
+  // 상품이 아닌 안내 줄: '쓱배송', '배달팁 0원', '주문금액 37,260원'
+  var SHOP_NOTE = /^(?:\S{1,8}\s)?(?:쓱\s?배송|새벽\s?배송|샛별\s?배송|당일\s?배송|배달\s?완료|픽업\s?완료)$|^(?:배달\s?팁|주문\s?금액|즉시\s?할인|총\s?(?:주문\s?)?금액|포장\s?비|봉투\s?값|최소\s?주문\s?금액)(?:\s|:|$)/;
+  var SELLER = /^[가-힣A-Za-z]{2,10}\s?(?:마을|농장|농원|과수원|상회|상점|스토어|마켓|유통|수산|축산|농산|청과|식품|푸드|푸드몰|팜)$/i;
   var OPTION = /^(?:옵션|선택|상품\s*옵션|옵션\s*정보)\s*[:：]?\s*(.+)$/;
 
   function toNumber(s) { return Number(String(s).replace(/[^\d.]/g, '')) || 0; }
@@ -8306,7 +8314,14 @@
   function parsePurchaseText(text, opts) {
     var today = opts.today;
     var lines = [];
-    String(text || '').split(/\r?\n|\t/).forEach(function (l) {
+    // 표에서 붙여 넣은 줄('콩나물[탭]2[탭]2,600')은 숫자 칸을 개수와 값으로 읽어요
+    text = String(text || '').split('\n').map(function (l) {
+      var c = l.split('\t').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (c.length < 2 || !/[가-힣]/.test(c[0]) || !c.slice(1).every(function (x) { return /^[\d,]+$/.test(x); })) return l;
+      var n = c.slice(1).map(toNumber), qty = n.filter(function (x) { return x > 0 && x < 100; })[0], won = n.filter(function (x) { return x >= 100; });
+      return [c[0], won.length ? Math.max.apply(null, won) + '원' : '', qty ? qty + '개' : ''].filter(Boolean).join('\n');
+    }).join('\n');
+    text.split(/\r?\n|\t/).forEach(function (l) {
       // 앱 "공유"로 받은 글에는 상품 링크와 "G마켓 - " 같은 머리말이 붙어 옵니다.
       l = l.replace(/(https?:\/\/|www\.)\S+/gi, ' ')
         .replace(/^\s*(쿠팡|G마켓|지마켓|옥션|11번가|토스쇼핑|토스)\s*[-:|]\s+/i, '')
@@ -8317,6 +8332,7 @@
     var date = null;
     var cur = null;
     var pending = false; // 아직 안 온 주문(배송 중·준비 중) 아래 상품들
+    var off = false, trail = null; // 취소한 주문 아래 상품들 / 상태가 상품보다 뒤에 적히는 가게인지
     lines.forEach(function (raw) {
       var line = raw.slice(0, 200);
       var m;
@@ -8327,11 +8343,19 @@
         else if (cur) cur.expiresAt = till[1];
         return;
       }
+      if (CALLED_OFF.test(line)) {
+        if (trail === null) trail = rows.length > 0;
+        if (trail) { if (cur) cur.cancelled = true; } else off = true;
+        pending = false; return;
+      }
       var d = parseDateIn(line, today);
-      if (d) { date = d; pending = false; return; }
+      if (d) { if (trail === null && /완료|도착/.test(line)) trail = rows.length > 0; date = d; pending = off = false; return; }
+      if (trail === null && (IN_TRANSIT.test(line) || ARRIVED.test(line))) trail = rows.length > 0;
+      if (IN_TRANSIT.test(line) || ARRIVED.test(line)) off = false;
+      if (COMING.test(line) && /내일|모레|글피/.test(line)) { pending = true; off = false; return; }
       if (IN_TRANSIT.test(line)) { pending = true; return; }
       if (ARRIVED.test(line)) { pending = false; return; }
-      if (NOISE.test(line)) return;
+      if (NOISE.test(line) || SHOP_NOTE.test(line)) return;
       if ((m = line.match(PRICE_PAIR))) {
         // 지운 정가 옆의 실제 결제가(뒤쪽 값)를 씁니다.
         if (cur) { cur.price = toNumber(m[1]); if (m[2]) cur.count = +m[2]; }
@@ -8352,12 +8376,17 @@
       if ((m = line.match(OPTION))) { if (cur) addOption(cur, m[1]); return; }
       // 한 글자 줄은 버리되 '쌀'·'배'·'무'·'김'·'귤'처럼 재료 이름이면 살려요.
       if (!/[가-힣a-z]/i.test(line) || line.length < 2 && !(opts.presets && opts.presets.some(function (p) { return p.name === line; }))) return;
+      // 값까지 읽은 상품 아래의 '사과마을'·'제주농장'은 판 가게 이름이에요
+      if (cur && cur.price !== null && SELLER.test(line)) return;
       if (matchProduct(line, opts.presets, opts.nonFood) || looksLikeProduct(line)) {
         cur = { title: line, count: 0, price: null, date: date };
         if (pending) cur.pending = true;
+        if (off) cur.cancelled = true;
         rows.push(cur);
       }
     });
+    // 날짜가 상품보다 뒤에 한 번만 나오면(주문 상세 화면) 그날 산 것이에요
+    if (date && rows.length && rows.every(function (r) { return !r.date; })) rows.forEach(function (r) { r.date = date; });
     return { rows: rows, source: detectSource(text) };
   }
 
@@ -8819,6 +8848,7 @@
         if (!(Number(row.price) > 0)) row = Object.assign({}, row, { price: Number(paid[2].replace(/,/g, '')) });
       }
       var kit = kitName(title), kitBase = kit && opts.presets.filter(function (p) { return p.name === '밀키트'; })[0];
+      if (row.cancelled) { skipped += 1; return; }
       if (row.food === false || (!kitBase && (isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)))) { skipped += 1; return; }
       // 밀키트는 속재료(오징어·파스타면)의 긴 기한이 아니라 밀키트 기한으로, 이름은 무슨 요리인지 알게
       var brand = kitBase ? Object.assign({}, kitBase, { brand: kit }) : brandFood(title, opts.presets);

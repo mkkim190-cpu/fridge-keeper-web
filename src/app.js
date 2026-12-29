@@ -1420,6 +1420,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧾', title: '취소한 상품은 냉장고에 안 넣어요', text: '주문내역을 붙여 넣으면 취소·반품한 상품은 빼고, 산 날짜와 값을 더 정확히 읽어요.', view: 'fridge' },
     { emoji: '✍️', title: '적던 글이 지워지지 않아요', text: '식구가 냉장고를 바꿔도 쓰고 있던 글과 커서가 그대로 있어요', view: 'fridge' },
     { emoji: '🗣️', title: '둘러말해도 알아들어요', text: '"내일 손님 와서 갈비찜 할 거야", "계란이 너무 많아", "뭐 사지"라고 편하게 말해 보세요', action: 'voice-open' },
     { emoji: '✏️', title: '잘못 적은 기록 고치기', text: '기록 탭에서 먹은·버린 재료나 해 먹은 요리를 누르세요', view: 'stats' },
@@ -4412,7 +4413,7 @@
           return '<li><span>' + esc(t) + '</span><button class="btn btn-sm" data-action="cand-add" data-index="' + i + '">넣기</button></li>';
         }).join('') + '</ul></details>';
     }
-    if (r.skipped) html += '<p class="hint row-tip">' + r.skipped + '개는 뺐어요' + infoTip('생활용품 등 식재료가 아닌 상품은 냉장고에 넣지 않아요.') + '</p>';
+    if (r.skipped) html += '<p class="hint row-tip">' + r.skipped + '개는 뺐어요' + infoTip('생활용품처럼 식재료가 아닌 것과, 취소하거나 반품한 상품은 넣지 않아요.') + '</p>';
     if (state.sample) {
       html += '<label class="inline-check"><input type="checkbox" id="import-clear-sample"' + (s.clearSample ? ' checked' : '') + '> 예시 재료는 비우고 넣기</label>';
     }
@@ -4435,7 +4436,7 @@
     res.source = source;
     if (!res.items.length && !res.unmatched.length) {
       s.step = 'input';
-      s.error = res.skipped ? '식재료가 아닌 상품만 있었어요.' : (s.fromReceipt ? '영수증에서 상품을 찾지 못했어요. 밝은 곳에서 영수증을 평평하게 펴고, 상품 줄이 잘 보이게 다시 찍어 주세요.' : '상품을 찾지 못했어요. 주문목록 화면 전체를 복사했는지 확인해 주세요.');
+      s.error = res.skipped ? '냉장고에 넣을 상품이 없었어요. 식재료가 아니거나 취소한 상품뿐이에요.' : (s.fromReceipt ? '영수증에서 상품을 찾지 못했어요. 밝은 곳에서 영수증을 평평하게 펴고, 상품 줄이 잘 보이게 다시 찍어 주세요.' : '상품을 찾지 못했어요. 주문목록 화면 전체를 복사했는지 확인해 주세요.');
       renderSheet();
       return;
     }
