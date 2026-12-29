@@ -6144,7 +6144,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(trash-how|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -7644,6 +7644,15 @@
     return (day ? day + ' ' : '') + f.join('랑 ') + (q ? ' ' + q : '') + ' ' + hit[0];
   }
 
+  /** 버리는 법을 묻는 말('계란 껍질 어떻게 버려'). 버렸다는 말이 아니라 재료를 지우면 안 돼요. */
+  function trashSay(text) {
+    var t = String(text || '').trim().replace(/[.!?~\s]+$/, ''), W = '((?:\\S+ ){0,2}\\S+?)(?:은|는|을|를)?';
+    var m = new RegExp('^' + W + ' (?:어떻게|어디에?(?:다가?)?|뭘로|뭐로|무슨 ?통에) ?(?:버려|버리지|버리나|버리니|버리죠|버리면 ?(?:돼|되지|되나)|버려야 ?(?:해|돼|하지|되지|하나|되나|할까))(?:요)?$').exec(t) ||
+      new RegExp('^' + W + ' (?:버리는 ?(?:법|방법|곳)|분리 ?수거|분리 ?배출)(?: ?(?:방법|법))?(?: ?(?:좀 )?(?:알려 ?(?:줘|주세요)|뭐야|어떻게 ?해))?$').exec(t) ||
+      new RegExp('^' + W + ' (?:음식물|일반|재활용) ?(?:쓰레기|통)?(?:이야|야|인가|일까|이지|에 ?버려|로 ?버려)(?:요)?$').exec(t);
+    return m && !/^(?:전부|모두|다)$/.test(m[1]) ? { intent: 'trash-how', names: [], what: m[1], text: text } : null;
+  }
+
   function roundSay(text, ctx) {
     text = buyPlain(text, ctx);
     // '냉장고에서 우유 가져왔어'는 새로 생긴 게 아니라 꺼낸 거예요
@@ -7804,8 +7813,36 @@
     splitDepth += 1;
     try { return splitVoiceIn(text, ctx); } finally { splitDepth -= 1; }
   }
+  /**
+   * 냉장고에 적힌 이름과 다르게 부른 재료를 적힌 이름으로 바꿔 들어요: 계란이 있을 때 '달걀 지워 줘' → '계란 지워 줘'.
+   * 말한 이름이 그대로 있으면(또는 그 이름의 요리면) 바꾸지 않고, 새로 산 말과 요리 묻는 말은 들은 그대로 둬요.
+   */
+  function sameSay(text, ctx) {
+    var items = ctx && ctx.items || [];
+    if (!ctx || !ctx.same || !items.length || !text || /샀|사 ?왔|사 ?옴|사다 ?(?:놨|뒀|줬)|구매|주문|배송|시켰|받았|선물|얻었|얻어|[0-9천만] ?원|싫어|못 ?먹|안 ?먹|알레르기|알러지|레시피|만드는|끓이는|넣은|들어간|이름/.test(text)) return text;
+    var has = function (n) { return items.some(function (it) { return normalize(it.name) === normalize(n); }); };
+    ctx.same.forEach(function (row) {
+      var g = row.split(','), mine = g.filter(has);
+      if (mine.length !== 1) return;
+      g.forEach(function (n) {
+        // 한 글자 이름은 다른 말에 섞이기 쉬워서('물 마셨어', '파 볶음') 말 맨 앞이나 '랑' 뒤에서만 봐요
+        if (n === mine[0] || dishNamed(n, ctx) || n.length > 1 && items.some(function (it) { return normalize(it.name).indexOf(normalize(n)) >= 0 && normalize(it.name) !== normalize(mine[0]); })) return;
+        text = text.replace(new RegExp('(^|\\s)' + n + '(을|를|이|가|은|는|도|만|랑|이랑|하고|과|와|로|으로|의)?(?=\\s|$|[?!.,~])', 'g'), function (all, sp, jo, at, whole) {
+          var before = whole.slice(0, at).trim().split(/\s+/).pop(), after = whole.slice(at + all.length).trim().split(/[\s?!.,~]+/)[0];
+          if (n.length < 2 && before && !/(?:랑|하고|과|와|,)$/.test(before)) return all;
+          if (before && knownFood(before, ctx) || !jo && after && (knownFood(after, ctx) || knownFood(n + after, ctx) || knownFood(after.replace(/(?:을|를|이|가|은|는|도|만|랑|이랑|하고)$/, ''), ctx)) || /^(?:데|곳|요리|전|국|찌개|볶음|무침|조림|말이|찜|탕|가루)$/.test(after)) return all;
+          var w = mine[0];
+          return sp + w + (!jo ? '' : /^(?:을|를)$/.test(jo) ? josa(w, '을', '를') : /^(?:이|가)$/.test(jo) ? josa(w, '이', '가') : /^(?:은|는)$/.test(jo) ? josa(w, '은', '는') : /^(?:랑|이랑)$/.test(jo) ? josa(w, '이랑', '랑') : /^(?:과|와)$/.test(jo) ? josa(w, '과', '와') : /^(?:로|으로)$/.test(jo) ? josa(w, '으로', '로') : jo);
+        });
+      });
+    });
+    return text;
+  }
   function splitVoiceIn(text, ctx) {
     if (typeof text === 'string') {
+      text = sameSay(text, ctx);
+      var bin = trashSay(text);
+      if (bin) return [bin];
       text = usePlain(text, ctx);
       // '맛없어서 우유 안 먹어'의 '맛'은 떨어진 재료가 아니에요
       text = text.replace(/(^|\s)맛(?:이)? ?없어서 (?=\S)/, '$1');

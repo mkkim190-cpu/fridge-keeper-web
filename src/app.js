@@ -1424,6 +1424,8 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🗑️', title: '버리는 법도 물어보세요', text: '“계란 껍질 어떻게 버려”라고 물으면 어디에 버리는지 알려 드려요', action: 'voice-open' },
+    { emoji: '🥚', title: '다른 이름으로 불러도 알아들어요', text: '계란으로 적혀 있어도 “달걀 다 먹었어”, 대파도 “파 얼마나 있어”라고 말해 보세요', action: 'voice-open' },
     { emoji: '🧊', title: '있던 재료는 옮기기로 적어요', text: '“우유 냉동실에 넣었어”라고 하면 하나 더 넣지 않고 얼린 것으로 적어요. 새로 샀으면 버튼만 누르세요', action: 'voice-open' },
     { emoji: '🏷️', title: '잘못 들어간 이름을 찾아 드려요', text: '“급하게 우유”처럼 꾸밈말까지 이름이 된 재료가 있으면 냉장고 탭에 이름 정리 버튼이 떠요', view: 'fridge' },
     { emoji: '💬', title: '까닭까지 말해도 알아들어요', text: '“맛없어서 우유 버렸지 뭐야”, “까먹지 말고 딸기 사야 해”처럼 평소 말투로 말해 보세요', action: 'voice-open' },
@@ -4719,6 +4721,7 @@
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
       shopOrder: shownShopNames(),
       dishes: D.DISH_PARTS,
+      same: D.SAME_NAMES,
       learned: voiceData().learned,
       avoid: state.settings.avoid,
       today: today,
@@ -6009,6 +6012,12 @@
         var whN = names[0], wh = D.prepTip(whN);
         if (!wh) { voiceSay('answer', esc(whN) + ' 손질법은 아직 몰라요.', { next: [whN + ' 보관법'] }); return true; }
         voiceSay('answer', '<p class="voice-head">🔪 ' + esc(whN) + ' 손질' + infoTip('집에서 흔히 하는 방법이에요. 포장에 손질법이나 "바로 조리"라고 적혀 있으면 그대로 따라 주세요.', '손질법 안내') + '</p><p>' + esc(wh) + '</p>', { say: whN + ' 손질법이에요. ' + wh, next: [whN + ' 보관법'] });
+        return true;
+      }
+      case 'trash-how': {
+        var trW = String(cmd.what || ''), trF = trW.replace(/^(?:상한|썩은|남은|오래된) /, ''), tr = D.trashAnswer(trW, !!(C.findPreset(trF, D.PRESETS) || itemsByName(trF)[0]));
+        var trSay = tr ? tr.say : '버리는 법은 아직 몰라요. 구청 누리집에서 확인해 보세요.';
+        voiceSay('answer', '<p class="voice-head">' + (tr ? tr.icon : '📍') + ' ' + esc(trW) + C.josa(trW, '은', '는') + ' ' + esc(trSay) + infoTip('서울시와 정책브리핑 안내를 바탕으로 했어요. 동네마다 조금씩 다를 수 있어요.', '버리는 법 안내') + '</p>', { say: trW + C.josa(trW, '은', '는') + ' ' + trSay, next: [] });
         return true;
       }
       case 'keep-how': {
