@@ -3354,7 +3354,7 @@
     var cur = servings();
     return '<div class="servings row-tip" role="group" aria-label="인분">' + [1, 2, 3, 4].map(function (n) {
       return '<button type="button" class="chip" data-action="servings" data-value="' + n + '" aria-pressed="' + (n === cur) + '">' + n + '인분</button>';
-    }).join('') + infoTip('기본 레시피는 2인분이에요. 고르면 만드는 법의 양(컵·큰술·개·g)을 맞춰 바꿔 보여 줘요.', '인분 안내') + '</div>';
+    }).join('') + infoTip('기본 레시피는 2인분이에요. 고르면 만드는 법의 양(컵·큰술·개·g)을 맞춰 바꿔 보여 줘요. 이름 아래 🛒 금액은 없는 재료를 한 봉씩 살 때의 어림값이고, 쌀은 밥 한 끼 값만 셈해요.', '인분 안내') + '</div>';
   }
 
   function renderBadges() {
