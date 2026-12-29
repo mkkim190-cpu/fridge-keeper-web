@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🤔', title: '되물으면 기록을 찾아 줘요', text: '"우유 먹었다고 했지", "두부 버렸다고 했나"처럼 물으면 적어 둔 기록을 알려 줘요', action: 'voice-open' },
     { emoji: '🎙️', title: '가계부를 말로 고쳐요', text: '지출을 적은 뒤 "아니 3만원이야", "어제 쓴 거야"라고 말해 보세요', view: 'stats' },
     { emoji: '✏️', title: '가계부를 고칠 수 있어요', text: '지출 이름을 누르면 이름·금액·날짜를 고쳐요', view: 'stats' },
     { emoji: '🛒', title: '장 본 돈을 더 편하게 말해요', text: '"장 5만원 봤어", "지난주에 장 5만원 봤어"처럼 말하면 가계부에 적어요', view: 'stats' },
@@ -5721,6 +5722,15 @@
         if (/^(sum|total)$/.test(cmd.q)) {
           var rSum = ledger.reduce(function (a, p) { return a + (p.price > 0 ? p.price : 0); }, 0), rN = ledger.filter(function (p) { return p.price > 0; }).length;
           rMsg = cmd.q === 'total' ? (rSum ? rl + '식비로 ' + won(rSum) + ' 썼어요.' : rl + '적힌 식비가 없어요.') : rSum ? rl + cmd.name + '에 ' + won(rSum) + ' 썼어요. ' + rN + '번 샀어요.' : rl + cmd.name + ' 값을 적은 기록이 없어요.';
+        } else if (cmd.q === 'did') {
+          // '우유 먹었다고 했지': 기록을 찾아 보여 주고, 없으면 지금 있는 것과 함께 물어요. 여기서는 아무것도 적지 않아요.
+          var dRow = cmd.kind === 'cook' ? null : itemsByName(cmd.name)[0], dAgo = recs.length ? C.daysBetween(recs[0].at, today) : 0;
+          var dDid = { buy: '샀다고', cook: '해 먹었다고', waste: '버렸다고', eat: '다 먹었다고' }[cmd.kind];
+          rMsg = recs.length ? '네, ' + rNm + formatDate(recs[0].at).replace(/\s*\(.\)$/, '') + (dAgo === 0 ? '(오늘)' : '(' + dAgo + '일 전)') + '에 ' + dDid + ' 적혀 있어요.' : rNm + dDid + ' 적은 기록이 없어요.';
+          if (dRow) rMsg += ' 지금 ' + D.locationLabel(dRow.location) + '에 ' + C.formatQty(dRow.qty, dRow.unit) + ' 있어요.';
+          var dBtn = !recs.length && (dRow || cmd.kind === 'buy' || cmd.kind === 'cook') ? [['voice-try', '지금 적기', cmd.name + { buy: ' 샀어', cook: ' 해 먹었어', waste: ' 버렸어', eat: ' 먹었어' }[cmd.kind]]] : [];
+          voiceSay('answer', { buy: '🛒 ', cook: '🍳 ', waste: '🗑️ ', eat: '😋 ' }[cmd.kind] + esc(rMsg) + rTip, { buttons: dBtn.concat([['voice-nav', '기록 보기', 'stats']]), say: rMsg, next: [] });
+          return true;
         } else if (!recs.length) rMsg = rNm + rl + rOf + ' 기록이 없어요.';
         else if (cmd.q === 'top') {
           var rTop = countNames(recs), rTxt = nameList(rTop, 5);

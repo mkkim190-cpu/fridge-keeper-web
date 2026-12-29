@@ -2804,6 +2804,9 @@
     if (kit) return kit;
     var sf = typeof text === 'string' ? spendFix(text, ctx) : null;
     if (sf) return sf;
+    var td = typeof text === 'string' ? toldSay(text, ctx) : null;
+    if (td && td.intent) return td;
+    if (td) { var tdr = parseVoiceCommand(td, ctx); if (tdr) tdr.text = text; return tdr; }
     var mk = marketSay(text);
     if (typeof text === 'string' && mk !== text) { var mkr = parseVoiceCommand(mk, ctx); if (mkr) mkr.text = text; return mkr; }
     var sw = ctx && spendWhen(text, ctx.today), swr = sw && parseVoiceCommand(sw.text, ctx);
@@ -3766,6 +3769,37 @@
       return true;
     });
     return ok ? { intent: intent, names: names, text: String(text).trim() } : text;
+  }
+
+  /**
+   * 되묻는 말은 기록하지 않고 답해요: '우유 먹었다고 했지'·'두부 버렸다고 적혀 있어'.
+   * 하려다 만 말도 바로잡아요: '우유 먹으려다 말았어'·'먹지 않았어' → '안 먹었어'.
+   * 명령 하나, 바꾼 말, 아니면 null
+   */
+  function toldSay(text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var t = text.replace(/\s+/g, ' ').trim().replace(/[?？.!~]+$/, ''), m;
+    if (t.length > 50) return null;
+    var who = /(?:^| )(?:엄마|아빠|언니|누나|오빠|형|동생|남편|아내|와이프|할머니|할아버지|아들|딸|친구|애들?|아이들?)(?:가|이|는|은|도)? /;
+    if ((m = /^(.+?)(?:다|라)고 (?:내가 )?(?:이미 |벌써 |아까 )?(?:말 ?|얘기 ?|이야기 ?)?(?:했(?:어|었)?|적었|적어 ?(?:놨|뒀|놓았|두었)|적혀 ?있|기록 ?(?:했|돼 ?있|되어 ?있))(?:어|지|나|니|던가|었나|었지|는데)?(?:요)?$/.exec(t))) {
+      if (who.test(t)) return null;  // '엄마가 먹었다고 했어'는 전해 들은 일이에요
+      var b = m[1].replace(/^(?:내가|제가|우리가?|나) /, ''), v;
+      if ((v = /^(.+?)(?:을|를|은|는|도)? (?:사야 ?(?:된|한)|사야겠|사기로 했)$/.exec(b)) && foodList(v[1], ctx)) return v[1] + ' 장보기에 있어?';
+      if ((v = /^(.+?)(?:을|를|은|는|이|가)? (?:있|없)$/.exec(b)) && foodList(v[1], ctx)) return v[1] + ' 있어';
+      if ((v = /^(.+?)(?:을|를|은|는)? (?:아까 |오늘 |어제 |그제 |이미 |벌써 )?(?:다 |전부 |조금 |좀 |반만 |[0-9]+ ?\S{1,2} |(?:한|두|세|네|반) ?(?:개|팩|병|봉|봉지|통|모|컵|잔|캔|줄|장|알|판|쪽|조각|마리|단|송이|그릇) )?(해 ?먹었|만들었|끓였|먹었|마셨|버렸|샀|사 ?왔|얼렸|녹였|해동했|뜯었|땄|열었|넣었|옮겼|상했)$/.exec(b))) {
+        var l = foodList(v[1], ctx), k = /^(?:먹|마)/.test(v[2]) ? 'eat' : /^버/.test(v[2]) ? 'waste' : /^(?:샀|사)/.test(v[2]) ? 'buy' : null;
+        var d = (/^(?:해|만|끓)/.test(v[2]) || (k === 'eat' && !(l && l.length))) && ctx.dishes ? dishFind(v[1], ctx) : null;
+        if (d) return { intent: 'record-ask', kind: 'cook', q: 'did', name: d.name, names: [d.name], span: null, text: text };
+        if (l && l.length === 1 && k) return { intent: 'record-ask', kind: k, q: 'did', name: l[0], names: [l[0]], span: null, text: text };
+        if (l && l.length) return { intent: 'search', names: l, text: text };
+      }
+      return null;
+    }
+    if ((m = /^(.+?) (먹|마시|버리|얼리|사)(?:으)?려다(?:가)? (?:말았|안 ?(?:먹|마시|버리|얼리|사)\S*|그만뒀|관뒀)(?:어|어요|지)?(?:요)?$/.exec(t)) || (m = /^(.+?) (먹)을 ?뻔 ?했(?:어|어요|네|지)$/.exec(t)) || (m = /^(.+?) (먹|마시|버리|얼리|사)지 ?않았(?:어|어요|지)$/.exec(t)))
+      return m[1] + ' 안 ' + { 먹: '먹었어', 마시: '마셨어', 버리: '버렸어', 얼리: '얼렸어', 사: '샀어' }[m[2]];
+    if ((m = /^(.+?) (버리|먹으|얼리)면 (?:절대 )?안 ?(?:돼|되|된다|됩니다)(?:요)?$/.exec(t))) return m[1] + ' ' + m[2].replace('먹으', '먹') + '지 마';
+    if ((m = /^(.+?)(?:을|를|은|는)? 샀(?:었)?(?:지|죠)(?:요)?$/.exec(t)) && foodList(m[1], ctx)) return m[1] + ' 샀나';
+    return null;
   }
 
   /**
