@@ -7470,6 +7470,8 @@
     var pf = (m = new RegExp('^' + PET + ' (\\S+) ' + MAY + '$').exec(t)) ? [m[1], m[2]] : (m = new RegExp('^(\\S+) ' + PET + ' ' + MAY + '$').exec(t)) ? [m[2], m[1]] : null;
     if (pf) return { intent: 'kitchen-ask', names: [food(pf[1]) || pf[1].replace(/(?:은|는|을|를|도)$/, '')], kind: 'pet', text: text };
     if ((m = new RegExp('^(?:우리 )?(?:아기|애기|아이|애|돌 ?전 ?아기|임산부)(?:한테|에게) (\\S+) ' + MAY + '$').exec(t)) && food(m[1])) return { intent: 'kitchen-ask', names: [food(m[1])], kind: 'who', text: text };
+    // 얼려 둔 것이 저절로 녹았을 때: 다시 얼려도 되는지 알려 줘요
+    if ((m = /^(\S+) (?:다 |좀 |살짝 |조금 |벌써 )*녹(?:아 ?버렸|았)(?:어|어요|네|네요|는데|음|다)?(?: (?:어떡해|어떡하지|어떻게 ?해|괜찮아|어쩌지|다시 ?얼려도 ?돼)(?:요)?)?$/.exec(t)) && food(m[1])) return { intent: 'kitchen-ask', names: [food(m[1])], kind: 'refreeze', text: text };
     if ((m = /^(?:냉장고에(?:서)? )?(\S+) (?:다 |좀 |꽁꽁 |살짝 |또 |조금 )*얼(?:어 ?버렸|어 ?있|었)(?:어|어요|네|네요|는데|음|다)?(?: (?:어떡해|어떡하지|어떻게 ?해|괜찮아|먹어도 ?돼|어쩌지)(?:요)?)?$/.exec(t)) && food(m[1])) {
       var f = food(m[1]), it = (ctx.items || []).filter(function (x) { return normalize(x.name) === normalize(f); })[0];
       if (!it || it.location !== 'freezer') return { intent: 'kitchen-ask', names: [f], kind: 'froze', text: text };
@@ -7484,15 +7486,22 @@
     return m && !/합쳐|합해|모두|전부|총/.test(text) ? (m[1] || '') + m[2].trim() + '에 샀어' : text;
   }
 
+  // '사 버렸어'·'뜯어 버렸어'의 '버렸어'는 버린 게 아니라 '그렇게 해 버렸다'는 말이에요.
+  // '쏟아·엎어·흘려·깨져·상해 버렸어'는 정말 못 먹게 된 것이라 넣지 않아요.
+  var AUX_VERB = new RegExp('(^|\\s)((?:나눠 |빌려 |사 )?(?:사|사와|와|시켜|주문해|넣어|만들어|깜빡해|깜박해|까먹어|잊어|썰어|잘라|다져|갈아|뜯어|따|까|열어|섞어|데워|굳어|굳어져|딱딱해져|불어|불려|식어|남겨|숨겨|꺼내|옮겨|얼려|녹여|녹아|말라|쉬어|시어|익어|익혀|' +
+    '떨어져|시들어|시들해져|물러|물러져|눅눅해져|퍼져|볶아|구워|끓여|삶아|데쳐|쪄|부쳐|튀겨|무쳐|씻어|절여|재워|담가|줘|팔아|먹어|마셔|해치워|써|비워)) ?버렸(?=어|다|네|는데|지|습니다|음|고|거든|더라|던)', 'g');
+  function endedUp(text) {
+    return String(text).replace(/(^|\s)(?:다 )?떨어져 ?버렸/g, '$1다 떨어졌').replace(/(^|\s)물러 ?버렸/g, '$1물러졌').replace(AUX_VERB, function (m0, b, v) {
+      // 마지막 글자에 ㅆ 받침을 붙이면 지난 일이 돼요: 사 → 샀, 뜯어 → 뜯었, 해 → 했
+      return b + v.slice(0, -1) + String.fromCharCode(v.charCodeAt(v.length - 1) + 20);
+    }).replace(/(\S) (?:버렸|먹었|지웠|뺐)다고 (?:했는데|적었는데|했지만|했는데도) (?:아직 |사실 |보니까? )*(?:있어|있네|있었어|남아 ?있어|남았어)(요)?/, '$1 아직 있어');
+  }
+
   function splitVoice(text, ctx) {
     if (typeof text === 'string') {
       var care = careSay(text, ctx);
       if (care) return [care];
-      text = eachPaid(text).replace(/얼려 ?버렸(어|어요|다|네)([.!~\s]*)$/, '얼렸$1$2');
-      // '식빵 말라 버렸어'의 '버렸어'는 버린 게 아니라 '그렇게 됐다'는 말이에요
-      text = text.replace(/(\S) (녹아|말라|쉬어|시어|익어|떨어져|시들어|물러져|물러) ?버렸(?:어|어요|다|네)([.!~\s]*)$/, function (m0, b, w, e) {
-        return b + ' ' + { '녹아': '녹았어', '말라': '말랐어', '쉬어': '쉬었어', '시어': '시었어', '익어': '익었어', '떨어져': '다 떨어졌어', '시들어': '시들었어', '물러져': '물러졌어', '물러': '물러졌어' }[w] + e;
-      });
+      text = endedUp(eachPaid(text));
     }
     text = kindWords(plainWords(realPart(tidySay(dateFirst(yearWord(text, ctx), ctx))), ctx), ctx);
     // '두부 사는 걸 깜빡하고 우유 샀어': 두부는 장보기로, 우유는 산 것으로
