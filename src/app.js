@@ -1420,6 +1420,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍙', title: '집밥 요리 20가지가 늘었어요', text: '김밥, 김치전, 찜닭, 계란장, 감바스 만드는 법을 볼 수 있어요', view: 'recipes' },
     { emoji: '🔧', title: '틀린 건 말로 고쳐요', text: '"우유 날짜 틀렸어", "우유 실제로는 하나야"라고 말하면 바로 고칠 수 있어요', action: 'voice-open' },
     { emoji: '🧾', title: '취소한 상품은 냉장고에 안 넣어요', text: '주문내역을 붙여 넣으면 취소·반품한 상품은 빼고, 산 날짜와 값을 더 정확히 읽어요.', view: 'fridge' },
     { emoji: '✍️', title: '적던 글이 지워지지 않아요', text: '식구가 냉장고를 바꿔도 쓰고 있던 글과 커서가 그대로 있어요', view: 'fridge' },
