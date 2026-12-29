@@ -7006,7 +7006,17 @@
     if (is('다졌|썰었|(?:껍질(?:을)? ?)깠|(?:껍질(?:을)? ?)벗겼|양념했|양념해 ?(?:뒀|놨|놓았)|재웠|재워 ?(?:뒀|놨|놓았)|씻었|손질했|절였|(?:썰어|다져|씻어|깎아|손질해|절여|삶아|데쳐) ?(?:뒀|놨|놓았)')) return [at.food + ' 손질했어'];
     if (/^(?:집에 |그냥 |아직 )?굴러 ?다(?:녀|니네|닌다|녀요)$/.test(at.did)) return [at.food + '로 뭐 해 먹지'];
     if (is('맛봤|맛 봤|맛만 봤')) return [at.food + ' 손질했어'];
+    // '우유 먹으려고 샀어'는 산 거예요
+    var why = /^(?:\S+ )?\S*(?:먹|쓰|끓이|굽|구우|볶|만들|하)(?:으)?려고 ?(샀|사 ?왔)(?:어|어요|다|음|습니다)?$/.exec(at.did);
+    if (why) return [at.food + at.amt + ' 샀어'];
     if (!at.amt) return null;
+    // 마음·버릇·질문은 넣은 것도 뺀 것도 아니에요. 양을 떼면 이미 알아듣는 말이에요
+    if (/^(?:이따가? ?|나중에 ?|지금 ?)?(?:(?:먹을|마실|쓸|구워 ?먹을|삶아 ?먹을)게|먹어|마셔|써|삶아|끓여|구워|볶아)(?:요)?$/.test(at.did)) return [{ intent: 'confirm', cmd: Object.assign(parseVoiceCommand(at.food + at.amt + ' 먹었어', ctx), { text: at.food + at.amt + ' 먹었어' }), text: t }];
+    var V = '(?:먹|쓰|써|버리|버려|끓이|끓여|삶|삶아|굽|구워|볶|볶아|마시|마셔)';
+    if (new RegExp('^(?:(?:\\S+(?:가|이|는|은)|잘|안|못|더|덜|다|좀|자주|맨날|매일|꼭|얼른|빨리|좋아해서|구워|삶아|끓여|볶아) )*' + V + '(?:' +
+      '야지|야겠(?:다|어)|야 ?(?:하는데|되는데|돼|해|하나|할까)|어야 ?(?:하는데|되는데|돼|해|하나|할까)|어야지|어야겠(?:다|어)|자|지 ?말자|지 ?말(?:래|라고 했어|라고 해)|진? ?않았어|는 ?중(?:이야)?|나|기 ?(?:싫어|싫다|귀찮아|아까워|아깝다)|기 전에 .+|' +
+      '을 ?(?:예정이야|예정|사람)|려고(?: 했어)?|으려고(?: 했어)?|는 ?(?:법|방법)|은 ?지 .+|은 ?적 .+|고 (?:남겼어|체했어)|어도 .+|겠어|어|방 봤어)(?:요)?$').test(at.did) ||
+      /^(?:\S+(?:가|이) 남겼어|드실래|드세요|드시겠어요|없어졌으면 .+|덜 먹었어)(?:요)?$/.test(at.did)) return [at.food + ' ' + at.did];
     if (is('태웠|태워 ?먹었|태워 ?버렸')) return [at.food + at.amt + ' 버렸어'];
     // 집에 없는 재료면 새로 넣지 않고, 없다고 답하는 쪽으로 보내요
     var has = (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(at.food) || canonical(it.name, ctx.synonyms) === canonical(at.food, ctx.synonyms); });
@@ -7049,6 +7059,7 @@
     if (!ctx || !ctx.presets || t.length > 40 || /[?？]/.test(t)) return null;
     var known = function (w) { return knownFood(w, ctx); }, ago = pastLead(t, ctx), cooked = ctx.recipes && cookedWith((ago ? ago.rest : t).replace(/^(?:(?:오늘|방금|아까|저녁에?|점심에?|아침에?|집에서) )+/, ''), ctx);
     var did = doneSay(t, ctx);
+    if (did && did[0].intent) return did;
     if (did && did[0] !== t) return splitVoice(did[0], ctx);
     if (cooked) return [ago ? Object.assign(cooked, { at: ago.at }) : cooked];
     // '두부 넣고 우유 먹었어'는 두부를 우유에 넣은 게 아니라 따로 한 일이에요

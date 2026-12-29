@@ -6143,8 +6143,9 @@
       case 'confirm': {
         var cc = cmd.cmd || {};
         var cn = (cc.names || cc.lines || (cc.name ? [cc.name] : [])).join(', ');
+        var cAmt = cc.amount && cc.amountUnit ? ' ' + C.formatQty(cc.amount, cc.amountUnit) : '';
         var cq = {
-          waste: cn + ' 버린 걸로 적을까요?', eat: cn + ' 먹은 걸로 할까요?', 'item-remove': cn + ' 냉장고에서 뺄까요?', freeze: cn + ' 냉동실로 옮길까요?',
+          waste: cn + cAmt + ' 버린 걸로 적을까요?', eat: cn + cAmt + ' 먹은 걸로 할까요?', 'item-remove': cn + ' 냉장고에서 뺄까요?', freeze: cn + ' 냉동실로 옮길까요?',
           move: cn + ' 옮길까요?', 'shop-remove': '장보기에서 ' + cn + ' 뺄까요?', 'shop-done': cn + ' 산 걸로 표시할까요?', 'shop-done-all': '장보기를 모두 산 걸로 표시할까요?',
           'shop-clear': '장보기 목록을 비울까요?', 'plan-empty': '식단을 지울까요?', 'plan-clear': '식단을 지울까요?', cook: cn + ' 요리한 걸로 적을까요?',
           undo: '방금 한 걸 되돌릴까요?', add: '냉장고에 ' + cn + ' 넣을까요?', 'shop-add': '장보기에 ' + cn + ' 담을까요?', 'waste-expired': '기한 지난 재료를 모두 버린 걸로 적을까요?',
