@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🐟', title: '생선 기한을 짧게 잡아요', text: '대구·농어·전어·안심처럼 처음 보는 재료로 7일이 적히던 것을 알맞은 기한으로 고쳤어요', view: 'fridge' },
     { emoji: '🍣', title: '초밥은 초밥으로', text: '초밥이 김밥으로 들어가던 것을 고치고, 찐빵·브라우니·핫바처럼 21가지를 더했어요', view: 'fridge' },
     { emoji: '🗑️', title: '버리는 법도 물어보세요', text: '“계란 껍질 어떻게 버려”라고 물으면 어디에 버리는지 알려 드려요', action: 'voice-open' },
     { emoji: '🥚', title: '다른 이름으로 불러도 알아들어요', text: '계란으로 적혀 있어도 “달걀 다 먹었어”, 대파도 “파 얼마나 있어”라고 말해 보세요', action: 'voice-open' },
@@ -5029,7 +5030,7 @@
         // 숫자 없는 한 단어('마카롱')는 붙여넣기 해석기가 줄로 치지 않아서 따로 챙겨요.
         addLines.forEach(function (l) {
           var w = String(l).trim();
-          if (/^[가-힣a-zA-Z]{2,10}$/.test(w) && !res.items.some(function (c) { return w.indexOf(c.name) >= 0 || String(c.name).indexOf(w) >= 0; }) && unknownLines.indexOf(w) < 0 && !C.findPreset(w, D.PRESETS) && !(D.NON_FOOD || []).some(function (nf) { return w.indexOf(nf) >= 0; })) unknownLines.push(w);
+          if ((/^[가-힣a-zA-Z]{2,10}$/.test(w) || D.DOUBLE_NAMES[w]) && !res.items.some(function (c) { return w.indexOf(c.name) >= 0 || String(c.name).indexOf(w) >= 0; }) && unknownLines.indexOf(w) < 0 && !C.findPreset(w, D.PRESETS) && !(D.NON_FOOD || []).some(function (nf) { return w.indexOf(nf) >= 0; })) unknownLines.push(w);
         });
         (addLines.length ? unknownLines : []).concat(ownFoods).forEach(function (title) {
           var q = C.parseQuantity(title);
@@ -5043,8 +5044,8 @@
             return;
           }
           // '고기'·'생선'처럼 종류만 말하면 가장 빨리 상하는 쪽에 맞춰 짧게 잡아요.
-          var gen = { '고기': ['🥩', '육류', 3], '생선': ['🐟', '해산물', 2], '채소': ['🥬', '채소', 5], '야채': ['🥬', '채소', 5], '과일': ['🍎', '과일', 7] }[nm];
-          if (gen) { list.push({ name: nm, emoji: gen[0], category: gen[1], location: cmd.location || 'fridge', qty: gq, unit: q.size ? gu : ((/\d\s*([가-힣]{1,3})\s*$/.exec(title) || [])[1] || '팩'), expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : gen[2]) }); return; }
+          var gen = D.DOUBLE_NAMES[nm];
+          if (gen) { list.push({ name: nm, emoji: gen[0], category: gen[1], location: cmd.location || gen[2], qty: gq, unit: q.size ? gu : ((/\d\s*([가-힣]{1,3})\s*$/.exec(title) || [])[1] || gen[4]), expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : gen[3]) }); return; }
           list.push({ name: nm, emoji: C.dishEmoji(nm) || '🍽️', category: '기타', location: cmd.location || 'fridge', qty: gq, unit: gu, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 7), guessed: true });
         });
         if (!list.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
