@@ -1929,3 +1929,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .recipes + .first-dishes { margin-top: 20px; }
 .recipes + .first-dishes .chip { min-height: 40px; }
 .first-dishes .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+
+/* 설정: ⓘ가 제목 아랫줄로 떨어지지 않게, 링크는 앱 색으로 */
+.setting h3 { white-space: nowrap; }
+.setting > .chips { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.sheet .hint a { color: var(--accent-text); text-underline-offset: 3px; }
+/* 기록: 배지 제목이 윗카드에 붙지 않게 */
+.medals { margin-top: 20px; }
