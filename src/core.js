@@ -3725,6 +3725,38 @@
     return { intent: 'plan-gap', day: cmd.day, meal: cmd.meal, text: cmd.text };
   }
 
+  /**
+   * 여러 날 집에서 안 먹는 말: '이번 주 여행 가'·'내일부터 일요일까지 집 비워'·'이번 주 저녁은 밖에서 먹어'·'내일부터 3일 동안 출장이야'
+   * → { intent: 'plan-away', days, meal, label, span }. 아니면 null (묻는 말과 하루짜리는 여기서 보지 않아요)
+   */
+  function awaySpan(text, today) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
+    if (t.length > 50 || /[?？]$/.test(t) || !isISODate(today)) return null;
+    var D1 = '(?:오늘|내일|모레|글피|(?:(?:이번|다음) ?주 )?[월화수목금토일]요일|(?:[0-9]{1,2}월 ?)?[0-9]{1,2}일)';
+    var m = new RegExp('^(?:(이번|다음) ?주(?: ?(내내|계속|동안))?|(' + D1 + ')부터 (?:(' + D1 + ')까지|([0-9]{1,2}|이틀|사흘|나흘|일주일) ?(?:일|박)? ?(?:동안|간)?)|(' + D1 + ')(?:이랑|랑|하고|과|와) (' + D1 + '))(?:은|는|에|에는|엔)? ?(?:매일 )?(아침|점심|저녁)?(?:은|는|에|에는|엔)? ?' +
+      '(?:(?:계속|매일|다|전부|쭉) )?(?:(외식|회식|여행|출장|캠핑)(?:이|을|를)? ?(?:이?야|이?에요|있어|있어요|가|가요|간다|갈 ?거야|갈 ?거예요|할 ?거야|갔다 ?와|다녀와|다녀올 ?거야)|(집(?:에|을)? ?(?:아무도 ?)?(?:없어|없어요|없을 ?거야|비워|비워요|비울 ?거야|안 ?있어))|(?:나가서|밖에서) ?(?:먹을 ?(?:거야|래|게)|먹기로 ?했어|먹어|먹어요))$').exec(t);
+    if (!m) return null;
+    var wd = (new Date(today + 'T00:00:00').getDay() + 6) % 7, days = [], a, b, i;
+    var at = function (w) { return voiceDay(/^[0-9]/.test(w) ? w + ' 저녁' : w, today); };
+    if (m[1]) { a = m[1] === '이번' ? 0 : 7 - wd; b = (m[1] === '이번' ? 6 : 13) - wd; }
+    else if (m[6]) { a = at(m[6]); b = at(m[7]); if (b < a && /^[월화수목금토일]/.test(m[7])) b += 7; if (a === b) return null; days = [a, b]; }
+    else {
+      a = at(m[3]);
+      if (m[4]) { b = at(m[4]); if (b < a && /^[월화수목금토일]/.test(m[4])) b += 7; }
+      else b = a + ({ '이틀': 2, '사흘': 3, '나흘': 4, '일주일': 7 }[m[5]] || Number(m[5])) - (/[0-9] ?박/.test(t) ? 0 : 1);
+    }
+    if (!days.length) for (i = a; i <= b && days.length < 15; i++) days.push(i);
+    if (!days.length || days.length > 14 || days[0] < 0 || days[days.length - 1] > 31) return null;
+    return { intent: 'plan-away', days: days, meal: m[8] ? { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }[m[8]] : null,
+      label: m[9] || (m[10] ? '집에 없음' : '외식'), span: days.length > 1, text: text };
+  }
+
+  /** 집을 비우기 전에 기한이 끝나는 재료(급한 것부터). 냉동·기한 없는 것은 빼요. last: 며칠 뒤까지 비우는지 */
+  function endsWhileAway(items, last, today) {
+    return (items || []).filter(function (it) { var n = daysLeft(it, today); return it.location !== 'freezer' && n !== null && n >= 0 && n <= last; })
+      .sort(function (a, b) { return daysLeft(a, today) - daysLeft(b, today); });
+  }
+
   /** 식단의 두 끼니를 맞바꾸거나('오늘 저녁이랑 내일 저녁 바꿔'), 미루거나, 집에 없는 날을 적어요. */
   function slotSay(text, ctx) {
     var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, today = ctx.today;
@@ -3734,6 +3766,8 @@
     if ((m = /^(국|찌개|탕|찜|볶음|전|나물)(?:을|를)? (?:끓이|끓일|하|할|만들|만드|볶|볶을|부치|부칠|무치|무칠)(?:려고 ?(?:하는데)?|려는데|까 ?하는데|까 ?싶은데| ?건데| ?거야| ?만한 ?(?:거|것|게)| ?수 ?있는 ?(?:거|것|게))(?: (?:뭐|뭘|무슨 ?거|어떤 ?거)(?:가|를)?)?(?: ?(?:넣지|넣을까|넣어|하지|할까|해|좋아|좋을까|있어|있을까|있나|있지|끓이지|끓일까))?$/.exec(t))) return [m[1] + ' 추천해줘'];
     if ((m = /^((?:(?:오늘|내일|모레) )?(?:아침|점심|저녁)?)(?: ?메뉴)? ?뭐 ?(?:먹|하|해 ?먹)기로 ?(?:했지|했더라|했어|했었지|했나)$/.exec(t)) && m[1].trim()) return [m[1].trim() + ' 메뉴 뭐야'];
     if (!isISODate(today)) return null;
+    var away = awaySpan(raw, today);
+    if (away) return away;
     var DAY = '(?:오늘|내일|모레|글피|(?:(?:이번|다음) ?주 )?(?:[월화수목금토일]요일|주말)|[0-9]{1,2}일)', MEAL = '(?:아침|점심|저녁)';
     var slot = function (s) {
       var d = new RegExp(DAY).exec(s), k = new RegExp(MEAL).exec(s);
@@ -7109,6 +7143,14 @@
     if ((m = /^(\S+?)(?:을|를)? (?:사 ?오라고 했는데|사야 ?(?:됐|했)는데|산다는 게|사려고 했는데) ?(?:까먹었|깜빡했|잊어버렸|잊었|못 샀)(?:어|어요|다|네)$/.exec(t)) && food(m[1])) return [m[1] + ' 사야 돼'];
     if ((m = /^(\S+?)(?:을|를)? 냉동실에서 (?:꺼내서|꺼내) 냉장실(?:로|에) ?(?:옮겼|넣었|뒀|넣어 ?(?:놨|뒀))(?:어|어요|다)$/.exec(t)) && food(m[1])) return [m[1] + ' 냉장실로 옮겼어'];
     if ((m = /^(?:오늘 )?(?:아침|점심|저녁)(?:은|에|에는)? ((\S+?)에 (\S+?)(?:을|를)? (?:넣어|넣어서|풀어|풀어서|올려|올려서|넣고) 먹었(?:어|어요|다))$/.exec(t)) && food(m[2]) && food(m[3])) return [m[1]];
+    // 상태를 말한 것
+    if ((m = /^(\S+?)(?:이|가|은|는|을|를)? (?:바닥에 )?떨어(?:뜨렸|트렸)(?:어|어요|다|네)$/.exec(t)) && food(m[1]) && !/^(?:계란|달걀)$/.test(m[1])) return [{ intent: 'confirm', cmd: { intent: 'waste', amount: 1, names: [m[1]], text: m[1] + ' 1개 버렸어' }, text: t }];
+    if ((m = /^(\S+?)(?:이|가|은|는)? (?:다 |좀 |너무 )?(?:딱딱해졌|눅눅해졌|눅눅해|굳었|말라 ?비틀어졌|상태(?:가)? ?(?:안 ?좋|별로야|이상해))(?:아|어|어요|다|네)?(?:요)?$/.exec(t)) && food(m[1])) return [m[1] + ' 말랐어'];
+    if ((m = /^(\S+?)(?:이|가|은|는)? (?:산 ?지 ?)?(?:며칠|몇 ?일|얼마나) ?(?:됐|되었|지났)(?:어|지|더라|나)(?:요)?$/.exec(t)) && food(m[1])) return [m[1] + ' 언제 샀지'];
+    if ((m = /^(\S+?)(?:이|가)? (?:없는 줄 알았는데|아직|아직도|여기) ?(?:하나 )?있(?:네|었네|었어|구나|네요)$/.exec(t)) && food(m[1])) return [m[1] + ' 있어?'];
+    if ((m = /^(\S+?)(?:을|를|은|는)? (?:좀 )?(?:꺼내|꺼내 ?놔) ?(?:줘|줄래|주세요)$/.exec(t)) && food(m[1])) return [m[1] + ' 어디 있어?'];
+    if ((m = /^(?:(?:우리 )?(?:아이|아기|애|애들|아이들|남편|아내|엄마|아빠|가족|식구들|나)(?:이|가|는|은|도|들이|들은)? )?(\S+?)(?:을|를|은|는|이|가)? ?(?:정말 |진짜 |제일 |너무 |아주 |엄청 )?(?:좋아해|좋아하는데|좋아한다|좋아|잘 ?먹어|잘 ?먹는데)(?:요)?$/.exec(t)) && food(m[1])) return [m[1] + '로 뭐 해 먹지'];
+    if ((m = /^(\S+?)(?:은|는|이|가)? (?:한 ?(?:개|모|팩|봉지)에 )?([0-9][0-9,]*(?:천|만)?|[일이삼사오육칠팔구]?천|[일이삼사오육칠팔구]?만) ?원(?:이야|이에요|이었네|이네|짜리야)$/.exec(t)) && food(m[1])) return [m[1] + ' ' + m[2] + '원이었어'];
     if (/^(?:요즘 |오늘 )?(?:입맛|밥맛)(?:이|도)? ?(?:없어|없네|없다|없는데|떨어졌어)(?:요)?$/.test(t)) return ['매콤한 거 추천해 줘'];
     if (/^(?:오늘 |너무 )?(?:요리|밥|밥상|저녁|아침|점심)? ?(?:하기|차리기|해 ?먹기)?(?:도)? ?(?:너무 |다 )?귀찮(?:아|네|다|은데)(?:요)?$/.test(t) && /하기|차리기|먹기/.test(t) ||
       /^(?:시간(?:이|도)? ?없(?:어|는데|어서)|바쁜데|바빠서)(?:요)? ?(?:빨리|금방|간단히|얼른)?(?: ?(?:되는|할 수 있는|해 ?먹을|먹을) (?:거|것|요리|만한 거)|(?: 해 ?먹을)? 뭐 먹지)?$/.test(t)) return ['간단한 거 추천해 줘'];
@@ -9208,7 +9250,9 @@
     productFood: productFood,
     isGoods: isGoods,
     fitAmount: fitAmount,
-    slotKey: slotKey, planPut: planPut, planExchange: planExchange, sortPlanDays: sortPlanDays,
+    slotKey: slotKey, awaySpan: awaySpan,
+    endsWhileAway: endsWhileAway,
+    planPut: planPut, planExchange: planExchange, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
     mealAsked: mealAsked,

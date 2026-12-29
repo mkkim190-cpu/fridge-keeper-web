@@ -1296,6 +1296,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧳', title: '여행 간다고 말해 보세요', text: '“내일부터 일요일까지 여행 가”라고 하면 식단을 비우고, 그사이 기한이 끝나는 재료를 알려 줘요', action: 'voice-open' },
     { emoji: '👀', title: '장 볼 때 고르는 법', text: '장보기에서 "고르는 법"을 누르면 살 것들의 고르는 요령만 모아 보여 줘요. "수박 고르는 법"이라고 말해도 돼요', view: 'shopping' },
     { emoji: '🏠', title: '장보기에서 집에 있는 양이 보여요', text: '적은 재료가 냉장고에 있으면 이름 아래에 남은 양이 나와요. 두 번 사지 않게요.', view: 'shopping' },
     { emoji: '🗑️', title: '자주 버린 재료를 장보기에서 알려 드려요', text: '두 달 동안 두 번 넘게 버린 재료에 표시가 붙어요. 누르면 오래 두는 법이 나와요.', view: 'shopping' },
@@ -6529,8 +6530,14 @@
           meals.forEach(function (m) { var np = day < 0 ? null : C.planPut(awPlan, today, date, m, { recipeId: null, label: cmd.label }); if (np) { awPlan = np; awN++; } });
         });
         if (!awN) { voiceSay('answer', '이미 지났거나 먹었다고 기록한 끼니예요.'); return true; }
+        var awRun = cmd.days.length > 2, awLast = cmd.days[cmd.days.length - 1];
+        var awWhen = awRun ? dayWord(cmd.days[0]) + '부터 ' + dayWord(awLast) + '까지' : cmd.days.map(dayWord).join('·');
+        // 며칠씩 집을 비우면 그사이 기한이 끝나는 재료를 알려 줘요
+        var awSoon = cmd.days.length > 1 && !cmd.meal && cmd.label !== '외식' ? C.endsWhileAway(state.items, awLast, today) : [];
         closeSheet(true); setView('plan');
-        commit(function () { state.plan = awPlan; }, { msg: '🧳 ' + cmd.days.map(dayWord).join('·') + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '') + ' 식단에 \'' + cmd.label + '\'' + C.josa(cmd.label, '을', '를') + ' 적었어요. 장보기에서도 빠져요.' });
+        commit(function () { state.plan = awPlan; }, { msg: '🧳 ' + awWhen + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '') + ' 식단에 \'' + cmd.label + '\'' + C.josa(cmd.label, '을', '를') + ' 적었어요. 장보기에서도 빠져요.' });
+        if (awSoon.length) voiceSay('answer', '🧳 ' + esc(awWhen) + ' 집을 비우는군요. 그사이 기한이 끝나는 재료가 ' + awSoon.length + '개 있어요. 먼저 먹거나 얼려 두세요.<br><strong>' + esc(awSoon.slice(0, 5).map(function (x) { return x.name; }).join(', ')) + (awSoon.length > 5 ? ' 외 ' + (awSoon.length - 5) + '개' : '') + '</strong>',
+          { buttons: [['voice-try', '🍳 먼저 먹을 요리 찾기', '임박 재료로 뭐 해 먹지']], say: '그사이 기한이 끝나는 재료가 ' + awSoon.length + '개 있어요. ' + awSoon.slice(0, 3).map(function (x) { return x.name; }).join(', ') });
         return true;
       }
       case 'plan-gap': {
