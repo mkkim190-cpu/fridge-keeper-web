@@ -5586,7 +5586,7 @@
       // '두부 사와서 넣었어'·'사다가 냉장고에 넣어 놨어'는 장보기가 아니라 넣기
       if (/(사\s*와서|사다가|사서)\s+(\S+\s+)?(넣었|넣어\s*(놨|뒀|놓았)|채웠|정리했)/.test(t) && !/[?？]/.test(t)) return 'add';
       // '대파 없어'는 냉장고에 남아 있어도 '대파 다 떨어졌어'처럼 장보기에 담아요('대파 없어?'는 위에서 찾기)
-      if ((inItems.length || inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈(?![까가])|예산)/.test(t)) return 'shop-add';
+      if ((inItems.length || inPresets.length || /\S/.test(voiceItemsText(t))) && /(없어|없네|없다)\s*[.!~]*$/.test(t) && !/(뭐|무슨|재료|요리|냉장고|기한|돈(?![까가카])|예산)/.test(t)) return 'shop-add';
       if (/(장보기|쇼핑\s*목록|살\s*거|살\s*것|사야|사\s*와|떨어졌|다\s*떨어|떨어질|떨어져\s*가|없어서|담아|사러|사다\s*(줘|주)|사자|사\s*올게|사\s*오라|메모|기억해|잊지\s*마|필요해|필요할|마트\s*가면)/.test(t) && !/(보여|열어|가\s*줘|화면)/.test(t)) {
         if (voiceItemsText(t).replace(/(목록|보여|열어)/g, '').trim()) return 'shop-add';
       }
@@ -7545,7 +7545,8 @@
    * '내일 손님 와서 갈비찜 할 거야' → 내일 저녁 갈비찜, '마늘 다져서 냉동실에 넣어 놨어' → 마늘, '계란이 너무 많아' → 계란으로 뭐 해 먹지
    */
   function roundSay(text, ctx) {
-    var t = String(text || '').trim().replace(/[.!?~\s]+$/, ''), m;
+    text = String(text || '').replace(/([가-힣]) 통조림/g, '$1통조림');
+    var t = text.trim().replace(/[.!?~\s]+$/, ''), m;
     if (!t || t.length > 50 || !ctx || !ctx.presets) return text;
     var dish = function (n) {
       return (ctx.allRecipes || ctx.recipes || []).some(function (r) { return normalize(r.name) === normalize(n); }) || (ctx.dishes || []).some(function (d) { var c = String(d).split('|'); return c[0] === n || (c[2] || '').split(',').indexOf(n) >= 0; });
