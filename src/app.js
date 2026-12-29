@@ -1143,7 +1143,7 @@
     });
     var bad = plan.filter(function (k) { return k.p.ask; })[0];
     if (bad) {
-      voiceSay('unknown', esc(bad.x.name) + C.josa(bad.x.name, '은', '는') + ' 지금 ' + isQty(C.formatQty(bad.x.qty, bad.x.unit)) + ' 그 단위로 다시 말해 주세요. 아직 아무것도 옮기지 않았어요. 예: “' + esc(bad.x.name) + ' ' + C.formatQty(/^(g|ml)$/.test(bad.x.unit) ? 100 : 1, bad.x.unit) + ' ' + verb + '”');
+      voiceSay('unknown', esc(bad.x.name) + C.josa(bad.x.name, '은', '는') + ' 지금 ' + isQty(C.formatQty(bad.x.qty, bad.x.unit)) + ' 그 단위로 다시 말해 주세요. 아직 아무것도 옮기지 않았어요. 예: “' + esc(bad.x.name) + ' ' + C.formatQty(/^(g|ml)$/.test(bad.x.unit) ? 100 : 1, bad.x.unit) + ' ' + verb + '”', list.length === 1 ? { buttons: [['voice-try', '반만', bad.x.name + ' 반 ' + verb], ['voice-try', '전부', bad.x.name + ' ' + verb]] } : undefined);
       return null;
     }
     return plan.map(function (k) { return { x: k.x, use: k.p.use || 0 }; });
@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧊', title: '조금만 얼려도 그만큼만 옮겨요', text: '"식빵 두 쪽 얼렸어"가 한 봉지를 통째로 옮기지 않아요. "식빵 네 쪽 샀어"는 4쪽으로 적어요', view: 'fridge' },
     { emoji: '🍽️', title: '남은 양을 편하게 말해요', text: '"식빵 네 쪽 남았어", "우유 두 잔 남았어"를 알아들어요. 얼마나 남았는지 물으면 "네 쪽"이라고만 답해도 돼요', view: 'fridge' },
     { emoji: '🍞', title: '조금 먹은 걸 다 먹은 걸로 적지 않아요', text: '"식빵 두 쪽 먹었어"는 남은 양을 묻고, "간장 한 큰술 썼어"는 그대로 둬요. "계란 한 줄"은 10개로 넣어요', view: 'fridge' },
     { emoji: '🍓', title: '상품 이름을 하나로 알아들어요', text: '"딸기 우유 샀어", "마늘 장아찌 샀어"를 두 재료로 나누지 않아요. 여러 재료를 늘어놓으면 따로 넣어요', view: 'fridge' },
