@@ -4359,7 +4359,7 @@
   /** 넣을 음식 줄에서 '만들어서'·'남아서' 같은 말을 떼고, 조리한 음식(dish)인지 알려 줘요. 조리한 음식은 재료의 긴 기한을 쓰면 안 돼요. */
   function cookedLine(line, text) {
     var name = String(line || '').trim().replace(/\s+(?:(?:좀|많이|조금|잔뜩)\s+)?(?:만들어서|만들어|끓여서|끓여|볶아서|부쳐서|구워서|무쳐서|조려서|재워서|쪄서|삶아서|해서|남아서|남은\s*(?:거|것|걸)|먹다\s*남은\s*(?:거|것|걸)|서)(?:\s+(?:반은|반만|반|절반은|나머지는|나머지))?$/, '').trim();
-    if (!name) return { name: String(line || '').trim(), dish: false };
+    if (!name || /^3분 ?(?:카레|짜장)/.test(name)) return { name: name || String(line || '').trim(), dish: false }; // 봉지에 든 레토르트
     var n = normalize(name.replace(/\s+\d+(\.\d+)?\s*\S*$/, '')), t = String(text || '');
     var bought = /(샀|사\s*왔|사\s*옴|구매|주문|장\s*봤|배송|택배)/.test(t), made = MADE.test(t);
     var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (/^(?:삶은|찐|데친) /.test(name) || COOKED.test(n) || HOME_DISH.test(n) || ((COOKED_IF_HOME.test(n) || HOME_DISH_OR_BUY.test(n)) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
@@ -7524,7 +7524,8 @@
 
   /** 산 이야기를 앱이 아는 말로: 아직 안 온 것을 넣지 않고, '너무'·'적' 같은 말을 이름에 붙이지 않게 */
   function buyTalk(text) {
-    var t = String(text).trim(), m;
+    text = String(text).replace(/이유식 큐브/g, '이유식큐브').replace(/(조각|컵) 과일/g, '$1과일');
+    var t = text.trim(), m;
     if ((m = /^(.*\S) (?:(?:주문|구매|결제)(?:은|는)? ?했는데|시켰는데|샀는데|주문한 ?(?:게|거|것이)|시킨 ?(?:게|거|것이)) (?:아직(?:도)? )?(?:안 ?왔|안 ?오네|안 ?와|못 ?받았|배송 ?중|오는 ?중|배달 ?중)(?:어|어요|네|네요|요|이야|이에요|음)?[.!~]*$/.exec(t))) return m[1] + ' 내일 와';
     if ((m = /^(.*\S) (?:산|사 ?본|먹은|먹어 ?본|넣은) 적(?:이|은|도)? ?(?:없|있)(?:어|어요|는데|네|나|음|지)\??$/.exec(t))) return m[1].replace(/(?:은|는|을|를)$/, '') + ' 있나?';
     text = String(text).replace(/(\S) (?:샀는데|샀다가|사서) (?:바로 |다시 |도로 )?(환불|반품)/, '$1 $2')
@@ -7928,6 +7929,7 @@
     var m;
     // 영수증 줄 끝 금액('… 2개 5,980')은 떼고 봐요. 그래야 '2개'가 수량으로 읽혀요.
     var tailPrice = null;
+    t = t.replace(/3분\s?(?=카레|짜장|쇠고기)/, ''); // '3분카레 2개'의 3은 개수가 아니에요
     t = t.replace(/\s+(\d{1,3}(?:,\d{3})+)\s*원?\s*$/, function (m0, n) { tailPrice = toNumber(n); return ''; });
     // 쉼표 없는 값('2모 3000원')과 말로 쓴 값('5개 만원', '만 2천원')도 떼고 봐요. 값이 가운데 있어도('3000원 2모') 같아요.
     t = t.replace(/\s+(\d{3,7}|(?:\d{1,3}(?:,\d{3})+))\s*원(어치|에)?(?=\s|$)/, function (m0, n) { if (!tailPrice) tailPrice = toNumber(n); return ''; })
