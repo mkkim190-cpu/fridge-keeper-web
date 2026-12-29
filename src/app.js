@@ -1296,6 +1296,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🏠', title: '장보기에서 집에 있는 양이 보여요', text: '적은 재료가 냉장고에 있으면 이름 아래에 남은 양이 나와요. 두 번 사지 않게요.', view: 'shopping' },
     { emoji: '🗑️', title: '자주 버린 재료를 장보기에서 알려 드려요', text: '두 달 동안 두 번 넘게 버린 재료에 표시가 붙어요. 누르면 오래 두는 법이 나와요.', view: 'shopping' },
     { emoji: '⚖️', title: '식단과 장보기가 쓸 만큼만 세요', text: '대파 한 단이면 여러 끼에 나눠 쓰는 걸로 쳐요. 장보기에도 식단에서 쓸 양을 더해서 적어 드려요.', view: 'plan' },
     { emoji: '🍳', title: '요리하면 쓴 만큼만 줄어요', text: '프렌치토스트를 해 먹어도 식빵 한 봉이 다 없어지지 않아요. 레시피 양만큼 골라 두고, “조금 씀”도 고를 수 있어요.', view: 'recipes' },
@@ -2076,10 +2077,13 @@
     return l ? '<span class="shop-paid"><span class="sr-only">지난번에 산 값 </span>' + (l.name ? esc(l.name) + ' ' : '') + won(l.price) + '</span>' : '';
   }
 
-  /** 요즘 자주 버린 재료면 작은 표시. 누르면 오래 두는 법을 알려 줘요. */
-  function wasteTag(s, preset) {
-    var base = shopBase(s.name) || s.name, n = s.done || !preset ? 0 : C.oftenWasted(base, state.history, today, D.SYNONYMS);
-    return n ? '<span class="shop-waste-line"><button class="shop-waste" data-action="keep-tip" data-value="' + esc(preset.name) + '" aria-label="' + esc(base) + ' 요즘 ' + n + '번 버렸어요. 오래 두는 법 보기">🗑️ ' + n + '번 버림</button></span>' : '';
+  /** 살 것 이름 아래 작은 표시: 집에 있는 양(누르면 그 재료), 요즘 자주 버린 재료(누르면 오래 두는 법) */
+  function shopTags(s, preset) {
+    if (s.done) return '';
+    var base = shopBase(s.name) || s.name, home = C.atHome(base, state.items, today, D.SYNONYMS), n = preset ? C.oftenWasted(base, state.history, today, D.SYNONYMS) : 0;
+    var html = (home ? '<button class="shop-tag" data-action="open-item" data-id="' + esc(home.id) + '" aria-label="집에 ' + esc((home.name ? home.name + ' ' : '') + home.text) + ' 있어요. 자세히 보기">🏠 ' + esc((home.name ? home.name + ' ' : '') + home.text) + ' 있음</button>' : '') +
+      (n ? '<button class="shop-tag is-bad" data-action="keep-tip" data-value="' + esc(preset.name) + '" aria-label="' + esc(base) + ' 요즘 ' + n + '번 버렸어요. 오래 두는 법 보기">🗑️ ' + n + '번 버림</button>' : '');
+    return html ? '<span class="shop-tags">' + html + '</span>' : '';
   }
 
   function shopRow(s) {
@@ -2087,7 +2091,7 @@
     var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + foodPic(preset.name, preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
-      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(C.amountText(s.qty)) + '</span>' : '') + '</span>' + wasteTag(s, preset) + paidTag(s) +
+      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(C.amountText(s.qty)) + '</span>' : '') + '</span>' + shopTags(s, preset) + paidTag(s) +
       (!s.done && broadOf(s) ? '<button class="btn btn-sm broad-go" data-action="broad-open" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 무엇을 살지 고르기">고르기</button>' : '') +
       (s.done && !stockPlan([s]).goods.length ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +

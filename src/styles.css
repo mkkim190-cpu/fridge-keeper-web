@@ -2003,7 +2003,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .many-list strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .many-list .hint { white-space: nowrap; }
 
-/* 장보기: 요즘 자주 버린 재료 */
-/* 이름·값·✕는 첫 줄에 두고, 표시는 이름 아래 자기 줄에 */
-.shop-waste-line { order: 1; flex: 1 0 100%; padding: 0 0 4px 36px; margin-top: -4px; }
-.shop-waste { min-height: 32px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--bad-soft); color: var(--bad-text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+/* 장보기: 집에 있는 양, 자주 버린 재료. 이름·값·✕는 첫 줄에 두고 표시는 이름 아래 자기 줄에 */
+.shop-tags { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 4px 36px; margin-top: -4px; }
+.shop-tag { min-height: 32px; max-width: 100%; padding: 0 9px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.shop-tag.is-bad { background: var(--bad-soft); color: var(--bad-text); }

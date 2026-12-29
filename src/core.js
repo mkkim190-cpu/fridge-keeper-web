@@ -1383,6 +1383,26 @@
     return h.action !== 'wasted' ? 0 : h.part > 0 && h.part < 1 ? h.part : 1;
   }
 
+  /**
+   * 장보기에 적은 재료가 집에 얼마나 있나. 기한이 지난 것과 남은 음식은 빼요. 없으면 null
+   * 반환: { id: 기한이 가장 가까운 재료, text: '8개' | '400g·1팩', name: 이름이 다르면 그 이름 }
+   */
+  function atHome(name, items, today, synonyms) {
+    var key = canonical(name, synonyms), sums = {}, order = [];
+    if (!key) return null;
+    var hits = (items || []).filter(function (it) {
+      var l = daysLeft(it, today);
+      return it.source !== LEFTOVER && Number(it.qty) > 0 && (l === null || l >= 0) && (canonical(it.name, synonyms) === key || normalize(it.name) === normalize(name));
+    }).sort(function (a, b) { return (a.expiresAt || '9') < (b.expiresAt || '9') ? -1 : 1; });
+    if (!hits.length) return null;
+    // 똑같은 이름이 있으면 그것만, 없으면 가장 급한 것과 같은 이름만 세요(삼겹살을 적었는데 앞다리살만 있으면 이름도 알려 줘요).
+    var same = function (n) { return hits.filter(function (it) { return normalize(it.name) === normalize(n); }); }, exact = same(name);
+    var other = exact.length ? '' : hits[0].name;
+    hits = exact.length ? exact : same(other);
+    hits.forEach(function (it) { var u = it.unit || '개'; if (!(u in sums)) { sums[u] = 0; order.push(u); } sums[u] += Number(it.qty); });
+    return { id: hits[0].id, text: order.map(function (u) { return formatQty(round2(sums[u]), u); }).join('·'), name: other };
+  }
+
   /** 요즘(60일) 자주 버린 재료면 버린 번수, 아니면 0. 두 번 넘게 버렸고 다 먹은 적이 더 많지 않을 때만 */
   function oftenWasted(name, history, today, synonyms) {
     var key = canonical(name, synonyms), from = addDays(today, -60), bad = 0, ok = 0;
@@ -8929,7 +8949,7 @@
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     findDishes: findDishes,
-    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted,
+    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted, atHome: atHome,
     recipeNick: recipeNick,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
