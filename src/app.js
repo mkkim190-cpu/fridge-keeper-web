@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍽️', title: '"내일 저녁 외식이야"라고 말해 보세요', text: '식단에 외식으로 적고 그날 재료는 장보기에서 빼요', action: 'voice-open' },
     { emoji: '🫙', title: '하나만 뜯으면 하나만 줄어요', text: '우유 2팩 중 1팩을 뜯었다고 하면 뜯은 것만 기한을 당겨요', action: 'voice-open' },
     { emoji: '🥫', title: '스팸은 이제 실온에 넣어요', text: '스팸·훈제오리·다진마늘의 기한을 저마다 맞게 고쳤어요', view: 'fridge' },
     { emoji: '🏷️', title: '산 이름 그대로 적어요', text: '삼겹살은 삼겹살로, 콜라는 콜라로. 요리 추천도 그대로 이어져요', view: 'fridge' },
@@ -5237,6 +5238,14 @@
         if (!ol.length) { voiceSay('answer', '뜯어 둔 재료가 없어요. 뜯으면 "우유 뜯었어"라고 말해 주세요.', { buttons: [['voice-try', '우유 뜯었어', '우유 뜯었어']] }); return true; }
         var olTxt = ol.map(function (x) { var ago = -C.daysLeft({ expiresAt: x.openedAt }, today); return x.name + '(' + (ago <= 0 ? '오늘' : ago + '일 전') + ' 뜯음)'; }).join(', ');
         voiceSay('answer', '<p class="voice-head">🫙 뜯어 둔 재료 ' + ol.length + '가지</p><p>' + esc(olTxt) + '</p>', { say: '뜯어 둔 재료는 ' + olTxt + '예요.', buttons: ol.slice(0, 3).map(function (x) { return ['voice-try', '😋 ' + x.name + ' 다 먹음', x.name + ' 다 먹었어']; }) });
+        return true;
+      }
+      case 'either-ask': {
+        var ehQ = '🛒 ' + esc(names[0]) + C.josa(names[0], '과', '와') + ' ' + esc(names[1]) + ' 중에 무엇을 적을까요?';
+        voiceSay('answer', ehQ, {
+          buttons: names.concat([names.join('랑 ')]).map(function (n, i) { return ['voice-try', i === 2 ? '둘 다' : n, n + ' 장보기에 넣어 줘']; }),
+          say: names[0] + C.josa(names[0], '과', '와') + ' ' + names[1] + ' 중에 무엇을 적을까요?'
+        });
         return true;
       }
       case 'move-ask': {
