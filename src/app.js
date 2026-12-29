@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '📆', title: '지난 지출도 날짜대로', text: '"12월 31일에 마트 5000원 썼어", "3일 전에 배달 18000원 썼어"처럼 말하면 그날 가계부에 적어요', view: 'stats' },
     { emoji: '🔎', title: '큰 글씨에서도 반듯하게', text: '휴대폰 글씨를 아주 크게 써도 날짜, 검색 칸, 장보기 이름이 겹치거나 잘리지 않아요', view: 'fridge' },
     { emoji: '🛡️', title: '안전 답을 더 정확하게', text: '익히는 온도, 싹 난 감자, 곰팡이, 다시 얼리기 답을 공식 안내와 견주어 바로잡았어요', view: 'fridge' },
     { emoji: '🤔', title: '먹어도 되는지 물어보세요', text: '"감자 싹 났는데 먹어도 돼", "우유 상했는지 어떻게 알아", "돼지고기 해동 어떻게 해"처럼 물어보면 돼요', view: 'fridge' },
@@ -5120,18 +5121,18 @@
         if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
         closeSheet(true);
         // '우유 2900원에 샀어': 가계부에 적고, 냉장고에도 같이 넣어요(되돌리기 한 번으로 둘 다 취소).
-        var boughtList = [];
+        var boughtList = [], spendDay = C.addDays(today, -(cmd.daysAgo || 0));
         if (cmd.foods && cmd.foods.length) {
           var bp = C.parseAnyText(cmd.foods.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
-          boughtList = C.buildImportCandidates(bp.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false }).items.filter(function (c) { return String(c.name || '').trim(); });
+          boughtList = C.buildImportCandidates(bp.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: spendDay, source: '', seen: [], fuzzy: false }).items.filter(function (c) { return String(c.name || '').trim(); });
         }
         commit(function () {
-          state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: C.addDays(today, -(cmd.daysAgo || 0)), source: '직접' });
+          state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: spendDay, source: '직접' });
           boughtList.forEach(function (c) {
-            state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', unitPrice: boughtList.length === 1 ? cmd.amount / (Number(c.qty) || 1) : null, fridgeId: targetFridge(), addedAt: Date.now() }));
+            state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: spendDay, expiresAt: c.expiresAt, memo: '', unitPrice: boughtList.length === 1 ? cmd.amount / (Number(c.qty) || 1) : null, fridgeId: targetFridge(), addedAt: Date.now() }));
           });
           if (boughtList.length) state.shopping = state.shopping.filter(function (sh) { return sh.done || !boughtList.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); }); });
-        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') });
+        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : cmd.daysAgo ? C.formatShortDate(spendDay) + ' ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') });
         return true;
       }
       case 'budget': {
@@ -7919,6 +7920,8 @@
   function checkDay() {
     var t = C.toISODate();
     if (t !== today) {
+      // 이번 달을 보고 있었으면 기록 탭도 새 달로 넘어가요(지난달을 골라 보던 중이면 그대로).
+      if (ui.month === today.slice(0, 7)) ui.month = t.slice(0, 7);
       today = t;
       render();
       if (ui.sheet) renderSheet();

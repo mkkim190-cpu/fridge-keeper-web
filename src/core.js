@@ -1352,6 +1352,15 @@
    * 날짜가 없으면 null. (돌려주는 값은 YYYY-MM-DD)
    */
   var KO_DAYS = { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '이레': 7, '열흘': 10, '보름': 15 };
+  /** 해를 말하지 않은 날짜의 해: 두 달 넘게 지났으면 내년, 새해 첫 달에 말한 '12월 30일'은 지난해(새로 샀거나 오래 두는 것은 올해 12월) */
+  function nearYear(d, today, text) {
+    var y = Number(d.slice(0, 4)), prev = (y - 1) + d.slice(4);
+    if (d < addDays(today, -60)) return (y + 1) + d.slice(4);
+    if (d > addDays(today, 300) && prev >= addDays(today, -31) && isISODate(prev) &&
+      !/샀|사 ?왔|넣|캔|통조림|참치|햄|라면|고추장|된장|간장|쌈장|소금|설탕|식초|기름|꿀|잼|소스|케첩|마요|가루|냉동|만두|과자|커피|차(?=\s)/.test(text)) return prev;
+    return d;
+  }
+
   function parseSpokenDate(text, today) {
     var t = String(text || '');
     if (/오늘/.test(t)) return today;
@@ -1363,8 +1372,7 @@
       var y = Number(today.slice(0, 4));
       var d = y + '-' + pad(Number(m[1])) + '-' + pad(Number(m[2]));
       if (!isISODate(d)) return null;
-      if (d < addDays(today, -60)) d = (y + 1) + d.slice(4);
-      return d;
+      return nearYear(d, today, t);
     }
     m = t.match(/([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)\s*(뒤|후|남|더|정도|있|가(?=\s|$)|간대|간다)/) || t.match(/(?:기한|기간)\s*(?:은|는|이)?\s*([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(일|주|달)(?!\s*(까지|로|으로|에))/);
     if (m) {
@@ -1392,8 +1400,7 @@
       var y2 = Number(today.slice(0, 4));
       var d2 = y2 + '-' + pad(Number(m[2])) + '-' + pad(Number(m[3]));
       if (!isISODate(d2)) return null;
-      if (d2 < addDays(today, -60)) d2 = (y2 + 1) + d2.slice(4);
-      return d2;
+      return nearYear(d2, today, t);
     }
     // '다음 달 10일'
     m = t.match(/(다음|담)\s*달\s*([0-9]{1,2})\s*일/);
@@ -1416,7 +1423,7 @@
     if (/크리스마스|성탄절/.test(t)) { var xm = today.slice(0, 4) + '-12-25'; return xm < today ? (Number(today.slice(0, 4)) + 1) + '-12-25' : xm; }
     m = t.match(/(설날|구정|추석|한가위)(?=\s*(까지|이야|이에요|예요|로|으로|$))/);
     if (m) { var lunar = (/설날|구정/.test(m[1]) ? SEOLLAL : CHUSEOK).filter(function (d) { return d >= today; })[0]; if (lunar) return lunar; }
-    if (/새해|신정/.test(t)) return (Number(today.slice(0, 4)) + 1) + '-01-01';
+    if (/새해|신정/.test(t)) return today.slice(5) === '01-01' ? today : (Number(today.slice(0, 4)) + 1) + '-01-01';
     m = t.match(/([0-9]{1,2})\s*일\s*(까지|로|으로)/);
     if (m) {
       var dd = Number(m[1]);
@@ -2510,6 +2517,29 @@
    * '배추 보관법'·'감자 냉장고에 넣어도 돼'·'배추 얼려도 돼'·'배추 며칠 가': 냉장고에 없어도 어디에, 며칠쯤, 얼려도 되는지 답해요.
    * 냉장고에 있는 재료의 '얼려도 돼'·'실온에 둬도 돼'·'며칠 가'는 그 재료의 기한과 자리를 보고 답하는 원래 규칙을 써요.
    */
+  /** '12월 31일에 마트 5000원 썼어'·'지난주 토요일에 …원'·'3일 전에 …원' → { text(날짜를 뺀 말), daysAgo }. 어제·그저께는 원래 규칙이 알아들어요. */
+  function spendWhen(text, today) {
+    var t = String(text || '');
+    if (!today || !/[0-9일이삼사오육칠팔구십백천만]\s*원/.test(t) || !/(?:썼|샀|사\s*왔|냈|시켰|먹었|나왔|들었|결제했|주문했)/.test(t)) return null;
+    var m = /(^|\s)(?:(작년|지난해|올해)\s*)?([0-9]{1,2})\s*월\s*([0-9]{1,2})\s*일(?:날)?(?:에|엔)?(?=\s)/.exec(t), d = null, y = Number(today.slice(0, 4));
+    if (m) {
+      d = (/작년|지난해/.test(m[2] || '') ? y - 1 : y) + '-' + pad(Number(m[3])) + '-' + pad(Number(m[4]));
+      if (isISODate(d) && d > today && !m[2]) d = (y - 1) + d.slice(4);
+    } else if ((m = /(^|\s)([0-9]{1,2})\s*일(?:날)?(?:에|엔)(?=\s)/.exec(t))) {
+      d = today.slice(0, 8) + pad(Number(m[2]));
+      if (!isISODate(d) || d > today) d = addDays(today.slice(0, 8) + '01', -1).slice(0, 8) + pad(Number(m[2]));
+    } else if ((m = /(^|\s)(하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|일주일|[0-9]{1,2}\s*일)\s*전(?:에)?(?=\s)/.exec(t))) {
+      var ago = /^[0-9]/.test(m[2]) ? parseInt(m[2], 10) : { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '이레': 7, '일주일': 7, '열흘': 10 }[m[2]];
+      d = addDays(today, -ago);
+    } else if ((m = /(^|\s)(?:(지난|저번)\s*(주)?\s*|(이번)\s*주\s*)?([월화수목금토일])\s*요일(?:날)?(?:에|엔)?(?=\s)/.exec(t))) {
+      var dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7, wi = '월화수목금토일'.indexOf(m[5]);
+      d = addDays(today, wi - dow - (m[3] ? 7 : 0));
+      if (!m[3] && (d > today || (m[2] && d === today))) d = addDays(d, -7);
+    }
+    if (!d || !isISODate(d) || d > today) return null;
+    return { text: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(), daysAgo: daysBetween(d, today) };
+  }
+
   /** 재료 뒤에 붙은 주방 질문의 종류. 기한만 보고 답하거나 냉장고를 바꾸면 안 되는 말들이에요. 아니면 '' */
   function kitchenKind(q) {
     var ok = /(?:먹어도|먹여도|줘도|괜찮|먹을 ?수|먹으면 ?(?:안|돼|되)|먹어 ?되)/.test(q) && !/먹었|줬/.test(q);
@@ -2686,6 +2716,8 @@
     if (glued !== text) { var one = parseVoiceCommand(glued, ctx); if (one) one.text = text; return one; }
     var kit = kitchenQuiz(text, ctx);
     if (kit) return kit;
+    var sw = ctx && spendWhen(text, ctx.today), swr = sw && parseVoiceCommand(sw.text, ctx);
+    if (swr && swr.intent === 'spend' && !swr.daysAgo) return Object.assign(swr, { daysAgo: sw.daysAgo, text: text });
     ctx = withRare(text, ctx);
     var kpt = keepSay(text, ctx || {});
     if (kpt) return kpt;
@@ -3919,7 +3951,7 @@
     if ((m = new RegExp('^' + EXP + '?' + SPAN + '(?:이나|정도|쯤)?\\s*(?:지났|넘었|지남|넘음)(?:어|다|네|음|어요)?$').exec(rest))) return out('expiry', { date: addDays(today, -spanDays(m[1])) });
     // '말일까지'·'내년 1월까지'·'다음 달 말까지' → 그달 마지막 날
     if ((m = new RegExp('^' + EXP + '?(이번\\s*달|다음\\s*달|내년|올해)?\\s*(?:([0-9]{1,2})\\s*월)?\\s*(말일|말)?\\s*까지(?:야|이야|래|이래|예요|로\\s*(?:해|바꿔|고쳐).*)?$').exec(rest)) && (m[2] || m[3] || /달/.test(m[1] || ''))) {
-      var ty = Number(today.slice(0, 4)), tm = Number(today.slice(5, 7)), mo = m[2] ? Number(m[2]) : tm + (/다음/.test(m[1] || '') ? 1 : 0), yy = ty + (/내년/.test(m[1] || '') ? 1 : 0);
+      var ty = Number(today.slice(0, 4)), tm = Number(today.slice(5, 7)), mo = m[2] ? Number(m[2]) : /내년|올해/.test(m[1] || '') ? 12 : tm + (/다음/.test(m[1] || '') ? 1 : 0), yy = ty + (/내년/.test(m[1] || '') ? 1 : 0);
       if (mo > 12) { mo -= 12; yy++; }
       if (m[2] && !m[1] && mo < tm) yy++;
       if (mo >= 1) return out('expiry', { date: addDays(addMonths(yy + '-' + pad(mo) + '-01', 1), -1) });
