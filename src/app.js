@@ -4213,7 +4213,7 @@
 
     html += '<div class="stack"><h3>처음부터</h3><div class="row">' +
       armedBtn('load-sample', '예시 데이터 불러오기', '한 번 더 누르면 지금 데이터가 예시로 바뀌어요') +
-      armedBtn('reset-all', '모든 데이터 지우기', '한 번 더 누르면 모두 지워져요') +
+      armedBtn('reset-all', '모든 데이터 지우기', cloud.user ? '한 번 더 누르면 다른 기기에서도 지워져요' : '한 번 더 누르면 모두 지워져요') +
       '</div></div>';
 
     html += '</details>';

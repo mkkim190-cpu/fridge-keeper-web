@@ -9274,11 +9274,13 @@
    */
   function syncDecision(local, remote, firstOnDevice, base) {
     if (!remote) return isBlankState(local) ? 'none' : 'push';
-    if (isBlankState(local)) return 'pull';
-    if (isBlankState(remote)) return 'push';
-    if (firstOnDevice) return 'merge';
     var l = Number(local.savedAt) || 0;
     var r = Number(remote.savedAt) || 0;
+    // 맞춘 적이 있으면 빈 냉장고는 '일부러 다 지운 것'이에요. 그때는 아래에서 기준과 견줘요(안 그러면 지운 게 되살아나요).
+    var known = base && !firstOnDevice && l && !local.sample && !remote.sample;
+    if (!known && isBlankState(local)) return 'pull';
+    if (!known && isBlankState(remote)) return 'push';
+    if (firstOnDevice) return 'merge';
     if (l === r) return 'none';
     // 마지막으로 맞춘 때(base)와 견줘요. 양쪽 다 바뀌었거나 기준이 없으면 덮어쓰지 않고 합쳐요(기기 시계가 달라도 괜찮게 같은지만 봐요).
     if (base && r === base.at) return 'push';
