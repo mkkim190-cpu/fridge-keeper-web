@@ -1296,7 +1296,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
-    { emoji: '🧳', title: '여행 간다고 말해 보세요', text: '“내일부터 일요일까지 여행 가”라고 하면 식단을 비우고, 그사이 기한이 끝나는 재료를 알려 줘요', action: 'voice-open' },
+    { emoji: '🧳', title: '집을 비울 때 알려 주세요', text: '식단의 ‘집 비우기’를 누르거나 “내일부터 일요일까지 여행 가”라고 하면, 그사이 기한이 끝나는 재료를 알려 줘요', view: 'plan' },
     { emoji: '👀', title: '장 볼 때 고르는 법', text: '장보기에서 "고르는 법"을 누르면 살 것들의 고르는 요령만 모아 보여 줘요. "수박 고르는 법"이라고 말해도 돼요', view: 'shopping' },
     { emoji: '🏠', title: '장보기에서 집에 있는 양이 보여요', text: '적은 재료가 냉장고에 있으면 이름 아래에 남은 양이 나와요. 두 번 사지 않게요.', view: 'shopping' },
     { emoji: '🗑️', title: '자주 버린 재료를 장보기에서 알려 드려요', text: '두 달 동안 두 번 넘게 버린 재료에 표시가 붙어요. 누르면 오래 두는 법이 나와요.', view: 'shopping' },
@@ -2316,6 +2316,45 @@
     }).join('') + '</div>';
   }
 
+  /** 그 날들(며칠 뒤인지)의 끼니에 '여행'·'외식'을 적은 식단. 적을 끼니가 없으면 null */
+  function awayPlan(days, meal, label) {
+    var plan = state.plan, n = 0;
+    days.forEach(function (day) {
+      var date = C.addDays(today, day), meals = meal ? [meal] : planMealsSetting().slice();
+      if (!meal && activePlan()) state.plan.days.forEach(function (d) { if (d.date === date && meals.indexOf(d.meal || 'dinner') < 0) meals.push(d.meal || 'dinner'); });
+      meals.forEach(function (m) { var np = day < 0 ? null : C.planPut(plan, today, date, m, { recipeId: null, label: label }); if (np) { plan = np; n++; } });
+    });
+    return n ? plan : null;
+  }
+
+  var AWAY_KINDS = [['여행', '🧳'], ['출장', '💼'], ['외식', '🍽️'], ['집에 없음', '🏠']], AWAY_MAX = 14;
+  /** 집 비우기 창에서 고른 날들(며칠 뒤인지). 잘못 골랐으면 [] */
+  function awayDays(s) {
+    var a = Math.round((Date.parse(s.from) - Date.parse(today)) / 864e5), b = Math.round((Date.parse(s.to) - Date.parse(today)) / 864e5), out = [];
+    if (!(a >= 0) || !(b >= a) || b - a >= AWAY_MAX) return out;
+    for (var i = a; i <= b; i++) out.push(i);
+    return out;
+  }
+  function renderAwaySheet() {
+    var s = ui.sheet, days = awayDays(s), soon = days.length ? C.endsWhileAway(state.items, days[days.length - 1], today) : [];
+    var body = '<div class="row2 away-dates"><div class="field"><label for="aw-from">언제부터</label><input class="input" type="date" id="aw-from" value="' + esc(s.from) + '" min="' + today + '"></div>' +
+      '<div class="field"><label for="aw-to">언제까지</label><input class="input" type="date" id="aw-to" value="' + esc(s.to) + '" min="' + esc(s.from) + '"></div></div>' +
+      '<div class="chips wrap away-kinds" role="group" aria-label="무슨 일로">' + AWAY_KINDS.map(function (k) {
+        return '<button type="button" class="chip" data-action="away-kind" data-value="' + k[0] + '" aria-pressed="' + (s.label === k[0]) + '">' + k[1] + ' ' + k[0] + '</button>';
+      }).join('') + '</div>' +
+      (days.length ? '' : '<p class="hint bad-txt" role="alert">끝나는 날을 다시 골라 주세요. ' + AWAY_MAX + '일까지 고를 수 있어요.</p>');
+    if (soon.length) {
+      body += '<h3 class="away-soon row-tip">그사이 기한이 끝나요 ' + soon.length + '개' + infoTip('돌아오기 전에 기한이 끝나는 재료예요. 얼리기를 눌러 두면 적기를 누를 때 냉동실로 옮겨 적어요. 실제로도 냉동실에 넣어 주세요.', '기한이 끝나는 재료') + '</h3><div class="chips wrap">' +
+        soon.map(function (it) {
+          var on = s.freeze.indexOf(it.id) >= 0;
+          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + itemPic(it) + '</span>' + esc(it.name) + ' <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
+            (canFreeze(it) ? '<button type="button" class="unused-freeze" data-action="away-freeze" data-id="' + esc(it.id) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + ' 얼리기">' + (on ? '✅ 얼려요' : '🧊 얼리기') + '</button>' : '') + '</span>';
+        }).join('') + '</div>';
+    } else if (days.length) body += '<p class="away-ok">👍 그사이 기한이 끝나는 재료가 없어요</p>';
+    return sheetFrame('🧳 집 비우기', body, '<span class="spacer"></span><button class="btn btn-primary" data-action="away-save"' + (days.length ? '' : ' disabled') + '>' + (days.length ? days.length + '일 적기' : '적기') + '</button>');
+  }
+  function awayBtn() { return '<div class="away-open"><button class="btn btn-sm btn-ghost" data-action="away-open">🧳 집 비우기</button>' + infoTip('여행이나 출장으로 집을 비우는 날을 적어요. 그날은 식단과 장보기에서 빼고, 그사이 기한이 끝나는 재료를 알려 줘요.', '집 비우기 안내') + '</div>'; }
+
   function renderPlan() {
     var n = state.settings.planDays || 7;
     var plan = activePlan();
@@ -2334,7 +2373,7 @@
       html += '<div class="empty plan-empty"><strong>아직 식단이 없어요</strong>' +
         (state.items.length ? controls + '<button class="btn btn-primary plan-go" data-action="plan-make">' + n + '일치 식단 짜기</button>' : '<p>냉장고에 재료를 넣으면 그 재료로 식단을 짜 드려요.</p>') +
         startFillBtn() + onePlanChips() + '</div>';
-      return html;
+      return html + (state.items.length ? awayBtn() : '');
     }
     html += controls;
 
@@ -2388,7 +2427,7 @@
     }
     html += '</ol>';
     if (ui.planGapOpen && plan.days.some(function (x, k) { return isGap(x) && isGap(plan.days[k + 1]); })) html += '<button class="btn btn-sm btn-ghost ledger-more" data-action="plan-gap-open">빈 끼니 접기</button>';
-    return html;
+    return html + awayBtn();
   }
 
   function planDayKey(d) { return d.date + '/' + (d.meal || 'dinner'); }
@@ -6523,13 +6562,8 @@
         return true;
       }
       case 'plan-away': {
-        var awPlan = state.plan, awN = 0;
-        cmd.days.forEach(function (day) {
-          var date = C.addDays(today, day), meals = cmd.meal ? [cmd.meal] : planMealsSetting().slice();
-          if (!cmd.meal && activePlan()) state.plan.days.forEach(function (d) { if (d.date === date && meals.indexOf(d.meal || 'dinner') < 0) meals.push(d.meal || 'dinner'); });
-          meals.forEach(function (m) { var np = day < 0 ? null : C.planPut(awPlan, today, date, m, { recipeId: null, label: cmd.label }); if (np) { awPlan = np; awN++; } });
-        });
-        if (!awN) { voiceSay('answer', '이미 지났거나 먹었다고 기록한 끼니예요.'); return true; }
+        var awPlan = awayPlan(cmd.days, cmd.meal, cmd.label);
+        if (!awPlan) { voiceSay('answer', '이미 지났거나 먹었다고 기록한 끼니예요.'); return true; }
         var awRun = cmd.days.length > 2, awLast = cmd.days[cmd.days.length - 1];
         var awWhen = awRun ? dayWord(cmd.days[0]) + '부터 ' + dayWord(awLast) + '까지' : cmd.days.map(dayWord).join('·');
         // 며칠씩 집을 비우면 그사이 기한이 끝나는 재료를 알려 줘요
@@ -7361,7 +7395,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7781,6 +7815,21 @@
     'ledger-edit': function (el) { openLedgerEdit(el.dataset.id); },
     'ledger-pick': function (el) { ui.ledgerEdit = ''; ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
     'log-all': function () { ui.logAll = !ui.logAll; render(); },
+    'away-open': function (el) { ui.sheet = { type: 'away', from: C.addDays(today, 1), to: C.addDays(today, 2), label: '여행', freeze: [], returnFocus: el }; renderSheet(); },
+    'away-kind': function (el) { ui.sheet.label = el.dataset.value; renderSheet(); },
+    'away-freeze': function (el) {
+      var id = el.dataset.id, at = ui.sheet.freeze.indexOf(id);
+      if (at >= 0) ui.sheet.freeze.splice(at, 1); else ui.sheet.freeze.push(id);
+      renderSheet();
+    },
+    'away-save': function () {
+      var s = ui.sheet, days = awayDays(s), next = days.length && awayPlan(days, null, s.label);
+      if (!next) { showToast('이미 먹었다고 적은 끼니예요. 다른 날을 골라 주세요.'); return; }
+      // 날짜를 바꿔 목록에서 빠진 재료는 얼리지 않아요
+      var fz = C.endsWhileAway(state.items, days[days.length - 1], today).filter(function (x) { return s.freeze.indexOf(x.id) >= 0; }).map(function (x) { return { x: x, use: 0, change: moveChange(x, 'freezer') }; });
+      closeSheet(true); setView('plan');
+      commit(function () { state.plan = next; if (fz.length) state.items = movedItems(fz); }, { msg: '🧳 ' + days.length + '일을 \'' + s.label + '\'' + C.josa(s.label, '으로', '로') + ' 적었어요.' + (fz.length ? ' ' + movedNames(fz) + C.josa(fz[fz.length - 1].x.name, '은', '는') + ' 냉동실로 옮겼어요.' : '') });
+    },
     'shop-pick-open': function (el) { ui.sheet = { type: 'pick-tips', returnFocus: el }; renderSheet(); },
     'keep-tip': function (el) { openVoiceQuiet(); renderSheet(); runVoice(el.dataset.value + ' 보관법'); },
     'ledger-all': function () { ui.ledgerAll = !ui.ledgerAll; render(); },
@@ -8473,6 +8522,12 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.bind === 'sort') { ui.sort = t.value; try { localStorage.setItem('fridge-keeper/sort', ui.sort); } catch (e) {} render(); return; }
+    if ((t.id === 'aw-from' || t.id === 'aw-to') && ui.sheet && ui.sheet.type === 'away') {
+      ui.sheet[t.id === 'aw-from' ? 'from' : 'to'] = t.value;
+      if (t.id === 'aw-from' && ui.sheet.to < t.value) ui.sheet.to = t.value;
+      renderSheet(); var again = $(t.id); if (again) again.focus();
+      return;
+    }
     if (t.id === 'expiry-photo' && t.files && t.files[0]) { readExpiryPhoto(t.files[0]); return; }
     if (t.id === 'rf-photo' && t.files && t.files[0]) {
       readRecipeForm();

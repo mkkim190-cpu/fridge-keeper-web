@@ -2068,3 +2068,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 }
 /* 이름이 두 줄이 되어도 숫자는 나란히 */
 .stats-tiles .stat .lbl, .year-stats .stat .lbl { margin-bottom: auto; }
+
+/* 집 비우기 */
+.away-open { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 12px; }
+.away-kinds { margin: 0; }
+.away-soon { margin: 4px 0 0; font-size: 1.0625rem; }
+.away-ok { margin: 4px 0 0; color: var(--ok-text); font-weight: 600; }
+.unused-freeze[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+#sheet-body .unused-pill { background: var(--surface-2); }
+@media (min-width: 360px) and (max-width: 380px) { html:not(.big-text) .away-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } html:not(.big-text) .away-dates .input { padding-inline: 8px; } }
+@media (max-width: 420px) { html.big-text .away-dates { grid-template-columns: 1fr; } }
