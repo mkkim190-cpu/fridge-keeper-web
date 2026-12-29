@@ -988,7 +988,11 @@
       if (/^dish:/.test(r.id) && !extra.some(function (x) { return x.id === r.id; })) extra.push(r);
       return Object.assign({}, d, { recipeId: r.id });
     });
-    return C.simulatePlan(allRecipes().concat(extra), state.items, days, soonDays(), D.SYNONYMS);
+    return C.simulatePlan(allRecipes().concat(extra), state.items, days, soonDays(), D.SYNONYMS, planUse);
+  }
+  /** 식단의 요리 하나가 이 재료를 얼마나 쓰나(냉장고 단위, 고른 인분만큼). 모르면 null */
+  function planUse(r, ingredient, it) {
+    return r.steps && r.steps.length ? C.cookNeed(ingredient, C.dishAmount(r, ingredient, servings() / 2, D), it, D.PACK_SIZE) : null;
   }
 
   // 그림문자를 제 칸보다 크게 그리는 기기(아이폰·맥)에서는 뒤 글자와의 틈을 더 넓혀요. 처음 한 번만 재요.
@@ -2158,7 +2162,7 @@
     for (var i = 0; i < n; i++) meals.forEach(function (m) { skip[C.slotKey(C.addDays(today, i), m)] = done; });
     // '매운 거 위주로 식단 짜줘': 그 맛 요리가 넉넉하면(4개 이상) 그 안에서 골라요.
     var pool = planRecipes();
-    var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, passed: C.passedMeals(new Date().getHours()), soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf() }; };
+    var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, passed: C.passedMeals(new Date().getHours()), soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf(), useOf: planUse }; };
     var tp = taste ? pool.filter(function (r) { return C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
     var res = C.planMeals(planOpts(tp.length >= 4 ? tp : pool, fixed));
     // 그 맛 요리만으로 다 못 채운 끼니는 다른 요리로 채워요(맛 요리는 그대로 둬요).
@@ -2197,7 +2201,7 @@
     var res = C.planMeals({
       recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, start: today, passed: gone,
       days: C.daysBetween(today, p.days[p.days.length - 1].date) + 1, meals: meals,
-      soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip, costOf: planCostOf()
+      soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip, costOf: planCostOf(), useOf: planUse
     });
     var hit = res.days.filter(function (d) { return planKey(d) === key; })[0];
     return hit ? hit.recipeId : null;
@@ -2212,7 +2216,7 @@
     return C.fillByShopping({
       recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, days: days, today: today, soonDays: soonDays(), synonyms: D.SYNONYMS,
       priceOf: function (n) { var g = C.priceGuess(n, state.purchases, D.SYNONYMS); return g === null ? 3000 : g; },
-      listed: inShoppingList, money: bn && !one ? Math.max(0, bn.left) : null, only: index
+      listed: inShoppingList, useOf: planUse, money: bn && !one ? Math.max(0, bn.left) : null, only: index
     });
   }
   function buyWords(list) { return list.slice(0, 3).join(', ') + (list.length > 3 ? ' 외 ' + (list.length - 3) + '개' : ''); }

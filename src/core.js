@@ -618,7 +618,8 @@
   }
 
   /** 요리 한 번에 쓰는 양: 낱개는 1개, g·ml처럼 무게로 잰 재료는 두 번 쓰면 끝난 것으로 봅니다. */
-  function consumePool(pool, have) {
+  /** useOf(요리, 재료 이름, 냉장고 재료)로 쓰는 양을 알면 그만큼, 모르면 한 단위씩 빼요. */
+  function consumePool(pool, have, recipe, useOf) {
     var seen = {};
     have.forEach(function (h) {
       var id = h.item.id;
@@ -627,6 +628,12 @@
       for (var i = 0; i < pool.length; i++) {
         var p = pool[i];
         if (p.id !== id) continue;
+        var n = useOf && recipe ? useOf(recipe, h.ingredient, p) : null;
+        if (n > 0) {
+          p.qty = round2(Number(p.qty) - n);
+          if (p.qty <= 0) pool.splice(i, 1);
+          return;
+        }
         p.planUses += 1;
         var done = isBulkUnit(p.unit) ? p.planUses >= 2 : Number(p.qty) <= 1;
         if (done) pool.splice(i, 1);
@@ -1145,7 +1152,7 @@
         if (rid) used.push(rid);
         if (match) {
           match.have.forEach(function (h) { usedItems[h.item.id] = true; });
-          consumePool(pool, match.have);
+          consumePool(pool, match.have, match.recipe, opts.useOf);
         }
         out.push({ date: date, meal: meal, recipeId: rid });
       }
@@ -1175,7 +1182,7 @@
         if (!bought[key(n)] && !opts.listed(n)) spent += opts.priceOf(n);
         bought[key(n)] = true;
       });
-      if (m) consumePool(pool, m.have);
+      if (m) consumePool(pool, m.have, r, opts.useOf);
     });
     opts.days.forEach(function (d, i) {
       if (d.recipeId || d.label || d.done || d.date < opts.today || (d.locked && opts.only !== i)) return; // 일부러 비운 끼니는 그대로
@@ -1193,7 +1200,7 @@
       used.push(best.m.recipe.id);
       best.fresh.forEach(function (n) { if (!bought[key(n)]) buy.push(key(n) === '쌀' ? '쌀' : n); bought[key(n)] = true; });
       cost += best.price;
-      consumePool(pool, best.m.have);
+      consumePool(pool, best.m.have, best.m.recipe, opts.useOf);
       fills.push({ index: i, recipeId: best.m.recipe.id });
     });
     return { fills: fills, buy: buy, cost: cost, left: left };
@@ -1213,7 +1220,7 @@
    * days: [{date, recipeId, done}] — 이미 해 먹은 날은 건너뜁니다.
    * 반환: { days: [{date, recipe, have, missing, urgentCount}], usedItems: {재료 id: true} }
    */
-  function simulatePlan(recipes, items, days, soonDays, synonyms) {
+  function simulatePlan(recipes, items, days, soonDays, synonyms, useOf) {
     var pool = clonePool(items);
     var usedItems = {};
     var byId = {};
@@ -1223,7 +1230,7 @@
       if (!r || day.done) return { date: day.date, recipe: r || null, have: [], missing: [], urgentCount: 0 };
       var m = matchRecipes([r], pool, day.date, soonDays, synonyms)[0] || { have: [], missing: r.ingredients.slice(), urgentCount: 0 };
       m.have.forEach(function (h) { usedItems[h.item.id] = true; });
-      consumePool(pool, m.have);
+      consumePool(pool, m.have, r, useOf);
       return { date: day.date, recipe: r, have: m.have, missing: m.missing, urgentCount: m.urgentCount };
     });
     return { days: out, usedItems: usedItems };
