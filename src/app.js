@@ -2864,8 +2864,8 @@
       var mode = useMode(it);
       // 레시피에 '계란 3개'처럼 양이 있고 단위가 같으면 그만큼(고른 인분 기준) 쓰는 걸 먼저 골라 둬요.
       // 재료만 아는 요리는 양을 몰라서 하나만 골라 둬요.
-      var need = r.steps.length ? C.stepAmount(r.steps, h.ingredient) || D.AMOUNT_2[h.ingredient] || '' : '';
-      var n = C.cookNeed(h.ingredient, C.scaleStepText(need, servings() / 2), it, D.PACK_SIZE), q = Number(it.qty);
+      var need = r.steps.length ? C.dishAmount(r, h.ingredient, servings() / 2, D) : '';
+      var n = C.cookNeed(h.ingredient, need, it, D.PACK_SIZE), q = Number(it.qty);
       // '두부 빼고 끓였어' → 두부는 '안 씀'으로 골라 둬요
       if ((skip || []).some(function (k) { return C.itemMatches(it.name, k, D.SYNONYMS); })) return { itemId: it.id, mode: 'none' };
       // 레시피의 양을 알면 그만큼을 먼저 골라 둬요('식빵 4장'이면 한 봉이 아니라 반 봉).
@@ -3072,10 +3072,9 @@
   }
   function ingAmounts(r) {
     var f = servings() / 2;
-    // 만드는 법에 양이 적혀 있으면('계란 3개') 그 양을, 없으면 흔한 양을 써요.
-    var amt = function (i) { return C.stepAmount(r.steps, i) || D.AMOUNT_2[i]; };
+    var amt = function (i) { return C.dishAmount(r, i, f, D); };
     var rows = r.ingredients.filter(function (i) { return amt(i); }).map(function (i) {
-      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(C.scaleStepText(amt(i), f).replace(/^0\.5\s*(컵|큰술|작은술)/, '반 $1')) + '</span></li>';
+      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(amt(i).replace(/^0\.5\s*(컵|큰술|작은술|개|모|팩|통)/, '반 $1')) + '</span></li>';
     });
     return rows.length ? '<ul class="ing-amounts" aria-label="재료 양">' + rows.join('') + '</ul>' : '';
   }

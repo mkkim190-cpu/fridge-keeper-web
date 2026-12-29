@@ -479,6 +479,17 @@
   }
 
   /**
+   * 요리 하나에 넣는 재료 양(고른 인분만큼). 만드는 법에 적힌 양 → 요리별 양 → 흔한 양 순서로 찾아요. 모르면 ''.
+   * '0.5개'는 1인분이라고 1개로 올리지 않고 반 개로 둬요.
+   */
+  function dishAmount(recipe, ingredient, factor, data) {
+    var a = stepAmount(recipe.steps, ingredient) || ((data.AMOUNT_DISH || {})[recipe.name] || {})[ingredient] || data.AMOUNT_2[ingredient] || '';
+    var m = /^(\d*\.5)(개|모|팩|통)$/.exec(a);
+    if (m) return Math.max(0.5, Math.round(Number(m[1]) * (factor || 1) * 2) / 2) + m[2];
+    return scaleStepText(a, factor || 1);
+  }
+
+  /**
    * 레시피의 양('4장'·'400ml')을 냉장고에 적힌 단위로 바꿔요. 식빵 1봉에서 '4장' → 0.5봉, 삼겹살 1kg에서 '200g' → 0.2.
    * 묶음(봉·팩·단…)은 어림값이라 4분의 1씩 맞춰요. 모르면 null.
    */
@@ -8893,6 +8904,7 @@
     isBulkUnit: isBulkUnit, cookedUse: cookedUse,
     applyUse: applyUse,
     cookNeed: cookNeed,
+    dishAmount: dishAmount,
     lowAlertHit: lowAlertHit,
     lowStockList: lowStockList,
     formatQty: formatQty,
