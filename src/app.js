@@ -2461,7 +2461,9 @@
   /** 이어진 빈 끼니(2칸부터)는 카드 하나로 접어 보여 줘요. */
   function planGapCard(from, to, withFill) {
     var days = state.plan.days, a = planDowLabel(days[from].date), b = planDowLabel(days[to].date), n = to - from + 1;
-    var html = '<li class="day gap-card"><div class="day-date"><span class="dow">' + a.dow + '</span><span class="dnum">' + a.num + '</span></div><div class="day-body">' +
+    // 바로 위 칸과 같은 날이면 날짜를 또 적지 않아요
+    var same = from > 0 && days[from - 1].date === days[from].date && (ui.planShowPast || days[from - 1].date >= today);
+    var html = '<li class="day gap-card' + (same ? ' same-day' : '') + '"><div class="day-date"' + (same ? ' aria-hidden="true"' : '') + '><span class="dow">' + a.dow + '</span><span class="dnum">' + a.num + '</span></div><div class="day-body">' +
       '<div class="day-title"><span class="free">빈 끼니 ' + n + '개</span>' + (a.num === b.num ? '' : '<span class="meta">' + b.num + ' (' + b.dow + ')까지</span>') +
       infoTip('지금 냉장고 재료로는 채울 요리가 없는 끼니예요. 외식하거나 남은 음식을 먹는 날로 둬도 돼요. 장 봐서 채우기를 누르면 조금만 더 사면 되는 요리를 골라 넣어요.', '빈 끼니 안내') + '</div>';
     var g = withFill ? planGapFill() : null;
@@ -2801,8 +2803,10 @@
       '<button class="btn btn-sm write-recipe" data-action="my-recipe-new">✍️ 레시피 쓰기</button></div>';
     // 재료가 없어 보여 줄 요리가 없으면 거르기 칩도 숨겨요.
     if (!state.items.length && ui.recipeFilter === 'all' && !matches.some(function (m) { return m.have.length || m.recipe.custom || isFav(m.recipe.name); })) return html + '<div id="recipe-results">' + renderRecipeResults() + '</div>';
-    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.filter(function (f) { return f.key === 'hide' ? (state.settings.hides || []).length || ui.recipeFilter === 'hide' : f.key !== 'fav' || (state.settings.favs || []).length || ui.recipeFilter === 'fav'; }).map(function (f) {
+    html += '<div class="chips" role="group" aria-label="레시피 거르기">' + RECIPE_FILTERS.map(function (f) {
       var n = matches.filter(function (m) { return passesRecipeFilter(m, f.key); }).length;
+      // 눌러도 볼 것이 없는 칩은 숨겨요(지금 고른 칩은 남겨요)
+      if (!n && f.key !== 'all' && ui.recipeFilter !== f.key) return '';
       return '<button class="chip" data-action="recipe-filter" data-value="' + f.key + '" aria-pressed="' + (ui.recipeFilter === f.key) + '">' +
         esc(f.label) + ' <span class="sub">' + n + '</span></button>';
     }).join('') + '</div>';
