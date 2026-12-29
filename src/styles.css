@@ -2091,3 +2091,30 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .news-list li > .sweep-pick { flex: 1 0 100%; }
 .sweep-pick button { min-height: 44px; }
 @media (min-width: 560px) { .news-list li > .sweep-pick { flex: 0 0 270px; } }
+/* 고르는 칸의 화살표가 .input 바탕색 규칙에 지워지지 않게 */
+.input.select {
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+/* 요리하고 뺄 양: 칸 너비를 맞추고 눌러서 고르는 칸으로 보이게 */
+.cook-row .cook-sel { width: 7.4em; background-color: var(--surface); }
+.sheet .cook-row .cook-sel { background-color: var(--surface); }
+/* 산 것의 '냉장고에 넣기'와 ×가 한 줄에 있게 */
+.shop-item.is-done { flex-wrap: nowrap; }
+.shop-item.is-done .shop-name { flex: 1 1 0; }
+.shop-item.is-done .btn { flex: none; }
+@media (max-width: 359px) {
+  .shop-item.is-done { gap: 6px; }
+  .shop-item.is-done .btn { padding-inline: 10px; }
+  .servings { gap: 4px; flex-wrap: nowrap; }
+  .servings .chip { padding-inline: 8px; }
+  .cook-row { padding-inline: 10px; }
+  /* 위에 ×가 있어서 좁은 화면에서는 아래 '닫기'를 접어요 */
+  .sheet-foot .foot-close { display: none; }
+  .sheet-foot .foot-main { flex: 1; }
+}
+@media (max-width: 359px) { .wide-only { display: none; } }
+@media (max-width: 420px) { html.big-text .wide-only { display: none; } }
