@@ -492,6 +492,7 @@
     cloud.client.auth.signOut().then(function () {
       keySet(SYNC_USER_KEY, null);
       keySet(SYNC_BASE_KEY, null);
+      keySet(LEFT_KEY, null);
       cloud.user = null;
       refreshAccount();
       showToast('로그아웃했어요. 이 기기의 냉장고는 그대로 남아 있어요.');
@@ -578,16 +579,10 @@
       if (r.error) throw r.error;
       cloud.household = null; cloud.members = [];
       showToast('가족 냉장고에서 나왔어요. 이 기기의 재료는 그대로 있어요.');
-      if (state.sample) { cloud.busy = false; return syncNow(); }
-      // 들어가기 전의 옛 냉장고와 합치면 이미 먹은 재료가 되살아나요. 지금 모습을 그대로 내 냉장고로 저장해요.
-      state.savedAt = Date.now();
-      storageSet(JSON.stringify(state));
-      return pushState().then(function () {
-        keySet(SYNC_USER_KEY, syncKey());
-        cloud.lastSync = Date.now();
-        cloud.busy = false;
-        refreshAccount();
-      });
+      // 들어가기 전의 옛 냉장고와 합치면 이미 먹은 재료가 되살아나요. 표시해 두고 지금 모습을 그대로 내 냉장고로 저장해요(끊기면 다음에).
+      if (!state.sample) keySet(LEFT_KEY, cloud.user.id);
+      cloud.busy = false;
+      return syncNow();
     }).catch(function (e) { cloud.busy = false; cloud.error = householdError(e); refreshAccount(); });
   }
   function inviteText() {
@@ -643,6 +638,7 @@
 
   // 마지막으로 서버와 맞춘 모습. 끊긴 동안 두 기기가 다 바뀌었을 때 덮어쓰지 않고 합치는 데 써요.
   var SYNC_BASE_KEY = 'fridge-keeper/sync-base';
+  var LEFT_KEY = 'fridge-keeper/left-family'; // 가족 냉장고에서 막 나와, 지금 모습을 내 냉장고로 올려야 하는 사람
   function saveBase(st) { keySet(SYNC_BASE_KEY, JSON.stringify({ key: syncKey(), base: C.syncBase(st) })); }
   function loadBase() {
     try { var b = JSON.parse(keyGet(SYNC_BASE_KEY) || 'null'); return b && b.key === syncKey() ? b.base : null; } catch (e) { return null; }
@@ -665,8 +661,15 @@
     var uid;
     return loadHousehold().then(function () {
       uid = syncKey();
+      if (keyGet(LEFT_KEY) === uid && !state.sample) {
+        state.savedAt = Date.now();
+        storageSet(JSON.stringify(state));
+        return pushState().then(function () { keySet(LEFT_KEY, null); return false; });
+      }
+      keySet(LEFT_KEY, null);
       return remoteRow();
     }).then(function (remote) {
+      if (remote === false) return null;
       var first = keyGet(SYNC_USER_KEY) !== uid, base = loadBase();
       // 예시를 보다가 로그인했으면, 직접 넣은 것만 골라 저장된 냉장고와 합쳐요.
       if (state.sample) {
@@ -714,6 +717,7 @@
       var t = remoteTable();
       cloud.client.from(t.table).select('saved_at').eq(t.key, t.val).maybeSingle().then(function (r) {
         if (r.error) throw r.error;
+        if (keyGet(LEFT_KEY)) return syncNow();
         var at = r.data ? Number(r.data.saved_at) || 0 : 0;
         if (at && at !== cloud.remoteAt) return syncNowMerge();
         return pushState().then(function () { cloud.lastSync = Date.now(); });
