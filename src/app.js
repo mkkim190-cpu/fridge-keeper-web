@@ -3399,7 +3399,7 @@
     } else {
       draft = blankDraft();
     }
-    ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
+    ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, editOpen: !!opts.edit, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
     if (!id && opts.name) {
       // 장보기 줄 '라면 20개'·'대파 2단' → 이름과 양을 나눠 채워요.
       var qm = C.shopParts(opts.name);
@@ -3461,17 +3461,18 @@
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
         '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + itemPic(original) + '</span>' +
         '<div class="txt"><div class="sc-name">' + esc(original.name) + '</div>' +
-        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + ' 산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.formatShortDate(original.expiresAt).replace(/\(.\)$/, '') + '까지' : '') + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
         '<span class="tape" title="' + esc(C.leftText(left)) + '">' + esc(C.dday(left)) + '</span></div>' +
         '<div class="status-actions">' +
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
         '<button class="btn" data-action="finish" data-kind="consumed" data-id="' + esc(original.id) + '">다 먹음</button>' +
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
-        (canFreeze(original) ? '<span class="act-pair"><button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
+        (left >= 0 && canFreeze(original) ? '<span class="act-pair"><button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
           (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') + '</span>' : '') +
-        (!original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') + '</span>' : '') +
+        (left >= 0 && !original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') + '</span>' : '') +
         (C.partSteps(original.qty, original.unit) ? '<button class="btn" data-action="part-open" aria-expanded="' + (s.part ? 'true' : 'false') + '">🍽️ 일부만</button>' : '') +
         '</div>' + partPanel(original, s.part) +
+        (original.memo && !s.editOpen ? '<p class="sc-memo">📝 ' + esc(original.memo) + '</p>' : '') +
         '</div>';
       var tip = D.storageTip(original.name, C);
       // 남은 음식은 재료와 날수가 달라서 보여 주지 않아요.
@@ -3479,6 +3480,10 @@
       var prepT = keep && D.PREP[original.name] ? D.prepTip(original.name) : null;
       if (tip || keep) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관' + (prepT ? '·손질' : '') + ' 꿀팁</strong></summary>' + (keep ? '<p><b>' + esc(keep.where) + '</b></p>' : '') + (tip ? '<p>' + esc(tip) + '</p>' : '') + (prepT ? '<p><b>손질</b> ' + esc(prepT) + '</p>' : '') + '</details>';
       html += itemRecipeChips(original);
+      // 누르는 까닭은 대개 '먹음·버림'이라, 고치는 칸은 버튼을 눌러야 펼쳐요
+      if (!s.editOpen) {
+        return sheetFrame('무엇을 할까요?', html, '<button class="btn" data-action="item-edit-open">✏️ 이름·수량·기한 고치기</button><span class="spacer"></span><button class="btn btn-ghost" data-action="close-sheet">닫기</button>');
+      }
     }
 
     if (!editing && !s.shoppingId) {
@@ -5323,7 +5328,7 @@
       case 'item-open': {
         var io = itemsByName((cmd.names || [])[0] || '')[0];
         if (!io) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
-        closeSheet(true); openItemSheet(io.id);
+        closeSheet(true); openItemSheet(io.id, { edit: /고치|고칠|수정|바꾸|바꿀|편집/.test(cmd.text || '') });
         return true;
       }
       case 'date-bad': voiceSay('unknown', '📅 ' + esc(cmd.said) + '은 달력에 없는 날이에요. 날짜를 다시 말해 주세요. 아직 아무것도 바꾸지 않았어요.'); return false;
@@ -7270,6 +7275,13 @@
       setView(el.dataset.view);
     },
     'add-item': function () { openItemSheet(null); },
+    'item-edit-open': function () {
+      if (!ui.sheet || ui.sheet.type !== 'item') return;
+      ui.sheet.editOpen = true;
+      renderSheet();
+      var f = $('item-form');
+      if (f && f.scrollIntoView) f.scrollIntoView({ block: 'start' });
+    },
     'open-item': function (el) { openItemSheet(el.dataset.id); },
     'use-one': function (el) { useOne(el.dataset.id); },
     'part-open': function () {
