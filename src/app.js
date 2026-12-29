@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '📦', title: '자리를 옮긴 말을 알아들어요', text: '이미 있는 사과를 “냉장고에 넣어 뒀어”라고 하면 하나 더 넣지 않고 자리만 옮겨요', action: 'voice-open' },
     { emoji: '🥘', title: '요리에 넣은 재료를 말해 보세요', text: '“카레에 감자 두 개 넣었어”라고 하면 감자만 두 개 줄여요. “반 컵 마셨어”에 한 통의 반이 줄던 것도 고쳤어요', action: 'voice-open' },
     { emoji: '🍳', title: '요리 고르는 말을 더 잘 알아들어요', text: '“장 안 보고 해 먹을 거”, “계란 빼고 두부로 뭐 해 먹지”, “애들이 좋아하는 거 뭐 있어”처럼 말해 보세요', action: 'voice-open' },
     { emoji: '💬', title: '큰 글씨에서도 설명이 잘 보여요', text: '글씨 크게를 켰을 때 ⓘ 설명이 화면 밖으로 나가던 것을 고쳤어요', view: 'fridge' },
@@ -5458,7 +5459,7 @@
         var toLabel = cmd.to === 'pantry' ? '실온' : '냉장';
         var stay = mv.filter(function (x) { return x.location === cmd.to; });
         mv = mv.filter(function (x) { return x.location !== cmd.to; });
-        if (!mv.length) { var sn = stay.map(function (x) { return x.name; }).join(', '); voiceSay('answer', esc(sn) + C.josa(sn, '은', '는') + ' 이미 ' + toLabel + '에 있어요.'); return true; }
+        if (!mv.length) { var sn = stay.map(function (x) { return x.name; }).join(', '); voiceSay('answer', esc(sn) + C.josa(sn, '은', '는') + ' 이미 ' + toLabel + '에 있어요.', stay.length === 1 && !ui.voiceBatch ? { buttons: [['voice-try', '➕ 새로 산 거예요', stay[0].name + ' 샀어']] } : undefined); return true; }
         var mm = planMoves(mv, cmd, toLabel + '으로 옮겼어');
         if (!mm) return false;
         closeSheet(true);

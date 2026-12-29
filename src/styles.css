@@ -2184,6 +2184,9 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .shop-text { min-width: 0; overflow-wrap: anywhere; }
 .shop-item > .icon-btn { margin-left: auto; }
 
+@media (max-width: 420px) { html.big-text .date-today { display: none; } }
+/* 알림은 처음부터 또렷하게: 뒤 글자와 겹쳐 보이지 않게 */
+@keyframes toast-in { from { transform: translate(-50%, 16px); } to { transform: translate(-50%, 0); } }
 /* body 밖에 붙어서 글꼴과 큰 글씨를 따로 맞춰요 */
 .tip-pop { box-sizing: border-box; font-family: var(--font-body); letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
 html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
