@@ -2504,7 +2504,35 @@
     return (ctx.items || []).some(function (it) { return own.indexOf(normalize(it.name)) >= 0 || canonical(it.name, ctx.synonyms) === key; });
   }
 
+  /**
+   * 말 속에 덜 흔한 재료(우엉·비트·쥐포)가 있으면 그때만 기본 재료 목록에 끼워 넣어, '우엉 싫어'·'우엉 넣은 요리'도 흔한 재료처럼 알아들어요.
+   * 같은 재료는 만들어 둔 목록을 다시 써요.
+   */
+  var RARE = { from: null, lists: {} };
+  function withRare(text, ctx) {
+    if (!ctx || !ctx.more || !ctx.presets || ctx.rare) return ctx;
+    var found = [];
+    String(text || '').replace(/[?.!~,]/g, ' ').split(/\s+/).forEach(function (w) {
+      var bare = [w, w.replace(/(?:으로|로|이랑|랑|하고|은|는|이|가|을|를|도|만|과|와|의)$/, '')].filter(function (x) { return x.length >= 2 && moreFood(x, ctx.more, true) && !ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }); })[0];
+      if (!bare || found.indexOf(bare) >= 0) return;
+      // 냉장고의 치즈를 '모짜렐라치즈'라고 부르면 그 치즈를 말한 거예요. 다른 재료로 끼워 넣지 않아요.
+      if (!(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(bare); }) && ownsFood(bare, Object.assign({}, ctx, { rare: true }))) return;
+      found.push(bare);
+    });
+    if (!found.length) return ctx;
+    if (RARE.from !== ctx.presets) RARE = { from: ctx.presets, lists: {} };
+    var key = found.join('|');
+    if (!RARE.lists[key]) {
+      var list = ctx.presets.concat(found.map(function (w) { return Object.assign(moreFood(w, ctx.more, true), { name: w, more: false }); }));
+      if (ctx.presets.more) list.more = ctx.presets.more;
+      if (Object.keys(RARE.lists).length > 60) RARE.lists = {};
+      RARE.lists[key] = list;
+    }
+    return Object.assign({}, ctx, { presets: RARE.lists[key], rare: true });
+  }
+
   function parseVoiceCommand(text, ctx) {
+    ctx = withRare(text, ctx);
     var abs = absentSay(text, ctx || {});
     if (abs) return abs;
     var tal = tailSay(text, ctx || {});
@@ -4856,7 +4884,10 @@
       // '계란 4개 썼어'·'2개 깨졌어'는 냉장고에 없어도 산 게 아니에요. 넣지 말고 먹은·버린 걸로 보고 '없어요'라고 답해요.
       // '계란 3개 삶았어'·'감자 3개 볶았어'·'우유 1팩 엎었어'도 산 게 아니라 쓴 거예요.
       if (inPresets.length && hasCount && /(썼|써\s*버렸|깨졌|깨뜨렸|깨트렸|상했|쏟았|엎었|흘렸|떨어뜨렸|잃어버렸|삶았|구웠|끓였|부쳤|볶았|데웠|프라이\s*했|깎았|썰었|다듬었|절였|쪘|튀겼|무쳤|데쳤|졸였|으깼|갈았|팔았)(어|다|음|네)?\s*[.!~]*$/.test(t) && !/[?？]/.test(t) && !/(사\s*와서|사다가|사서|샀|사\s*왔|받아서|받았)/.test(t)) return /(깨졌|깨뜨렸|깨트렸|상했|쏟았|엎었|흘렸|떨어뜨렸|잃어버렸)/.test(t) ? 'waste' : 'eat';
-      if (inPresets.length && (hasCount || /(냉장고에|냉장실|냉동|실온)/.test(t))) return 'add';
+      // '냉동만두 좋아해'·'두부 두 개 이상해'처럼 서술하는 말로 끝나면 넣으라는 말이 아니에요.
+      var lastW = t.replace(/[?.!~\s]+$/, '').replace(/(보여|알려|말해) (?:줘|주세요)$/, '$1줘').split(/\s+/).pop();
+      var talk = /^(?:좋아해|좋아|좋네|이상해|이상하네|제철이야|제철이지|어때|괜찮아|보여|보여 ?줘|알려 ?줘|말해 ?줘|어떻게|해|돼|되나|맞지|궁금해|비싸|비싸네|싸|싸네|많아|많네|적어|무거워|커|작아|예뻐|귀여워|질려|질렸어|별로야|최고야|그래|이야|거야|건가|인가|일까|할까|줄까|거는|어울려|어울리는 ?거|거|게)(?:요)?$/.test(lastW) && !inPresets.concat(inItems).some(function (n) { return normalize(n).indexOf(normalize(lastW)) >= 0; });
+      if (!talk && inPresets.length && (hasCount || /(냉장고에|냉장실|냉동|실온)/.test(t))) return 'add';
       if (/[0-9]+\s*(g|그램|kg|키로|ml|개|봉지|팩|병|마리|모|단)/.test(t) && /(냉장고에|냉장실에|냉동실에|냉동|실온에)\s*$/.test(t)) return 'add';
       if (/(매운|매콤|칼칼|얼큰|국물|뜨끈|가벼운|담백|다이어트|달달|달콤|고기)\s*\S*\s*(요리|메뉴|레시피)/.test(t) && /(보여|목록|찾아|골라|모아|있어)/.test(t)) return 'nav:recipes';
       for (var i = 0; i < VIEW_WORDS.length; i++) if (VIEW_WORDS[i][1].test(t)) return 'nav:' + VIEW_WORDS[i][0];
@@ -5500,6 +5531,7 @@
   }
 
   function splitVoice(text, ctx) {
+    ctx = withRare(text, ctx);
     var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) return hom.intent ? [String(text).trim()] : hom;
     text = gapSay(text, ctx || {});
