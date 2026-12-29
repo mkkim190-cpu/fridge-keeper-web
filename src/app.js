@@ -9006,7 +9006,18 @@
 
   function atPageEnd() { return (window.scrollY || 0) + window.innerHeight >= document.documentElement.scrollHeight - 40; }
   /** 넣기 버튼: 재료가 몇 개 없을 때(처음 쓰는 분)와 맨 끝에서만 글자까지 보여 주고, 평소엔 동그랗게 줄여 재료 줄을 덜 가려요. */
-  function sizeFab() { $('fab').classList.toggle('fab-mini', state.items.length > 5 && !atPageEnd()); }
+  function sizeFab() {
+    var el = $('fab'), y = window.scrollY || 0;
+    el.classList.toggle('fab-mini', state.items.length > 5 && !atPageEnd());
+    // 맨 위 첫 화면에서 '기한 지난 4개 정리' 같은 버튼을 가리면 오른쪽으로 비켜서요. 목록을 볼 땐 늘 가운데예요.
+    if (y >= 120 || el.hidden) { el.classList.remove('fab-side'); return; }
+    if (y > 8) return;
+    var w = el.classList.contains('fab-mini') ? 48 : el.offsetWidth, wide = document.documentElement.clientWidth, col = $('view').getBoundingClientRect();
+    var boxes = Array.prototype.map.call($('view').querySelectorAll('button, a, input, select, label'), function (n) { return n.getBoundingClientRect(); })
+      .filter(function (r) { return r.width && r.bottom > 0 && r.top < window.innerHeight; });
+    var spot = C.fabSpot({ width: w, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight, centerLeft: (wide - w) / 2, sideLeft: Math.min(col.right, wide) - 16 - w }, boxes);
+    el.classList.toggle('fab-side', spot === 'side');
+  }
 
   window.addEventListener('scroll', function () { if (tipOpen) hideTip(); }, true);
   (function () {

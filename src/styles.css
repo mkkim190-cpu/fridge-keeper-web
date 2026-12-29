@@ -1842,6 +1842,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 넣기 버튼은 가운데에: 재료 줄의 이름과 남은 날 사이 빈 곳이라 '버림'·'다 먹음' 버튼을 가리지 않아요 */
 .fab { left: 0; right: 0; width: fit-content; margin-inline: auto; }
 .fab.fab-mini { padding: 13px; }
+/* 첫 화면에서 가운데가 다른 버튼을 가릴 때만 오른쪽으로 (app.js sizeFab) */
+.fab.fab-side { left: auto; right: calc(var(--gutter-r) + max(0px, (100vw - 760px) / 2)); margin-inline: 0; }
+/* PC처럼 넓으면 재료가 두 줄이라 가운데에 '버림' 버튼이 있어요. 목록 바깥 빈 곳에 둬요. */
+@media (min-width: 1080px) { .fab, .fab.fab-side { left: calc(50vw + 396px); right: auto; margin-inline: 0; } }
 
 /* 새해·명절 음식 */
 .festive { display: flex; align-items: center; border-radius: 20px; background: linear-gradient(120deg, var(--warn-soft), var(--surface) 75%); }

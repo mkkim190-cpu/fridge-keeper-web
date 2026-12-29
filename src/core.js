@@ -4638,6 +4638,17 @@
     return p || (d ? { name: key, aliases: [], emoji: d[0], category: d[1], location: d[2], days: d[3], unit: d[4], more: true, double: true } : null);
   }
 
+  /**
+   * 동그란 넣기 버튼이 설 자리. 가운데가 누르는 것(boxes)을 가리고 오른쪽이 비었으면 'side', 아니면 'center'.
+   * fab: { width, top, bottom, centerLeft, sideLeft } (모두 화면 좌표)
+   */
+  function fabSpot(fab, boxes) {
+    var hits = function (left) {
+      return (boxes || []).some(function (b) { return b.right > left - 4 && b.left < left + fab.width + 4 && b.bottom > fab.top - 4 && b.top < fab.bottom + 4; });
+    };
+    return hits(fab.centerLeft) && !hits(fab.sideLeft) ? 'side' : 'center';
+  }
+
   /** '미역국 끓여 놨어'·'잡채 얼렸어' → 그 음식을 냉장고(얼렸으면 냉동실)에 넣기. 냉장고에 이미 있는 이름이면 null(원래 뜻대로). */
   function madeAsk(text, ctx) {
     var raw = String(text || '').trim();
@@ -10038,6 +10049,7 @@
     pastDate: pastDate,
     foodPreset: foodPreset,
     itemPreset: itemPreset,
+    fabSpot: fabSpot,
     wrongDates: wrongDates,
     keepSaid: keepSaid,
     soldDish: soldDish,
