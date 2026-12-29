@@ -3212,13 +3212,15 @@
   function renderSpendByCategory() {
     var rows = C.spendingByCategory(state.purchases, ui.month, spendKind);
     if (rows.length < 2) return '';
+    // 많으면 다섯 가지만 보여 주고 나머지는 하나로 묶어요
+    if (rows.length > 6) rows = rows.slice(0, 5).concat(rows.slice(5).reduce(function (a, r) { return { category: '그 밖에', total: a.total + r.total, share: a.share + r.share }; }, { total: 0, share: 0 }));
     var emo = {};
     D.CATEGORIES.forEach(function (c) { emo[c.name] = c.emoji; });
-    return '<div class="panel spend-cats"><h3>어디에 많이 썼나</h3><ul class="bars">' + rows.slice(0, 6).map(function (r) {
-      var extra = { '직접 적음': '🧾', '마트 장보기': '🛒', '배달': '🍱', '편의점': '🏪', '외식': '🍽️', '간식·카페': '☕' }[r.category];
+    return '<div class="panel spend-cats"><h3>어디에 많이 썼나</h3><ul class="bars">' + rows.map(function (r) {
+      var extra = { '직접 적음': '🧾', '마트 장보기': '🛒', '배달': '🍱', '편의점': '🏪', '외식': '🍽️', '간식·카페': '☕', '그 밖에': '🧺' }[r.category];
       return '<li class="bar-row"><span class="name">' + esc((emo[r.category] ? emo[r.category] + ' ' : extra ? extra + ' ' : '') + r.category) + '</span>' +
         '<span class="bar-track"><span class="bar-fill" style="width:' + Math.max(4, Math.round(r.share * 100)) + '%; display:block"></span></span>' +
-        '<span class="n">' + Math.round(r.share * 100) + '%</span></li>';
+        '<span class="n">' + shortWon(r.total) + '원</span></li>';
     }).join('') + '</ul></div>';
   }
 
@@ -3312,29 +3314,25 @@
     }
 
 
-    if (st.wasted && pct >= 30) {
-      var worst = st.topWasted[0];
-      html += '<p class="tip">' + monthWord + '에는 ' + pct + '%를 버렸어요. 가장 많이 버린 재료는 <strong>' + esc(worst.name) + '</strong>' +
-        C.josa(worst.name, '이에요', '예요') + (worst.count > 1 ? '(' + worst.count + '번)' : '') + '. 다음 장보기 때 양을 줄이거나 냉동 보관을 고려해 보세요.</p>';
-    }
-
     if (st.topWasted.length) {
       var max = st.topWasted[0].count;
-      html += '<div class="panel"><h3>자주 버린 재료</h3><ul class="bars bars-bad">' +
+      // 누르면 그 재료를 오래 두는 법을 바로 알려 줘요
+      html += '<div class="panel"><h3>버린 재료' + infoTip('재료를 누르면 오래 두는 법을 알려 줘요. 자주 버리는 재료는 다음 장보기 때 양을 줄이거나 얼려 보세요.') + '</h3><div class="bars bars-bad bars-tap">' +
         st.topWasted.map(function (w) {
-          return '<li class="bar-row"><span class="name">' + (w.emoji ? '<span class="em" aria-hidden="true">' + foodPic(w.name, w.emoji) + '</span>' : '') + esc(w.name) + '</span>' +
+          return '<button type="button" class="bar-row" data-action="keep-tip" data-value="' + esc(w.name) + '" aria-label="' + esc(w.name) + ' ' + w.count + '번 버림. 보관법 보기"><span class="name">' + (w.emoji ? '<span class="em" aria-hidden="true">' + foodPic(w.name, w.emoji) + '</span>' : '') + esc(w.name) + '</span>' +
             '<span class="bar-track"><span class="bar-fill" style="width:' + Math.round((w.count / max) * 100) + '%; display:block"></span></span>' +
-            '<span class="n">' + w.count + '번</span></li>';
-        }).join('') + '</ul></div>';
+            '<span class="n">' + w.count + '번</span></button>';
+        }).join('') + '</div></div>';
     }
 
+    var logCut = !ui.logAll && st.rows.length > 10;
     html += '<div class="panel"><h3>기록 ' + st.rows.length + '건</h3><ul class="log">' +
-      st.rows.map(function (h) {
+      (logCut ? st.rows.slice(0, 7) : st.rows).map(function (h) {
         var p = h.at.split('-');
         return '<li><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
           '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + foodPic(h.name, h.emoji) + '</span>' : '') + esc(h.name) + (h.amount ? ' <span class="sub">' + esc(h.amount) + '</span>' : '') + '</span>' +
           '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></li>';
-      }).join('') + '</ul></div>';
+      }).join('') + '</ul>' + (st.rows.length > 10 ? '<button class="btn btn-sm btn-ghost ledger-more" data-action="log-all">' + (logCut ? (st.rows.length - 7) + '건 더 보기' : '접기') + '</button>' : '') + '</div>';
     return html;
   }
 
@@ -7515,6 +7513,8 @@
     'ledger-month': function (el) { ui.ledgerEdit = ''; ui.month = el.dataset.value; ui.ledger = 'day'; ui.ledgerDate = ''; ui.ledgerAll = false; render(); },
     'ledger-edit': function (el) { openLedgerEdit(el.dataset.id); },
     'ledger-pick': function (el) { ui.ledgerEdit = ''; ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
+    'log-all': function () { ui.logAll = !ui.logAll; render(); },
+    'keep-tip': function (el) { openVoiceQuiet(); renderSheet(); runVoice(el.dataset.value + ' 보관법'); },
     'ledger-all': function () { ui.ledgerAll = !ui.ledgerAll; render(); },
     'ledger-period': function (el) { ui.ledgerEdit = ''; ui.ledger = el.dataset.value; render(); },
     'ledger-add-open': function () { ui.ledgerEdit = ''; ui.ledgerAdd = true; render(); focusLater('lg-name'); },

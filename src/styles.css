@@ -1947,3 +1947,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .plan-empty .plan-go { width: 100%; max-width: 420px; }
 /* 설정 줄 배경과 같은 색이라 묻히던 '밝게·어둡게' */
 .setting > .chips .chip:not([aria-pressed="true"]) { background: var(--surface); }
+
+/* 기록 화면 막대: 쓴 곳은 금액으로, 버린 재료는 눌러서 보관법 보기 */
+.spend-cats .bar-row { grid-template-columns: minmax(0, 7em) 1fr 4.6em; }
+.spend-cats .bar-row .n { white-space: nowrap; }
+.bars-tap { margin: 0 -8px; gap: 2px; }
+.bars-tap .bar-row { width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.bars-tap .bar-row:active { background: var(--surface-2); }
