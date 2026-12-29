@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍽️', title: '남은 양을 편하게 말해요', text: '"식빵 네 쪽 남았어", "우유 두 잔 남았어"를 알아들어요. 얼마나 남았는지 물으면 "네 쪽"이라고만 답해도 돼요', view: 'fridge' },
     { emoji: '🍞', title: '조금 먹은 걸 다 먹은 걸로 적지 않아요', text: '"식빵 두 쪽 먹었어"는 남은 양을 묻고, "간장 한 큰술 썼어"는 그대로 둬요. "계란 한 줄"은 10개로 넣어요', view: 'fridge' },
     { emoji: '🍓', title: '상품 이름을 하나로 알아들어요', text: '"딸기 우유 샀어", "마늘 장아찌 샀어"를 두 재료로 나누지 않아요. 여러 재료를 늘어놓으면 따로 넣어요', view: 'fridge' },
     { emoji: '🍽️', title: '지난 끼니는 빼고 짜요', text: '오후에 식단을 짜면 오늘 아침은 건너뛰고 다음 끼니부터 채워요. 첫 화면도 다가오는 끼니를 보여 줘요', view: 'plan' },
@@ -4174,6 +4175,8 @@
       today: today,
       // 2분 안에 이어 말하면 앞에서 말한 재료로 알아들어요('그거 다 먹었어').
       fridges: state.fridges.map(function (f) { return f.name; }),
+      // 방금 '얼마나 남았는지' 물었으면 그 재료 이름(짧게 답해도 알아듣게).
+      askLeft: ui.askLeft && Date.now() - ui.askLeft.at < 120000 ? ui.askLeft.name : '',
       lastNames: ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : []
     };
   }
@@ -4333,6 +4336,7 @@
 
   function runVoiceParts(text, alts) {
     var parts = C.splitVoice(text, voiceCtx());
+    ui.askLeft = null;
     if (parts.length > 1) { runVoiceBatch(text, parts); return; }
     // 나눈 뒤 하나만 남으면(겹치는 일을 뺀 경우) 남은 말로 해요.
     if (parts.length === 1 && parts[0] && parts[0] !== String(text || '').trim()) { runVoiceOne(parts[0]); return; }
@@ -4588,7 +4592,8 @@
           var fitOne = cmd.amount && !cmd.little && !cmd.cooked ? C.fitAmount(one.qty, one.unit, cmd.amount, cmd.amountUnit) : cmd.amount;
           if (fitOne && fitOne !== cmd.amount) { cmd.amount = fitOne; cmd.amountUnit = one.unit; }
           if (!cmd.half && fitOne === null) {
-            voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요.', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
+            voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요. 예: "' + (/^(쪽|조각|장|점|토막|알|톨|잎|뿌리|대)$/.test(cmd.amountUnit || '') ? '네 ' + cmd.amountUnit : /^(ml|L|컵|잔)$/.test(cmd.amountUnit || '') ? '300미리' : '두 개') + '"', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
+            ui.askLeft = { name: one.name, at: Date.now() };
             return true;
           }
           // '두부 반 모 먹었어'인데 두부가 '모'로 적혀 있으면 남은 것의 반이 아니라 0.5모만 줄여요.

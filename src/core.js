@@ -5839,6 +5839,34 @@
     return r.intent === 'add' && (r.lines || []).length ? Object.assign({}, r, { at: at, text: String(text).trim() }) : null;
   }
 
+  /** 남은 양을 세는 말로: '식빵 네 쪽 남았어'·'네 쪽 남았어'(방금 말한 재료) → { intent: 'qty-set', names: ['식빵'], qty: 4, unit: '쪽' } */
+  function leftQty(text, ctx) {
+    if (!ctx || !ctx.items || !ctx.items.length) return null;
+    var t = String(text || '').replace(/[.!~]+$/, '').trim();
+    var m = /^(?:(\S+(?: \S+)??)(?:은|는|이|가)? )??(?:(?:이제|지금|아직|한|1) ?(?:봉지|봉|팩|통|단)?에? )?([0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵)(?:만|정도|쯤|밖에)? ?(?:남았어|남았어요|남았다|남았네|남았음|남음|남아 있어|남아 있어요|안 남았어|안 남았어요|없어|없어요)?$/.exec(t);
+    if (!m || !/(남|밖에 ?없|이제 )/.test(t) || (/없어/.test(t) && !/밖에/.test(t))) return null;
+    var said = m[1] ? m[1].replace(/(은|는|이|가)$/, '') : '', has = function (n) { return ctx.items.filter(function (x) { return x.name === n; })[0]; };
+    var it = said ? has(m[1]) || has(said) : (ctx.lastNames || []).length === 1 ? has(ctx.lastNames[0]) : null;
+    if (!it && said) {
+      var like = ctx.items.filter(function (x) { return String(x.name).split(' ').indexOf(said) >= 0; });
+      if (like.length === 1) it = like[0];
+    }
+    if (!it && said) {
+      // '돼지고기 계란 두 개 남았어': 양은 바로 앞 재료(계란)의 것이에요.
+      var ws = said.split(' ');
+      if (ws.length === 2 && has(ws[0]) && has(ws[1])) it = has(ws[1]);
+    }
+    if (!it) return null;
+    var n = parseFloat(m[2]) || KO_NUM[m[2]], u = m[3];
+    if (/^(잔|컵)$/.test(u)) {
+      // '우유 한 컵 남았어'는 거의 다 먹은 것으로 봐요(장보기에 적기). 두 컵부터는 ml로 적어요.
+      if (n < 2) return null;
+      n *= 200; u = 'ml';
+      if (it.unit === 'L') { n = n / 1000; u = 'L'; }
+    }
+    return n > 0 ? { intent: 'qty-set', names: [it.name], qty: n, unit: u, text: t } : null;
+  }
+
   /** 하지 않은 일·모르는 일: '누가 뜯었어'·'뜯었어야 했는데'·'못 얼렸어'를 한 일로 적지 않아요. */
   function notDone(text, ctx) {
     if (!ctx || !ctx.presets) return null;
@@ -5947,6 +5975,11 @@
     text = qtySay(text, ctx);
     text = gluePair(String(text).replace(/([가-힣]) (?:만들어서|해서) (?=넣어|넣었|냉장|냉동)/, '$1 '), ctx); // '멸치볶음 만들어서 넣어 줘'
     var said = String(text).trim();
+    // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
+    var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
+    if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
+    var lq = leftQty(text, ctx);
+    if (lq) return [lq];
     var nd = notDone(text, ctx);
     if (nd) return [nd];
     text = boughtAnd(text);
