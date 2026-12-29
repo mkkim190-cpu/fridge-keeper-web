@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔪', title: '손질법도 물어보세요', text: '"고등어 손질법", "딸기 어떻게 씻어", "닭고기 씻어야 돼". 재료를 눌러 꿀팁을 펼쳐도 보여요', view: 'fridge' },
     { emoji: '🥗', title: '참치 김밥은 한 가지 음식', text: '"참치 김밥 샀어"를 참치와 김밥으로 나누지 않아요. 고추장불고기나 계란후라이를 요리 재료(고추장, 계란)로 세던 것도 고쳤어요', view: 'fridge' },
     { emoji: '🧾', title: '가져온 상품도 제 이름, 제 기한', text: '주문내역의 고추장불고기가 고추장으로, 딸기맛 웨하스가 딸기로 들어가던 것을 고쳤어요. 감자빵, 단팥빵도 이름 그대로 적어요', view: 'fridge' },
     { emoji: '🥔', title: '산 음식은 말한 이름 그대로', text: '"감자빵 샀어"가 감자전으로, "고추장불고기 샀어"가 고추장으로 들어가던 것을 고쳤어요. 기한도 그 음식에 맞춰요', view: 'fridge' },
@@ -3306,7 +3307,8 @@
       var tip = D.storageTip(original.name, C);
       // 남은 음식은 재료와 날수가 달라서 보여 주지 않아요.
       var keep = original.source === C.LEFTOVER ? null : C.keepAnswer(original.name, 'how', null, { presets: D.PRESETS, more: D.MORE_FOODS, noFreeze: D.NO_FREEZE });
-      if (tip || keep) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관 꿀팁</strong></summary>' + (keep ? '<p><b>' + esc(keep.where) + '</b></p>' : '') + (tip ? '<p>' + esc(tip) + '</p>' : '') + '</details>';
+      var prepT = keep && D.PREP[original.name] ? D.prepTip(original.name) : null;
+      if (tip || keep) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관' + (prepT ? '·손질' : '') + ' 꿀팁</strong></summary>' + (keep ? '<p><b>' + esc(keep.where) + '</b></p>' : '') + (tip ? '<p>' + esc(tip) + '</p>' : '') + (prepT ? '<p><b>손질</b> ' + esc(prepT) + '</p>' : '') + '</details>';
       html += itemRecipeChips(original);
     }
 
@@ -5203,6 +5205,12 @@
       case 'nonfood': {
         var nfN = names[0] || '그건', nfSay = nfN + C.josa(nfN, '은', '는') + ' 음식이 아니라서 냉장고에 넣지 않았어요.';
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
+        return true;
+      }
+      case 'wash-how': {
+        var whN = names[0], wh = D.prepTip(whN);
+        if (!wh) { voiceSay('answer', esc(whN) + ' 손질법은 아직 몰라요.', { next: [whN + ' 보관법'] }); return true; }
+        voiceSay('answer', '<p class="voice-head">🔪 ' + esc(whN) + ' 손질' + infoTip('집에서 흔히 하는 방법이에요. 포장에 손질법이나 "바로 조리"라고 적혀 있으면 그대로 따라 주세요.', '손질법 안내') + '</p><p>' + esc(wh) + '</p>', { say: whN + ' 손질법이에요. ' + wh, next: [whN + ' 보관법'] });
         return true;
       }
       case 'keep-how': {
