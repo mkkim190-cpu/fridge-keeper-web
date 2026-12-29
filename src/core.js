@@ -142,6 +142,15 @@
     });
     return hit || recipeNick(name) || null;
   }
+  /** 레시피가 없는 메뉴 이름에서 재료 찾기: '두부부침' → '두부', '새우 튀김' → '새우'. 재료+조리법이 아니면 null */
+  function menuFood(name, presets) {
+    var m = /^(.+?)\s*(?:구이|부침|전|볶음|튀김|찜|조림|무침|스테이크)$/.exec(String(name || '').trim());
+    if (!m) return null;
+    var k = normalize(m[1]), more = (presets || []).more || [];
+    if (!k) return null;
+    var p = (presets || []).filter(function (x) { return presetKeys(x).indexOf(k) >= 0; })[0];
+    return p ? p.name : moreFood(k, more, true) ? m[1].trim() : null;
+  }
   /** 재료만 아는 요리(DISH_PARTS)를 이름·다른 이름·첫소리로 찾아요. 딱 맞는 것, 앞이 같은 것 순서 */
   function findDishes(q, table) {
     var k = normalize(q);
@@ -8908,7 +8917,7 @@
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     findDishes: findDishes,
-    dishByName: dishByName,
+    dishByName: dishByName, menuFood: menuFood,
     recipeNick: recipeNick,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,

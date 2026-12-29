@@ -959,7 +959,11 @@
     if (/^dish:/.test(key || '')) {
       var dl = D.DISH_PARTS.filter(function (l) { return l.split('|')[0] === key.slice(5); })[0];
       // 재료만 알던 요리에 만드는 법이 생기면(잡채·멸치볶음…) 예전 기록도 그 요리로 이어 줘요.
-      if (!dl) return D.RECIPES.filter(function (r) { return r.name === key.slice(5); })[0] || null;
+      if (!dl) {
+        var made = D.RECIPES.filter(function (r) { return r.name === key.slice(5); })[0], food = made ? null : C.menuFood(key.slice(5), D.PRESETS);
+        // '두부부침'처럼 레시피가 없어도 이름에 재료가 있으면 그 재료는 챙겨요.
+        return made || (food ? { id: key, name: key.slice(5), minutes: 0, ingredients: [food], seasonings: [], steps: [] } : null);
+      }
       return { id: key, name: key.slice(5), minutes: 0, ingredients: dl.split('|')[1].split(','), seasonings: [], steps: [] };
     }
     var list = allRecipes().concat(ui.chef.results);
@@ -975,7 +979,7 @@
     var own = allRecipes().filter(function (r) { return C.normalize(r.name) === C.normalize(d.label); })[0];
     if (own) return own;
     var dn = C.dishByName(d.label, D.DISH_PARTS);
-    return dn ? findRecipe('dish:' + dn) : null;
+    return findRecipe('dish:' + (dn || d.label));
   }
   /** 식단을 지금 냉장고로 따라가 본 결과(지난 날은 빼고) */
   function planSim(plan) {
