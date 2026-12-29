@@ -7685,6 +7685,12 @@
     if (/^(?:채식|비건) ?(?:으로 )?식단/.test(t)) return '고기랑 해산물 빼고 ' + t.replace(/^(?:채식|비건) ?(?:으로 )?/, '');
     if ((m = /^(?:우리 )?(?:애|애들|아이|아이들|아기|딸|아들|남편|아내|엄마|아빠)(?:이|가)? (?:먹을|마실|줄) (\S.* ?(?:샀어|사 ?왔어|사야 ?(?:해|돼|겠다)))$/.exec(t))) return m[1];
     if ((m = /^(\S+?)(?:은|는|이|가)? (?:얼마나|몇 ?개) ?(?:필요해|필요하지|있어야 ?(?:돼|해))$/.exec(t)) && knownFood(m[1], ctx) && !dish(m[1])) return m[1] + ' 있어?';
+    // '우유 냉동실에 넣었어': 냉장고에 있던 우유면 하나 더 넣지 않고 얼린 것으로 적어요. 새로 산 것이면 버튼으로 바꿔요(ask).
+    if ((o = /^(?:(?:어제|오늘|아까|방금|그냥) )?(?:남은 )?(\S+?(?:(?:이랑|랑|하고|과|와) \S+?)*)(?:은|는|을|를|도)? (?:다시 )?(?:냉동실|냉동고|냉동칸)에(?:다)? ?(?:다시 )?(?:넣었|넣어 ?(?:놨|뒀|놓았|두었|버렸))(?:어|어요|다|지|음)$/.exec(t))) {
+      var fzPut = o[1].split(/(?:이랑|랑|하고|과|와) /), chilled = function (n) { var k = own(n); return k && (ctx.items || []).some(function (i) { return i.name === k && i.location && i.location !== 'freezer'; }); };
+      var toBuy = function (n) { return (ctx.shopping || []).some(function (s) { return normalize(shopParts(s).name) === normalize(n); }); };
+      if (fzPut.every(function (n) { return chilled(n) && !toBuy(own(n)); })) return { intent: 'freeze', done: true, ask: true, names: fzPut.map(own), text: text };
+    }
     // '사과 냉장고에 넣어 뒀어': 이미 있는 사과면 자리를 옮긴 거예요. 장보기 목록에 있으면 새로 산 것으로 봐요.
     if ((m = /^(?:아까 |방금 |어제 |오늘 |남은 |있던 )?(\S+(?: \S+){0,3}?) (?:다시 |그냥 |다 )?(냉장고|냉장실|김치 ?냉장고)(?:에|에다|에다가|로)? (?:다시 |그냥 |다 )?(?:넣어|집어넣어|보관해) ?(?:뒀|놨|두었|놓았)(?:어|다|어요|지|음)$/.exec(t))) {
       var put = m[1].replace(/(\S)(?:은|는|을|를|도)$/, function (all, c) { return own(m[1]) && normalize(own(m[1])) === normalize(m[1]) ? all : c; }).split(/(?:이랑|랑|하고|과|와) |, ?/), inList = function (n) { return (ctx.shopping || []).some(function (s) { return normalize(shopParts(s).name) === normalize(n); }); };

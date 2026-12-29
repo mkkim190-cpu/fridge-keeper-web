@@ -1209,7 +1209,7 @@
     return moves.map(function (m) { return m.x.name + (m.use ? ' ' + C.formatQty(m.use, m.x.unit) : ''); }).join(', ');
   }
 
-  function freezeItem(id) {
+  function freezeItem(id, extra) {
     var item = findItem(id);
     if (!item) return;
     var preset = C.foodPreset(item.name, D.PRESETS, item);
@@ -1219,7 +1219,7 @@
     closeSheet(true);
     commit(function () {
       state.items = state.items.map(function (x) { return x.id === id ? Object.assign({}, x, { location: 'freezer', expiresAt: exp }) : x; });
-    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + formatDate(exp) + C.josa(formatDate(exp), '으로', '로') + ' 늦췄어요.' : '') });
+    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + formatDate(exp) + C.josa(formatDate(exp), '으로', '로') + ' 늦췄어요.' : ''), extra: extra });
   }
 
   // 장볼 이름: '밥'은 그대로 살 수 없으니 '쌀'로 바꿔요(쌀·즉석밥이 있으면 요리에서 이미 '있음'이에요).
@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧊', title: '있던 재료는 옮기기로 적어요', text: '“우유 냉동실에 넣었어”라고 하면 하나 더 넣지 않고 얼린 것으로 적어요. 새로 샀으면 버튼만 누르세요', action: 'voice-open' },
     { emoji: '🏷️', title: '잘못 들어간 이름을 찾아 드려요', text: '“급하게 우유”처럼 꾸밈말까지 이름이 된 재료가 있으면 냉장고 탭에 이름 정리 버튼이 떠요', view: 'fridge' },
     { emoji: '💬', title: '까닭까지 말해도 알아들어요', text: '“맛없어서 우유 버렸지 뭐야”, “까먹지 말고 딸기 사야 해”처럼 평소 말투로 말해 보세요', action: 'voice-open' },
     { emoji: '🛍️', title: '사 온 말을 편하게 해도 돼요', text: '“싸길래 딸기 두 팩 샀어”, “퇴근길에 마트 들러서 두부 사 왔어”라고 해도 딸기와 두부만 넣어요', action: 'voice-open' },
@@ -4710,7 +4711,7 @@
   function voiceCtx() {
     return {
       presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS,
-      items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit }; }),
+      items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit, location: x.location }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       dish: ui.dishTalk && Date.now() - ui.dishTalk.at < 120000 ? ui.dishTalk.id : null, // 방금 이야기한 요리
       allRecipes: allRecipes().map(function (r) { return { id: r.id, name: r.name }; }), // 못 먹는 재료가 든 요리도: '넣지 마세요'라고 답할 때
@@ -5488,7 +5489,12 @@
         }
         var fm = planMoves(fz, cmd, '얼렸어');
         if (!fm) return false;
-        if (fm.length === 1 && !fm[0].use) { freezeItem(fm[0].x.id); return true; }
+        if (fm.length === 1 && !fm[0].use) {
+          // '우유 냉동실에 넣었어'는 새로 산 것일 수도 있어서, 되돌리고 새로 넣는 버튼을 같이 보여 줘요
+          var fzNew = fm[0].x.name;
+          freezeItem(fm[0].x.id, cmd.ask ? [{ label: '새로 산 거예요', run: function () { undoLast(undoStack[undoStack.length - 1]); runVoice(fzNew + ' 사서 냉동실에 넣었어'); } }] : null);
+          return true;
+        }
         fm.forEach(function (m) {
           m.change = moveChange(m.x, 'freezer');
         });
