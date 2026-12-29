@@ -5198,6 +5198,17 @@
         voiceSay('answer', '<p class="voice-head">🫙 뜯어 둔 재료 ' + ol.length + '가지</p><p>' + esc(olTxt) + '</p>', { say: '뜯어 둔 재료는 ' + olTxt + '예요.', buttons: ol.slice(0, 3).map(function (x) { return ['voice-try', '😋 ' + x.name + ' 다 먹음', x.name + ' 다 먹었어']; }) });
         return true;
       }
+      case 'move-ask': {
+        var maN = names[0], maAll = itemsByName(maN);
+        if (!maAll.length) { voiceSay('answer', esc(maN) + C.josa(maN, '은', '는') + ' 냉장고에 없어요.'); return true; }
+        var maAt = maAll.length === 1 ? maAll[0].location : '';
+        voiceSay('answer', '📦 ' + esc(maN) + C.josa(maN, '을', '를') + ' 어디로 옮길까요?', {
+          buttons: [['fridge', '🧊 냉장실', '냉장실로'], ['freezer', '❄️ 냉동실', '냉동실로'], ['pantry', '🧺 실온', '실온으로']]
+            .filter(function (x) { return x[0] !== maAt; }).map(function (x) { return ['voice-try', x[1], maN + ' ' + x[2] + ' 옮겨 줘']; }),
+          say: maN + C.josa(maN, '을', '를') + ' 어디로 옮길까요?'
+        });
+        return true;
+      }
       case 'opened-ask': {
         var oaN = names[0], oaAll = itemsByName(oaN), oa = oaAll.filter(function (x) { return x.openedAt; }).sort(function (a, b) { return String(b.openedAt).localeCompare(String(a.openedAt)); })[0];
         if (!oaAll.length) { voiceSay('answer', esc(oaN) + C.josa(oaN, '은', '는') + ' 냉장고에 없어요.'); return true; }
