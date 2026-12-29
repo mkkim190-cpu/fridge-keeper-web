@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧑‍🍳', title: '요리에 넣어도 되는지 물어보세요', text: '"김치찌개에 두부 넣을까", "뭐 들어가"라고 물으면 레시피와 냉장고를 보고 답해요', action: 'voice-open' },
     { emoji: '☕', title: '"넣었어"를 더 똑똑하게 알아들어요', text: '"커피에 우유 넣었어"는 쓴 걸로 적고, "김치찌개에 두부 넣을까"는 레시피를 보여 줘요', action: 'voice-open' },
     { emoji: '🍲', title: '요리에 더 넣은 재료도 챙겨요', text: '"시금치 넣고 김치찌개 끓였어"라고 하면 쓴 재료 창에 시금치도 나와요', action: 'voice-open' },
     { emoji: '🥣', title: '함께 먹은 재료를 모두 알아들어요', text: '"시리얼 우유에 말아 먹었어", "양파 넣고 계란 볶아 먹었어"처럼 말하면 둘 다 적어요', action: 'voice-open' },
@@ -4248,6 +4249,7 @@
       presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS,
       items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
+      allRecipes: allRecipes().map(function (r) { return { id: r.id, name: r.name }; }), // 못 먹는 재료가 든 요리도: '넣지 마세요'라고 답할 때
       hides: state.settings.hides,
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
       shopOrder: shownShopNames(),
@@ -6210,6 +6212,37 @@
         closeSheet(true);
         commit(function () { dBuy.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() }); }); },
           { msg: '🎙️ ' + dName + ' 재료 ' + dBuy.join(', ') + C.josa(dBuy[dBuy.length - 1], '을', '를') + ' 장보기에 담았어요.' });
+        return true;
+      }
+      case 'recipe-mix': {
+        // '김치찌개에 두부 넣을까'·'뭐 들어가'·'두부 꼭 넣어야 돼': 레시피와 냉장고를 보고 말로만 답해요
+        var xr = findRecipe(cmd.recipeId);
+        if (!xr) {
+          var nf = cmd.food && itemsByName(cmd.food)[0], nMsg = '아직 ' + cmd.name + ' 레시피는 없어요.' + (nf ? ' ' + cmd.food + C.josa(cmd.food, '은', '는') + ' 냉장고에 ' + C.formatQty(nf.qty, nf.unit) + ' 있어요.' : '');
+          voiceSay('answer', '📖 ' + esc(nMsg), { say: nMsg, next: ['오늘 뭐 먹지'] });
+          return true;
+        }
+        var xBtn = [['voice-recipe', '레시피 보기', xr.id]], xMsg, xf = cmd.food;
+        // 다른 재료를 물어도, 못 먹는 재료가 든 요리면 꼭 알려 줘요
+        var xBad = xr.ingredients.concat(xr.seasonings || []).filter(function (g) { return C.recipeAvoided({ ingredients: [g] }, state.settings.avoid, D.SYNONYMS); });
+        var xWarn = xBad.length ? ' 이 요리에는 못 먹는 재료(' + xBad.join(', ') + ')가 들어가요.' : '';
+        if (!xf) {
+          xMsg = xr.name + '에는 ' + xr.ingredients.join(', ') + C.josa(xr.ingredients[xr.ingredients.length - 1], '이', '가') + ' 들어가요.' + xWarn;
+          voiceSay('answer', C.dishEmoji(xr.name) + ' ' + esc(xMsg), { buttons: xBtn, say: xMsg, next: [xr.name + ' 재료 있어'] });
+          return true;
+        }
+        var xIn = xr.ingredients.concat(xr.seasonings || []).some(function (g) { return C.itemMatches(xf, g, D.SYNONYMS); });
+        var xNot = C.recipeAvoided({ ingredients: [xf] }, state.settings.avoid, D.SYNONYMS);
+        var xIt = itemsByName(xf)[0], xl = xIt ? C.daysLeft(xIt, today) : null, xe = xf + C.josa(xf, '은', '는') + ' ';
+        xMsg = xNot ? xe + '못 먹는 재료로 적어 두셨어요. 넣지 마세요.'
+          : cmd.skip ? (xIn ? xe + xr.name + ' 레시피에 들어가는 재료예요. 빼면 맛이 조금 달라질 수 있어요.' : xe + xr.name + ' 레시피에 없는 재료라 안 넣어도 돼요.')
+            : xIn ? '네, ' + xe + xr.name + ' 레시피에 들어가는 재료예요.' : xe + xr.name + ' 레시피에는 없는 재료예요. 입맛에 맞으면 넣어 보세요.';
+        if (!xNot && !(cmd.skip && !xIn)) {
+          xMsg += xIt ? ' 냉장고에 ' + C.formatQty(xIt.qty, xIt.unit) + ' 있어요.' + (xl !== null && xl < 0 ? ' 그런데 기한이 ' + (-xl) + '일 지났어요.' : '') : ' 냉장고에는 없어요.';
+          if (!xIt && !cmd.skip && !inShoppingList(xf)) xBtn.push(['voice-shop', '🛒 장보기에 담기', xf]);
+        }
+        if (!xNot) xMsg += xWarn;
+        voiceSay('answer', (xNot ? '🚫' : C.dishEmoji(xr.name)) + ' ' + esc(xMsg), { buttons: xBtn, say: xMsg, next: [] });
         return true;
       }
       case 'recipe-shop': case 'recipe-can': {
