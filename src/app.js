@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍳', title: '요리하면 쓴 만큼만 줄어요', text: '프렌치토스트를 해 먹어도 식빵 한 봉이 다 없어지지 않아요. 레시피 양만큼 골라 두고, “조금 씀”도 고를 수 있어요.', view: 'recipes' },
     { emoji: '🛒', title: '여러 개를 한꺼번에 적어요', text: '장보기에도, 재료 넣기에도 “계란 한 판, 두부”처럼 이어 적거나 메모장 목록을 붙여 넣으면 하나씩 나눠 담아요.', view: 'shopping' },
     { emoji: '✨', title: '이름만 쳐도 기한이 채워져요', text: '재료를 넣을 때 이름만 치면 위치·단위·유통기한을 알아서 채워요. 직접 고른 값은 바꾸지 않아요.' },
     { emoji: '🧾', title: '구매내역 확인이 한눈에', text: '가져온 재료가 한 줄씩 나와요. 틀린 줄만 눌러서 고치면 돼요.' },
@@ -2822,8 +2823,8 @@
       cookUses(r, skip).forEach(function (u) {
         var same = uses.filter(function (x) { return x.itemId === u.itemId; })[0], it = findItem(u.itemId);
         if (!same) { uses.push(u); return; }
-        if (same.mode === 'none' || C.isBulkUnit(it.unit)) return;
-        var sum = [same, u].reduce(function (a, x) { return a + (x.mode === 'n' ? x.n : x.mode === 'one' ? 1 : Number(it.qty)); }, 0);
+        if (same.mode === 'none' || u.mode === 'none') return;
+        var sum = Math.round((useAmount(same, it) + useAmount(u, it)) * 100) / 100;
         if (sum < Number(it.qty)) { same.mode = 'n'; same.n = sum; } else same.mode = 'all';
       });
     });
@@ -2842,7 +2843,13 @@
   }
 
   /** 양을 모를 때 먼저 골라 둘 것: 무게는 절반, 여러 개면 하나, 하나뿐이면 다 */
-  function useMode(it) { return C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : 'all'; }
+  function useMode(it) { return C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : canBit(it) && (it.category === '소스·양념' || /^(통|병)$/.test(it.unit)) ? 'bit' : 'all'; }
+  /** 한 봉·한 통에서 조금(4분의 1)만 쓸 수 있는지 */
+  function canBit(it) { return !C.isBulkUnit(it.unit) && Number(it.qty) > 0.5 && Number(it.qty) <= 1; }
+  function useAmount(u, it) {
+    var q = Number(it.qty);
+    return u.mode === 'none' ? 0 : u.mode === 'n' ? u.n : u.mode === 'one' ? 1 : u.mode === 'bit' ? 0.25 : u.mode === 'half' ? q / 2 : q;
+  }
 
   /** 요리 하나에 쓴 재료와 골라 둘 양 */
   function cookUses(r, skip) {
@@ -2858,11 +2865,11 @@
       // 레시피에 '계란 3개'처럼 양이 있고 단위가 같으면 그만큼(고른 인분 기준) 쓰는 걸 먼저 골라 둬요.
       // 재료만 아는 요리는 양을 몰라서 하나만 골라 둬요.
       var need = r.steps.length ? C.stepAmount(r.steps, h.ingredient) || D.AMOUNT_2[h.ingredient] || '' : '';
-      var nm = String(C.scaleStepText(need, servings() / 2)).match(/^(\d+(?:\.\d+)?)\s*(\S+)$/);
-      var n = nm && nm[2] === it.unit ? Math.round(Number(nm[1]) * 10) / 10 : 0;
+      var n = C.cookNeed(h.ingredient, C.scaleStepText(need, servings() / 2), it, D.PACK_SIZE), q = Number(it.qty);
       // '두부 빼고 끓였어' → 두부는 '안 씀'으로 골라 둬요
       if ((skip || []).some(function (k) { return C.itemMatches(it.name, k, D.SYNONYMS); })) return { itemId: it.id, mode: 'none' };
-      if (n > 1 && n < Number(it.qty)) return { itemId: it.id, mode: 'n', n: n };
+      // 레시피의 양을 알면 그만큼을 먼저 골라 둬요('식빵 4장'이면 한 봉이 아니라 반 봉).
+      if (n) return n >= q ? { itemId: it.id, mode: 'all' } : n === q / 2 ? { itemId: it.id, mode: 'half' } : n === 1 ? { itemId: it.id, mode: 'one' } : n === 0.25 && canBit(it) ? { itemId: it.id, mode: 'bit' } : { itemId: it.id, mode: 'n', n: n };
       return { itemId: it.id, mode: mode };
     }).concat((m ? m.missing : r.ingredients).map(staleItem).filter(function (it) {
       // 기한이 지난 재료도 썼을 수 있어서 '안 씀'으로 골라 둔 채 보여 줘요.
@@ -2879,8 +2886,9 @@
       var bulk = C.isBulkUnit(it.unit);
       var opts = [['none', '안 씀']];
       if (!bulk && Number(it.qty) > 1) opts.push(['one', '1' + it.unit + ' 씀']);
-      if (u.n) opts.push(['n', u.n + it.unit + ' 씀']);
-      if (bulk || Number(it.qty) > 1) opts.push(['half', '절반 씀']);
+      if (canBit(it)) opts.push(['bit', '조금 씀']);
+      if (u.n) opts.push(['n', C.formatQty(u.n, it.unit) + ' 씀']);
+      if (bulk || Number(it.qty) > 0.25) opts.push(['half', '절반 씀']);
       opts.push(['all', '다 씀']);
       return '<li class="cook-row"><span class="item-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
         '<label for="cook-' + i + '" class="cook-name">' + esc(it.name) + ' <span class="hint">' + esc(C.formatQty(it.qty, it.unit)) + (C.daysLeft(it, today) < 0 ? ' · 기한 지남' : '') + '</span></label>' +
@@ -2898,7 +2906,7 @@
     var dayRow = '<div class="seg cook-day" role="group" aria-label="언제 해 먹었는지">' + days.map(function (d) {
       return '<button type="button" data-action="cook-day" data-value="' + d + '" aria-pressed="' + ((s.at || '') === d) + '">' + (d ? pastWord(d) : '오늘') + '</button>';
     }).join('') + '</div>';
-    var body = dayRow + '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
+    var body = dayRow + '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요. 양은 레시피와 보통 포장 크기로 어림해 뒀어요. 다르면 골라 주세요.') + '</p>' +
       (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">레시피 재료 중에 냉장고에 있는 게 없어요.</p>') + ((s.noStock || []).length ? '<p class="hint">' + esc(s.noStock.join(', ')) + C.josa(s.noStock[s.noStock.length - 1], '은', '는') + ' 냉장고에 없어서 뺄 게 없어요.</p>' : '') + addRow +
       '<div class="leftover"><p class="hint row-tip">🍱 남은 음식' + infoTip('남은 음식을 냉장고 목록에 넣어 두면 기한이 다가올 때 알려 줘요. 냉장은 3일, 냉동은 30일로 잡아요.', '남은 음식') + '</p>' +
       '<div class="seg" role="group" aria-label="남은 음식">' + [['none', '없어요'], ['fridge', '냉장 3일'], ['freezer', '냉동 30일']].map(function (o) {
@@ -2914,8 +2922,7 @@
     var plan = s.uses.map(function (u) {
       var it = findItem(u.itemId);
       if (!it || u.mode === 'none') return null;
-      var amount = u.mode === 'n' ? u.n : u.mode === 'one' ? 1 : u.mode === 'half' ? Number(it.qty) / 2 : Number(it.qty);
-      return { item: it, res: C.applyUse(it, amount) };
+      return { item: it, res: C.applyUse(it, useAmount(u, it)) };
     }).filter(Boolean);
     var finished = plan.filter(function (p) { return p.res.finished; }).length;
     var lowCook = plan.filter(function (p) { return !p.res.finished && lowAlertHit(p.item, p.res.item.qty); });

@@ -479,6 +479,23 @@
   }
 
   /**
+   * 레시피의 양('4장'·'400ml')을 냉장고에 적힌 단위로 바꿔요. 식빵 1봉에서 '4장' → 0.5봉, 삼겹살 1kg에서 '200g' → 0.2.
+   * 묶음(봉·팩·단…)은 어림값이라 4분의 1씩 맞춰요. 모르면 null.
+   */
+  function cookNeed(ingredient, need, item, packs) {
+    var m = /^(\d+(?:\.\d+)?)\s*(\S+)$/.exec(String(need || '').trim()), unit = item.unit, qty = Number(item.qty) || 0;
+    if (!m || !(qty > 0)) return null;
+    var n = Number(m[1]), same = function (u) { return u === '봉지' ? '봉' : u; }, v = { g: 1, kg: 1000, ml: 1, L: 1000, '컵': 200 }, w = { g: 'g', kg: 'g', ml: 'v', L: 'v', '컵': 'v' };
+    var out = null, pk = (packs || {})[ingredient];
+    if (same(m[2]) === same(unit)) out = Math.round(n * 100) / 100;
+    else if (w[m[2]] && w[m[2]] === w[unit]) out = Math.round(n * v[m[2]] / v[unit] * 100) / 100;
+    else if (ingredient === '쌀' && m[2] === '컵' && w[unit] === 'g') out = Math.round(n * 160 / v[unit] * 100) / 100;
+    else if (pk && (pk.unit === m[2] || (pk.unit === 'ml' && m[2] === '컵')) && /^(봉|봉지|팩|단|통|병|포기|송이|망|묶음|개)$/.test(unit)) out = Math.max(0.25, Math.round((pk.unit === m[2] ? n : n * 200) / pk.n * 4) / 4);
+    if (out === null || !(out > 0)) return null;
+    return Math.min(out, qty);
+  }
+
+  /**
    * '일부만' 고를 때의 눈금: 여러 개면 하나씩, 하나뿐이면 4분의 1씩, 무게·부피는 알맞은 눈금으로.
    * 반환: { step, start, max } — 나눌 게 없으면(4분의 1만 남음 등) null
    */
@@ -8875,6 +8892,7 @@
     summarize: summarize,
     isBulkUnit: isBulkUnit, cookedUse: cookedUse,
     applyUse: applyUse,
+    cookNeed: cookNeed,
     lowAlertHit: lowAlertHit,
     lowStockList: lowStockList,
     formatQty: formatQty,
