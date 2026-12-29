@@ -6142,6 +6142,45 @@
   }
 
   /**
+   * 요리 이름이 든 말을 '요리했다'로 넘겨짚지 않게 해요: '불고기 안 샀어'·'떡볶이 상했어'·'김치찌개 주문했어'·'떡볶이 시켜 먹자'.
+   * 재료는 '두부 쓸까'·'감자 먹을까'·'두부 오래됐어'·'만두 요리 알려 줘'를 추천이나 상태 묻기로 이어요. 바꾼 말·명령이나 null
+   */
+  function dishTalk(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~?？]+$/, '').replace(/(어|해|돼|자|까|줘|야|지)요$/, '$1'), m;
+    if (!ctx || t.length > 40) return null;
+    var same = function (list, n) { return (list || []).filter(function (x) { return normalize(x.name) === normalize(n); })[0]; };
+    var dish = function (n) { return same(ctx.allRecipes || ctx.recipes, n); }, own = function (n) { return same(ctx.items, n); };
+    var food = function (n) { return !dish(n) && (own(n) || [].concat(ctx.presets || [], (ctx.more || []).map(function (x) { return Array.isArray(x) ? { name: x[0] } : typeof x === 'string' ? { name: x.split('|')[0] } : x; })).some(function (x) { return normalize(x.name) === normalize(n) || (x.aliases || []).some(function (y) { return normalize(y) === normalize(n); }); })); };
+
+    // 무엇인지 말하지 않은 '오늘 저녁 시켜 먹자'는 '배달'로
+    if ((m = /^(오늘|내일|모레)?(?:은|에)? ?(아침|점심|저녁)?(?:은|에|엔)? ?(?:그냥 )?(?:배달 ?)?시켜 ?먹(?:자|을래|을 거야)$/.exec(t))) return [(m[1] || '오늘') + ' ' + (m[2] || '저녁') + '은 배달'];
+    if ((m = /^((?:오늘|내일|모레)? ?(?:아침|점심|저녁)?(?:은|에|엔)? ?)(\S+?)(?:을|를|이나|나)? (?:시켜|배달시켜|배달 시켜) ?먹(?:자|을까|을래|을 거야|고 싶어)$/.exec(t)) && !/^(?:뭐|뭘|뭐라도|뭔가|음식|배달|그냥|은|에|엔|(?:오늘|내일|모레|아침|점심|저녁|밤|야식)(?:은|에|엔)?)$/.test(m[2])) {
+      // 묻는 말은 식단에 넣지 않고, 아는 요리면 레시피를 보여 줘요
+      if (/(?:까|싶어)$/.test(t)) return dish(m[2]) ? [m[2] + ' 먹자'] : null;
+      var on = m[1].trim();
+      return [(on ? (/^(?:아침|점심|저녁)/.test(on) ? '오늘 ' : '') + on.replace(/(?:은|에|엔)$/, '') + (/아침|점심|저녁/.test(on) ? '' : ' 저녁') : '오늘 저녁') + '은 ' + m[2]];
+    }
+    if ((m = /^냉장고에 (\S+?)(?:이|가|은|는)? (?:있어|있나|있지|남았어|있니)$/.exec(t)) && dish(m[1])) return [{ intent: 'search', names: [m[1]], text: text }];
+    if (!(m = /^(\S+?)(?:이|가|은|는|을|를|도)? (.+)$/.exec(t))) return null;
+    // '떡볶이'·'오이'의 '이'는 조사가 아니에요
+    var whole = /^\S+/.exec(t)[0], n = dish(whole) || food(whole) ? whole : m[1], say = m[2];
+    if (dish(n)) {
+      if (/^(?:안|못) ?(?:샀어|사 ?왔어|샀네)$|^깜빡하고 안 샀어$/.test(say)) return [{ intent: 'shop-keep', names: [n], text: text }];
+      if (/^(?:이제 )?필요 ?없(?:어|어졌어|네)$/.test(say)) return [{ intent: 'keep-as-is', names: [n], text: text }];
+      if (/^(?:다 )?(?:상했(?:어|네)|쉬었(?:어|네)|쉰 ?것 ?같아|상한 ?것 ?같아|썩었어|곰팡이 ?(?:폈어|피었어|났어))$/.test(say)) return [/것 ?같아$/.test(say) && own(n) ? { intent: 'kitchen-ask', names: [n], text: text } : { intent: own(n) ? 'waste' : 'search', names: [n], text: text }];
+      if (/^(?:배달 ?)?주문했어$/.test(say)) return [n + ' 시켰어'];
+      if (/^(?:유통기한|소비기한|기한)(?:이|은)? ?(?:언제(?:야|까지야|지)?|며칠 ?남았어)$|^얼마나 남았어$/.test(say)) return [{ intent: 'search', names: [n], text: text }];
+      return null;
+    }
+    if (!food(n)) return null;
+    if (/^(?:으로 |로 )?요리(?:를|법)? ?(?:좀 )?알려 ?(?:줘|주세요)$/.test(say)) return [{ intent: 'recommend', names: [n], text: text }];
+    if (/^(?:있으면|있는지|있나|남았는지) ?(?:좀 )?(?:알려|말해|봐) ?(?:줘|주세요)$/.test(say)) return [{ intent: 'search', names: [n], text: text }];
+    if (/^(?:쓸까|써 ?볼까|써 ?버릴까|하나 (?:먹자|쓰자)|아까워|아깝다|아깝네)$/.test(say) || (/^(?:해 ?)?먹을까$/.test(say) && !own(n))) return [{ intent: 'recommend', names: [n], text: text }];
+    if (/^(?:좀 |너무 |꽤 |엄청 )?오래(?:됐|되었|된 ?것 ?같)(?:어|네|는데|아)$/.test(say)) return [own(n) ? n + ' 먹어도 돼' : { intent: 'search', names: [n], text: text }];
+    return null;
+  }
+
+  /**
    * '내일 카레 먹자'·'이번 주 금요일에 라면 끓여 먹자' → 그날 저녁 식단 말. 아는 요리면 null(원래 길로), 요리 이야기가 아니면 undefined.
    */
   function dishPlan(t, ctx) {
@@ -6430,7 +6469,7 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
-    var ro = restOf(text, ctx) || dateMeal(text, ctx) || madeSay(text, ctx) || lackSay(text, ctx) || buySay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
+    var ro = restOf(text, ctx) || dishTalk(text, ctx) || dateMeal(text, ctx) || madeSay(text, ctx) || lackSay(text, ctx) || buySay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];
