@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧺', title: '보관법을 말로 물어보세요', text: '"배추 보관법", "감자 냉장고에 넣어도 돼", "딸기 얼려도 돼". 냉장고에 없는 재료도 알려 드려요', view: 'fridge' },
     { emoji: '🌿', title: '덜 흔한 재료도 똑같이', text: '"우엉 싫어", "비트로 뭐 해 먹지", "쥐포 얼려도 돼"처럼 덜 흔한 재료도 흔한 재료처럼 알아들어요', view: 'fridge' },
     { emoji: '🏷️', title: '이상한 이름 한 번에 정리', text: '"두부 식단에"처럼 잘못 들어간 이름이 있으면 냉장고 목록 위에서 알려 드려요. 골라서 고칠 수 있어요', view: 'fridge' },
     { emoji: '🧹', title: '이상한 이름이 덜 생겨요', text: '"두부 식단에 넣어 줘", "배추 야채칸에 넣어 줘"처럼 말해도 재료 이름만 깔끔하게 알아들어요', view: 'fridge' },
@@ -5193,6 +5194,18 @@
       case 'nonfood': {
         var nfN = names[0] || '그건', nfSay = nfN + C.josa(nfN, '은', '는') + ' 음식이 아니라서 냉장고에 넣지 않았어요.';
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
+        return true;
+      }
+      case 'keep-how': {
+        var khN = names[0], khIt = itemsByName(khN)[0];
+        // 팁은 이름이 꼭 맞을 때만: '콩비지'에 콩의 팁을 보여 주지 않아요.
+        var khP = D.PRESETS.filter(function (p) { return p.name === khN || (p.aliases || []).indexOf(khN) >= 0; })[0];
+        var kh = C.keepAnswer(khN, cmd.ask, cmd.place, { presets: D.PRESETS, more: D.MORE_FOODS, noFreeze: D.NO_FREEZE, tip: D.TIPS[khN] || (khP && D.TIPS[khP.name]) });
+        if (!kh) { voiceSay('answer', esc(khN) + ' 보관법은 아직 몰라요.', { next: [] }); return true; }
+        var khAt = khIt && khIt.location !== kh.location ? ' 지금은 ' + ({ fridge: '냉장실', freezer: '냉동실', pantry: '실온' }[khIt.location] || '냉장실') + '에 있어요.' : '';
+        var khNow = khAt + (khIt && khIt.expiresAt ? ' 지금 있는 건 ' + formatDate(khIt.expiresAt) + '까지예요.' : '');
+        voiceSay('answer', '<p class="voice-head">🧺 ' + esc(kh.say + khNow) + infoTip('산 날부터 센 흔한 날수예요. 포장에 적힌 날짜가 있으면 그 날짜가 먼저예요. 뜯거나 썬 뒤에는 더 빨리 드세요.', '보관 날수 안내') + '</p>' + (kh.tip ? '<p class="hint">💡 ' + esc(kh.tip) + '</p>' : ''),
+          { say: kh.say + khNow + (kh.tip ? ' ' + kh.tip : ''), next: cmd.place === 'freezer' ? [khN + ' 보관법'] : [khN + ' 얼려도 돼'] });
         return true;
       }
       case 'keep-as-is': {

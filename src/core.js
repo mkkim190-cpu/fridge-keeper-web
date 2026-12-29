@@ -2498,6 +2498,62 @@
     return null;
   }
 
+  /**
+   * '배추 보관법'·'감자 냉장고에 넣어도 돼'·'배추 얼려도 돼'·'배추 며칠 가': 냉장고에 없어도 어디에, 며칠쯤, 얼려도 되는지 답해요.
+   * 냉장고에 있는 재료의 '얼려도 돼'·'실온에 둬도 돼'·'며칠 가'는 그 재료의 기한과 자리를 보고 답하는 원래 규칙을 써요.
+   */
+  function keepSay(text, ctx) {
+    if (!ctx.presets) return null;
+    var t = String(text || '').trim().replace(/[.!~?\s]+$/, ''), m = /^(\S+) (.+)$/.exec(t), q, ask = null, place = null, k;
+    if (!m) return null;
+    q = m[2];
+    var TELL = '(?: ?(?:좀 )?(?:알려 ?줘|알려 ?주세요|뭐야|뭐예요|있어|궁금해|가르쳐 ?줘))?';
+    if (new RegExp('^(?:오래 )?(?:보관 ?(?:하는 ?)?(?:법|방법|요령|팁)|보관 ?기간|보관하는 ?법)(?:은|이|을|를)?' + TELL + '$').test(q) ||
+      /^(?:오래 )?(?:보관|저장)(?:은|을|을 )? ?(?:어떻게|어디(?:에|다|에다)?) ?(?:해|하지|해요|하나|할까|해야 ?돼|하면 ?돼|하는 ?게 ?좋아)$/.test(q) || /^(?:어떻게|어디(?:에|다|에다)?) ?(?:보관|저장)(?:해|하지|해요|하나|할까|해야 ?돼|해야 ?해|하면 ?돼|하는 ?게 ?좋아)$/.test(q)) ask = 'how';
+    else if (/^(?:며칠|얼마나|몇 ?일)(?:이나|동안|쯤|정도)? ?(?:가|가요|가나|갈까|보관 ?(?:돼|가능해|할 수 있어))$/.test(q)) ask = 'days';
+    else if ((k = /^(냉장고|냉장실|냉동실|냉동고|실온|상온|베란다|밖)에 ?(?:넣어|둬|놔|보관해)(?:도|야) ?(?:돼|돼요|되나|될까|되지|괜찮아|해|하나)$/.exec(q))) { ask = 'place'; place = /^냉장/.test(k[1]) ? 'fridge' : /^냉동/.test(k[1]) ? 'freezer' : 'pantry'; }
+    else if (/^넣어도 ?(?:돼|돼요|되나|될까|되지|괜찮아)$/.test(q)) { ask = 'place'; place = 'fridge'; }
+    else if (/^(?:얼려|냉동해) ?도 ?(?:돼|돼요|되나|될까|되지|괜찮아)$/.test(q)) { ask = 'place'; place = 'freezer'; }
+    else return null;
+    var known = function (w) { return ctx.presets.some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) || !!(ctx.more && moreFood(w, ctx.more, true)); };
+    var w = known(m[1]) ? m[1] : m[1].replace(/(?:은|는|이|가|을|를|도)$/, '');
+    var mine = (ctx.items || []).filter(function (it) { return normalize(it.name) === normalize(w); })[0];
+    if (!known(w) && !mine) return null;
+    if (ownsFood(w, ctx) && ask !== 'how' && !(ask === 'place' && place === 'fridge')) return null;
+    return { intent: 'keep-how', names: [w], ask: ask, place: place, text: text };
+  }
+
+  /** 날수를 말로: 14 → '2주쯤', 180 → '6달쯤', 365 → '1년쯤' */
+  function aboutDays(n) {
+    if (n >= 330) return n >= 1000 ? '2년 넘게' : Math.round(n / 365) + '년쯤';
+    if (n >= 60) return ['두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열한'][Math.round(n / 30) - 2] + ' 달쯤';
+    if (n === 30) return '한 달쯤';
+    if (n <= 2) return n === 1 ? '하루쯤' : '이틀쯤';
+    if (n >= 14 && n % 7 === 0) return n / 7 + '주쯤';
+    return n + '일쯤';
+  }
+
+  /** 보관법 답. o = { presets, more, noFreeze, tip } → { say, tip } 또는 모르는 재료면 null */
+  function keepAnswer(name, ask, place, o) {
+    var p = o.presets.filter(function (x) { return x.name === name || (x.aliases || []).indexOf(name) >= 0; })[0] || (o.more && moreFood(name, o.more, true)) || foodPreset(name, o.presets);
+    if (!p || p.dish) return null;
+    var LOC = { fridge: '냉장실', freezer: '냉동실', pantry: '서늘한 실온' }, about = aboutDays(p.days), J = josa(name, '은', '는');
+    // 날로 먹는 회나 바로 먹는 음식은 집에서 얼렸다 먹으라고 하지 않아요.
+    var no = (o.noFreeze || []).indexOf(p.name) >= 0 || p.category === '간편식' || p.row === '회' || p.row === '육회', base = LOC[p.location] + '에서 ' + about + ' 가요.', s;
+    var bread = /빵|베이글|떡|밥|생지/.test(p.name);
+    if (ask === 'place' && place === 'freezer') {
+      if (p.location === 'freezer') s = name + J + ' 냉동실에 두는 재료예요. ' + about + ' 가요.';
+      else if (no) s = name + J + ' 얼리면 맛이나 식감이 변해요. ' + base;
+      else if (p.location === 'pantry' && !bread && p.category !== '과일') s = name + J + ' 얼리지 않아도 돼요. ' + base;
+      else if (/음료/.test(p.category)) s = name + J + ' 얼리지 않는 게 좋아요. ' + base;
+      else s = name + J + ' 얼려도 돼요. 얼리면 ' + aboutDays(Math.max(p.days, 30)) + ' 가요.' + (p.category === '채소' || p.category === '과일' ? ' 녹이면 물러지니 익히거나 갈아 드세요.' : '');
+    } else if (ask === 'place') {
+      s = place === p.location ? '네, ' + name + J + ' ' + base : name + J + ' ' + LOC[p.location] + '에 두는 게 좋아요. ' + about + ' 가요.' + (place === 'fridge' && p.location === 'freezer' && p.category === '해산물' ? ' 하루 이틀 안에 먹을 거면 냉장실도 괜찮아요.' : '');
+    } else if (ask === 'days') s = name + J + ' ' + base;
+    else s = name + J + ' ' + LOC[p.location] + '에 두세요. ' + about + ' 가요.';
+    return { say: s, location: p.location, tip: ask === 'place' && place === 'freezer' ? null : o.tip || null, freeze: p.location !== 'freezer' && !no };
+  }
+
   /** 냉장고에 있는지: '건새우'를 말하면 새우를 꺼내 주듯, 같은 것으로 듣는 재료까지 봐요. */
   function ownsFood(w, ctx) {
     var as = parseVoiceTidy(w + ' 버렸어', ctx), own = (as && as.names || []).map(normalize), key = canonical(w, ctx.synonyms);
@@ -2533,6 +2589,8 @@
 
   function parseVoiceCommand(text, ctx) {
     ctx = withRare(text, ctx);
+    var kpt = keepSay(text, ctx || {});
+    if (kpt) return kpt;
     var abs = absentSay(text, ctx || {});
     if (abs) return abs;
     var tal = tailSay(text, ctx || {});
@@ -5361,7 +5419,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -7374,6 +7432,7 @@
     foodPreset: foodPreset,
     wrongDates: wrongDates,
     wrongNames: wrongNames,
+    keepAnswer: keepAnswer,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,
