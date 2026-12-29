@@ -960,6 +960,9 @@ select.input-sm { padding-right: 4px; }
   font-size: var(--fs-sm);
   animation: toast-in 0.18s ease-out;
 }
+/* 창이 열려 있으면 알림을 위에 띄워 입력칸과 아래 버튼을 가리지 않게 해요. 긴 창은 알림 높이만큼 줄여요 */
+body.sheet-open .toast { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
+@media (max-width: 619.9px) { body.sheet-open .sheet { max-height: calc(100% - 24px - var(--toast-up, 0px) - env(safe-area-inset-top, 0px)); } }
 @keyframes toast-in { from { transform: translate(-50%, 16px); opacity: 0.6; } to { transform: translate(-50%, 0); opacity: 1; } }
 .toast .msg { flex: 1; min-width: 0; padding-block: 6px; }
 .toast button { flex: none; padding: 8px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: #9BE7DF; font-weight: 600; font-size: var(--fs-sm); } /* 알림 바탕은 밝은 화면에서도 어두워요 */
