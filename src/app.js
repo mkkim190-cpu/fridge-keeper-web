@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛒', title: '살 것을 한꺼번에 적어요', text: '“계란 한 판, 두부”처럼 이어 적거나 메모장 목록을 붙여 넣으면 하나씩 나눠 담아요.', view: 'shopping' },
     { emoji: '✨', title: '이름만 쳐도 기한이 채워져요', text: '재료를 넣을 때 이름만 치면 위치·단위·유통기한을 알아서 채워요. 직접 고른 값은 바꾸지 않아요.' },
     { emoji: '🧾', title: '구매내역 확인이 한눈에', text: '가져온 재료가 한 줄씩 나와요. 틀린 줄만 눌러서 고치면 돼요.' },
     { emoji: '🏷️', title: '지금 값, 비싼 걸까?', text: '장보기에 지난번 값이 보여요. “두부 2500원인데 비싼 거야?”라고 물어도 돼요.', view: 'shopping' },
@@ -1956,7 +1957,7 @@
     var html = '<h1 class="view-title">장보기</h1>';
     html += '<form class="add-row" id="shop-form" autocomplete="off">' +
       '<label class="sr-only" for="shop-input">살 것</label>' +
-      '<input class="input" id="shop-input" maxlength="40" placeholder="살 것 적기 (예: 대파)">' +
+      '<input class="input" id="shop-input" maxlength="300" placeholder="살 것 적기 (예: 대파, 두부)">' +
       '<button class="btn btn-primary" type="submit">추가</button></form>';
 
     html += renderSets();
@@ -8203,6 +8204,27 @@
     commit(function () { state.shopping.unshift({ id: C.uid(), name: name, done: false, addedAt: Date.now() }); });
   }
 
+  /** 적거나 붙여 넣은 글을 나눠서 담아요. 여러 개면 무엇을 담았는지 알려 줘요. */
+  function addShopText(text) {
+    var names = C.shopLines(text, D.PRESETS);
+    if (names.length < 2) { addShopping(names[0] || text); return; }
+    var fresh = [];
+    names.forEach(function (n) { if (!inShoppingList(n)) fresh.push(n); });
+    if (!fresh.length) { showToast('모두 이미 목록에 있어요.'); return; }
+    var had = names.length - fresh.length;
+    commit(function () { fresh.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() }); }); },
+      { msg: '🛒 ' + buyWords(fresh) + C.josa(fresh.length > 3 ? '개' : fresh[fresh.length - 1], '을', '를') + ' 담았어요.' + (had ? ' ' + had + '개는 이미 있어요.' : '') });
+  }
+
+  // 여러 줄을 붙여 넣으면 한 줄로 뭉치기 전에 나눠 담아요.
+  document.addEventListener('paste', function (e) {
+    if (e.target.id !== 'shop-input' || !e.clipboardData) return;
+    var text = e.clipboardData.getData('text');
+    if (!/\n\s*\S/.test(text.trim()) || e.target.value.trim()) return;
+    e.preventDefault();
+    addShopText(text);
+  });
+
   document.addEventListener('click', function (e) {
     if (tipOpen && !e.target.closest('.info')) hideTip();
     var el = e.target.closest('[data-action]');
@@ -8390,7 +8412,7 @@
     if (e.target.id === 'shop-form') {
       var input = $('shop-input');
       var name = input.value;
-      addShopping(name);
+      addShopText(name);
       var again = $('shop-input');
       if (again) { again.value = ''; again.focus(); }
     }

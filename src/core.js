@@ -6804,6 +6804,7 @@
       .replace(/^(\S+) (?:1 ?\+ ?1|원 ?플러스 ?원)(?:이면|하면| 하면|인데)? (?:살까|사도 돼|사야 하나)(?:요)?$/, '$1 살까')
       .replace(/^(\S+) 있으면 안 ?사도 (?:돼|되지|되나|될까)(?:요)?$/, '$1 있어')
       .replace(/^(\S+) 뜯었(?:어|지|니)\?$/, '$1 뜯었나');
+    t = t.replace(/(노|파)랑 (?=파프리카|호박|고추|피망|양파)/g, function (m, c) { return c === '노' ? '노란 ' : '파란 '; });
     // '오이소박이랑'은 '오이소박'이 아니라 '오이소박이'
     t = t.replace(/([가-힣]*(?:소박|볶|말랭|계란말|달걀말|[어미치선장]구))이랑 /g, '$1이하고 ');
     // 돈 이야기: 실제로 낸 금액만 남겨요
@@ -8646,6 +8647,41 @@
   }
 
   /**
+   * 장보기 칸에 적거나 붙여 넣은 글을 한 줄에 하나씩 나눠요: '계란 한 판, 두부' → 둘, '우유랑 식빵' → 둘.
+   * 메모장 목록과 '목록 보내기'로 받은 글도 읽어요. '노랑 파프리카'·'딸기 우유'처럼 애매하면 나누지 않아요.
+   */
+  function shopLines(text, presets) {
+    var more = (presets || []).more || [], out = [], seen = {};
+    var known = function (n) {
+      var b = normalize(shopParts(n).name || n);
+      return !!b && ((presets || []).some(function (p) { return presetKeys(p).indexOf(b) >= 0; }) || !!moreFood(b, more, true));
+    };
+    var split = function (t) {
+      var re = /([가-힣])(이랑|랑|하고)\s+|\s+(?:그리고|및)\s+|\s*[+&]\s*/g, m;
+      while ((m = re.exec(t))) {
+        var a = t.slice(0, m.index) + (m[1] || ''), b = t.slice(m.index + m[0].length);
+        // '오이소박이랑'은 '오이소박이' + '랑'
+        if (m[2] === '이랑' && !known(a) && known(a + '이')) a += '이';
+        var rest = split(b);
+        if (known(a) && rest.every(known)) return [a].concat(rest);
+      }
+      return [t];
+    };
+    String(text || '').split(/[\n\r,，、;]+|\s*·\s*/).forEach(function (raw) {
+      var t = raw.replace(/^[^가-힣a-zA-Z0-9(]+/, '').replace(/^\d{1,2}[.)]\s+/, '').replace(/^\[[ xXvV]?\]\s*/, '').replace(/\s+/g, ' ').trim();
+      if (/^\s*\[[^\]]+\]\s*$/.test(raw) || /^(?:오늘\s*)?(?:장보기|살\s*것|장볼)\s*(?:목록|리스트)?\s*:?$/.test(t) || /^냉장고지기에서 보냄$/.test(t) || /^\d{1,2}\s*[월.]\s*\d{1,2}\s*일?.{0,6}$/.test(t)) return;
+      t = t.replace(/^(?:오늘\s*)?(?:장보기|살\s*것)\s*(?:목록|리스트)?\s*:\s*/, '').replace(/\s*(?:사기|사야\s*(?:해|함|돼|됨)|사\s*와|사\s*오기|구매|필요)\s*[.!~]*$/, '').trim();
+      if (!t || !/[가-힣a-zA-Z]/.test(t)) return;
+      split(t).forEach(function (n) {
+        n = n.trim().slice(0, 40);
+        var k = normalize(n);
+        if (n && !seen[k]) { seen[k] = true; out.push(n); }
+      });
+    });
+    return out.slice(0, 50);
+  }
+
+  /**
    * 주소의 #import 또는 #import=<주문목록 글>을 읽습니다. 주문목록 책갈피나 앱 링크로 열 때 씁니다.
    * 해당하지 않으면 null, 맞으면 { text }.
    */
@@ -8857,6 +8893,7 @@
     festiveNext: festiveNext,
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
+    shopLines: shopLines,
     dishEmoji: dishEmoji,
     cookedLine: cookedLine,
     pastDate: pastDate,
