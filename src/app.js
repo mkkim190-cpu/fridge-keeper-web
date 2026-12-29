@@ -4906,6 +4906,24 @@
         setFav(cmd.name, cmd.on);
         return true;
       }
+      case 'plan-replace': case 'plan-postpone': {
+        // 이름으로 찾은 앞으로의 끼니. 날이나 끼니를 말했으면 그 안에서만 찾아요
+        var peN = cmd.intent === 'plan-replace' ? cmd.from : cmd.name, peP = activePlan(), peI = -1;
+        if (peP) peP.days.forEach(function (d, i) {
+          var rr = findRecipe(d.recipeId), nm = rr ? rr.name : d.label;
+          if (peI >= 0 || d.done || d.date < today || !nm || C.normalize(nm) !== C.normalize(peN)) return;
+          if (cmd.intent === 'plan-replace' && ((cmd.day !== null && d.date !== C.addDays(today, cmd.day)) || (cmd.meal && (d.meal || 'dinner') !== cmd.meal))) return;
+          peI = i;
+        });
+        if (peI < 0) {
+          var peTo = cmd.intent === 'plan-replace' ? dayWord(cmd.day || 0) + ' ' + C.MEAL_LABEL[cmd.meal || 'dinner'] : dayWord(cmd.day) + ' ' + C.MEAL_LABEL[cmd.meal || 'dinner'];
+          voiceSay('answer', '식단에 ' + esc(peN) + C.josa(peN, '이', '가') + ' 없어요.', { buttons: [['voice-try', '📅 ' + peTo + '에 ' + cmd.name, peTo + '에 ' + cmd.name + ' 먹자']], say: '식단에 ' + peN + C.josa(peN, '이', '가') + ' 없어요.' });
+          return true;
+        }
+        var peD = peP.days[peI], peDay = C.daysBetween(today, peD.date), peM = peD.meal || 'dinner';
+        if (cmd.intent === 'plan-replace') return doVoice({ intent: 'plan-set', recipeId: cmd.recipeId, name: cmd.name, day: peDay, meal: peM, text: cmd.text });
+        return doVoice({ intent: 'plan-exchange', from: { day: peDay, meal: peM }, to: { day: cmd.day, meal: cmd.meal || peM }, text: cmd.text });
+      }
       case 'plan-drop': {
         var pdN = dropFromPlan(cmd.name, cmd.day, cmd.meal);
         if (!pdN) voiceSay('answer', (cmd.day === null ? '앞으로의' : dayWord(cmd.day)) + ' 식단에 ' + esc(cmd.name) + C.josa(cmd.name, '이', '가') + ' 없어요.');
