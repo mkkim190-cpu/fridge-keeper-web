@@ -1412,7 +1412,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .sets-fold[open] > summary::before { transform: rotate(90deg); }
 .sets-fold > summary::-webkit-details-marker { display: none; }
 .sets-tip { margin: 4px 0 8px; }
-.plan-more { min-width: 36px; font-weight: 800; letter-spacing: 1px; } .lock-pill { align-self: center; }
+.plan-more { min-width: 36px; font-weight: 800; letter-spacing: 1px; }
 .ledger-kinds { margin-bottom: 10px; }
 /* 0.28: 오늘 요리 카드를 한 줄로 작게 */
 .pick { padding: 12px 14px; gap: 10px 12px; flex-wrap: nowrap; }
