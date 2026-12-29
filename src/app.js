@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥘', title: '요리에 넣은 재료를 말해 보세요', text: '“카레에 감자 두 개 넣었어”라고 하면 감자만 두 개 줄여요. “반 컵 마셨어”에 한 통의 반이 줄던 것도 고쳤어요', action: 'voice-open' },
     { emoji: '🍳', title: '요리 고르는 말을 더 잘 알아들어요', text: '“장 안 보고 해 먹을 거”, “계란 빼고 두부로 뭐 해 먹지”, “애들이 좋아하는 거 뭐 있어”처럼 말해 보세요', action: 'voice-open' },
     { emoji: '💬', title: '큰 글씨에서도 설명이 잘 보여요', text: '글씨 크게를 켰을 때 ⓘ 설명이 화면 밖으로 나가던 것을 고쳤어요', view: 'fridge' },
     { emoji: '🍙', title: '집밥 요리 20가지가 늘었어요', text: '김밥, 김치전, 찜닭, 계란장, 감바스 만드는 법을 볼 수 있어요', view: 'recipes' },
