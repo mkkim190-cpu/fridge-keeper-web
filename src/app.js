@@ -859,14 +859,14 @@
   // 그림이 비어 있으면 이름으로 자주 쓰는 재료를 찾아 그 그림을 써요(예전에 그림 없이 들어간 '우유' 📦 → 🥛).
   function emojiFor(item) {
     if (item.emoji) return item.emoji;
-    var p = C.foodPreset(item.name, D.PRESETS, item);
+    var p = C.itemPreset(item.name, D.PRESETS, item);
     return (p && p.emoji) || D.categoryEmoji(item.category);
   }
 
   /** 재료 그림(HTML). 이모지에 없는 우리 재료는 직접 그린 그림, 나머지는 이모지 */
   function foodPic(name, emoji, item) {
     // 남은 음식과 '김치찌개' 같은 요리는 요리 그림 그대로
-    var p = (!item || item.source !== C.LEFTOVER) && C.foodPreset(name, D.PRESETS, item);
+    var p = (!item || item.source !== C.LEFTOVER) && C.itemPreset(name, D.PRESETS, item);
     var pic = p && !p.dish && Object.prototype.hasOwnProperty.call(D.FOOD_PICS, p.name) ? D.FOOD_PICS[p.name] : '';
     return pic ? '<svg class="food-pic" viewBox="0 0 32 32" aria-hidden="true">' + pic + '</svg>' : esc(emoji);
   }
@@ -1134,14 +1134,14 @@
 
   /** 우유·고기·두부처럼 실온에 두면 안 되는 재료인지 */
   function mustChill(x) {
-    var pr = C.foodPreset(x.name, D.PRESETS, x);
+    var pr = C.itemPreset(x.name, D.PRESETS, x);
     return !!pr && x.location !== 'pantry' && /^(육류|해산물|유제품|달걀·두부|반찬·김치)$/.test(pr.category) && !/계란|달걀/.test(x.name);
   }
 
   /** 자리를 옮기면 바뀌는 것(자리와 기한) */
   function moveChange(x, to) {
     var ex = x.expiresAt;
-    if (to === 'freezer') { var pz = C.foodPreset(x.name, D.PRESETS, x), fx = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx }; }
+    if (to === 'freezer') { var pz = C.itemPreset(x.name, D.PRESETS, x), fx = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx }; }
     // 얼린 걸 냉장으로 꺼내면(해동) 이틀 안에 먹도록 기한을 당겨요.
     if (x.location === 'freezer' && to === 'fridge') { var lim = C.addDays(today, 2); if (!ex || ex > lim) ex = lim; }
     // 냉장 보관해야 하는 걸 실온에 두면 오늘 안에 먹도록 기한을 당겨요.
@@ -1151,7 +1151,7 @@
 
   function canFreeze(item) {
     if (!item || item.location === 'freezer') return false;
-    var p = C.foodPreset(item.name, D.PRESETS, item);
+    var p = C.itemPreset(item.name, D.PRESETS, item);
     return !(p && D.NO_FREEZE.indexOf(p.name) >= 0);
   }
 
@@ -1212,7 +1212,7 @@
   function freezeItem(id, extra) {
     var item = findItem(id);
     if (!item) return;
-    var preset = C.foodPreset(item.name, D.PRESETS, item);
+    var preset = C.itemPreset(item.name, D.PRESETS, item);
     var exp = C.addDays(today, preset ? C.presetShelfDays(preset, 'freezer') : 30);
     var later = !item.expiresAt || item.expiresAt < exp;
     if (item.expiresAt && item.expiresAt > exp) exp = item.expiresAt;
@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '📅', title: '예전에 적힌 기한도 살펴봐요', text: '농어·대구처럼 7일로 잘못 적힌 재료가 있으면 냉장고 탭에 기한 확인 버튼이 떠요', view: 'fridge' },
     { emoji: '🐟', title: '생선 기한을 짧게 잡아요', text: '대구·농어·전어·안심처럼 처음 보는 재료로 7일이 적히던 것을 알맞은 기한으로 고쳤어요', view: 'fridge' },
     { emoji: '🍣', title: '초밥은 초밥으로', text: '초밥이 김밥으로 들어가던 것을 고치고, 찐빵·브라우니·핫바처럼 21가지를 더했어요', view: 'fridge' },
     { emoji: '🗑️', title: '버리는 법도 물어보세요', text: '“계란 껍질 어떻게 버려”라고 물으면 어디에 버리는지 알려 드려요', action: 'voice-open' },
@@ -1638,6 +1639,8 @@
   var DATEFIX_KEY = 'fridge-keeper/datefix';
   // 요리에 재료의 긴 기한이 붙던 것은 나중에 고쳐서 때를 따로 적어요.
   var DATEFIX_DISH_KEY = 'fridge-keeper/datefix-dish';
+  // 0.47.75: 나중에 더한 재료(농어·대구…)를 살펴보기 시작한 때
+  var DATEFIX_LATE_KEY = 'fridge-keeper/datefix-late';
   function dateFixBefore(key) {
     try {
       var v = localStorage.getItem(key);
@@ -1645,7 +1648,7 @@
       return Number(v) || 0;
     } catch (e) { return 0; }
   }
-  function wrongDates() { return C.wrongDates(fridgeItems(), D.PRESETS, dateFixBefore(DATEFIX_KEY), dateFixBefore(DATEFIX_DISH_KEY)); }
+  function wrongDates() { return C.wrongDates(fridgeItems(), D.PRESETS, dateFixBefore(DATEFIX_KEY), dateFixBefore(DATEFIX_DISH_KEY), { names: D.LATE_FOODS, before: dateFixBefore(DATEFIX_LATE_KEY) }); }
 
   function openDateFix() {
     ui.sheet = { type: 'datefix', returnFocus: document.activeElement };
@@ -1666,7 +1669,7 @@
       '<button class="btn btn-ghost" data-action="datefix-keep">그대로 두기</button><button class="btn btn-primary" data-action="datefix-apply">고른 것 고치기</button>');
   }
 
-  function stopDateFix() { try { localStorage.setItem(DATEFIX_KEY, '0'); localStorage.setItem(DATEFIX_DISH_KEY, '0'); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ } }
+  function stopDateFix() { try { localStorage.setItem(DATEFIX_KEY, '0'); localStorage.setItem(DATEFIX_DISH_KEY, '0'); localStorage.setItem(DATEFIX_LATE_KEY, '0'); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ } }
 
   /* ---------- 군말이 붙은 이름 고치기 ---------- */
 
@@ -2287,7 +2290,7 @@
   function lineCost(s) { return C.lineCost(s.name, s.qty, state.purchases, D); }
 
   function shopRow(s) {
-    var preset = C.foodPreset(s.name, D.PRESETS, null, '샀어');
+    var preset = C.itemPreset(s.name, D.PRESETS, null, '샀어');
     var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + foodPic(preset.name, preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
@@ -2314,7 +2317,7 @@
     var cost = s.picked.reduce(function (a, n) { return a + (C.priceGuess(n, state.purchases, D.SYNONYMS) || 0); }, 0);
     var body = '<p class="hint row-tip">살 것을 눌러 고르세요.' + infoTip('자주 산 것과 제철인 것을 앞에 보여 줘요. 이미 장보기에 있는 것은 빼고, 집에 있는 것은 뒤에 둬요.', '고르기 안내') + '</p>' +
       '<div class="chips wrap broad-chips">' + picks.map(function (p) {
-        var pr = C.foodPreset(p.name, D.PRESETS, null, '샀어');
+        var pr = C.itemPreset(p.name, D.PRESETS, null, '샀어');
         var tag = p.on === 'home' ? '집에 있음' : p.times >= 2 ? '자주 사요' : p.season ? '제철' : '';
         return '<button type="button" class="chip" data-action="broad-pick" data-value="' + esc(p.name) + '" aria-pressed="' + (s.picked.indexOf(p.name) >= 0) + '">' + (pr && pr.emoji ? foodPic(pr.name, pr.emoji) + ' ' : '') + esc(p.name) + (tag ? ' <span class="sub">' + tag + '</span>' : '') + '</button>';
       }).join('') + '</div>' + (picks.length ? '' : '<p class="hint">고를 것이 모두 장보기에 있어요.</p>');
@@ -3719,7 +3722,7 @@
     var form = $('item-form'), many = manyNames(s).length > 1;
     if (form) form.classList.toggle('is-many', many);
     if (many) return;
-    var p = name ? C.foodPreset(name, D.PRESETS, null, '샀어') : null;
+    var p = name ? C.itemPreset(name, D.PRESETS, null, '샀어') : null;
     if (!t.location) d.location = !p ? base.location : /냉동/.test(name) ? 'freezer' : p.location;
     if (!t.unit) d.unit = p ? p.unit : base.unit;
     if (!t.qty && !t.unit) d.qty = p && C.isBulkUnit(p.unit) ? (p.unit === 'g' ? 300 : p.unit === 'ml' ? 500 : 1) : base.qty;
@@ -3780,7 +3783,7 @@
       var qm = C.shopParts(opts.name);
       var baseName = qm.name;
       draft.name = baseName;
-      var preset = C.foodPreset(baseName, D.PRESETS, null, '샀어');
+      var preset = C.itemPreset(baseName, D.PRESETS, null, '샀어');
       if (preset) ui.sheet.note = applyPreset(draft, preset);
       if (qm.qty !== null) {
         draft.qty = String(qm.qty);
@@ -3909,7 +3912,7 @@
 
     var quick = [[3, '+3일'], [7, '+1주'], [14, '+2주'], ['1m', '+1달'], ['3m', '+3달'], ['none', '기한 없음']];
     // 기한 없이 적어 둔 재료면 산 날(없으면 오늘)부터 보통 기한을 한 번에 넣는 칩을 먼저 보여 줘요.
-    var usualP = editing && !d.expiresAt ? C.foodPreset(d.name, D.PRESETS, d) : null;
+    var usualP = editing && !d.expiresAt ? C.itemPreset(d.name, D.PRESETS, d) : null;
     var usualTo = usualP && usualP.days ? C.addDays(C.isISODate(d.boughtAt) ? d.boughtAt : today, usualP.days) : '';
     html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
       (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + usualP.days + '일, ' + esc(formatDate(usualTo)) + '까지">✨ 보통 ' + usualP.days + '일 · ' + esc(C.formatShortDate(usualTo)) + '</button>' : '') +
@@ -3970,7 +3973,7 @@
     } else {
       list = C.searchPresets(name, D.PRESETS, 6);
       // '계란국'을 적었는데 계란(21일)을 권하지 않게, 음식이면 음식 기한을 먼저 보여 줘요.
-      var dish = C.foodPreset(name, D.PRESETS);
+      var dish = C.itemPreset(name, D.PRESETS);
       if (dish && (dish.dish || dish.more)) list = [dish].concat(list.filter(function (p) { return [p.name].concat(p.aliases || []).some(function (k) { return C.normalize(k).indexOf(C.normalize(name)) === 0; }); }));
       title = '눌러서 보관 정보 채우기';
     }
@@ -4116,11 +4119,11 @@
     }
     // 이름만 쳐서 넣어도 종류는 이름으로 채워요('더 적기'를 안 열어도).
     if (!s.id && d.category === '기타') {
-      var guess = C.foodPreset(d.name, D.PRESETS, d) || C.matchProduct(d.name, D.PRESETS, D.NON_FOOD);
+      var guess = C.itemPreset(d.name, D.PRESETS, d) || C.matchProduct(d.name, D.PRESETS, D.NON_FOOD);
       if (guess) d.category = guess.category;
     }
     if (!d.emoji) {
-      var preset = C.foodPreset(d.name, D.PRESETS, d);
+      var preset = C.itemPreset(d.name, D.PRESETS, d);
       d.emoji = preset && preset.category === d.category ? preset.emoji : '';
     }
     var editing = !!s.id;
@@ -5014,7 +5017,7 @@
           // '남은 피자 2조각'은 말한 만큼 적어요. 양을 말하지 않으면 한 그릇.
           var lq = /^(.+?)\s+(\d+(?:\.\d+)?)\s*([가-힣a-zA-Z]*)$/.exec(String(l).trim().replace(/\s(\d+)\s*([가-힣]*)\s반$/, ' $1.5$2').replace(/\s반\s*([가-힣]*)$/, ' 0.5$1'));
           var nm = lq ? lq[1] : String(l).trim();
-          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: (lq && Number(lq[2])) || 1, unit: (lq && lq[3]) || '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : (cookedDish[l] && (C.foodPreset(nm, D.PRESETS) || {}).days) || 3) };
+          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: (lq && Number(lq[2])) || 1, unit: (lq && lq[3]) || '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : (cookedDish[l] && (C.itemPreset(nm, D.PRESETS) || {}).days) || 3) };
         });
         addLines = addLines.filter(function (l) { return !isLeft(l); });
         // '회'·'치킨'·'꽃게'처럼 기본 재료에 없는 음식은 이름 그대로, 그 음식의 기한으로 넣어요.
@@ -5062,7 +5065,7 @@
             var loc = cmd.location || c.location;
             var exp = c.expiresAt;
             if (loc === 'freezer' && c.location !== 'freezer') {
-              var pr = c.source !== '남은 음식' && C.foodPreset(c.name, D.PRESETS, null, '샀어');
+              var pr = c.source !== '남은 음식' && C.itemPreset(c.name, D.PRESETS, null, '샀어');
               exp = C.addDays(today, pr ? C.presetShelfDays(pr, 'freezer', cmd.text) : 30);
             }
             // '두부 어제 샀어' → 산 날은 어제, 기한도 어제부터 세요.
@@ -5756,7 +5759,7 @@
       case 'except-ask': {
         var kept = [];
         names.forEach(function (n) { kept = kept.concat(itemsByName(n)); });
-        var catOf = function (x) { var cp = C.foodPreset(x.name, D.PRESETS, x); return x.category || (cp && cp.category) || ''; };
+        var catOf = function (x) { var cp = C.itemPreset(x.name, D.PRESETS, x); return x.category || (cp && cp.category) || ''; };
         var inGroup = state.items.filter(function (x) { return (!cmd.loc || x.location === cmd.loc) && (!cmd.cat || catOf(x) === cmd.cat); });
         var others = inGroup.filter(function (x) { return kept.indexOf(x) < 0 && (cmd.act === 'freeze' ? (cmd.done ? x.location !== 'freezer' : canFreeze(x)) : cmd.act === 'move' ? x.location !== cmd.to && (cmd.done || cmd.to !== 'pantry' || !mustChill(x)) : true); });
         var kn = names.join(', '), oNames = others.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
@@ -7046,7 +7049,7 @@
           return true;
         }
         var prepped = jobs.map(function (j) {
-          var pr = C.foodPreset(j.p.name, D.PRESETS) || {}, gone = j.raw && j.use >= j.have;
+          var pr = C.itemPreset(j.p.name, D.PRESETS) || {}, gone = j.raw && j.use >= j.have;
           var qty = j.p.amount || (j.raw ? j.use : 1), unit = j.p.amount ? (j.p.unit === '알' ? '개' : j.p.unit === '그램' ? 'g' : j.p.unit) : (j.raw && j.raw.unit) || pr.unit || '개';
           return { j: j, gone: gone, item: C.normalizeItem({ name: j.p.made, emoji: (j.raw && j.raw.emoji) || pr.emoji || '🍱', category: '반찬·김치', location: cmd.location, qty: qty, unit: unit,
             boughtAt: today, expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3), memo: '', source: C.LEFTOVER, fridgeId: j.raw ? j.raw.fridgeId : targetFridge(), addedAt: Date.now() }) };
@@ -8833,7 +8836,7 @@
       // 냉동으로 바꾸면 기한도 냉동 기한으로, 되돌리면 원래 기한으로. 직접 고른 날짜는 건드리지 않아요.
       if (f2 === 'location' && t.value !== c.location && !c.dateSet) {
         c.first = c.first || { location: c.location, expiresAt: c.expiresAt };
-        var fp = C.foodPreset(c.name, D.PRESETS), from = C.isISODate(c.boughtAt) ? c.boughtAt : today;
+        var fp = C.itemPreset(c.name, D.PRESETS), from = C.isISODate(c.boughtAt) ? c.boughtAt : today;
         c.expiresAt = t.value === 'freezer' && c.first.location !== 'freezer' ? C.addDays(from, fp ? C.presetShelfDays(fp, 'freezer') : 30) : c.first.expiresAt;
         var dateBox = $('cand-exp-' + t.dataset.index);
         if (dateBox) dateBox.value = c.expiresAt;

@@ -347,17 +347,19 @@
   }
 
   // 예전엔 다른 재료로 읽던 이름과 그때 적던 날수(지금은 기본 재료의 다른 이름이라 계산으로는 알 수 없는 것)
-  var OLD_DAYS = { '고추가루': 14, '국수호박': 365, '땅콩잼': 90 };
+  var OLD_DAYS = { '찐빵': 4, '군고구마': 21, '고추가루': 14, '국수호박': 365, '땅콩잼': 90 };
 
   /**
    * 앱이 예전에 날수를 잘못 알고 적은 기한 찾기: 산 날부터 기한까지가 '그때 적던 날수'와 똑같은 재료만 골라요.
    * 직접 고친 날짜는 날수가 달라서 걸리지 않아요. before(밀리초) 뒤에 넣은 재료, 얼린 것, 뜯은 것, 남은 음식은 빼요.
    */
-  function wrongDates(items, presets, before, beforeDish) {
+  function wrongDates(items, presets, before, beforeDish, late) {
+    // late: 나중에 더한 재료 이름과 그때. 그 전에 넣은 것은 처음 보는 재료(7일)로 적혔어요.
+    var limit = function (it) { return late && late.names.indexOf(String(it.name).trim()) >= 0 ? late.before : before; };
     return (items || []).filter(function (it) {
-      return it && isISODate(it.expiresAt) && it.location !== 'freezer' && !it.openedAt && it.source !== LEFTOVER && Number(it.addedAt) < (homeDish(it.name) ? beforeDish || 0 : before);
+      return it && isISODate(it.expiresAt) && it.location !== 'freezer' && !it.openedAt && it.source !== LEFTOVER && Number(it.addedAt) < (homeDish(it.name) ? beforeDish || 0 : limit(it));
     }).map(function (it) {
-      var p = foodPreset(it.name, presets, it);
+      var p = itemPreset(it.name, presets, it);
       if (!p || (p.dish && !homeDish(it.name))) return null;
       var from = isISODate(it.boughtAt) ? it.boughtAt : toISODate(new Date(Number(it.addedAt)));
       var span = daysBetween(from, it.expiresAt), base = findPreset(it.name, presets), olds = [];
@@ -4625,6 +4627,15 @@
     if (own) return own;
     if (!left && !cookedLine(name, text).dish) return findPreset(name, presets) || (more ? moreFood(name, more) : null);
     return { name: String(name).trim(), aliases: [], emoji: dishEmoji(name), category: '반찬·김치', location: 'fridge', days: SOON_DISH.test(normalize(name)) ? 1 : 3, unit: '그릇', dish: true };
+  }
+
+  /**
+   * 이미 재료로 적힌(또는 적는 칸에 쓴) 이름의 기본 정보. '대구'·'안심'처럼 다른 뜻도 있는 이름까지 봐요.
+   * 말을 알아들을 때는 foodPreset을 써요(여기 이름을 재료로 들으면 안 돼요).
+   */
+  function itemPreset(name, presets, item, text) {
+    var p = foodPreset(name, presets, item, text), key = String(name || '').trim(), d = !p && presets && presets.double && Object.prototype.hasOwnProperty.call(presets.double, key) ? presets.double[key] : null;
+    return p || (d ? { name: key, aliases: [], emoji: d[0], category: d[1], location: d[2], days: d[3], unit: d[4], more: true, double: true } : null);
   }
 
   /** '미역국 끓여 놨어'·'잡채 얼렸어' → 그 음식을 냉장고(얼렸으면 냉동실)에 넣기. 냉장고에 이미 있는 이름이면 null(원래 뜻대로). */
@@ -9980,6 +9991,7 @@
     cookedLine: cookedLine,
     pastDate: pastDate,
     foodPreset: foodPreset,
+    itemPreset: itemPreset,
     wrongDates: wrongDates,
     keepSaid: keepSaid,
     soldDish: soldDish,

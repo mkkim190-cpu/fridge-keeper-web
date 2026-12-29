@@ -604,7 +604,8 @@ svg.ic {
   .sheet-layer { align-items: center; }
   .sheet { border-radius: var(--r-lg); max-height: min(86vh, 860px); }
 }
-@keyframes sheet-in { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+/* 느린 휴대폰에서 뒤 글자가 비쳐 겹쳐 보이지 않게, 창은 처음부터 불투명해요 */
+@keyframes sheet-in { from { transform: translateY(24px); } to { transform: none; } }
 
 .sheet-head {
   display: flex;
