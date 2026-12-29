@@ -1939,3 +1939,11 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 입력칸 안내 글씨: 브라우저 기본 회색은 어두운 화면에서 흐려서 앱의 보조 글씨색을 써요 */
 ::placeholder { color: var(--muted); opacity: 1; }
+
+/* 0.46.80: 대답 상자와 같은 회색이라 묻히던 버튼 */
+.voice-result .btn:not(.btn-primary) { background: var(--surface); }
+/* 빈 식단: 고르기와 '식단 짜기'를 카드 안에 한 덩어리로 */
+.plan-empty .plan-controls { width: 100%; justify-content: center; margin-top: 4px; }
+.plan-empty .plan-go { width: 100%; max-width: 420px; }
+/* 설정 줄 배경과 같은 색이라 묻히던 '밝게·어둡게' */
+.setting > .chips .chip:not([aria-pressed="true"]) { background: var(--surface); }
