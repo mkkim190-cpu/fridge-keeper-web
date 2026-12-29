@@ -2899,7 +2899,7 @@
    * 양을 놓친 채 전부 없애려 할 때만, 사이에 낀 말을 걷어 낸 쉬운 문장으로 다시 읽어요.
    */
   function keepAmount(r, text, ctx) {
-    if (!r || !/^(eat|waste|freeze)$/.test(r.intent) || !r.names || r.names.length !== 1 || r.each || r.amount || r.half || r.little || r.frac || r.part) return r;
+    if (!r || !/^(eat|waste|freeze)$/.test(r.intent) || !r.names || r.names.length !== 1 || r.each || r.amount || r.half || r.little || r.tiny || r.frac || r.part) return r;
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
     var m = /^(.+?) ((?:거의 다|대부분|(?:한|두|세|네) ?(?:줌|접시|그릇|숟갈|숟가락|스푼|꼬집|입|모금|잔|컵|근|국자)|[0-9]+ ?(?:ml|g|그램|미리)|몇 ?(?:개|알|장|쪽|조각|마리|봉지?|팩|병)?|두어 ?(?:개|알|장|쪽|조각|마리|봉지?|팩|병)|(?:[0-9]+|삼|사|오) ?분의 ?(?:[0-9]+|일|이|삼|사)|반쪽|반|절반|조금)(?:을|를|은|만|만큼|정도|쯤)?) (.+)$/.exec(t);
     if (!m || /(남기|남겨|빼고|말고)/.test(t) || !foodList(m[1], ctx) || !(ctx.items || []).some(function (it) { return it.name === r.names[0]; })) return r;
@@ -5302,15 +5302,26 @@
             var tq = voiceAmountText(tOwn);
             // 고기 '한 근'(600g)·'반 근'(300g), '2키로'(kg)
             var geunM = tq.match(/(^|\s)([0-9]+(?:\.[0-9]+)?|한|두|세|네|반)\s*근(\s|$)/), kgM = tq.match(/([0-9]+(?:\.[0-9]+)?)\s*(키로|킬로|kg)/i);
-            var cm = geunM || kgM ? null : tq.match(/([0-9]+(?:\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
+            // '간장 한 큰술'·'우유 한 모금': 아주 조금이라 줄이지 않아요. '마늘 두 쪽'·'식빵 두 조각': 단위를 살려 두고 셀 수 없으면 물어요(통째로 지우지 않게).
+            var END = '(?=\\s|$|만|정도|쯤|씩|을|를|은|는)', QN = '(?:^|\\s)([0-9]+(?:\\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열|몇|반)\\s*';
+            var tinyM = new RegExp(QN + '(큰 ?술|작은 ?술|테이블 ?스푼|티 ?스푼|스푼|숟갈|숟가락|꼬집|방울|젓가락|입|모금|종지)' + END).exec(tq);
+            var odd = tinyM || geunM || kgM ? null : new RegExp(QN + '(쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|움큼|주먹|손|묶음|인분|끼|번|회|세트|되|말|파인트|주전자|잎|리터|L|킬로|키로|cc)' + END).exec(tq);
+            var cm = geunM || kgM || tinyM || odd ? null : tq.match(/([0-9]+(?:\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
             // '두부 반 모'·'반 개'·'반 봉지' → 한 개의 반(0.5)이에요. 단위 없이 '반 먹었어'는 남은 것의 반.
             // '두부 반 모 남았어' → 0.5모만 남게(나머지를 먹은 것)
             var leftU = tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)\s*(만|이|가)?\s*(남았|남음|남겨|남아)/);
             if (leftU) extra.leftHalf = leftU[2];
-            var halfU = geunM || kgM || cm || /남았|남음|남겨/.test(tq) ? null : tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)(\s|$)/);
+            var halfU = geunM || kgM || cm || tinyM || odd || /남았|남음|남겨/.test(tq) ? null : tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)(\s|$)/);
             if (halfU) { extra.half = true; extra.halfUnit = halfU[2]; }
             else
-            if (geunM) { extra.amount = geunM[2] === '반' ? 300 : (/^[0-9]/.test(geunM[2]) ? parseFloat(geunM[2]) : KO_NUM[geunM[2]]) * 600; extra.amountUnit = 'g'; }
+            if (tinyM) { if (!/남았|남음|남겨|남아/.test(tq)) extra.tiny = true; }
+            else if (odd) {
+              if (!/남았|남음|남겨|남아/.test(tq)) {
+                extra.amount = /^[0-9]/.test(odd[1]) ? parseFloat(odd[1]) : odd[1] === '반' ? 0.5 : ({ '한두': 2, '두세': 3, '서너': 4, '너댓': 5, '네다섯': 5, '대여섯': 6, '몇': 3 }[odd[1]] || KO_NUM[odd[1]]);
+                extra.amountUnit = /^(킬로|키로)$/.test(odd[2]) ? 'kg' : odd[2] === '리터' ? 'L' : odd[2] === 'cc' ? 'ml' : odd[2];
+              }
+            }
+            else if (geunM) { extra.amount = geunM[2] === '반' ? 300 : (/^[0-9]/.test(geunM[2]) ? parseFloat(geunM[2]) : KO_NUM[geunM[2]]) * 600; extra.amountUnit = 'g'; }
             else if (kgM) { extra.amount = parseFloat(kgM[1]); extra.amountUnit = 'kg'; }
             else if (cm) { extra.amount = /^[0-9]/.test(cm[1]) ? parseFloat(cm[1]) : ({ '한두': 2, '두세': 3, '서너': 4, '너댓': 5, '네다섯': 5, '대여섯': 6 }[cm[1]] || KO_NUM[cm[1]]); extra.amountUnit = cm[2] === '잔' ? '컵' : cm[2]; if (extra.amount && new RegExp(cm[0] + '\\s*반(\\s|$)').test(tq)) extra.amount += 0.5; }
             // '하나 반'·'두 개 반' → 1.5·2.5, '3분의 1 썼어'·'반의 반 남았어' → 비율(남았다고 하면 나머지를 쓴 것)
@@ -5365,7 +5376,11 @@
               if (hE) { eachE[p.n] = hE[1] ? { half: true, halfUnit: hE[1] } : { half: true }; return; }
               var fE = seg.match(/^\s*(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/);
               if (fE) { var fv = ({ '일': 1, '한': 1, '하나': 1, '이': 2 }[fE[2]] || Number(fE[2])) / ({ '두': 2, '세': 3, '네': 4 }[fE[1]] || Number(fE[1])); if (fv > 0 && fv < 1) { eachE[p.n] = { frac: Math.round(fv * 100) / 100 }; return; } }
-              if (/^\s*(조금|약간|살짝|일부|(?:한|두|세|네)\s*(?:줌|접시|그릇|숟갈|숟가락|스푼|꼬집|입|모금|국자))/.test(seg)) { eachE[p.n] = { little: true }; return; }
+              // '간장 한 스푼이랑 마늘 두 쪽 썼어': 양념 조금은 그대로 두고, 쪽·토막은 단위를 살려 둬요(통째로 지우지 않게).
+              if (/^\s*(?:[0-9]+|반|한|두|세|네|다섯)\s*(?:큰 ?술|작은 ?술|테이블 ?스푼|티 ?스푼|스푼|숟갈|숟가락|꼬집|방울|젓가락|입|모금|종지)/.test(seg)) { eachE[p.n] = { tiny: true }; return; }
+              var oE = /^\s*([0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|움큼|주먹|손|묶음|인분|세트|잎)(?=\s|$|,|랑|이랑|하고|와|과|만|씩|정도|쯤|을|를)/.exec(seg);
+              if (oE) { eachE[p.n] = { amount: KNE[oE[1]] || Number(oE[1]), unit: oE[2] }; return; }
+              if (/^\s*(조금|약간|살짝|일부|(?:한|두|세|네)\s*(?:줌|접시|그릇|국자))/.test(seg)) { eachE[p.n] = { little: true }; return; }
               if (/^\s*반쪽/.test(seg)) { eachE[p.n] = { half: true, halfUnit: '개' }; return; }
               var dE = /^\s*두어\s*(개|알|장|쪽|모|봉지|봉|팩|병|마리|송이|조각)/.exec(seg);
               if (dE) { eachE[p.n] = { amount: 2, unit: dE[1] }; return; }
@@ -5379,7 +5394,7 @@
             });
             // '계란이랑 감자 하나씩'·'조금 썼어'·'여러 개': 끝에 한 번만 말한 양은 앞의 재료에도 똑같이 적용해요.
             var lastE = posE.length ? eachE[posE[posE.length - 1].n] : null;
-            if (lastE && !lastE.all && (lastE.little || lastE.vague || /(하나|둘|셋|넷|반|조금|[0-9한두세네섯곱덟홉열]\s*\S{1,2})씩/.test(t))) posE.forEach(function (p) { if (eachE[p.n].all) eachE[p.n] = lastE; });
+            if (lastE && !lastE.all && (lastE.little || lastE.tiny || lastE.vague || /(하나|둘|셋|넷|반|조금|[0-9한두세네섯곱덟홉열]\s*\S{1,2})씩/.test(t))) posE.forEach(function (p) { if (eachE[p.n].all) eachE[p.n] = lastE; });
             (extra.absent || []).forEach(function (n) { delete eachE[n]; });
             if (Object.keys(eachE).some(function (k) { return !eachE[k].all; })) { extra.each = eachE; if (cooked) extra.cooked = true; }
           }
@@ -5841,6 +5856,20 @@
     return (but ? r.intent !== 'unknown' : /^(?:opened|opened-ask|search)$/.test(r.intent)) && (r.names || []).length ? Object.assign({}, r, { text: String(text).trim() }) : null;
   }
 
+  /** 양을 말하는 여러 방식을 하나로: '200미리' → '200ml', '계란 한 줄' → '계란 10개', '계란 둘 샀어' → '계란 두 개 샀어'. */
+  function qtySay(text, ctx) {
+    var t = String(text || '').replace(/(\d) ?(?:미리리터|밀리리터|미리|밀리|씨씨|cc)(?![가-힣]*일)(?=[^가-힣]|$|만|정도|쯤|를|짜리)/g, '$1ml').replace(/(\d) ?그람/g, '$1그램');
+    if (!ctx || !ctx.presets) return t;
+    var N = { '한': 1, '두': 2, '세': 3, '네': 4, '1': 1, '2': 2, '3': 3, '4': 4 };
+    if (!(ctx.items || []).some(function (x) { return /(계란|달걀)/.test(x.name) && x.unit === '줄'; })) {
+      t = t.replace(/(계란|달걀|유정란|메추리알)(은|는|을|를)? (한|두|세|네|[1-4]) ?줄(?=\s|$|이랑|랑|하고|만)/g, function (a, f, j, n) { return f + (j || '') + ' ' + N[n] * 10 + '개'; });
+    }
+    var F = { '둘': '두', '셋': '세', '넷': '네', '다섯': '다섯', '여섯': '여섯', '일곱': '일곱', '여덟': '여덟', '아홉': '아홉', '열': '열' };
+    return t.replace(/(^|\s)([가-힣]+) (둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열)(이랑|랑|하고)?(?= (?:샀|사 ?왔|사야|사 ?줘|넣어|넣었|추가|담아|주문)|이랑|랑|하고)/g, function (a, s, f, n, j) {
+      return foodPreset(f, ctx.presets) ? s + f + ' ' + F[n] + ' 개' + (j || '') : a;
+    });
+  }
+
   // 혼자서는 재료 이름이 아닌 말: 언제나 앞말에 붙여요('마늘 장아찌').
   var TAIL_ALWAYS = /^(?:말랭이|자반|볶음|조림|무침|장아찌|겉절이|무국|미역국|젓갈|차)$/;
   // 혼자서도 재료인 말: 두 낱말만 말했을 때, 흔한 상품 이름이면 붙여요('딸기 우유'). 여럿을 늘어놓으면 따로예요('딸기 우유 두부').
@@ -5915,6 +5944,7 @@
   function splitVoice(text, ctx) {
     text = joinBuy(text);
     if (kitchenQuiz(text, ctx)) return [String(text).trim()];
+    text = qtySay(text, ctx);
     text = gluePair(String(text).replace(/([가-힣]) (?:만들어서|해서) (?=넣어|넣었|냉장|냉동)/, '$1 '), ctx); // '멸치볶음 만들어서 넣어 줘'
     var said = String(text).trim();
     var nd = notDone(text, ctx);
@@ -6916,6 +6946,9 @@
     var T = G[a] && G[x] ? G : V[a] && V[x] ? V : null;
     if (T) return Math.round(amount * T[a] / T[x] * 100) / 100;
     if (G[a] || V[a] || G[x] || V[x]) return null;
+    // 접시·인분·번은 몇 개인지 알 수 없고, 쪽·조각·장은 봉지나 통으로 적힌 재료에서 셀 수 없어요.
+    if (/^(접시|그릇|국자|움큼|주먹|인분|끼|번|회|되|말|파인트|주전자)$/.test(a)) return null;
+    if (/^(쪽|조각|장|점|토막|알|톨|가닥|잎|뿌리|대|꼬치)$/.test(a) && /^(봉|팩|통|병|캔|박스|상자|망|판|줄|단|모|세트|묶음|포기|송이|덩이|포)$/.test(x)) return null;
     return Number(qty) > amount ? amount : null;
   }
 

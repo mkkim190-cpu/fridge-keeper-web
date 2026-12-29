@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍞', title: '조금 먹은 걸 다 먹은 걸로 적지 않아요', text: '"식빵 두 쪽 먹었어"는 남은 양을 묻고, "간장 한 큰술 썼어"는 그대로 둬요. "계란 한 줄"은 10개로 넣어요', view: 'fridge' },
     { emoji: '🍓', title: '상품 이름을 하나로 알아들어요', text: '"딸기 우유 샀어", "마늘 장아찌 샀어"를 두 재료로 나누지 않아요. 여러 재료를 늘어놓으면 따로 넣어요', view: 'fridge' },
     { emoji: '🍽️', title: '지난 끼니는 빼고 짜요', text: '오후에 식단을 짜면 오늘 아침은 건너뛰고 다음 끼니부터 채워요. 첫 화면도 다가오는 끼니를 보여 줘요', view: 'plan' },
     { emoji: '🫙', title: '안 뜯었다고 바로잡을 수 있어요', text: '"우유 뜯은 거 아니야"라고 하면 뜯은 표시를 지워요. "우유 누가 뜯었어?"는 묻는 말로 알아들어요', view: 'fridge' },
@@ -4527,6 +4528,7 @@
           var eachKey = function (x) { var k = Object.keys(cmd.each).filter(function (n) { return itemsByName(n).indexOf(x) >= 0; })[0]; return k ? cmd.each[k] : { all: true }; };
           var plan = picked.map(function (x) {
             var e = eachKey(x), q = Number(x.qty) || 0;
+            if (e.tiny) return { x: x, keep: true };
             var uo = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : /^(키로|킬로)$/.test(u) ? 'kg' : u; };
             var amt = e.amount, xu = uo(x.unit);
             var fit = amt ? C.fitAmount(q, x.unit, amt, e.unit) : null;
@@ -4544,6 +4546,12 @@
             voiceSay('answer', '🤔 ' + askP.map(function (pl) { return esc(pl.x.name) + '(지금 ' + esc(C.formatQty(pl.x.qty, pl.x.unit)) + ')'; }).join(', ') + '의 양을 정확히 말해 주세요. 아직 아무것도 빼지 않았어요. 예: "' + plan.map(function (pl) { return esc(pl.x.name) + ' 1' + esc(pl.x.unit || '개'); }).join(', ') + ' ' + (action === 'wasted' ? '버렸어' : '먹었어') + '"', { say: '양을 정확히 말해 주세요. 아직 아무것도 빼지 않았어요.' });
             return true;
           }
+          // 한 스푼·한 꼬집만 쓴 재료는 그대로 두고, 나머지만 줄여요.
+          var kept = plan.filter(function (pl) { return pl.keep; }).map(function (pl) { return pl.x.name; });
+          var keptNote = kept.length ? kept.join(', ') + C.josa(kept[kept.length - 1], '은', '는') + ' 조금 쓴 거라 그대로 둘게요.' : '';
+          plan = plan.filter(function (pl) { return !pl.keep; });
+          if (!plan.length) { voiceSay('answer', '👌 ' + esc(keptNote), { say: keptNote }); return true; }
+          if (keptNote) missNote = ' ' + keptNote + missNote;
           closeSheet(true);
           commit(function () {
             plan.forEach(function (pl) {
@@ -4557,6 +4565,12 @@
         if (cmd.vague && picked.length === 1 && Number(picked[0].qty) > 1) {
           var vq = picked[0];
           voiceSay('answer', '🤔 ' + esc(vq.name) + C.josa(vq.name, '을', '를') + ' 몇 ' + esc(vq.unit || '개') + ' ' + (action === 'wasted' ? '버렸는지' : '먹었는지') + ' 말해 주세요. 지금 ' + esc(C.formatQty(vq.qty, vq.unit)) + ' 있어요. 예: "' + esc(vq.name) + ' 2' + esc(vq.unit || '개') + ' ' + (action === 'wasted' ? '버렸어' : '먹었어') + '"', { say: '몇 ' + (vq.unit || '개') + ' ' + (action === 'wasted' ? '버렸는지' : '먹었는지') + ' 말해 주세요.' });
+          return true;
+        }
+        // '간장 한 큰술 썼어': 아주 조금이라 줄이지 않고 그대로 둬요.
+        if (cmd.tiny && picked.length) {
+          var ty = picked[0].name;
+          voiceSay('answer', '👌 ' + esc(ty) + C.josa(ty, '은', '는') + ' 조금 쓴 거라 그대로 둘게요.', { say: ty + C.josa(ty, '은', '는') + ' 그대로 둘게요.', buttons: [['voice-try', '반 남았어요', ty + ' 반 남았어'], ['voice-try', '다 썼어요', ty + ' 다 썼어']] });
           return true;
         }
         // 일부만 먹었으면 그만큼만 줄여요.
