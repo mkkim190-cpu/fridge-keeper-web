@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '👩‍🍳', title: '새 레시피 12가지', text: '제육덮밥·수육·닭갈비·감자채볶음·콩나물밥처럼 자주 해 먹는 요리에 만드는 법이 생겼어요', view: 'recipes' },
     { emoji: '🍲', title: '적어 둔 메뉴도 재료 챙기기', text: '식단에 감자탕·찜닭을 적으면 없는 재료를 보여 주고 장보기에 함께 담아요', view: 'plan' },
     { emoji: '🔎', title: '파먹기에서 더 많은 요리 찾기', text: '찜닭·감자탕처럼 레시피가 없던 요리도 검색하면 재료와 없는 것을 보여 드려요', view: 'recipes' },
     { emoji: '🍱', title: '도시락과 간단한 한 끼', text: '"내일 도시락 뭐 싸지", "내일 아침은 간단하게"라고 하면 어울리는 요리를 골라 식단에 넣어요', view: 'plan' },
@@ -2389,7 +2390,7 @@
       if (!passesRecipeFilter(m, ui.recipeFilter)) return false;
       if (ui.recipeTaste && C.recipeTastes(m.recipe).indexOf(ui.recipeTaste) < 0) return false;
       if (!q) return true;
-      return C.textMatches(m.recipe.name, q) || m.recipe.ingredients.some(function (i) { return C.textMatches(i, q); });
+      return C.textMatches(m.recipe.name, q) || m.recipe.name === C.recipeNick(q) || m.recipe.ingredients.some(function (i) { return C.textMatches(i, q); });
     });
     if (ui.recipeFocus) {
       var fi = -1;

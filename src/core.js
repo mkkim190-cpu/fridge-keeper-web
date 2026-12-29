@@ -127,6 +127,12 @@
     return /[ㄱ-ㅎ]/.test(q) && /^[ㄱ-ㅎa-z0-9]+$/.test(q) && chosung(t).indexOf(q) >= 0;
   }
 
+  /** 다른 이름으로 부른 레시피의 제 이름('보쌈' → '수육'). 없으면 '' */
+  function recipeNick(name) {
+    var k = normalize(name), hit = '';
+    if (k) [DISH_ALT, DISH_NICK].forEach(function (t) { Object.keys(t).forEach(function (n) { if (normalize(n) === k) hit = t[n]; }); });
+    return hit;
+  }
   /** 이름이 딱 맞는 재료만 아는 요리의 대표 이름('뼈해장국' → '감자탕'). 없으면 null */
   function dishByName(name, table) {
     var k = normalize(name), hit = null;
@@ -134,7 +140,7 @@
       var c = l.split('|');
       if (!hit && [c[0]].concat(c[2] ? c[2].split(',') : []).some(function (n) { return normalize(n) === k; })) hit = c[0];
     });
-    return hit;
+    return hit || recipeNick(name) || null;
   }
   /** 재료만 아는 요리(DISH_PARTS)를 이름·다른 이름·첫소리로 찾아요. 딱 맞는 것, 앞이 같은 것 순서 */
   function findDishes(q, table) {
@@ -1420,7 +1426,7 @@
   }
 
   // 늘 쓰는 말은 재료 이름으로 고쳐 듣지 않아요('있어' → 연어, '없이' → 오이, '모두' → 만두, '말고' → 망고).
-  var PLAIN_WORD = /^(?:(?:있|없|먹|넣|읽|열|얻|묻|왔|갔|샀|했|됐|썼|봤|남|담|이)(?:어|고|지|기|이|나|는|던|을)(?:도|요|서|야)?|(?:말|사|치|붙이|쓰|가|하|되|두|보|주|적|잡|떼)(?:고|지|기|자|면|는)|와야|만든|만드는|만들|만들고|조금|조금만|개수|글자|모두|전부|일부|국산|고쳐|고칠|양이|정리|한두|열두|서너|가장|아이|자리|자기|가족|비었나|실수|실수로|생선|마는|오일|포대|표기|명령|이동|대표|상대|계산|신선한|신선도|불고기|김가루|꽃가루|사이트|쿠쿠)$/;
+  var PLAIN_WORD = /^(?:(?:있|없|먹|넣|읽|열|얻|묻|왔|갔|샀|했|됐|썼|봤|남|담|이)(?:어|고|지|기|이|나|는|던|을)(?:도|요|서|야)?|(?:말|사|치|붙이|쓰|가|하|되|두|보|주|적|잡|떼)(?:고|지|기|자|면|는)|와야|만든|만드는|만들|만들고|조금|조금만|개수|글자|모두|전부|일부|국산|고쳐|고칠|양이|정리|한두|열두|서너|가장|아이|자리|자기|가족|비었나|실수|실수로|생선|마는|오일|포대|표기|명령|이동|대표|상대|계산|신선한|신선도|불고기|김가루|꽃가루|사이트|쿠쿠|[소양등떡꽃왕쪽생]갈비|야채.|수[요유율]|수육은)$/;
   /** 이름과 한 글자만 다른 낱말을 찾아 바로잡아요. 돌려주는 값: {names, text} */
   function fuzzyNames(text, names, known) {
     var t = text, found = [];
@@ -2081,7 +2087,8 @@
   function dishFind(w, ctx) {
     var k = normalize(w), rs = ctx.recipes || [], r;
     if (k.length < 2) return null;
-    r = rs.filter(function (q) { return normalize(q.name) === k; })[0];
+    var nk = normalize(recipeNick(w));
+    r = rs.filter(function (q) { return normalize(q.name) === k; })[0] || rs.filter(function (q) { return normalize(q.name) === nk; })[0];
     if (!r) {
       var row = (ctx.dishes || []).map(function (l) { return l.split('|'); }).filter(function (c) { return [c[0]].concat((c[2] || '').split(',')).some(function (n) { return n && normalize(n) === k; }); })[0];
       if (row) return { name: row[0], parts: row[1].split(',') };
@@ -2825,7 +2832,9 @@
   }
 
   // 줄여 부르거나 앞말을 빼고 부르는 요리 이름
-  var DISH_NICK = { '쏘야': '소시지 야채볶음', '소세지야채볶음': '소시지 야채볶음', '묵무침': '도토리묵무침', '맛탕': '고구마맛탕', '배추국': '배추된장국', '우동볶음': '볶음우동', '떡볶기': '떡볶이', '계란프라이': '계란후라이', '달걀후라이': '계란후라이', '달걀프라이': '계란후라이' };
+  // 사 먹을 때 많이 쓰는 이름이라 기록은 말한 그대로 두고, 레시피를 찾을 때만 써요
+  var DISH_ALT = { '보쌈': '수육', '규동': '불고기덮밥', '소고기덮밥': '불고기덮밥' };
+  var DISH_NICK = { '채소죽': '야채죽', '돼지두루치기': '두루치기', '김치두루치기': '두루치기', '애호박볶음': '호박볶음', '감자볶음': '감자채볶음', '쏘야': '소시지 야채볶음', '소세지야채볶음': '소시지 야채볶음', '묵무침': '도토리묵무침', '맛탕': '고구마맛탕', '배추국': '배추된장국', '우동볶음': '볶음우동', '떡볶기': '떡볶이', '계란프라이': '계란후라이', '달걀후라이': '계란후라이', '달걀프라이': '계란후라이' };
   // '숙주 볶아 먹었어'의 볶아 → 숙주볶음
   var VERB_DISH = { '볶아': ['볶음'], '쪄': ['찜'], '조려': ['조림'], '무쳐': ['무침', '나물'], '구워': ['구이'], '부쳐': ['전'], '끓여': ['국', '탕', '찌개'] };
 
@@ -3171,6 +3180,7 @@
     // 레시피가 없는 요리도 들어가는 재료는 알려 줘요
     if (ctx.dishes && (m = /^(\S+)(?:은|는|을|를)? (?:레시피|만드는 ?(?:법|방법)|조리법|어떻게 ?(?:만들어|해|해 ?먹어|끓여)|재료(?:가|는)? ?(?:뭐야|뭐지|알려 ?줘)|(?:에 )?뭐 ?(?:들어가|넣어|필요해))(?: ?(?:알려|보여) ?줘)?(?:요)?$/.exec(t))) {
       var dish = dishFind(m[1].replace(/에$/, ''), ctx);
+      if (dish && dish.id && recipeNick(m[1].replace(/에$/, '')) === dish.name) return [dish.name + ' 레시피'];
       if (dish && !dish.id && dish.parts && dish.parts.length) return { intent: 'dish-shop', mode: 'can', noRecipe: true, dishes: [{ name: dish.name, parts: dish.parts }], text: raw };
     }
     if ((m = /^(커피|차|녹차|홍차)(?:를|을)?(?: (한|두|세|네) ?잔)? ?(?:내렸|탔|우렸|타 ?마셨|내려 ?마셨|끓여 ?마셨)(어|어요|다|음)$/.exec(t))) return [m[1] + (m[2] ? ' ' + m[2] + ' 잔' : '') + ' 마셨' + m[3]];
@@ -7078,6 +7088,7 @@
     isDishKind: isDishKind,
     findDishes: findDishes,
     dishByName: dishByName,
+    recipeNick: recipeNick,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
     vsLastMonth: vsLastMonth,
