@@ -2058,3 +2058,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .shop-tools > .sets { min-width: 0; }
 .shop-tools > .sets[open] { flex: 1 1 100%; }
 .pick-open { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,.04); cursor: pointer; }
+
+/* 좁거나 글씨가 큰 화면의 요리 카드: 줄이 바뀔 때 '·'가 홀로 남지 않게, 버튼 두 개는 한 줄을 나눠 쓰게 */
+@container (max-width: 300px) {
+  .recipe-head .meta-dot { display: none; }
+  .recipe-head .meta { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  .recipe-bar > .recipe-actions { flex: 1 0 auto; justify-content: flex-end; max-width: 100%; }
+  .recipe-bar .recipe-actions > .btn:not(:only-child) { flex: 1 1 auto; }
+}
+/* 이름이 두 줄이 되어도 숫자는 나란히 */
+.stats-tiles .stat .lbl, .year-stats .stat .lbl { margin-bottom: auto; }

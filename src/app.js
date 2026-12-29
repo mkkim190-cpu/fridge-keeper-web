@@ -2720,7 +2720,7 @@
     return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + (r.photo ? ' has-photo' : '') + '" id="recipe-' + key + '">' +
       (r.photo && !opts.ai ? '<img class="recipe-photo" src="' + esc(r.photo) + '" alt="' + esc(r.name) + ' 사진" loading="lazy">' : '') +
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
-      '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + (buyCost ? ' · <span class="buy-cost" title="없는 재료를 살 때">🛒 ' + buyCost + '</span>' : '') + '</span>' +
+      '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + (buyCost ? '<span class="meta-dot"> · </span><span class="buy-cost" title="없는 재료를 살 때">🛒 ' + buyCost + '</span>' : '') + '</span>' +
       (opts.ai || /^dish:/.test(r.id) ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
       '<span class="match' + (m.missing.length || shorts.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? m.missing.length + '개 없음' : shorts.length ? shorts.length + '개 부족' : '다 있어요') + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
