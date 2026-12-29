@@ -1197,14 +1197,23 @@
     }, { msg: prefix + '기한 지난 ' + gone.map(function (x) { return x.name; }).join(', ') + C.josa(gone[gone.length - 1].name, '을', '를') + ' 버린 것으로 정리했어요.' });
   }
 
-  function markOpened(op, on) {
+  function markOpened(op, on, count) {
     on = on || today;
     var od = C.openedDays(op.name), oexp = od ? C.addDays(on, od) : null;
     var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
+    // 캔햄·두유처럼 실온에 두던 것도 뜯고 나면 냉장실로
+    var chill = od && op.location === 'pantry';
+    // 여러 개 중 하나만 뜯었으면 나머지는 새것 그대로 두고 그것만 떼어 적어요
+    var part = od ? C.splitOpened(op, count) : null;
     commit(function () {
       var x = state.items.find(function (y) { return y.id === op.id; }); if (!x) return;
-      x.openedAt = on; if (pull) x.expiresAt = oexp;
-    }, { msg: '🫙 ' + op.name + ' 뜯은 날을 ' + (on === today ? '' : formatDate(on) + C.josa(formatDate(on), '으로', '로') + ' ') + '적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + formatDate(oexp) + '까지로 당겼어요.' : '') });
+      if (part) {
+        x.qty = part.rest;
+        x = Object.assign({}, x, { id: C.uid(), qty: part.opened, addedAt: Date.now() });
+        state.items.push(x);
+      }
+      x.openedAt = on; if (pull) x.expiresAt = oexp; if (chill) x.location = 'fridge';
+    }, { msg: '🫙 ' + op.name + (part ? ' ' + part.opened + op.unit : '') + ' 뜯은 날을 ' + (on === today ? '' : formatDate(on) + C.josa(formatDate(on), '으로', '로') + ' ') + '적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + formatDate(oexp) + '까지로 당겼어요.' : '') + (chill ? ' 자리도 냉장실로 옮겼어요.' : '') + (part ? ' 나머지 ' + part.rest + op.unit + C.josa(op.unit, '은', '는') + ' 그대로예요.' : '') });
   }
 
   /** 장보기에 있거나 이미 사 둔(산 것) 재료 — 추천에서 빼요. */
@@ -1270,6 +1279,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥫', title: '스팸은 이제 실온에 넣어요', text: '스팸·훈제오리·다진마늘의 기한을 저마다 맞게 고쳤어요', view: 'fridge' },
     { emoji: '🏷️', title: '산 이름 그대로 적어요', text: '삼겹살은 삼겹살로, 콜라는 콜라로. 요리 추천도 그대로 이어져요', view: 'fridge' },
     { emoji: '📅', title: '날짜로 식단 말하기', text: "'1월 1일에 떡국 먹자'처럼 날짜나 '새해에', '사흘 뒤에'로 말해도 그날 식단에 넣어요.", action: 'voice-open' },
     { emoji: '📅', title: '오늘 저녁만 식단에 넣기', text: '일주일치를 짜지 않아도, 지금 재료로 만들 요리를 눌러 한 끼만 넣을 수 있어요', view: 'plan' },
@@ -5257,7 +5267,7 @@
           return true;
         }
         closeSheet(true);
-        markOpened(op, cmd.date);
+        markOpened(op, cmd.date, C.openedCount(cmd.text, op.qty));
         return true;
       }
       case 'bought-set': {

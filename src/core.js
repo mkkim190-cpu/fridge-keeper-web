@@ -194,9 +194,11 @@
   // 대표 이름으로 바꾸면 무엇을 샀는지 알 수 없는 것들: 삼겹살(돼지고기)·콜라(탄산음료)·순두부(두부)는 산 이름 그대로 적어요.
   // 기한·자리·단위는 대표 재료 것을 쓰고, 요리와는 동의어로 이어져요.
   var KINDS = {};
-  ('알배추 청양고추 풋고추 꽈리고추 다진마늘 방울토마토 대추방울토마토 로메인 샤인머스캣 삼겹살 목살 앞다리살 차돌박이 닭가슴살 닭다리 스팸 훈제오리 굴비 모시조개 ' +
+  ('알배추 청양고추 풋고추 꽈리고추 방울토마토 대추방울토마토 로메인 샤인머스캣 삼겹살 목살 앞다리살 차돌박이 닭가슴살 닭다리 리챔 런천미트 굴비 모시조개 ' +
     '김밥김 파래김 국물멸치 순두부 연두부 도토리묵 청포묵 감자전분 옥수수전분 올리브유 카놀라유 포도씨유 물엿 튀김가루 스파게티 떡볶이떡 가래떡 꿀떡 인절미 송편 백설기 절편 시루떡 찰떡 ' +
     '소면 중면 그래놀라 콜라 사이다 원두 커피믹스 레드와인 화이트와인 왕교자 김치만두 고기만두 새우만두 물만두 군만두 감자만두 아몬드 호두 치즈버거 새우버거 삼각김밥 꼬마김밥').split(' ').forEach(function (n) { KINDS[n] = true; });
+  // 기한이 달라서 따로 둔 재료도 넓은 이름으로 부를 수 있어요: 스팸만 있을 때 '햄 먹었어'
+  var KIND_MORE = { '햄': ['스팸', '리챔', '런천미트'], '오리고기': ['훈제오리'], '마늘': ['다진마늘'] };
   function kindIn(preset, title) {
     var t = normalize(title), best = '';
     (preset.aliases || []).forEach(function (al) { if (KINDS[al] && al.length > best.length && t.indexOf(normalize(al)) >= 0) best = al; });
@@ -1561,9 +1563,29 @@
     return c >= 0 && c < 11172 ? Math.floor(c / 588) : -1;
   }
 
+  /**
+   * 몇 개를 뜯었는지에 따라 나눠요: 스팸 2캔 중 1캔을 뜯으면 뜯은 1캔과 새것 1캔.
+   * 하나뿐이거나 g·마리처럼 포장을 세는 단위가 아니면 null(통째로 뜯은 것으로).
+   */
+  function splitOpened(item, count) {
+    var q = Number(item && item.qty), n = Math.max(1, Math.floor(Number(count) || 1));
+    if (!item || item.openedAt || !(q > n) || q !== Math.floor(q)) return null;
+    if (!/^(?:캔|팩|병|봉|봉지|모|통|박스|개)$/.test(item.unit || '') || (item.unit === '개' && item.category === '해산물')) return null;
+    return { opened: n, rest: q - n };
+  }
+  /** '두 캔 뜯었어' → 2, '다 뜯었어' → 전부(qty), 개수가 없으면 1 */
+  function openedCount(text, qty) {
+    var t = String(text || ''), m = /(\d+|한|두|세|네|다섯|여섯|하나|둘|셋|넷) ?(?:캔|팩|병|봉지|봉|모|통|박스|개)?(?:을|를)? ?(?:뜯|열|땄|따|개봉|깠)/.exec(t);
+    if (/(?:다|모두|전부) ?(?:뜯|열|땄|개봉|깠)/.test(t)) return qty;
+    return m ? (/^\d/.test(m[1]) ? Number(m[1]) : KO_NUM[m[1]] || { '하나': 1, '둘': 2, '셋': 3, '넷': 4 }[m[1]] || 1) : 1;
+  }
   /** 뜯고 나면 며칠 안에 먹는 게 좋은지(대략). 모르면 null — 기한을 바꾸지 않아요. */
   function openedDays(name) {
     var n = String(name || '');
+    // 이름에 '굴'·'새우'·'치즈'가 들어 있어도 그 재료가 아니에요: 굴비, 새우만두, 치즈버거
+    if (/굴비|굴소스|만두$|교자$|깡$|칩$|과자$|땅콩버터|피넛버터/.test(n)) return null;
+    if (/버거$|김밥$/.test(n)) return 1;
+    if (/(훈제오리|리챔|런천미트|캔햄)/.test(n)) return 2;
     if (/(우유|두유|생크림|휘핑|주스|요거트|요구르트|떠먹는|어묵)/.test(n)) return 3;
     if (/(두부|순두부|콩나물|숙주|회|연어|조개|굴|새우)/.test(n)) return 2;
     if (/(햄|소시지|베이컨|맛살|게살|슬라이스\s*치즈|닭가슴살)/.test(n)) return 4;
@@ -6598,7 +6620,7 @@
       if (hit) { word = w; if (!i) tail = ''; }
     });
     if (!hit || has(word) || has(hit.name)) return text;
-    var kinds = (ctx.items || []).map(function (x) { return x.name; }).filter(function (n, i, arr) { return KINDS[n] && hit.aliases.indexOf(n) >= 0 && arr.indexOf(n) === i; });
+    var kinds = (ctx.items || []).map(function (x) { return x.name; }).filter(function (n, i, arr) { return ((KINDS[n] && hit.aliases.indexOf(n) >= 0) || (KIND_MORE[hit.name] || []).indexOf(n) >= 0) && arr.indexOf(n) === i; });
     // 삼겹살과 목살이 함께 있으면 앱이 기한이 가까운 것을 고르게 두되, 새로 만들어 버리는 말만 첫 번째 것으로 이어요
     if (!kinds.length || (kinds.length > 1 && !/얼렸|얼려|\d|(?:한|두|세|네|반) ?(?:개|모|봉|팩|병|캔|장|알|근)/.test(m[3]))) return text;
     var PAIR = { '은': '는', '는': '은', '을': '를', '를': '을', '이': '가', '가': '이' }, k = kinds[0];
@@ -8587,6 +8609,7 @@
     normalizeState: normalizeState,
     parseBackup: parseBackup,
     openedDays: openedDays,
+    splitOpened: splitOpened, openedCount: openedCount,
     josa: josa
   };
 });
