@@ -4241,11 +4241,8 @@
       '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
       '<input class="sr-only" type="file" id="import-receipt" accept="image/*" capture="environment"' + (s.busy ? ' disabled' : '') + '>' +
       '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p></div>';
-    html += '<div class="field"><span class="label" id="src-label">쇼핑몰</span><div class="chips wrap" role="group" aria-labelledby="src-label">' +
-      '<button type="button" class="chip" data-action="import-source" data-value="" aria-pressed="' + (s.source === '') + '">자동으로 알아보기</button>' +
-      D.SOURCES.map(function (src) {
-        return '<button type="button" class="chip" data-action="import-source" data-value="' + esc(src) + '" aria-pressed="' + (s.source === src) + '">' + esc(src) + '</button>';
-      }).join('') + '</div></div>';
+    html += '<div class="src-row"><label for="import-src">쇼핑몰</label><select class="input select" id="import-src">' +
+      opt('', '자동으로 알아보기', s.source) + D.SOURCES.map(function (src) { return opt(src, src, s.source); }).join('') + '</select></div>';
     var link = D.SHOP_LINKS[s.source];
     if (link) {
       html += '<div class="shop-go">' +
@@ -8431,7 +8428,6 @@
     freeze: function (el) { freezeItem(el.dataset.id); },
     'mark-opened': function (el) { var it = findItem(el.dataset.id); if (!it) return; closeSheet(true); markOpened(it); },
     'open-import': function () { openImport(); },
-    'import-source': function (el) { ui.sheet.source = el.dataset.value; renderSheet(); },
     'open-shop': function () { openShop(); },
     'sign-in': function (el) { signIn(el.dataset.provider); },
     'sign-out': function () { signOut(); },
@@ -8646,6 +8642,7 @@
       render(); renderSheet();
       return;
     }
+    if (t.id === 'import-src' && ui.sheet && ui.sheet.type === 'import') { ui.sheet.source = t.value; renderSheet(); refocus('#import-src'); return; }
     if (t.dataset.cookAdd && ui.sheet && ui.sheet.type === 'cook') {
       var more = findItem(t.value);
       if (more) { ui.sheet.uses.push({ itemId: more.id, mode: useMode(more) }); renderSheet(); var last = $('cook-' + (ui.sheet.uses.length - 1)); if (last) last.focus(); }

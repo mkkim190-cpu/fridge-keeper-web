@@ -2118,3 +2118,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 }
 @media (max-width: 359px) { .wide-only { display: none; } }
 @media (max-width: 420px) { html.big-text .wide-only { display: none; } }
+.src-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+.src-row label { flex: none; font-weight: 600; color: var(--muted); font-size: var(--fs-sm); }
+.src-row .select { flex: 1; min-width: 0; }

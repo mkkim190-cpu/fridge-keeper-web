@@ -213,10 +213,29 @@
     (preset.aliases || []).forEach(function (al) { if (KINDS[al] && al.length > best.length && t.indexOf(normalize(al)) >= 0) best = al; });
     return best;
   }
+  // 뒤에 '케이크·튀김·잼'이 붙을 때 이름에 남길 앞말
+  var KIN_FRONT = /(?:딸기|초코|치즈|고구마|당근|망고|블루베리|생크림|쌀|떡|녹차|티라미수|오징어|새우|고추|김말이|야채|채소|굴|깻잎|단호박|사과|포도|복숭아|귤|오렌지|토마토|자몽|무화과|살구|명란|창난|낙지|오이|마늘|양파|고추|진미채|멸치|콩자반|메추리알|연근|우엉|어묵|시금치|콩나물)$/;
+  // 밀키트 이름 앞에 붙는 회사·꾸밈말
+  var KIT_BRAND = /^(?:프레시지|마이셰프|쿡킷|심플리쿡|곰곰|피코크|요리하다|잇츠온|푸드어셈블|테이스티나인|탐사|홈스토랑|블랙라벨|홈플러스|시그니처|노브랜드|풀무원|비비고|오뚜기|이마트|코스트코|컬리|마켓컬리|백종원|이연복|더미식|캠핑|간편|간편식|간편한|냉장|냉동|신선|당일|즉석|조리|식품|맛있는|프리미엄|대용량|특가|행사|정품|국내산|손질)$/;
+  /** '프레시지 낙지볶음 밀키트 2인분' → '낙지볶음 밀키트'. 무슨 요리인지 없으면 '밀키트', 밀키트가 아니면 '' */
+  function kitName(title) {
+    var t = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/(\S)밀키트/g, '$1 밀키트').split(/[,/|]/)[0].replace(/\s+/g, ' ').trim();
+    var m = /^(.*?)\s*밀키트(?=\s|$)\s*(.*)$/.exec(t);
+    if (!m) return '';
+    var words = function (x) { return x.split(' ').filter(function (w) { return /^[가-힣]{2,12}$/.test(w) && !KIT_BRAND.test(w) && !/^(?:[일이삼사]?인분|세트|묶음|개입)$/.test(w); }); };
+    if (!m[1] && /용기|보관|정리|가방|도구|그릇/.test(m[2])) return '';
+    var w = words(m[1]);
+    if (!w.length) w = words(m[2]);
+    var name = w.slice(-2).join(' ');
+    if (name.length > 12) name = w[w.length - 1];
+    return (name ? name + ' ' : '') + '밀키트';
+  }
   function keptName(preset, title) {
     // 반찬·절임·즉석 요리는 말한 이름 그대로 적어요: '오이소박이', '감자탕'
     if (/^(반찬|장아찌|젓갈|밀키트|케이크|주스|잼|김치|튀김)$/.test(preset.name) || /말랭이/.test(title)) {
-      var hw = headWord(title).split(' ').pop();
+      var hws = headWord(title).split(' '), hw = hws.pop(), pre = hws.pop() || '';
+      // '딸기 케이크'·'오징어 튀김'은 케이크·튀김만 적으면 무엇인지 알 수 없어요
+      if (hw === preset.name && /^[가-힣]{2,5}$/.test(pre) && !/^(?:수제|국산|국내산|냉동|냉장|모둠|모듬|생일|미니|종합|대용량)$/.test(pre) && KIN_FRONT.test(pre)) return pre + (/^(?:주스|잼)$/.test(hw) ? '' : ' ') + hw;
       if (hw.length >= 2 && hw.length <= 8 && headPreset(hw, [preset])) return hw;
     }
     if (!KEEP_ALIAS[preset.name]) return kindIn(preset, title) || preset.name;
@@ -229,7 +248,7 @@
     return remembered(synonyms, 'match', String(itemName || '') + '\n' + String(ingredient || ''), function () { return checkMatch(itemName, ingredient, synonyms); });
   }
   var OTHER_FOOD = /(게장|장조림|젓갈|액젓|젓|육수|김밥|초밥|볶음밥|라이스|덮밥|우동|파스타|라면|국수|갈비|갈비찜|샐러드|육포|마요|소시지|고추|김치|만두|만두국|만두피|떡국|무국|국|탕|찌개|식초|기름|빵|러스크|버거|샌드위치|수프|스프|콘|줄기|튀각|순|바|우유|브리즈|크림|차|주|즙|청|채|튀김|돈까스|겉절이|땅콩|볼)$/;
-  var READY_FOOD = /[가-힣](?:불고기|라떼|스무디|믹스|국밥)$|^두부면$|^(?:조미|버터구이|마른|구운)오징어$/;
+  var READY_FOOD = /[가-힣](?:불고기|라떼|스무디|믹스|국밥|밀키트)$|^두부면$|^(?:조미|버터구이|마른|구운)오징어$/;
   function checkMatch(itemName, ingredient, synonyms) {
     var a = canonical(itemName, synonyms);
     var b = canonical(ingredient, synonyms);
@@ -266,6 +285,7 @@
    */
   // 상품명은 끝말이 진짜 이름이에요: '김치 만두'는 만두, '감자칩'은 과자, '마늘 빵'은 빵.
   var HEAD_NAMES = [
+    [/밀키트$/, '밀키트'],
     [/(만두|교자|딤섬)$/, '냉동만두'], [/(식빵|바게트|빵|크루아상|머핀|카스테라|소보로)$/, '식빵'], [/주스$/, '주스'], [/김밥$/, '김밥'],
     [/(깡|칩|과자|스낵|쿠키|크래커|젤리|양파링|팝콘|비스킷|웨하스)$/, '과자'], [/볶음밥$/, '냉동볶음밥'], [/떡볶이$/, '떡볶이'], [/피자$/, '냉동피자'],
     [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림'],
@@ -1846,6 +1866,7 @@
   // 띄어 말한 상품 이름은 붙여요: '김치 만두' → '김치만두', '사과 주스' → '사과주스'(재료 두 개로 듣지 않게)
   function joinCompound(t) {
     return String(t || '').replace(/(^|\s)(김치|고기|새우|감자|부추|갈비)\s+만두/g, '$1$2만두')
+      .replace(/(^|\s)([가-힣]*(?:볶음|볶이|찌개|탕|전골|나베|스테이크|파스타|리조또|짬뽕|짜장면|불고기|갈비|갈비찜|찜닭|닭갈비|잡채|카레|감바스|쌀국수|훠궈|샤브샤브|돈까스|덮밥|수제비|칼국수|순대국))\s+밀키트/g, '$1$2밀키트')
       .replace(/(^|\s)(사과|오렌지|포도|토마토|당근|자몽|감귤|레몬)\s+주스/g, '$1$2주스')
       .replace(/(^|\s)(토마토|크림|로제|파스타|스파게티|스테이크|칠리|핫|돈까스)\s+소스/g, '$1$2소스')
       .replace(/(^|\s)(딸기|블루베리|사과|포도|무화과|복숭아)\s+잼/g, '$1$2잼')
@@ -3074,7 +3095,20 @@
   /** 말로 넣을 때만 붙여요. '참치 김밥 먹었어'는 둘 다 냉장고에 있을 수 있어 예전 규칙대로 둬요. */
   function joinBuy(text) { return /(?:샀|사 ?왔|넣)[가-힣]*(?: ?줘| ?주세요)?[\s.!~]*$/.test(String(text || '')) ? joinDish(text) : text; }
 
+  /** '부대찌개 밀키트 끓여 먹었어' → '밀키트 먹었어'로 듣고 그 재료를 가리켜요. 요리 재료를 빼는 '해 먹었어'가 되지 않게 */
+  function kitAte(text, ctx) {
+    var t = String(text || '').trim(), m = /^(?:(?:오늘|어제|아침에|점심에|저녁에|방금) )?(.*\S ?밀키트)(?:를|을|로|는|은)?((?: (?:하나|둘|한 ?\S+|두 ?\S+|[0-9]+ ?\S+|다|반))?) (?:(?:끓여|데워|해|볶아|구워|만들어|조리해)(?:서)? ?)?(?:먹었|해치웠)(?:어|어요|다|음|지)[.!~]*$/.exec(t);
+    if (!m || !ctx || !ctx.items) return null;
+    var hit = ctx.items.filter(function (x) { return normalize(x.name) === normalize(m[1]); })[0];
+    if (!hit) return null;
+    var out = parseVoiceCommand('밀키트' + m[2] + ' 먹었어', Object.assign({}, ctx, { items: [Object.assign({}, hit, { name: '밀키트' })] }));
+    if (!out || out.intent !== 'eat') return null;
+    return Object.assign(out, { names: [hit.name], text: text });
+  }
+
   function parseVoiceCommand(text, ctx) {
+    var ka = typeof text === 'string' && /밀키트/.test(text) ? kitAte(text, ctx) : null;
+    if (ka) return ka;
     var glued = joinBuy(text);
     if (glued !== text) { var one = parseVoiceCommand(glued, ctx); if (one) one.text = text; return one; }
     var kit = kitchenQuiz(text, ctx);
@@ -7719,7 +7753,7 @@
   // 주문 상태 줄: 아직 안 온 것 / 받은 것
   var IN_TRANSIT = /^(배송\s*중|배송\s*준비\s*중|상품\s*준비\s*중|결제\s*완료|주문\s*완료|주문\s*접수|출고\s*완료|발송\s*완료|배송\s*시작)$/;
   var ARRIVED = /^(배송\s*완료|구매\s*확정(\s*완료)?|수령\s*완료)$/;
-  var NOISE = /^(배송\s*완료|배송\s*중|배송\s*준비\s*중|결제\s*완료|구매\s*확정(\s*완료)?|주문\s*완료|주문\s*접수|상품\s*준비\s*중|출고\s*완료|장바구니(\s*담기)?|재구매|다시\s*구매|리뷰\s*(작성|쓰기)(하기)?|배송\s*조회|교환|반품|취소|교환\s*[,·/]?\s*반품(\s*신청)?|주문\s*상세(\s*보기)?|주문\s*상세보기|판매자.*|문의(하기)?|.*문의하기|더\s*보기|전체|주문\s*내역|주문\s*목록|로켓\s*(배송|프레시|와우)|무료\s*배송|스마일\s*배송|새벽\s*도착|도착\s*보장|오늘\s*도착|내일\s*도착|선물하기|공유하기|쿠폰.*|적립.*|할인.*|.*주문\s*번호.*|배송비.*|총\s*결제.*|결제\s*금액.*|상품\s*금액.*|최종\s*결제.*|받는\s*(분|사람).*|배송지.*|연락처.*|주소.*|결제\s*수단.*|카드.*결제.*|구매\s*내역|상품\s*명|상품\s*정보|주문\s*상품|배송\s*정보|홈|검색|마이.*|my.*)$/i;
+  var NOISE = /^(배송\s*완료|배송\s*중|배송\s*준비\s*중|결제\s*완료|구매\s*확정(\s*완료)?|주문\s*완료|주문\s*접수|상품\s*준비\s*중|출고\s*완료|장바구니(\s*담기)?|재구매|다시\s*구매|리뷰\s*(작성|쓰기)(하기)?|배송\s*조회|교환|반품|취소|교환\s*[,·/]?\s*반품(\s*신청)?|주문\s*상세(\s*보기)?|주문\s*상세보기|판매자.*|문의(하기)?|.*문의하기|더\s*보기|전체|주문\s*내역|주문\s*목록|로켓\s*(배송|프레시|와우)|무료\s*배송|스마일\s*배송|새벽\s*도착|도착\s*보장|오늘\s*도착|내일\s*도착|선물하기|공유하기|쿠폰.*|적립.*|할인.*|.*주문\s*번호.*|배송비.*|총\s*결제.*|결제\s*금액.*|상품\s*금액.*|최종\s*결제.*|받는\s*(분|사람).*|배송지.*|연락처.*|주소.*|결제\s*수단.*|카드.*결제.*|구매\s*내역|상품\s*명|상품\s*정보|주문\s*상품|배송\s*정보|홈|검색|마이(?!셰프).*|my.*)$/i;
   var PRICE_PAIR = /^(?:[가-힣]{0,4}\s*:?\s*)?[\d,]{3,10}\s*원\s*(?:→|->|>|\/|\s)\s*(?:[가-힣]{0,4}\s*:?\s*)?([\d,]{3,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var PRICE_ONLY = /^(?:판매가|결제|가격|금액)?\s*:?\s*([\d,]{1,10})\s*원(?:\s*[·|/,]?\s*(\d{1,3})\s*개)?$/;
   var COUNT_PRICE = /^(?:수량\s*:?\s*)?(\d{1,3})\s*개\s*[/|·,]?\s*([\d,]{1,10})\s*원$/;
@@ -7991,6 +8025,8 @@
     }
     var words = line.split(' ');
     if (words.length < 2 || words.length > 12) return [line];
+    // '떡볶이 밀키트'·'딸기 케이크'는 두 가지가 아니라 하나예요
+    if (words.length === 2 && (words[1] === '밀키트' || (/^(?:케이크|튀김|젓갈|장아찌|반찬|주스|잼)$/.test(words[1]) && KIN_FRONT.test(words[0])))) return [line];
     var allNames = words.every(function (w) {
       var pr = matchProduct(w, presets, nonFood);
       return pr && (normalize(w) === normalize(pr.name) || (pr.aliases || []).some(function (a) { return normalize(a) === normalize(w); }));
@@ -8564,8 +8600,10 @@
         title = paid[1].trim();
         if (!(Number(row.price) > 0)) row = Object.assign({}, row, { price: Number(paid[2].replace(/,/g, '')) });
       }
-      if (row.food === false || isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)) { skipped += 1; return; }
-      var brand = brandFood(title, opts.presets);
+      var kit = kitName(title), kitBase = kit && opts.presets.filter(function (p) { return p.name === '밀키트'; })[0];
+      if (row.food === false || (!kitBase && (isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)))) { skipped += 1; return; }
+      // 밀키트는 속재료(오징어·파스타면)의 긴 기한이 아니라 밀키트 기한으로, 이름은 무슨 요리인지 알게
+      var brand = kitBase ? Object.assign({}, kitBase, { brand: kit }) : brandFood(title, opts.presets);
       if (brand && brand.skip) { skipped += 1; return; }
       var plain = brand ? title : plainTitle(title, opts.presets).replace(/자반 볶음/, '자반볶음').replace(/^((?:.* )?)(?:닭볶음탕용|닭도리탕용|백숙용|삼계탕용)(?! *(?:닭|생닭))/, '$1닭고기').replace(/(^| )(?:생닭|손질 ?닭|통닭 ?생닭)(?= |$)/, '$1닭고기');
       var preset = brand || titleFood(plain, opts.presets) || productFood(plain, opts.presets) || matchProduct(plain, opts.presets, opts.nonFood) ||
