@@ -946,6 +946,17 @@
     return canonical(name, synonyms) === normalize(name) ? { price: r.price, name: r.name, at: r.at } : null;
   }
 
+  /**
+   * 지금 값을 지난번 값(없으면 흔한 값)과 견줘요. 1할 안쪽이면 비슷한 거예요.
+   * {base, at, name, diff, verdict: 'dear'|'cheap'|'same'} 견줄 값이 없으면 null
+   */
+  function comparePrice(name, price, purchases, synonyms) {
+    var l = lastPaid(name, purchases, synonyms), base = l ? l.price : priceGuess(name, [], synonyms);
+    if (!base || !(price > 0)) return null;
+    var diff = Math.round(price - base);
+    return { base: base, at: l ? l.at : null, name: l ? l.name : '', diff: diff, verdict: Math.abs(diff) <= base * 0.1 ? 'same' : diff > 0 ? 'dear' : 'cheap' };
+  }
+
   /** 이 재료를 산 기록, 최근 것부터. 같은 이름이 없으면 같은 종류(돼지고기 → 삼겹살)를 봐요. */
   function paidFor(name, purchases, synonyms) {
     var n = normalize(name), k = synonyms ? canonical(name, synonyms) : n, hit = [], kin = [];
@@ -3917,6 +3928,13 @@
       return m[3] === '먹었' && (n = food(m[1])) && !(q === 'when' && (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n); })) ? out('eat', q, n) : null;
     }
     if ((m = /^(.+?)(?:을|를|은|는)? (?:얼마나 )?자주 (?:사|사나|사니|샀어|샀나|사는 편이야|사는지)(?:요)?(?: 알려 ?줘)?$/.exec(t)) && (n = food(m[1]))) return out('buy', 'count', n);
+    // '두부 2500원인데 비싼 거야': 산 게 아니라 견줘 달라는 말이에요
+    var DEAR = '(?:너무 |좀 |많이 |원래 )?(?:비싸|비싼|싸|싼|저렴|괜찮|어때|어떤|적당|살까|사도|살 ?만|사는 게)[가-힣 ]{0,10}';
+    if ((m = new RegExp('^(\\S+?)(?:이|가|은|는)? (?:(한|두|세|네|[0-9]+) ?(개|모|팩|봉지|봉|병|캔|통|판|단|포기|근|마리|송이|박스|상자|묶음)(?:에|가)? )?((?:[0-9,.]+ ?[천만]?|[일이삼사오육칠팔구십백천만 ]+)[0-9 천백]*원)(?:이면|인데|이던데|이라는데|이라던데|이라고 하는데|이래|짜리(?:인데|면)?|은|에)? ?(?:이거 |그거 |이건 |그건 )?' + DEAR + '$').exec(t)) && !/(?:샀|사 ?왔|샀는데|썼|결제)/.test(t) && (n = food(m[1]))) {
+      var won1 = parseWon(m[4]);
+      if (won1 > 0) return { intent: 'price-check', names: [n], amount: won1, count: m[2] ? Number(m[2]) || KO_NUM[m[2]] || 1 : 1, unit: m[3] || '', text: String(text).trim() };
+    }
+    if ((m = /^(\S+?)(?:이|가|은|는)? (?:(?:값|가격)이? )?(?:요즘 |원래 |너무 |많이 )*(?:비싸|비싼|싸|싼|올랐|내렸|비싸졌|싸졌)(?:어|지|나|니|네|다|가|던데|던가|더라| ?편이야| ?거야)?(?:요)?$/.exec(t)) && !/(?:김밥|도시락|쌈)/.test(m[1]) && !/ 싸더라/.test(t) && (n = food(m[1]))) return { intent: 'price-ask', names: [n], text: String(text).trim() };
     // 재료 하나 값: 다 먹고 냉장고에 없어도 물을 수 있어요
     if ((m = /^(?:(?:지난번|저번|전)에 |마지막(?:에|으로) |보통 |요즘 )?(\S+?)(?:은|는|이|가|을|를)?(?: (?:값|가격)(?:은|는|이)?)? (?:지난번에 |저번에 |전에 |마지막에 |보통 |요즘 )?(?:얼마(?:였어?|였지|였더라|였나|였죠|야|예요|에요|지|더라| ?하지| ?해|나 ?해|나 ?하지| ?정도 ?(?:해|하지|야))|(?:얼마(?:에|(?:를|나)? ?주고)|몇 ?원(?:에|주고)) (?:샀|사 ?왔|산 ?거)(?:어|지|더라|나|야|니)?)(?:요)?$/.exec(t)) && (n = food(m[1]) || (m[1].length > 2 && food(m[1].replace(/값$/, ''))))) return { intent: 'price-ask', names: [n], text: String(text).trim() };
     if ((m = /^(\S+?)(?:은|는)? (?:총 |다 합쳐서? )?얼마 (?:썼|들었)(?:어|지|나|더라|니)?(?:요)?$/.exec(t)) && (n = food(m[1]))) return out('buy', 'sum', n);
@@ -5815,7 +5833,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -6718,6 +6736,8 @@
       .replace(/ (?:1 ?\+ ?1|2 ?\+ ?1|원 ?플러스 ?원|투 ?플러스 ?원) (?=(?:\d+|한|두|세|네|다섯|여섯) ?(?:개|모|팩|봉|봉지|병|캔|통|판)(?:를|을)? (?:샀|사 ?왔))/, ' ');
     // '삼겹살 반 먹고 반 얼렸어'의 두 번째 '반'은 남은 것 전부예요
     t = t.replace(/^(\S+) (?:반|절반|반쪽)(?:은|만)? (먹고|마시고|쓰고) (?:나머지 )?(?:반|절반|반쪽)(?:은)? (\S.*)$/, '$1 반 $2 나머지 $3');
+    // '고기 비싸서 안 샀어'의 '비싸서'는 이름이 아니에요
+    t = t.replace(/^(\S+?)(?:이|가|은|는)? (?:너무 |좀 |많이 )?(?:비싸서|비싸길래|비싸가지고) (?=(?:그냥 )?(?:안|못) ?샀)/, '$1 ');
     // 도로 돌려준 건 먹은 것도 버린 것도 아니에요
     t = t.replace(/^(\S+?)(?:을|를|은|는)? (?:반품|환불|취소)(?:했|받았|시켰)(?:어|어요|다|지)[.!~]*$/, '$1 지워 줘')
       .replace(/ 먹다가? (?:남겼|말았|남았)(?:어|어요|다|지)[.!~]*$/, ' 조금 먹었어');
@@ -8608,7 +8628,7 @@
     bareFood: bareFood,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
-    priceGuess: priceGuess, paidFor: paidFor, lastPaid: lastPaid, spendFood: spendFood,
+    priceGuess: priceGuess, paidFor: paidFor, lastPaid: lastPaid, comparePrice: comparePrice, spendFood: spendFood,
     broadKey: broadKey,
     broadPicks: broadPicks,
     recipeTastes: recipeTastes,

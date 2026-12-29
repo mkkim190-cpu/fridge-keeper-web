@@ -1288,7 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
-    { emoji: '🏷️', title: '장보기에 지난번 값이 보여요', text: '마트에서 지금 값이 싼지 비싼지 바로 견줘 보세요', view: 'shopping' },
+    { emoji: '🏷️', title: '지금 값, 비싼 걸까?', text: '장보기에 지난번 값이 보여요. “두부 2500원인데 비싼 거야?”라고 물어도 돼요.', view: 'shopping' },
     { emoji: '💸', title: '지난번에 얼마였지?', text: '“당근 얼마였어”라고 물으면 언제 얼마에 샀는지 알려 줘요. 다 먹은 재료도 돼요.', action: 'voice-open' },
     { emoji: '🍽️', title: '"내일 저녁 외식이야"라고 말해 보세요', text: '식단에 외식으로 적고 그날 재료는 장보기에서 빼요', action: 'voice-open' },
     { emoji: '🫙', title: '하나만 뜯으면 하나만 줄어요', text: '우유 2팩 중 1팩을 뜯었다고 하면 뜯은 것만 기한을 당겨요', action: 'voice-open' },
@@ -5082,6 +5082,16 @@
         var fNames = movedNames(fm), fRest = fm.filter(function (m) { return m.use; });
         closeSheet(true);
         commit(function () { state.items = movedItems(fm); }, { msg: '🎙️ ' + fNames + C.josa(fNames, '을', '를') + ' 냉동실로 옮겼어요.' + (fRest.length ? ' ' + fRest.map(function (m) { return m.x.name + ' ' + C.formatQty(C.applyUse(m.x, m.use).item.qty, m.x.unit); }).join(', ') + C.josa(fRest[fRest.length - 1].x.unit || '개', '은', '는') + ' 그대로 뒀어요.' : ' 유통기한도 늦췄어요.') });
+        return true;
+      }
+      case 'price-check': {
+        // 묻기만 한 말이라 가계부에는 적지 않아요. 샀으면 버튼으로 적어요.
+        var pcN = names[0], pcOne = Math.round(cmd.amount / (cmd.count || 1)), pc = C.comparePrice(pcN, pcOne, state.purchases, D.SYNONYMS);
+        var pcBtn = [['voice-try', '🧾 이 값에 샀어요', pcN + (cmd.unit ? ' ' + cmd.count + cmd.unit : '') + ' ' + cmd.amount + '원에 샀어']];
+        if (!pc) { voiceSay('answer', '💸 ' + esc(pcN) + ' 산 기록이 없어서 아직 견줄 수 없어요.', { buttons: pcBtn, next: [] }); return true; }
+        var pcSay = (pc.at ? '지난번(' + formatDate(pc.at).replace(/\s*\(.\)$/, '') + ')에 ' + (pc.name ? pc.name + C.josa(pc.name, '을', '를') + ' ' : '') + won(pc.base) + '에 샀어요. ' : '보통 ' + won(pc.base) + '쯤 해요. ') +
+          (cmd.count > 1 ? '지금은 하나에 ' + won(pcOne) + '꼴이라 ' : '지금 값은 ') + (pc.verdict === 'same' ? '비슷해요.' : won(Math.abs(pc.diff)) + ' ' + (pc.diff > 0 ? '비싸요.' : '싸요.'));
+        voiceSay('answer', { dear: '🔺 ', cheap: '👍 ', same: '👌 ' }[pc.verdict] + esc(pcSay) + infoTip(pc.at ? '그때 산 양이 다르면 정확히 견줄 수 없어요.' : '산 기록이 없어서 흔한 값으로 견줬어요. 가게와 때에 따라 달라요.'), { say: pcSay, buttons: pcBtn, next: [] });
         return true;
       }
       case 'price-ask': {
