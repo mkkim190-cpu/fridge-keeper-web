@@ -178,6 +178,7 @@
   function findCanonical(name, synonyms) {
     var n = normalize(name);
     if (Object.prototype.hasOwnProperty.call(synonyms, n)) return synonyms[n];
+    if (n === '피자치즈') return '치즈';
     var best = null, other = OTHER_FOOD.exec(n), tail = other && other[1].length < n.length ? other[1] : '';
     Object.keys(synonyms).forEach(function (key) {
       // '삼겹살김밥'은 돼지고기가 아니라 김밥이에요.
@@ -206,12 +207,18 @@
     return remembered(synonyms, 'match', String(itemName || '') + '\n' + String(ingredient || ''), function () { return checkMatch(itemName, ingredient, synonyms); });
   }
   var OTHER_FOOD = /(게장|장조림|젓갈|액젓|젓|육수|김밥|초밥|볶음밥|라이스|덮밥|우동|파스타|라면|국수|갈비|갈비찜|샐러드|육포|마요|소시지|고추|김치|만두|만두국|만두피|떡국|무국|국|탕|찌개|식초|기름|빵|러스크|버거|샌드위치|수프|스프|콘|줄기|튀각|순|바|우유|브리즈|크림|차|주|즙|청|채|튀김|돈까스|겉절이|땅콩|볼)$/;
+  var READY_FOOD = /[가-힣](?:불고기|라떼|스무디|믹스|국밥)$|^두부면$|^(?:조미|버터구이|마른|구운)오징어$/;
   function checkMatch(itemName, ingredient, synonyms) {
     var a = canonical(itemName, synonyms);
     var b = canonical(ingredient, synonyms);
     if (!a || !b) return false;
     // '맛우유'(바나나우유)는 이름에 '우유'가 들어 있어도 요리용 우유가 아니에요.
     if (b === '우유' && /맛우유|초콜릿우유|바나나우유|딸기우유|초코우유|커피우유/.test(a)) return false;
+    // '고추장불고기'는 고추장이, '계란후라이'는 계란이, '두부면'은 두부가 아니에요. 다 된 음식이라 요리 재료로 세지 않아요.
+    var said = normalize(itemName), want = normalize(ingredient);
+    if (said !== want && (HOME_DISH.test(said) || HOME_DISH_OR_BUY.test(said))) return false;
+    if (said !== want && READY_FOOD.test(said) && !READY_FOOD.test(want) && !(synonyms && Object.prototype.hasOwnProperty.call(synonyms, said))) return false;
+    if (/.요거트$/.test(said) && b !== '요거트' && said !== want) return false;
     // '고추장'은 고추가, '삼겹살김밥'은 돼지고기가 아니에요: 끝말이 다른 음식인데 요리 재료에는 그 말이 없으면 달라요.
     if (b === '고추' && /고추장$/.test(a)) return false;
     var rn = normalize(itemName), other = OTHER_FOOD.exec(rn);
@@ -2596,7 +2603,31 @@
     return Object.assign({}, ctx, { presets: RARE.lists[key], rare: true });
   }
 
+  // 띄어 말해도 한 음식인 짝: '참치 김밥'은 참치와 김밥이 아니에요.
+  var ONE_DISH = (function () {
+    var egg = '계란|달걀', pairs = [
+      ['닭가슴살|연어|두부|감자|' + egg + '|콘|옥수수|참치|과일|새우|단호박|고구마|리코타|토마토|야채|채소|양배추', '샐러드'],
+      ['참치|소고기|김치|치즈|돈까스|새우|' + egg + '|멸치|야채|제육', '김밥'],
+      ['햄 치즈|햄치즈|햄|' + egg + '|참치|치즈|닭가슴살|베이컨|딸기|에그', '샌드위치'],
+      ['김치|새우|' + egg + '|햄|소고기|낙지|불고기|참치|닭가슴살|베이컨|야채', '볶음밥'],
+      ['마늘|감자|옥수수|고구마|버터', '빵'], ['마늘', '바게트'], ['연어|새우|유부|참치|광어|' + egg, '초밥'],
+      ['토마토|크림|명란|새우|해산물|버섯|바질', '파스타|스파게티'], ['새우|치즈|불고기|치킨', '버거'],
+      ['오징어|새우|고구마|야채', '튀김'], ['연어|참치|소고기|불고기|오징어|제육', '덮밥']
+    ];
+    return pairs.map(function (p) { return new RegExp('(^|랑 |하고 |, ?|에서 |^오늘 |^어제 |^방금 |^아까 )(' + p[0] + ') (' + p[1] + ')(?=\\s|$|,|이랑 |랑 |하고 |을 |를 |도 )', 'g'); });
+  })();
+  /** 이름이 될 수 있게 짝을 붙여요: '햄 치즈 샌드위치' → '햄치즈샌드위치' */
+  function joinDish(text) {
+    var t = String(text || '');
+    ONE_DISH.forEach(function (re) { t = t.replace(re, function (m, a, b, c) { return a + b.replace(/ /g, '') + c; }); });
+    return t;
+  }
+  /** 말로 넣을 때만 붙여요. '참치 김밥 먹었어'는 둘 다 냉장고에 있을 수 있어 예전 규칙대로 둬요. */
+  function joinBuy(text) { return /(?:샀|사 ?왔|넣)[가-힣]*(?: ?줘| ?주세요)?[\s.!~]*$/.test(String(text || '')) ? joinDish(text) : text; }
+
   function parseVoiceCommand(text, ctx) {
+    var glued = joinBuy(text);
+    if (glued !== text) { var one = parseVoiceCommand(glued, ctx); if (one) one.text = text; return one; }
     ctx = withRare(text, ctx);
     var kpt = keepSay(text, ctx || {});
     if (kpt) return kpt;
@@ -5623,6 +5654,7 @@
   }
 
   function splitVoice(text, ctx) {
+    text = joinBuy(text);
     ctx = withRare(text, ctx);
     var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) return hom.intent ? [String(text).trim()] : hom;
@@ -6577,7 +6609,7 @@
       var r = parseReceiptText(text, opts);
       if (r.rows.length) return r;
     }
-    if (opts && opts.presets) text = String(text || '').split('\n').reduce(function (a, l) { return a.concat(sentenceLines(l, opts) || [l]); }, []).map(function (l) { return markExpiry(l, opts) || tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
+    if (opts && opts.presets) text = String(text || '').split('\n').reduce(function (a, l) { l = joinDish(l); return a.concat(sentenceLines(l, opts) || [l]); }, []).map(function (l) { return markExpiry(l, opts) || tidyLine(l, opts.presets, opts.nonFood); }).join('\n');
     return parsePurchaseText(text, opts);
   }
 
@@ -6657,7 +6689,7 @@
   function keepTitle(title, presets) {
     var last = productWords(title).pop() || '', m = keepSaid(last, presets) && OWN_NAME.exec(last), head = m && last.slice(0, m.index);
     if (!m) return null;
-    if (/^(?:피자|단팥|팥|밤|크림|슈크림|스트링|메론|연유|모카|소시지|콩|메밀|찹쌀|꿀|호두|아몬드|불고기|치킨|튀김|볶음|유부|또띠아|닭|해물|들깨|쌀)$/.test(head)) return last;
+    if (/^(?:햄치즈|피자|단팥|팥|밤|크림|슈크림|스트링|메론|연유|모카|소시지|콩|메밀|찹쌀|꿀|호두|아몬드|불고기|치킨|튀김|볶음|유부|또띠아|닭|해물|들깨|쌀)$/.test(head)) return last;
     // '도시락김밥'의 도시락은 재료가 아니라 파는 모양이에요.
     return head !== '도시락' && presets.some(function (p) { return presetKeys(p).indexOf(normalize(head)) >= 0; }) ? last : null;
   }
