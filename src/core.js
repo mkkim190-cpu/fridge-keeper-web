@@ -2559,7 +2559,8 @@
   /** '12월 31일에 마트 5000원 썼어'·'지난주 토요일에 …원'·'3일 전에 …원' → { text(날짜를 뺀 말), daysAgo }. 어제·그저께는 원래 규칙이 알아들어요. */
   function spendWhen(text, today) {
     var t = String(text || '');
-    if (!today || !/[0-9일이삼사오육칠팔구십백천만]\s*원/.test(t) || !/(?:썼|샀|사\s*왔|냈|시켰|먹었|나왔|들었|결제했|주문했)/.test(t)) return null;
+    if (!today || !/[0-9일이삼사오육칠팔구십백천만]\s*원/.test(t) || !/(?:썼|샀|사\s*왔|냈|시켰|먹었|나왔|들었|결제했|주문했|긁었|나갔)/.test(t)) return null;
+    var guess = false;
     var m = /(^|\s)(?:(작년|지난해|올해)\s*)?([0-9]{1,2})\s*월\s*([0-9]{1,2})\s*일(?:날)?(?:에|엔)?(?=\s)/.exec(t), d = null, y = Number(today.slice(0, 4));
     if (m) {
       d = (/작년|지난해/.test(m[2] || '') ? y - 1 : y) + '-' + pad(Number(m[3])) + '-' + pad(Number(m[4]));
@@ -2574,9 +2575,22 @@
       var dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7, wi = '월화수목금토일'.indexOf(m[5]);
       d = addDays(today, wi - dow - (m[3] ? 7 : 0));
       if (!m[3] && (d > today || (m[2] && d === today))) d = addDays(d, -7);
+    } else if ((m = /(^|\s)(지난|저번|이번)?\s*주말(?:에|엔)?(?=\s)/.exec(t))) {
+      // 가장 가까운 토요일. 주말에 '지난 주말'이라고 하면 한 주 앞이에요.
+      var sat = (new Date(today + 'T00:00:00Z').getUTCDay() + 1) % 7;
+      d = addDays(today, -sat - (/지난|저번/.test(m[2] || '') && sat < 2 ? 7 : 0));
+    } else if ((m = /(^|\s)(지난|저번)\s*(주|달)(?:에|엔)?(?=\s)/.exec(t))) {
+      // 날을 말하지 않았으니 일주일 전·지난달 마지막 날로 적고, 그렇게 적었다고 알려 줘요.
+      d = m[3] === '주' ? addDays(today, -7) : addDays(today.slice(0, 8) + '01', -1);
+      guess = true;
     }
     if (!d || !isISODate(d) || d > today) return null;
-    return { text: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(), daysAgo: daysBetween(d, today) };
+    return { text: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(), daysAgo: daysBetween(d, today), guess: guess };
+  }
+
+  /** '장 5만원 봤어'·'장 5만원어치 봤어' → '장 봤는데 5만원 나왔어' */
+  function marketSay(text) {
+    return String(text || '').replace(/(^|\s)장(?:을|은)? ?((?:총 |한 |거의 )?[0-9일이삼사오육칠팔구십백천만][0-9일이삼사오육칠팔구십백천만,. ]*원)(?: ?(?:어치|정도|쯤|이나|넘게))? ?(?:봤|보고 ?왔)(?:어|어요|다|음|습니다)(?=[\s.!~]*$)/, '$1장 봤는데 $2 나왔어');
   }
 
   /** 재료 뒤에 붙은 주방 질문의 종류. 기한만 보고 답하거나 냉장고를 바꾸면 안 되는 말들이에요. 아니면 '' */
@@ -2755,8 +2769,10 @@
     if (glued !== text) { var one = parseVoiceCommand(glued, ctx); if (one) one.text = text; return one; }
     var kit = kitchenQuiz(text, ctx);
     if (kit) return kit;
+    var mk = marketSay(text);
+    if (typeof text === 'string' && mk !== text) { var mkr = parseVoiceCommand(mk, ctx); if (mkr) mkr.text = text; return mkr; }
     var sw = ctx && spendWhen(text, ctx.today), swr = sw && parseVoiceCommand(sw.text, ctx);
-    if (swr && swr.intent === 'spend' && !swr.daysAgo) return Object.assign(swr, { daysAgo: sw.daysAgo, text: text });
+    if (swr && swr.intent === 'spend' && !swr.daysAgo) return Object.assign(swr, { daysAgo: sw.daysAgo, text: text }, sw.guess ? { guess: true, foods: null } : {});
     ctx = withRare(text, ctx);
     var kpt = keepSay(text, ctx || {});
     if (kpt) return kpt;
@@ -5581,7 +5597,7 @@
           if (kind && (kind[0] === '배달' || kind[0] === '외식')) {
             var dish = inRecipes[0] || t.split(/\s+/).filter(function (w) {
               // '나왔어'·'썼나'·'시켰대' 같은 말(동사)은 음식 이름이 아니에요.
-              return /^[가-힣]{2,6}$/.test(w) && !/(었|았|했|였|썼|왔|났|켰|샀|갔|겠)(어|다|나|네|지|음|대|래|던가|더라|을걸)?$/.test(w) && !/^(오늘|어제|그제|그저께|아침|점심|저녁|저녁밥|아침밥|밤|야식|배달|외식|시켜|시켜서|시켰어|시켰다|주문했어|식당|회식|배민|요기요|쿠팡이츠|먹었어|먹었다|먹었음|썼어|사\s*먹었어|먹고|우리|가족|친구랑|혼자|같이)$/.test(w) && !/(원|에서|으로|했어|었어|먹|썼)$/.test(w);
+              return /^[가-힣]{2,6}$/.test(w) && !/^(배달|외식)(으)?로$/.test(w) && !/(었|았|했|였|썼|왔|났|켰|샀|갔|겠)(어|다|나|네|지|음|대|래|던가|더라|을걸)?$/.test(w) && !/^(오늘|어제|그제|그저께|아침|점심|저녁|저녁밥|아침밥|밤|야식|배달|외식|시켜|시켜서|시켰어|시켰다|주문했어|식당|회식|배민|요기요|쿠팡이츠|먹었어|먹었다|먹었음|썼어|사\s*먹었어|먹고|우리|가족|친구랑|혼자|같이)$/.test(w) && !/(원|에서|으로|했어|었어|먹|썼)$/.test(w);
             })[0];
             if (dish && dish !== kind[0]) return out('spend', Object.assign(extra, { amount: amount, name: dish.indexOf(kind[0]) === 0 ? dish : dish + ' ' + kind[0], foods: null, daysAgo: /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : 0 }));
           }

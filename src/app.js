@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛒', title: '장 본 돈을 더 편하게 말해요', text: '"장 5만원 봤어", "지난주에 장 5만원 봤어"처럼 말하면 가계부에 적어요', view: 'stats' },
     { emoji: '🧩', title: '"나머지"를 알아들어요', text: '"두부 반 모 쓰고 남은 거 얼렸어", "나머지는 다 버렸어"처럼 말해도 돼요', view: 'fridge' },
     { emoji: '⚖️', title: '일부만 버리면 그만큼만 세요', text: '계란 8개 중 2개를 버리면 버린 비율에 4분의 1만 들어가요', view: 'stats' },
     { emoji: '🍰', title: '남은 양을 읽기 쉽게 보여 줘요', text: '"0.25봉" 대신 "4분의 1봉", "133.33g" 대신 "133g"으로 보여요', view: 'fridge' },
@@ -5222,7 +5223,7 @@
             state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: spendDay, expiresAt: c.expiresAt, memo: '', unitPrice: boughtList.length === 1 ? cmd.amount / (Number(c.qty) || 1) : null, fridgeId: targetFridge(), addedAt: Date.now() }));
           });
           if (boughtList.length) state.shopping = state.shopping.filter(function (sh) { return sh.done || !boughtList.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); }); });
-        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : cmd.daysAgo ? C.formatShortDate(spendDay) + ' ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') });
+        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : cmd.daysAgo ? C.formatShortDate(spendDay) + ' ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (cmd.guess ? ' 날짜를 몰라서 이날로 적었어요.' : '') + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') });
         return true;
       }
       case 'budget': {
