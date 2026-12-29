@@ -2048,3 +2048,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .day-actions { gap: 4px; }
   .day-actions .btn { padding-inline: 9px; }
 }
+
+/* 장 볼 때 고르는 법 */
+.pick-tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pick-tips li { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); line-height: 1.5; }
+.pick-tips strong { font-size: 1.0625rem; }
+.pick-note { margin: 0 0 8px; color: var(--muted); font-size: var(--fs-sm); }
+.shop-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 8px; }
+.shop-tools > .sets { min-width: 0; }
+.shop-tools > .sets[open] { flex: 1 1 100%; }
+.pick-open { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,.04); cursor: pointer; }

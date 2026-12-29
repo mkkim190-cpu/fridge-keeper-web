@@ -1296,6 +1296,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '👀', title: '장 볼 때 고르는 법', text: '장보기에서 "고르는 법"을 누르면 살 것들의 고르는 요령만 모아 보여 줘요. "수박 고르는 법"이라고 말해도 돼요', view: 'shopping' },
     { emoji: '🏠', title: '장보기에서 집에 있는 양이 보여요', text: '적은 재료가 냉장고에 있으면 이름 아래에 남은 양이 나와요. 두 번 사지 않게요.', view: 'shopping' },
     { emoji: '🗑️', title: '자주 버린 재료를 장보기에서 알려 드려요', text: '두 달 동안 두 번 넘게 버린 재료에 표시가 붙어요. 누르면 오래 두는 법이 나와요.', view: 'shopping' },
     { emoji: '⚖️', title: '식단과 장보기가 쓸 만큼만 세요', text: '대파 한 단이면 여러 끼에 나눠 쓰는 걸로 쳐요. 장보기에도 식단에서 쓸 양을 더해서 적어 드려요.', view: 'plan' },
@@ -1972,7 +1973,7 @@
       '<input class="input" id="shop-input" maxlength="300" placeholder="예: 대파, 두부 2모">' +
       '<button class="btn btn-primary" type="submit">추가</button></form>';
 
-    html += renderSets();
+    html += '<div class="shop-tools">' + renderSets() + (pickList(state.shopping.filter(function (x) { return !x.done; })).length ? '<button class="pick-open" data-action="shop-pick-open">👀 고르는 법</button>' : '') + '</div>';
     // 추천(이것만 사면·최근 다 먹은 재료)은 살 것 목록 아래에 둬요. 목록이 먼저 보이게.
     var extras = renderBestBuys();
 
@@ -2084,6 +2085,26 @@
     var html = (home ? '<button class="shop-tag" data-action="open-item" data-id="' + esc(home.id) + '" aria-label="집에 ' + esc((home.name ? home.name + ' ' : '') + home.text) + ' 있어요. 자세히 보기">🏠 ' + esc((home.name ? home.name + ' ' : '') + home.text) + ' 있음</button>' : '') +
       (n ? '<button class="shop-tag is-bad" data-action="keep-tip" data-value="' + esc(preset.name) + '" aria-label="' + esc(base) + ' 요즘 ' + n + '번 버렸어요. 오래 두는 법 보기">🗑️ ' + n + '번 버림</button>' : '');
     return html ? '<span class="shop-tags">' + html + '</span>' : '';
+  }
+
+  /** 살 것 가운데 고르는 법을 아는 것. 요령이 같은 재료(상추·깻잎)는 한 줄로 묶어요 */
+  function pickList(todo) {
+    var out = [];
+    todo.forEach(function (s) {
+      var n = shopBase(s.name) || s.name, tip = D.pickTip(n);
+      if (!tip) return;
+      var same = out.filter(function (o) { return o.tip === tip; })[0];
+      if (!same) out.push({ names: [n], tip: tip });
+      else if (same.names.indexOf(n) < 0) same.names.push(n);
+    });
+    return out;
+  }
+  function renderPickSheet() {
+    var list = pickList(state.shopping.filter(function (s) { return !s.done; }));
+    var body = '<ul class="pick-tips">' + list.map(function (o) {
+      return '<li><strong>' + o.names.map(function (n) { var p = C.findPreset(n, D.PRESETS); return (p && p.emoji ? foodPic(p.name, p.emoji) + ' ' : '') + esc(n); }).join(', ') + '</strong><span>' + esc(o.tip) + '</span></li>';
+    }).join('') + '</ul>';
+    return sheetFrame('👀 고르는 법', '<p class="pick-note">살 것 ' + list.reduce(function (a, o) { return a + o.names.length; }, 0) + '개' + infoTip('지금 장보기 목록에 있는 것만 모았어요. 널리 알려진 요령이라 품종이나 철에 따라 다를 수 있어요.', '고르는 법 안내') + '</p>' + body, '<button class="btn btn-primary" data-action="close-sheet">닫기</button>');
   }
 
   /** 장보기 한 줄의 예상 값(적은 양만큼) */
@@ -5686,6 +5707,12 @@
         });
         return true;
       }
+      case 'pick-how': {
+        var pkN = names[0], pk = D.pickTip(pkN);
+        if (!pk) { voiceSay('answer', esc(pkN) + ' 고르는 법은 아직 몰라요.', { next: [pkN + ' 보관법'] }); return true; }
+        voiceSay('answer', '<p class="voice-head">👀 ' + esc(pkN) + ' 고르는 법' + infoTip('널리 알려진 요령이에요. 품종이나 철에 따라 다를 수 있어요.', '고르는 법 안내') + '</p><p>' + esc(pk) + '</p>', { say: pkN + ' 고르는 법이에요. ' + pk, next: [pkN + ' 장보기에 넣어줘', pkN + ' 보관법'] });
+        return true;
+      }
       case 'wash-how': {
         var whN = names[0], wh = D.prepTip(whN);
         if (!wh) { voiceSay('answer', esc(whN) + ' 손질법은 아직 몰라요.', { next: [whN + ' 보관법'] }); return true; }
@@ -7327,7 +7354,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7747,6 +7774,7 @@
     'ledger-edit': function (el) { openLedgerEdit(el.dataset.id); },
     'ledger-pick': function (el) { ui.ledgerEdit = ''; ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
     'log-all': function () { ui.logAll = !ui.logAll; render(); },
+    'shop-pick-open': function (el) { ui.sheet = { type: 'pick-tips', returnFocus: el }; renderSheet(); },
     'keep-tip': function (el) { openVoiceQuiet(); renderSheet(); runVoice(el.dataset.value + ' 보관법'); },
     'ledger-all': function () { ui.ledgerAll = !ui.ledgerAll; render(); },
     'ledger-period': function (el) { ui.ledgerEdit = ''; ui.ledger = el.dataset.value; render(); },
