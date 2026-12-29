@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥔', title: '산 음식은 말한 이름 그대로', text: '"감자빵 샀어"가 감자전으로, "고추장불고기 샀어"가 고추장으로 들어가던 것을 고쳤어요. 기한도 그 음식에 맞춰요', view: 'fridge' },
     { emoji: '🍳', title: '요리 기한을 짧게', text: '계란후라이나 크림파스타에 재료의 긴 기한이 붙던 것을 고쳤어요. 예전에 넣은 요리도 목록 위 "기한을 다시 볼 재료"에서 고칠 수 있어요', view: 'fridge' },
     { emoji: '💡', title: '모든 재료에 보관 꿀팁', text: '재료를 누르면 어디에 두고 며칠쯤 가는지 보여요. 이름만 닮은 다른 재료의 팁이 나오던 것도 고쳤어요', view: 'fridge' },
     { emoji: '🧺', title: '보관법을 말로 물어보세요', text: '"배추 보관법", "감자 냉장고에 넣어도 돼", "딸기 얼려도 돼". 냉장고에 없는 재료도 알려 드려요', view: 'fridge' },
@@ -4428,7 +4429,7 @@
         addLines = addLines.filter(function (l) { return ownFoods.indexOf(l) < 0; });
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
-        res.items.forEach(function (c) { var sq = C.spokenQty(c.title, c.unit); if (sq) { c.qty = sq.qty; c.unit = sq.unit; } var said = foodOf(c.title || ''); if (C.soldDish(said)) c.name = said; });
+        res.items.forEach(function (c) { var sq = C.spokenQty(c.title, c.unit); if (sq) { c.qty = sq.qty; c.unit = sq.unit; } var said = foodOf(c.title || ''); if (C.keepSaid(said, D.PRESETS, D.SYNONYMS)) { c.name = said; if (c.unit === '봉' && /\d\s*개/.test(c.title)) c.unit = '개'; } });
         var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
         // 재료 목록에 없는 이름('마카롱 샀어'·'고기 500그램')도 버리지 않고 '기타'로 냉장 7일 넣어요. 나중에 눌러서 고칠 수 있어요.
         var unknownLines = (res.unmatched || []).slice();
