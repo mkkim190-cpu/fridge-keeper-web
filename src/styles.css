@@ -2171,3 +2171,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .pick-row > :nth-child(2) { grid-column: 1; grid-row: 2; }
   .pick-row > :nth-child(3) { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 }
+
+/* 긴 상품 이름: 기한과 단추는 늘 보이고 이름만 줄여요. 장보기 그림은 이름 옆에 붙어 있어요 */
+.unused-pill { max-width: 100%; }
+.unused-name { display: inline-flex; align-items: center; min-width: 0; }
+.unused-name .shop-emoji, .unused-name b, .unused-freeze { flex: none; }
+.unused-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unused-name b { margin-left: 6px; }
+.shop-name { flex-wrap: nowrap; }
+.shop-name > .shop-emoji { flex: none; }
+.shop-text { min-width: 0; overflow-wrap: anywhere; }
+.shop-item > .icon-btn { margin-left: auto; }

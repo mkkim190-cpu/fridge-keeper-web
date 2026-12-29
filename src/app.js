@@ -2272,7 +2272,7 @@
     var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + foodPic(preset.name, preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
-      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(C.amountText(s.qty)) + '</span>' : '') + '</span>' + shopTags(s, preset) + paidTag(s) +
+      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + '<span class="shop-text">' + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(C.amountText(s.qty)) + '</span>' : '') + '</span></span>' + shopTags(s, preset) + paidTag(s) +
       (!s.done && broadOf(s) ? '<button class="btn btn-sm broad-go" data-action="broad-open" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 무엇을 살지 고르기">고르기</button>' : '') +
       (s.done && !stockPlan([s]).goods.length ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 냉장고에 넣기"><span class="wide-only">냉장고에</span>넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
@@ -2492,7 +2492,7 @@
       body += '<h3 class="away-soon row-tip">그사이 기한이 끝나요 ' + soon.length + '개' + infoTip('돌아오기 전에 기한이 끝나는 재료예요. 얼리기를 눌러 두면 적기를 누를 때 냉동실로 옮겨 적어요. 실제로도 냉동실에 넣어 주세요.', '기한이 끝나는 재료') + '</h3><div class="chips wrap">' +
         soon.map(function (it) {
           var on = s.freeze.indexOf(it.id) >= 0;
-          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + itemPic(it) + '</span>' + esc(it.name) + ' <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
+          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + itemPic(it) + '</span><span class="unused-text">' + esc(it.name) + '</span> <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
             (canFreeze(it) ? '<button type="button" class="unused-freeze" data-action="away-freeze" data-id="' + esc(it.id) + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + ' 얼리기">' + (on ? '✅ 얼려요' : '🧊 얼리기') + '</button>' : '') + '</span>';
         }).join('') + '</div>';
     } else if (days.length) body += '<p class="away-ok">👍 그사이 기한이 끝나는 재료가 없어요</p>';
@@ -2552,7 +2552,7 @@
         '<div class="chips wrap">' + unused.slice(0, 4).map(function (it) {
           var fz = canFreeze(it);
           // 재료와 얼리기 버튼을 한 덩어리로 묶어 줄이 바뀌어도 떨어지지 않게 해요.
-          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + itemPic(it) + '</span>' + esc(it.name) + ' <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
+          return '<span class="unused-pill"><span class="unused-name"><span class="shop-emoji" aria-hidden="true">' + itemPic(it) + '</span><span class="unused-text">' + esc(it.name) + '</span> <b>' + esc(C.dday(C.daysLeft(it, today))) + '</b></span>' +
             (fz ? '<button class="unused-freeze" data-action="voice-try" data-value="' + esc(it.name + ' 얼려줘') + '" aria-label="' + esc(it.name) + ' 얼리기">🧊 얼리기</button>' : '') + '</span>';
         }).join('') + '</div></div>';
     }
