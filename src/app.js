@@ -1199,7 +1199,8 @@
 
   function markOpened(op, on, count) {
     on = on || today;
-    var od = C.openedDays(op.name), oexp = od ? C.addDays(on, od) : null;
+    // 얼려 둔 건 봉지를 뜯어도 얼어 있어서 기한을 당기지 않아요
+    var od = op.location === 'freezer' ? null : C.openedDays(op.name), oexp = od ? C.addDays(on, od) : null;
     var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
     // 캔햄·두유처럼 실온에 두던 것도 뜯고 나면 냉장실로
     var chill = od && op.location === 'pantry';
@@ -1222,6 +1223,14 @@
     return state.shopping.some(function (s) { return C.canonical(s.name, D.SYNONYMS) === key; });
   }
 
+  /** 하나를 다 먹었어도 같은 재료가 더 있으면 알려 줘요: ' 새 우유가 1팩 더 있어요.' (없으면 '') */
+  function moreLeft(item) {
+    var same = state.items.filter(function (x) { return x.id !== item.id && x.name === item.name; });
+    if (!same.length) return '';
+    var one = same.every(function (x) { return x.unit === same[0].unit; });
+    var q = one ? C.formatQty(Math.round(same.reduce(function (n, x) { return n + (Number(x.qty) || 0); }, 0) * 100) / 100, same[0].unit) : same.length + '가지';
+    return ' 아직 ' + q + C.josa(q, '이', '가') + ' 더 있어요.';
+  }
   function addToShoppingAction(name) {
     if (inShoppingList(name)) return [];
     return [{
@@ -1279,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🫙', title: '하나만 뜯으면 하나만 줄어요', text: '우유 2팩 중 1팩을 뜯었다고 하면 뜯은 것만 기한을 당겨요', action: 'voice-open' },
     { emoji: '🥫', title: '스팸은 이제 실온에 넣어요', text: '스팸·훈제오리·다진마늘의 기한을 저마다 맞게 고쳤어요', view: 'fridge' },
     { emoji: '🏷️', title: '산 이름 그대로 적어요', text: '삼겹살은 삼겹살로, 콜라는 콜라로. 요리 추천도 그대로 이어져요', view: 'fridge' },
     { emoji: '📅', title: '날짜로 식단 말하기', text: "'1월 1일에 떡국 먹자'처럼 날짜나 '새해에', '사흘 뒤에'로 말해도 그날 식단에 넣어요.", action: 'voice-open' },
@@ -1582,13 +1592,14 @@
   function finishItem(id, action) {
     var item = findItem(id);
     if (!item) return;
+    var more = moreLeft(item);
     closeSheet(true);
     commit(function () {
       state.items = state.items.filter(function (x) { return x.id !== id; });
       state.history.push(historyEntry(item, action));
     }, {
-      msg: item.name + C.josa(item.name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : ' 다 먹었어요.'),
-      extra: addToShoppingAction(item.name)
+      msg: item.name + C.josa(item.name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : ' 다 먹었어요.') + more,
+      extra: more ? [] : addToShoppingAction(item.name)
     });
   }
 
@@ -4754,14 +4765,15 @@
             return true;
           }
         }
+        var pMore = picked.length === 1 ? moreLeft(picked[0]) : '', pQty = pMore ? ' ' + C.formatQty(picked[0].qty, picked[0].unit) : '';
         closeSheet(true);
         commit(function () {
           var ids = picked.map(function (x) { return x.id; });
           state.items = state.items.filter(function (x) { return ids.indexOf(x.id) < 0; });
           picked.forEach(function (x) { state.history.push(historyEntry(x, action)); });
         }, {
-          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + C.josa(picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : cmd.took ? ' 다 꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? ' 다 마셨어요.' : ' 다 먹었어요.') + missNote,
-          extra: picked.length === 1 ? addToShoppingAction(picked[0].name) : []
+          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + pQty + C.josa(pQty || picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : (pMore ? ' ' : ' 다 ') + (cmd.took ? '꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? '마셨어요.' : '먹었어요.')) + pMore + missNote,
+          extra: picked.length === 1 && !pMore ? addToShoppingAction(picked[0].name) : []
         });
         return true;
       }
