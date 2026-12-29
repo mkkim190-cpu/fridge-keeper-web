@@ -1424,7 +1424,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
   /* 버튼이 하나면 그림·글·버튼을 한 줄에, 둘이면 버튼만 아랫줄로 */
   .pick:has(.row-wrap) { flex-wrap: wrap; }
   .pick-txt { flex: 1 1 150px; }
-  .pick-txt .hint { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
+  .pick-txt .hint { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.35; }
   .pick .row-wrap { flex-basis: 100%; }
   .pick .row-wrap .btn { flex: 1; }
 }
@@ -1845,3 +1845,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .dish-only { margin: 20px 4px 10px; font-size: 15px; font-weight: 700; }
 .dish-only:first-child { margin-top: 4px; }
 .day-foot a.btn { text-decoration: none; }
+
+/* 글씨를 아주 크게 쓰는 휴대폰(글씨 150%)에서도 겹치거나 밀리지 않게. 길이를 rem으로 재서 보통 크기에서는 그대로예요. */
+.brand > div { min-width: 0; }
+.brand-date { font-size: min(var(--fs-sm), 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar { flex-wrap: wrap; }
+.toolbar .search { flex: 1 1 8rem; }
+.seg[aria-label="보관 위치"] { container: place-seg / inline-size; flex-wrap: wrap; }
+@container place-seg (max-width: 16rem) { .seg button { flex: 1 1 40%; } }
+.shop-item { flex-wrap: wrap; }
+.shop-item .shop-name { flex: 1 1 5.5rem; }
+.shop-item .btn { margin-left: auto; }
