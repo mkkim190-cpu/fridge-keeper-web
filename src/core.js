@@ -6988,6 +6988,36 @@
    * '양파 넣고 계란 먹었어'(양파를 새로 넣지 않게), '두부나 콩나물 사야 해'(둘 중 무엇인지 묻기), '내일 저녁 외식이야'(식단에 외식)
    */
   /**
+   * 있던 재료를 어떻게 했다는 말인데 양까지 붙으면 새로 산 것으로 듣던 것: '감자 두 개 썰어 뒀어'·'계란 두 개 깼어'·'두부 반 모 태웠어'.
+   * 손질·상태를 말한 것은 양을 떼고, 없어진 것은 말한 만큼 빼는 말로 바꿔요. 아니면 null
+   */
+  function doneSay(t, ctx) {
+    var N = '(?:[0-9.]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|반|몇) ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|g|그램|kg|ml|L|리터|잔|컵|공기|그릇|근|토막|알)(?: 반)?';
+    var m, at = null;
+    // 이름을 길게 잡으면 양까지 먹으니, 양이 있으면 그 앞까지만 이름이에요
+    var q = new RegExp('^(.+?) (' + N + ')(?:을|를|이|가|은|는)?((?:으로|로)? .+)$').exec(t);
+    if (q && knownFood(q[1], ctx)) at = { food: q[1], amt: ' ' + q[2], did: q[3].trim() };
+    else if ((m = /^(\S+?)(?:을|를|이|가|은|는)? (.+)$/.exec(t)) && (knownFood(m[1], ctx) || (m = /^(\S+) (.+)$/.exec(t)) && knownFood(m[1], ctx))) at = { food: m[1], amt: '', did: m[2] };
+    if (!at) return null;
+    var P = '(?:어|았어|었어|어요|다|음|네|네요|습니다)?$', is = function (re) { return new RegExp('^(?:다 |미리 |좀 )?(?:' + re + ')' + P).test(at.did); };
+    if (is('다졌|썰었|(?:껍질(?:을)? ?)깠|(?:껍질(?:을)? ?)벗겼|양념했|양념해 ?(?:뒀|놨|놓았)|재웠|재워 ?(?:뒀|놨|놓았)|씻었|손질했|절였|(?:썰어|다져|씻어|깎아|손질해|절여|삶아|데쳐) ?(?:뒀|놨|놓았)')) return [at.food + ' 손질했어'];
+    if (/^(?:집에 |그냥 |아직 )?굴러 ?다(?:녀|니네|닌다|녀요)$/.test(at.did)) return [at.food + '로 뭐 해 먹지'];
+    if (is('맛봤|맛 봤|맛만 봤')) return [at.food + ' 손질했어'];
+    if (!at.amt) return null;
+    if (is('태웠|태워 ?먹었|태워 ?버렸')) return [at.food + at.amt + ' 버렸어'];
+    // 집에 없는 재료면 새로 넣지 않고, 없다고 답하는 쪽으로 보내요
+    var has = (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(at.food) || canonical(it.name, ctx.synonyms) === canonical(at.food, ctx.synonyms); });
+    if (/^(?:으로|로)?\s?(?:저녁|점심|아침|끼니)(?:을|를)? 때웠(?:어|어요|다)$/.test(at.did)) return [at.food + at.amt + ' 먹었어'];
+    if (is('남겼')) return [at.food + at.amt + ' 남았어'];
+    if (is('깼|깨뜨려 ?넣었|풀었|조렸')) return [at.food + at.amt + ' 썼어'];
+    if (/^(?:으로|로) ?(?:반찬|간식|안주|국|찌개|요리) ?(?:했|만들었|해 ?먹었)(?:어|어요|다)$/.test(at.did)) return [at.food + at.amt + ' 썼어'];
+    if (is('녹였' + (has ? '' : '|해동했'))) return [at.food + (has ? at.amt : '') + ' 해동했어'];
+    if (/^(?:(?:옆집|이웃|친구|엄마|어머니|부모님|할머니|언니|누나|동생|이모|강아지|고양이)(?:에게|한테|네|께)? ?)?(?:빌려 ?줬|나눠 ?줬|줬|드렸|갖다 ?드렸|갖다 ?줬)(?:어|어요|다|습니다)$/.test(at.did)) return [at.food + at.amt + (has && !/(?:잔|컵|공기|그릇|g|그램|ml|L|리터|근)$/.test(at.amt) ? ' 나눠 줬어' : ' 먹었어')];
+    if (/^(?:싫어해?|냄새 ?나|냄새가 나|말랐어|시들었어|시들해|맛없어|맛있었어|상한 것 ?같아|(?:반품|환불)(?:했|받았)어|얼었어|얼어 ?버렸어|밖에 ?(?:뒀|놨)어)(?:요)?$/.test(at.did)) return [at.food + ' ' + at.did];
+    return null;
+  }
+
+  /**
    * 쓴 양까지 말한 요리: '계란 세 개로 계란말이 했어'·'두부 반 모랑 감자 한 개 넣고 된장찌개 끓였어'
    * → 요리 기록 창(cook)에 말한 양을 골라 둬요(used). 양을 하나도 안 말했거나 모르는 재료·요리면 null
    */
@@ -7015,6 +7045,8 @@
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
     if (!ctx || !ctx.presets || t.length > 40 || /[?？]/.test(t)) return null;
     var known = function (w) { return knownFood(w, ctx); }, ago = pastLead(t, ctx), cooked = ctx.recipes && cookedWith((ago ? ago.rest : t).replace(/^(?:(?:오늘|방금|아까|저녁에?|점심에?|아침에?|집에서) )+/, ''), ctx);
+    var did = doneSay(t, ctx);
+    if (did && did[0] !== t) return splitVoice(did[0], ctx);
     if (cooked) return [ago ? Object.assign(cooked, { at: ago.at }) : cooked];
     // '두부 넣고 우유 먹었어'는 두부를 우유에 넣은 게 아니라 따로 한 일이에요
     var drinkish = function (w) { var p = findPreset(w, ctx.presets) || (ctx.more && moreFood(w, ctx.more, true)); return !!p && /음료|유제품|과일/.test(p.category || ''); };
