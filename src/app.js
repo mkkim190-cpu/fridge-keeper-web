@@ -1997,11 +1997,11 @@
     }
 
     if (todo.length) {
-      var est = todo.reduce(function (a, x) { var g = C.priceGuess(shopBase(x.name) || x.name, state.purchases, D.SYNONYMS); return a + (g || 0); }, 0);
+      var est = todo.reduce(function (a, x) { return a + (lineCost(x) || 0); }, 0);
       var bs = budgetNow();
       if (est) {
         html += '<p class="shop-est"><span class="nowrap">예상 <strong>약 ' + won(est) + '</strong></span>' + (bs ? ' · <span class="nowrap">이번 달 남은 식비 ' + won(bs.left) + '</span>' + (bs.left < est ? ' <span class="bad-txt">모자라요</span>' : '') : '') +
-          infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. 값을 모르는 건 빼고 더했어요. 이름 옆의 값은 지난번에 산 값이에요. 그때 산 양이 다르면 값도 달라요.', '예상 금액 안내') + '</p>';
+          infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. \'두부 3모\'처럼 적은 양만큼 곱하고, 값을 모르는 건 빼고 더했어요. 이름 옆의 값은 지난번에 산 값이에요. 그때 산 양이 다르면 값도 달라요.', '예상 금액 안내') + '</p>';
       }
       html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
         (todo.length >= 3 ? '<button class="btn btn-ghost btn-sm" data-action="shop-group" aria-pressed="' + shopGrouped() + '">🛒 코너별</button>' : '') +
@@ -2085,6 +2085,9 @@
       (n ? '<button class="shop-tag is-bad" data-action="keep-tip" data-value="' + esc(preset.name) + '" aria-label="' + esc(base) + ' 요즘 ' + n + '번 버렸어요. 오래 두는 법 보기">🗑️ ' + n + '번 버림</button>' : '');
     return html ? '<span class="shop-tags">' + html + '</span>' : '';
   }
+
+  /** 장보기 한 줄의 예상 값(적은 양만큼) */
+  function lineCost(s) { return C.lineCost(s.name, s.qty, state.purchases, D); }
 
   function shopRow(s) {
     var preset = C.foodPreset(s.name, D.PRESETS, null, '샀어');
@@ -2309,7 +2312,7 @@
     var unused = C.unusedUrgentItems(state.items, sim.usedItems, today, remaining, soonDays());
 
     if (shop.length) {
-      var shopCost = shop.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases, D.SYNONYMS); return a + (g === null ? 3000 : g); }, 0);
+      var shopCost = shop.reduce(function (a, x) { var g = C.lineCost(x.name, shopQty(x.name, x.uses), state.purchases, D); return a + (g === null ? 3000 : g); }, 0);
       var bn = budgetNow();
       html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개 <span class="hint">· 약 ' + won(shopCost) + '</span>' +
         infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요. 냉장고에 있어도 앞 요리에서 다 쓰거나 그날 전에 기한이 끝나면 \'○○용\'으로 한 번 더 사도록 알려 줘요. 있어도 양이 모자라면 \'3개 더\'처럼 적어요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
@@ -6300,8 +6303,8 @@
       case 'shop-cost': {
         var scT = state.shopping.filter(function (x) { return !x.done; }), scD = state.shopping.filter(function (x) { return x.done; });
         if (!scT.length && !scD.length) { voiceSay('answer', '🛒 장보기 목록이 비어 있어요.'); return true; }
-        var scSum = function (l) { return l.reduce(function (a, x) { return a + (C.priceGuess(x.name, state.purchases, D.SYNONYMS) || 0); }, 0); };
-        var scNo = scT.concat(scD).filter(function (x) { return !C.priceGuess(x.name, state.purchases, D.SYNONYMS); }).length;
+        var scSum = function (l) { return l.reduce(function (a, x) { return a + (lineCost(x) || 0); }, 0); };
+        var scNo = scT.concat(scD).filter(function (x) { return !lineCost(x); }).length;
         var scB = budgetNow(), scAll = scSum(scT) + scSum(scD);
         var scSay = '목록을 다 사면 약 ' + won(scAll) + '이에요.' + (scD.length && scT.length ? ' 담은 것 ' + won(scSum(scD)) + ', 남은 것 ' + won(scSum(scT)) + '이에요.' : '') + (scNo ? ' 값을 모르는 ' + scNo + '개는 뺐어요.' : '') +
           (scB ? ' 이번 달 남은 식비는 ' + won(scB.left) + '이에요.' : '');

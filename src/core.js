@@ -1040,6 +1040,27 @@
   }
 
   /** 이 재료를 산 기록, 최근 것부터. 같은 이름이 없으면 같은 종류(돼지고기 → 삼겹살)를 봐요. */
+  /**
+   * '두부 3모'는 한 모를 세 번 사는 값이에요. 적은 양이 보통 한 번 사는 것의 몇 배인지(적어도 1).
+   * 고기처럼 무게로 재는 건 비율대로, 봉·팩·개는 올림해요. 한 번에 얼마나 사는지 모르면 1.
+   */
+  function buyTimes(name, qty, unit, data) {
+    var key = canonical(name, data.SYNONYMS), pick = function (t) { return (t || {})[name] || (t || {})[key]; };
+    var w = { g: [1, 'g'], '그램': [1, 'g'], kg: [1000, 'g'], ml: [1, 'ml'], L: [1000, 'ml'], l: [1000, 'ml'], '리터': [1000, 'ml'] }[unit];
+    var set = pick(data.BUY_SET), pk = pick(data.PACK_SIZE), n = Number(qty);
+    if (!(n > 0)) return 1;
+    if (w) return pk && pk.unit === w[1] && !set ? Math.max(1, w[1] === 'g' ? round2(n * w[0] / pk.n) : Math.ceil(n * w[0] / pk.n - 0.01)) : 1;
+    if (set && /^(개|알|구|봉|봉지|마리|송이|)$/.test(unit)) return Math.max(1, Math.ceil(n / set - 0.01));
+    if (pk && pk.unit === unit) return Math.max(1, Math.ceil(n / pk.n - 0.01));
+    return /^(개|모|팩|봉|봉지|통|단|병|캔|상자|박스|망|포기|송이|마리|묶음|세트|)$/.test(unit) ? Math.max(1, Math.ceil(n - 0.01)) : 1;
+  }
+  /** 장보기 한 줄을 사는 데 들 돈. 양은 이름('두부 3모')이나 qty('약 200g')에서 읽어요. 값을 모르면 null */
+  function lineCost(name, qty, purchases, data) {
+    var p = shopParts(name);
+    if (p.qty === null && qty) p = Object.assign(shopParts('것 ' + String(qty).replace(/^약\s*/, '')), { name: p.name });
+    var one = priceGuess(p.name, purchases, data.SYNONYMS);
+    return one ? Math.round(one * (p.qty === null ? 1 : buyTimes(p.name, p.qty, p.unit, data)) / 100) * 100 : null;
+  }
   function paidFor(name, purchases, synonyms) {
     var n = normalize(name), k = synonyms ? canonical(name, synonyms) : n, hit = [], kin = [];
     (purchases || []).forEach(function (r, i) {
@@ -8949,7 +8970,7 @@
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     findDishes: findDishes,
-    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted, atHome: atHome,
+    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted, atHome: atHome, buyTimes: buyTimes, lineCost: lineCost,
     recipeNick: recipeNick,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
