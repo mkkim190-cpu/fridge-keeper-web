@@ -1207,11 +1207,11 @@
     };
     var eatenRows = hist.filter(function (h) { return h.action === 'consumed'; }), wasted = hist.filter(function (h) { return h.action === 'wasted'; }).length;
     var months = {}, best = null;
-    hist.forEach(function (h) { var k = h.at.slice(5, 7), o = months[k] = months[k] || { n: 0, bad: 0 }; o.n++; if (h.action === 'wasted') o.bad++; });
+    hist.forEach(function (h) { var k = h.at.slice(5, 7), o = months[k] = months[k] || { n: 0, bad: 0 }; o.n++; var w = wasteWeight(h); o.bad += w; o.all = (o.all || 0) + (h.action === 'wasted' ? w : 1); });
     // 기록이 5건은 있는 달이 둘 이상일 때만 '가장 알뜰했던 달'을 뽑아요.
     var ok = Object.keys(months).filter(function (k) { return months[k].n >= 5; }).sort();
-    if (ok.length >= 2) ok.forEach(function (k) { var r = months[k].bad / months[k].n; if (!best || r < best.rate) best = { month: Number(k), rate: r }; });
-    var total = eatenRows.length + wasted, rate = total ? wasted / total : 0;
+    if (ok.length >= 2) ok.forEach(function (k) { var r = months[k].bad / months[k].all; if (!best || r < best.rate) best = { month: Number(k), rate: r }; });
+    var total = eatenRows.length + wasted, lost = hist.reduce(function (a, h) { return a + wasteWeight(h); }, 0), rate = total ? lost / (eatenRows.length + lost) : 0;
     var title = total >= 10 && !wasted ? { emoji: '👑', name: '버림 없는 냉장고 왕', why: '하나도 버리지 않았어요' }
       : cooked.length >= 100 ? { emoji: '👩‍🍳', name: '우리 집 셰프', why: '요리를 ' + cooked.length + '번이나 했어요' }
       : total >= 10 && rate <= 0.1 ? { emoji: '🌱', name: '알뜰 냉장고지기', why: '열에 아홉은 다 먹었어요' }
@@ -1219,6 +1219,11 @@
       : total >= 10 && rate <= 0.25 ? { emoji: '😋', name: '야무진 먹보', why: '산 것을 거의 다 먹었어요' }
       : { emoji: '🐣', name: '새싹 냉장고지기', why: '기록을 시작한 것만으로도 잘했어요' };
     return { year: Number(year), eaten: eatenRows.length, wasted: wasted, rate: rate, cooked: cooked.length, topCooked: top(cooked), topEaten: top(eatenRows), spent: buys.reduce(function (a, p) { return a + p.price; }, 0), best: best, months: Object.keys(months).length, title: title };
+  }
+
+  /** 버린 비율에 넣을 몫: 통째로 버리면 1, 계란 8개 중 2개면 0.25. 몫을 적지 않던 예전 기록은 1. */
+  function wasteWeight(h) {
+    return h.action !== 'wasted' ? 0 : h.part > 0 && h.part < 1 ? h.part : 1;
   }
 
   function monthlyStats(history, key) {
@@ -1234,13 +1239,13 @@
     var topWasted = Object.keys(counts).map(function (k) { return counts[k]; })
       .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'ko'); })
       .slice(0, 5);
-    var total = consumed + wasted;
+    var total = consumed + wasted, lost = rows.reduce(function (a, h) { return a + wasteWeight(h); }, 0);
     return {
       rows: rows.slice().sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : (b.ts || 0) - (a.ts || 0); }),
       consumed: consumed,
       wasted: wasted,
       total: total,
-      wasteRate: total ? wasted / total : 0,
+      wasteRate: total ? lost / (consumed + lost) : 0,
       topWasted: topWasted
     };
   }
@@ -7415,7 +7420,7 @@
       s.history = raw.history.filter(function (h) {
         return h && typeof h.name === 'string' && (h.action === 'consumed' || h.action === 'wasted') && isISODate(h.at);
       }).map(function (h) {
-        return { id: typeof h.id === 'string' && h.id ? h.id : uid(), name: h.name.slice(0, 40), emoji: str(h.emoji, 8), category: str(h.category, 20), action: h.action, amount: str(h.amount, 12) || undefined, at: h.at, ts: Number(h.ts) || 0, price: Number(h.price) > 0 ? Math.round(Number(h.price)) : null, rescued: h.rescued === true || undefined };
+        return { id: typeof h.id === 'string' && h.id ? h.id : uid(), name: h.name.slice(0, 40), emoji: str(h.emoji, 8), category: str(h.category, 20), action: h.action, amount: str(h.amount, 12) || undefined, part: h.action === 'wasted' && Number(h.part) > 0 && Number(h.part) < 1 ? Number(h.part) : undefined, at: h.at, ts: Number(h.ts) || 0, price: Number(h.price) > 0 ? Math.round(Number(h.price)) : null, rescued: h.rescued === true || undefined };
       });
     }
     if (Array.isArray(raw.purchases)) {

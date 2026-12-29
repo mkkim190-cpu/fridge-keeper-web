@@ -1081,6 +1081,8 @@
     if (action !== 'wasted' || !(use > 0)) return;
     var e = historyEntry(Object.assign({}, item, { qty: use }), 'wasted');
     e.amount = C.formatQty(use, item.unit);
+    var part = Math.round(use / Number(item.qty) * 100) / 100;
+    if (part > 0 && part < 1) e.part = part; // 버린 비율에는 버린 만큼만 넣어요
     state.history.push(e);
   }
 
@@ -1268,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⚖️', title: '일부만 버리면 그만큼만 세요', text: '계란 8개 중 2개를 버리면 버린 비율에 4분의 1만 들어가요', view: 'stats' },
     { emoji: '🍰', title: '남은 양을 읽기 쉽게 보여 줘요', text: '"0.25봉" 대신 "4분의 1봉", "133.33g" 대신 "133g"으로 보여요', view: 'fridge' },
     { emoji: '🍽️', title: '일부만 먹거나 버릴 수 있어요', text: '재료를 누르고 "일부만"을 고르면 양을 정해서 먹음·버림으로 적어요', view: 'fridge' },
     { emoji: '🗑️', title: '일부만 버린 것도 기록해요', text: '"계란 세 개 버렸어"라고 하면 기록 탭에 버린 양이 남고, 산 값을 적어 뒀으면 그만큼 버린 값도 세요', view: 'stats' },
@@ -3175,7 +3178,7 @@
     html += renderBadges();
 
     var pct = Math.round(st.wasteRate * 100);
-    html += '<h2 class="section-title">먹은 것·버린 것' + infoTip('다 먹은 재료는 끝까지 먹은 것만 세고, 버린 재료는 일부만 버린 것도 한 번으로 세요.', '세는 방법') + '</h2><div class="stats-tiles">' +
+    html += '<h2 class="section-title">먹은 것·버린 것' + infoTip('다 먹은 재료는 끝까지 먹은 것만 세고, 버린 재료는 일부만 버린 것도 한 번으로 세요. 버린 비율에는 버린 만큼만 넣어요. 계란 8개 중 2개를 버렸으면 4분의 1만 세요.', '세는 방법') + '</h2><div class="stats-tiles">' +
       '<div class="stat ok"><span class="num">' + st.consumed + '</span><span class="lbl">다 먹은 재료</span></div>' +
       '<div class="stat bad"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
       '<div class="stat"><span class="num">' + (st.total ? pct + '%' : '–') + '</span><span class="lbl">버린 비율</span></div>' +
