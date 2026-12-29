@@ -2078,3 +2078,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 #sheet-body .unused-pill { background: var(--surface-2); }
 @media (min-width: 360px) and (max-width: 380px) { html:not(.big-text) .away-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } html:not(.big-text) .away-dates .input { padding-inline: 8px; } }
 @media (max-width: 420px) { html.big-text .away-dates { grid-template-columns: 1fr; } }
+.check-qty { justify-content: center; margin-top: 12px; }
+.check-qty output { min-width: 5em; font-size: 20px; }
+.check-qty output.is-new { color: var(--accent-text); }
+/* 어두운 화면에서는 고른 칸이 바탕보다 밝아야 눌린 것으로 보여요 */
+:root[data-theme="dark"] .seg button[aria-pressed="true"] { background: #4A4A57; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg button[aria-pressed="true"] { background: #4A4A57; } }
+.check-card.is-still .check-big { animation: none; }

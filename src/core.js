@@ -554,6 +554,19 @@
     return { step: step, start: Math.min(round2(start), max), max: max };
   }
 
+  /** 점검하며 개수를 맞출 때의 다음 값: 낱개는 1씩(1 아래는 반), 무게·부피는 알맞은 눈금으로. 더 줄일 수 없으면 null */
+  function checkStep(qty, unit, dir) {
+    var q = round2(Number(qty) || 0), to;
+    if (/^(g|ml|그램|cc)$/.test(unit)) {
+      var st = q > 500 || (q === 500 && dir > 0) ? 100 : q > 100 || (q === 100 && dir > 0) ? 50 : 10;
+      to = dir > 0 ? Math.floor(q / st + 1e-9) * st + st : Math.ceil(q / st - 1e-9) * st - st;
+    } else if (/^(kg|l|L)$/.test(unit)) to = q + dir * 0.1;
+    else if (dir > 0) to = q < 1 ? 1 : Math.floor(q) + 1;
+    else to = q > 1 ? Math.ceil(q) - 1 : q > 0.5 ? 0.5 : 0;
+    to = round2(to);
+    return to > 0 ? to : null;
+  }
+
   function formatQty(qty, unit) {
     var n = round2(Number(qty) || 0);
     // '0.5봉'보다 '반 봉'이 읽기 쉬워요. g·ml 같은 무게·부피는 숫자 그대로.
@@ -9292,6 +9305,7 @@
     monthGrid: monthGrid,
     expiredFor: expiredFor,
     partSteps: partSteps,
+    checkStep: checkStep,
     missingSay: missingSay,
     prepDone: function (made) { return { '삶은': '삶았어', '찐': '쪘어', '데친': '데쳤어', '구운': '구웠어', '볶은': '볶았어' }[String(made).split(' ')[0]] || '했어'; },
     trimMonths: trimMonths,

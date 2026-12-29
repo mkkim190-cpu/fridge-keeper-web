@@ -1296,6 +1296,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔢', title: '점검하면서 남은 양도 맞춰요', text: '냉장고 점검에서 −, +로 남은 양을 바로 고칠 수 있어요', view: 'fridge' },
     { emoji: '🧳', title: '집을 비울 때 알려 주세요', text: '식단의 ‘집 비우기’를 누르거나 “내일부터 일요일까지 여행 가”라고 하면, 그사이 기한이 끝나는 재료를 알려 줘요', view: 'plan' },
     { emoji: '👀', title: '장 볼 때 고르는 법', text: '장보기에서 "고르는 법"을 누르면 살 것들의 고르는 요령만 모아 보여 줘요. "수박 고르는 법"이라고 말해도 돼요', view: 'shopping' },
     { emoji: '🏠', title: '장보기에서 집에 있는 양이 보여요', text: '적은 재료가 냉장고에 있으면 이름 아래에 남은 양이 나와요. 두 번 사지 않게요.', view: 'shopping' },
@@ -1557,7 +1558,7 @@
     while (s.i < s.ids.length && !findItem(s.ids[s.i])) s.i++;
     if (s.i >= s.ids.length) {
       var body = '<div class="check-done"><span class="check-big" aria-hidden="true">✨</span><h3>점검 끝!</h3>' +
-        '<p>있어요 <b>' + s.keep + '</b> · 다 먹었어요 <b>' + s.eat + '</b> · 버렸어요 <b>' + s.waste + '</b></p>' +
+        '<p>있어요 <b>' + s.keep + '</b> · 다 먹었어요 <b>' + s.eat + '</b> · 버렸어요 <b>' + s.waste + '</b>' + (s.fixed ? ' · 양 맞춤 <b>' + Object.keys(s.fixed).length + '</b>' : '') + '</p>' +
         '<p class="hint">이제 목록이 진짜 냉장고와 똑같아요. 일주일쯤 뒤에 다시 알려 드릴게요.</p></div>';
       return sheetFrame('냉장고 점검', body, '<span class="spacer"></span><button class="btn btn-primary" data-action="check-finish">닫기</button>');
     }
@@ -1565,14 +1566,18 @@
     var left = C.daysLeft(it, today);
     var loc = (D.LOCATIONS.filter(function (l) { return l.key === it.location; })[0] || {}).label || '';
     var pct = Math.round(s.i / s.ids.length * 100);
+    var nowQ = s.qty || Number(it.qty) || 1;
     var body2 = '<div class="check-progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + s.ids.length + '" aria-valuenow="' + s.i + '"><span style="width:' + pct + '%"></span></div>' +
-      '<p class="check-count">' + (s.i + 1) + ' / ' + s.ids.length + infoTip('목록에 있는데 실제로는 없는 재료를 정리해요. 기한 지난 것과 오래된 것부터 물어봐요.', '냉장고 점검') + '</p>' +
-      '<div class="check-card' + (left !== null && left < 0 ? ' is-bad' : '') + '"><span class="check-big" aria-hidden="true">' + itemPic(it) + '</span>' +
+      '<p class="check-count">' + (s.i + 1) + ' / ' + s.ids.length + infoTip('목록에 있는데 실제로는 없는 재료를 정리해요. 기한 지난 것과 오래된 것부터 물어봐요. 남은 양이 다르면 −, +로 맞춘 다음 눌러 주세요.', '냉장고 점검') + '</p>' +
+      '<div class="check-card' + (left !== null && left < 0 ? ' is-bad' : '') + (s.qty ? ' is-still' : '') + '"><span class="check-big" aria-hidden="true">' + itemPic(it) + '</span>' +
       '<h3>' + esc(it.name) + '</h3>' +
-      '<p class="hint">' + esc([loc, C.formatQty(it.qty, it.unit), left === null ? '기한 없음' : C.leftText(left)].filter(Boolean).join(' · ')) + '</p>' +
+      '<p class="hint">' + esc([loc, left === null ? '기한 없음' : C.leftText(left)].filter(Boolean).join(' · ')) + '</p>' +
+      '<div class="stepper check-qty" role="group" aria-label="' + esc(it.name) + ' 남은 양"><button class="step" data-action="check-qty" data-dir="-1" aria-label="줄이기"' + (C.checkStep(nowQ, it.unit, -1) === null ? ' disabled' : '') + '>−</button>' +
+      '<output aria-live="polite"' + (nowQ !== Number(it.qty) ? ' class="is-new"' : '') + '>' + esc(C.formatQty(nowQ, it.unit)) + '</output>' +
+      '<button class="step" data-action="check-qty" data-dir="1" aria-label="늘리기">+</button></div>' +
       '<p class="check-q">아직 냉장고에 있나요?</p></div>' +
       '<div class="check-btns">' +
-      '<button class="btn btn-primary" data-action="check-answer" data-value="keep">👍 있어요</button>' +
+      '<button class="btn btn-primary" data-action="check-answer" data-value="keep">👍 ' + (nowQ !== Number(it.qty) ? '이만큼 있어요' : '있어요') + '</button>' +
       '<button class="btn" data-action="check-answer" data-value="eat">😋 다 먹었어요</button>' +
       '<button class="btn btn-ghost btn-danger" data-action="check-answer" data-value="waste">🗑️ 버렸어요</button></div>';
     return sheetFrame('냉장고 점검', body2, '<button class="btn btn-ghost" data-action="check-finish">그만하기</button><span class="spacer"></span>' +
@@ -1584,8 +1589,18 @@
     var it = findItem(s.ids[s.i]);
     if (!it) { s.i++; renderSheet(); return; }
     (s.answers = s.answers || [])[s.i] = value;
-    if (value === 'keep') s.keep++;
-    else {
+    if (value === 'keep') {
+      s.keep++;
+      // 점검하며 맞춘 양을 적어요
+      if (s.qty && s.qty !== Number(it.qty)) {
+        var newQ = s.qty;
+        s.fixed = s.fixed || {};
+        s.fixed[it.id] = true;
+        state.items = state.items.map(function (x) { return x.id === it.id ? Object.assign({}, x, { qty: newQ }) : x; });
+        persist();
+        render();
+      }
+    } else {
       if (value === 'eat') s.eat++; else s.waste++;
       state.items = state.items.filter(function (x) { return x.id !== it.id; });
       state.history.push(historyEntry(it, value === 'eat' ? 'consumed' : 'wasted'));
@@ -1593,6 +1608,7 @@
       render();
     }
     s.i++;
+    s.qty = null;
     renderSheet();
   }
 
@@ -1605,8 +1621,8 @@
     state.settings.lastCheck = today;
     persist();
     render();
-    var gone = s.eat + s.waste;
-    showToast(gone ? '점검하면서 ' + gone + '개를 정리했어요.' : '모두 그대로 있어요. 점검 끝!', gone ? [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }] : []);
+    var gone = s.eat + s.waste, fixedN = Object.keys(s.fixed || {}).length;
+    showToast(gone || fixedN ? '점검하면서 ' + [gone ? gone + '개를 정리' : '', fixedN ? fixedN + '가지 양을 맞추기' : ''].filter(Boolean).join(', ').replace(/정리, /, '정리하고 ').replace(/맞추기$/, '맞췄어요.').replace(/정리$/, '정리했어요.') : '모두 그대로 있어요. 점검 끝!', gone || fixedN ? [{ label: '되돌리기', run: function () { var keepVoice = state.voice; state = JSON.parse(before); state.voice = keepVoice; persist(); render(); showToast('되돌렸어요.'); } }] : []);
   }
 
   function finishItem(id, action) {
@@ -8338,7 +8354,16 @@
       var s = ui.sheet;
       var prev = s.answers && s.answers[s.i - 1];
       if (prev !== 'keep') { showToast('먹었어요·버렸어요는 점검을 마친 뒤 되돌릴 수 있어요.'); return; }
-      s.keep--; s.i--; renderSheet();
+      s.keep--; s.i--; s.qty = null; renderSheet();
+    },
+    'check-qty': function (el) {
+      var s = ui.sheet, it = s && s.ids && findItem(s.ids[s.i]);
+      if (!it) return;
+      var to = C.checkStep(s.qty || Number(it.qty) || 1, it.unit, Number(el.dataset.dir));
+      if (to === null) return;
+      s.qty = to;
+      renderSheet();
+      refocus('[data-action="check-qty"][data-dir="' + el.dataset.dir + '"]:not(:disabled)', '[data-action="check-qty"]:not(:disabled)');
     },
     'my-recipe-new': function () { openRecipeEdit(''); },
     'my-recipe-edit': function (el) { openRecipeEdit(el.dataset.key); },
