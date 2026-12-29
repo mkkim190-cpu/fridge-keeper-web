@@ -980,6 +980,11 @@
     return meal === 'breakfast' || !/스무디|라떼|요거트|쉐이크/.test(n);
   }
 
+  /** 그 시각에 이미 지난 끼니: 아침은 11시, 점심은 15시부터. 저녁은 늦게도 먹으니 지나지 않아요. */
+  function passedMeals(hour) {
+    return hour >= 15 ? ['breakfast', 'lunch'] : hour >= 11 ? ['breakfast'] : [];
+  }
+
   function planMeals(opts) {
     var pool = clonePool(opts.items);
     var used = [];
@@ -997,6 +1002,8 @@
         var meal = meals[mi];
         var from = all.filter(function (r) { return fitsMeal(r, meal); });
         var key = slotKey(date, meal);
+        // 오늘 이미 지난 끼니는 칸을 만들지 않아요(먹었거나 고정한 끼니는 그대로).
+        if (d === 0 && (opts.passed || []).indexOf(meal) >= 0 && !Object.prototype.hasOwnProperty.call(fixed, key)) continue;
         var rid = null;
         var match = null;
         if (Object.prototype.hasOwnProperty.call(fixed, key)) {
@@ -7723,6 +7730,7 @@
     slotKey: slotKey, planPut: planPut, planExchange: planExchange, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
+    passedMeals: passedMeals,
     recipeFromForm: recipeFromForm,
     isRecipePhoto: isRecipePhoto,
     normalizeSets: normalizeSets,

@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍽️', title: '지난 끼니는 빼고 짜요', text: '오후에 식단을 짜면 오늘 아침은 건너뛰고 다음 끼니부터 채워요. 첫 화면도 다가오는 끼니를 보여 줘요', view: 'plan' },
     { emoji: '🫙', title: '안 뜯었다고 바로잡을 수 있어요', text: '"우유 뜯은 거 아니야"라고 하면 뜯은 표시를 지워요. "우유 누가 뜯었어?"는 묻는 말로 알아들어요', view: 'fridge' },
     { emoji: '🗣️', title: '이어 말해도 따로 알아들어요', text: '"우유 뜯고 계란은 버렸어", "계란 먹었는데 우유는 언제까지야"처럼 말해도 다른 재료를 건드리지 않아요', view: 'fridge' },
     { emoji: '🛒', title: '산 것과 버린 것을 따로 들어요', text: '"어제 우유 사고 계란은 버렸어"를 제대로 알아들어요. "지난주에 우유 3000원에 샀어"도 언제쯤인지 물어봐요', view: 'fridge' },
@@ -1746,7 +1747,10 @@
   /** 기한이 가까운 재료를 가장 많이 쓰는 요리 하나 */
   function todaysPick() {
     var plan = activePlan();
-    var todayPlan = plan ? plan.days.filter(function (d) { return d.date === today && (d.recipeId || d.label) && !d.done; })[0] : null;
+    var left = plan ? plan.days.filter(function (d) { return d.date === today && (d.recipeId || d.label) && !d.done; }) : [];
+    // 오후에는 지난 아침 대신 다가오는 끼니를 보여 줘요. 남은 끼니가 없으면 못 적은 끼니를 적을 수 있게 그대로 둬요.
+    var gone = C.passedMeals(new Date().getHours());
+    var todayPlan = left.filter(function (d) { return gone.indexOf(d.meal || 'dinner') < 0; })[0] || left[0] || null;
     var planned = dayRecipe(todayPlan), pName = planned ? todayPlan.label || planned.name : '';
     if (todayPlan && !planned && todayPlan.label) {
       return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + (C.dishEmoji(todayPlan.label) || '🍽️') + '</span><div class="pick-txt"><span class="pick-label">오늘 ' + (mealLabel(todayPlan) || '식단') + '</span>' +
@@ -2067,7 +2071,7 @@
     for (var i = 0; i < n; i++) meals.forEach(function (m) { skip[C.slotKey(C.addDays(today, i), m)] = done; });
     // '매운 거 위주로 식단 짜줘': 그 맛 요리가 넉넉하면(4개 이상) 그 안에서 골라요.
     var pool = planRecipes();
-    var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf() }; };
+    var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, passed: C.passedMeals(new Date().getHours()), soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf() }; };
     var tp = taste ? pool.filter(function (r) { return C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
     var res = C.planMeals(planOpts(tp.length >= 4 ? tp : pool, fixed));
     // 그 맛 요리만으로 다 못 채운 끼니는 다른 요리로 채워요(맛 요리는 그대로 둬요).
@@ -2101,8 +2105,10 @@
     skip[key] = (day.skip || []).concat(avoid || []).concat(doneRecipeIds());
     // 지금 식단에 있는 끼니 칸을 그대로 따라 계산합니다(설정을 바꿨어도).
     var meals = C.normalizeMeals(p.days.map(function (d) { return d.meal || 'dinner'; }));
+    // 오늘 칸이 없는 끼니(짤 때 이미 지난 끼니)는 재료를 차지하지 않게 빼요.
+    var gone = meals.filter(function (m) { return planDayIndex(C.slotKey(today, m)) < 0; });
     var res = C.planMeals({
-      recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, start: today,
+      recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, start: today, passed: gone,
       days: C.daysBetween(today, p.days[p.days.length - 1].date) + 1, meals: meals,
       soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: planFixedFor(index), skip: skip, costOf: planCostOf()
     });
@@ -2165,7 +2171,7 @@
       }).join('') + '</div>' +
       '<div class="seg meals" role="group" aria-label="식단에 넣을 끼니">' + ['breakfast', 'lunch', 'dinner'].map(function (m) {
         return '<button data-action="plan-meal" data-value="' + m + '" aria-pressed="' + (planMealsSetting().indexOf(m) >= 0) + '">' + C.MEAL_LABEL[m] + '</button>';
-      }).join('') + '</div>' + infoTip('식단에 넣을 끼니를 골라요. 아침은 15분, 점심은 25분 안에 되는 요리를 먼저 골라요.', '끼니 고르기') +
+      }).join('') + '</div>' + infoTip('식단에 넣을 끼니를 골라요. 아침은 15분, 점심은 25분 안에 되는 요리를 먼저 골라요. 오늘 이미 지난 끼니(아침은 오전 11시, 점심은 오후 3시부터)는 빼고 짜요.', '끼니 고르기') +
       (plan || !state.items.length ? '' : '<button class="btn btn-primary" data-action="plan-make">식단 짜기</button>') + '</div>';
 
     if (!plan) {
