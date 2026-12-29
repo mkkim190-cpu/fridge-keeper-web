@@ -6808,6 +6808,41 @@
     var drinkish = function (w) { var p = findPreset(w, ctx.presets) || (ctx.more && moreFood(w, ctx.more, true)); return !!p && /음료|유제품|과일/.test(p.category || ''); };
     if ((m = /^(?:(오늘|내일|모레|글피|(?:(?:이번|다음) 주 )?[월화수목금토일]요일)(?:은|는|에)? ?)?(?:(아침|점심|저녁)(?:은|는|에|엔)? ?)?외식(?:이야|이에요|이다|할 거야|할 거예요|할게|할래|하자|하기로 했어|하기로 했어요|(?:으로) (?:바꿔|변경해|해)(?: ?(?:줘|주세요))?)$/.exec(t)) && (m[1] || m[2]))
       return [[m[1], m[2]].filter(Boolean).join(' ') + '은 밖에서 먹을 거야'];
+    var isDish = function (w) { return (ctx.recipes || []).some(function (q) { return normalize(q.name) === normalize(w); }); };
+    var DISH_END = /(?:찌개|전골|국|탕|찜|볶음|볶이|밥|죽|면|국수|전|말이|조림|무침|구이|샐러드|샌드위치|토스트|수프|스프|카레|파스타|김밥|오믈렛)$/;
+    // '김치찌개 남은 거 다 먹었어'·'어제 끓인 김치찌개 먹었어'는 새로 요리한 게 아니라 남은 음식을 먹은 것
+    var PAST = '(?:(?:어제|그제|그저께|아까|아침에|점심에|저녁에|어제저녁에|지난번에) )?(?:남은|남긴|먹던|먹다 남은|만든|끓인|한|해 ?둔|해 ?놓은|만들어 ?둔|만들어 ?놓은|끓여 ?둔|끓여 ?놓은)',
+      ENDS = ' (?:(다|전부|싹|반|절반) )?(?:데워(?:서)? ?)?(?:(먹|비웠|해치웠)|버렸)(?:었)?(?:어|어요|다|지)$';
+    if ((m = new RegExp('^' + PAST + ' (\\S+?)(?:을|를|은|는)?' + ENDS).exec(t)) || (m = new RegExp('^(\\S+?) (?:남은|남긴|먹던) (?:거|것|걸)(?:를|을|은|는)?' + ENDS).exec(t))) {
+      if (isDish(m[1])) {
+        var kept = (ctx.items || []).filter(function (it) { return normalize(it.name).indexOf(normalize(m[1])) >= 0; }).sort(function (x, y) { return /^남은/.test(y.name) - /^남은/.test(x.name); })[0];
+        var left = { intent: m[3] ? 'eat' : 'waste', names: [kept ? kept.name : '남은 ' + m[1]], text: text };
+        if (/반/.test(m[2] || '')) left.half = true;
+        return [left];
+      }
+    }
+    // '볶음밥에 계란 넣었어': 얼마나인지 말하지 않았으니 한 번 요리할 만큼만 줄여요
+    if ((m = /^(\S+)에 (\S+(?:(?:이?랑|하고|과|와) \S+)*?)(?:을|를|도)? 넣었(?:어|어요|다|지)$/.exec(t)) && !/(?:냉장고|냉동실|냉장실|칸|통|봉지|상자|박스)$/.test(m[1]) && (DISH_END.test(m[1]) || isDish(m[1]))) {
+      var put = m[2].split(/(?:이?랑|하고|과|와) /);
+      if (put.every(known)) {
+        if (put.length === 1) return [{ intent: 'eat', names: put, amount: 1, cooked: true, small: true, text: text }];
+        var each = {};
+        put.forEach(function (w) { each[w] = { cooked: true, small: true }; });
+        return [{ intent: 'eat', names: put, each: each, cooked: true, text: text }];
+      }
+    }
+    // '우유로 치즈 만들었어'의 치즈는 만든 것이지 쓴 것이 아니에요
+    if ((m = /^(\S.*?)(으로|로) (\S+?)(?:을|를)? (만들었(?:어|어요|다|지))$/.exec(t)) && known(m[3]) && !isDish(m[3]) && m[1].split(/(?:이?랑|하고|과|와) /).every(known))
+      return splitVoice(m[1] + m[2] + ' 가나다 ' + m[4], ctx);
+    // 앱에 없는 요리의 재료를 물으면 레시피를 물은 것과 같아요
+    if ((m = /^(\S+?)(?:을|를)? (?:만들려면|하려면|끓이려면) (?:뭐|뭘|무엇을) (?:사야|사야지|사면) ?(?:해|돼|하지|되지|하나|되나)?(?:요)?$/.exec(t) || /^(\S+?)에(?:는)? (?:뭐|뭘|뭐가) (?:들어가|넣어|들어가지|넣지)(?:요)?$/.exec(t) || /^(\S+) 재료(?:는|가)?(?: 뭐야| 뭐지| 뭐 필요해| 알려 ?줘)?$/.exec(t)) && m[1].length > 2 && DISH_END.test(m[1]) && !isDish(m[1]) && !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(m[1]); }))
+      return splitVoice(m[1] + ' 레시피', ctx) || [m[1] + ' 레시피'];
+    // 장바구니에 담은 건 아직 냉장고에 없어요
+    if ((m = /^(?:장바구니|장보기 ?목록|장보기|카트)에(?:다가?)? ((?:\S+ )+)(?:넣었|담았|적었)(?:어|어요|다|지)$/.exec(t)) && known(m[1].trim().split(' ')[0].replace(/(?:을|를|이?랑)$/, ''))) return splitVoice(m[1] + '장보기에 담아 줘', ctx) || [m[1] + '장보기에 담아 줘'];
+    // '김치통에 두부 넣었어'의 그릇은 재료가 아니에요
+    if ((m = /^(?:\S*통|봉지|지퍼백|상자|바구니|그릇|접시)에 ((?:\S+ )+)(?:넣었|담았)(어|어요|다|지)$/.exec(t)) && known(m[1].trim().split(' ')[0].replace(/(?:을|를)$/, '')) && t !== '통에 ' + m[1] + '넣었' + m[2])
+      return splitVoice('통에 ' + m[1] + '넣었' + m[2], ctx) || ['통에 ' + m[1] + '넣었' + m[2]];
+    if ((m = /^(\S+?)(?:을|를|은|는)? (?:녹이는|해동하는) ?중(?:이야|이에요)?$/.exec(t)) && known(m[1])) return [m[1] + ' 해동 중'];
     if ((m = /^냉장고에 (\S+) 넣고 (\S+ .+)$/.exec(t)) && known(m[1])) return splitVoice('냉장고에 ' + m[1] + ' 넣었어', ctx).concat(splitVoice(m[2], ctx));
     var AMT = '(?: (?:\\d+|한|두|세|네|반) ?(?:개|모|장|팩|봉|봉지|컵|줌|큰술|숟가락|쪽|알|g|그램))?';
     if ((m = new RegExp('^(\\S+?)(?:을|를|도)?(' + AMT + ') 넣고 (?:비벼|볶아|말아|끓여|구워|부쳐|지져|섞어)(?:서)? ?(먹었|마셨)(어|어요|다|지)$').exec(t)) && known(m[1]))
