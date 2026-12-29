@@ -5891,6 +5891,38 @@
     return { intent: 'qty-set', names: [it.name], qty: part.amount, unit: part.unit || null, wasted: /^버렸/.test(m[3]) || undefined, text: t };
   }
 
+  /**
+   * '나머지'·'남은 거'가 가리키는 재료를 붙여요: '두부 반 모 쓰고 남은 거 얼렸어' → ['두부 반 모 썼어', '두부 다 얼렸어'].
+   * '나머지는 다 버렸어'처럼 앞말이 없으면 방금 말한 재료 하나로 알아들어요. 모르면 어느 재료인지 물어봐요.
+   */
+  function restOf(text, ctx) {
+    if (!ctx || !ctx.items) return null;
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[.!~]+$/, '').trim(), m;
+    var REST = '(?:나머지|남은 ?거|남은 ?것|남은 ?건|남은 ?걸)(?:은|는|을|를)? (?:(?:그냥|다|전부|모두|싹|몽땅) )*';
+    var ACT = '((?:먹었|마셨|썼|버렸|얼렸|냉동했|냉동실(?:에|로|으로)? ?(?:넣었|옮겼|보냈)|얼려 ?(?:놨|뒀|놓았|두었|줘)|냉동실(?:에|로|으로)? ?(?:넣어|옮겨|보내) ?줘?)(?:어|어요|다|음|지|습니다)?(?:요)?)';
+    var act = function (a) { return /^(?:얼|냉동)/.test(a) ? (/(줘|넣어|옮겨|보내)요?$/.test(a) ? '얼려 줘' : '얼렸어') : /^버/.test(a) ? '버렸어' : /^마/.test(a) ? '마셨어' : /^썼/.test(a) ? '썼어' : '먹었어'; };
+    var name = function (n) {
+      n = [n, n.replace(/(은|는|이|가|을|를)$/, '')];
+      for (var i = 0; i < 2; i++) if (ctx.items.some(function (x) { return x.name === n[i]; })) return n[i];
+      return null;
+    };
+    if ((m = new RegExp('^' + REST + ACT + '$').exec(t))) {
+      var last = (ctx.lastNames || []).map(name).filter(Boolean);
+      if (last.length === 1) return [last[0] + ' 다 ' + act(m[1])];
+      return [{ intent: 'chat', kind: 'which', example: (last[0] || (ctx.items[0] || {}).name || '두부') + ' ' + act(m[1]), text: t }];
+    }
+    m = new RegExp('^(\\S+(?: \\S+)??) (?:(반|절반|조금|[0-9]+(?:\\.[0-9]+)? ?[a-zA-Z가-힣]{1,3}|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|반) ?[가-힣]{1,2}|하나|둘|셋|넷)(?:만|은|는|을|를)? )?' +
+      '(?:(?:상해서|썩어서|구워|볶아|삶아|쪄|데쳐|부쳐|끓여|요리에|찌개에|국에|반찬에) ?)?(먹|마시|쓰|버리|얼리)고(?:는|서)? ' + REST + ACT + '$').exec(t);
+    var it = m && name(m[1]);
+    if (!it) {
+      // 냉장고에 없던 재료면 남아서 얼린 것만 넣어요('식빵 두 쪽 먹고 나머지는 얼렸어' → 식빵을 냉동실에)
+      var nm = m && /^얼/.test(act(m[4])) ? m[1].replace(/(은|는|을|를)$/, '') : '';
+      return nm && (ctx.presets || []).some(function (p) { return p.name === nm; }) ? [nm + ' ' + act(m[4])] : null;
+    }
+    var first = { '먹': '먹었어', '마시': '마셨어', '쓰': '썼어', '버리': '버렸어', '얼리': '얼렸어' }[m[3]];
+    return (m[2] ? [it + ' ' + m[2] + ' ' + first] : []).concat(it + ' 다 ' + act(m[4]));
+  }
+
   /** 남은 양을 세는 말로: '식빵 네 쪽 남았어'·'네 쪽 남았어'(방금 말한 재료) → { intent: 'qty-set', names: ['식빵'], qty: 4, unit: '쪽' } */
   function leftQty(text, ctx) {
     if (!ctx || !ctx.items || !ctx.items.length) return null;
@@ -6032,6 +6064,8 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
+    var ro = restOf(text, ctx);
+    if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];
     var lq = leftQty(text, ctx);
