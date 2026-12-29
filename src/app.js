@@ -826,7 +826,8 @@
       pop.id = 'tip-pop';
       pop.className = 'tip-pop';
       pop.setAttribute('role', 'tooltip');
-      document.body.appendChild(pop);
+      // '글씨 크게'는 body를 확대해요. 그 안에 두면 위치도 함께 밀려 화면 밖으로 나가서 바깥에 붙여요.
+      document.documentElement.appendChild(pop);
     }
     pop.textContent = btn.getAttribute('data-tip');
     pop.hidden = false;
@@ -842,7 +843,10 @@
     var h = pop.offsetHeight;
     var up = below + h > vh - 8 && r.top - h - 8 > 8;
     pop.classList.toggle('up', up);
-    pop.style.top = (up ? r.top - h - 8 : below) + 'px';
+    // 위아래 어디에도 다 들어가지 않으면 화면 안으로 밀어 넣어요(화살표는 가리킬 곳이 없어 숨겨요)
+    var fits = up || below + h <= vh - 8;
+    pop.classList.toggle('no-arrow', !fits);
+    pop.style.top = (up ? r.top - h - 8 : fits ? below : Math.max(8, vh - h - 8)) + 'px';
     btn.setAttribute('aria-expanded', 'true');
     tipOpen = btn;
   }
@@ -1420,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '💬', title: '큰 글씨에서도 설명이 잘 보여요', text: '글씨 크게를 켰을 때 ⓘ 설명이 화면 밖으로 나가던 것을 고쳤어요', view: 'fridge' },
     { emoji: '🍙', title: '집밥 요리 20가지가 늘었어요', text: '김밥, 김치전, 찜닭, 계란장, 감바스 만드는 법을 볼 수 있어요', view: 'recipes' },
     { emoji: '🔧', title: '틀린 건 말로 고쳐요', text: '"우유 날짜 틀렸어", "우유 실제로는 하나야"라고 말하면 바로 고칠 수 있어요', action: 'voice-open' },
     { emoji: '🧾', title: '취소한 상품은 냉장고에 안 넣어요', text: '주문내역을 붙여 넣으면 취소·반품한 상품은 빼고, 산 날짜와 값을 더 정확히 읽어요.', view: 'fridge' },

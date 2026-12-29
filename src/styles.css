@@ -1242,7 +1242,8 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 }
 .tip-pop.up::before { top: auto; bottom: -5px; }
 .tip-pop[hidden] { display: none; }
-@keyframes tip-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+/* 투명한 데서 시작하지 않아요: 움직임이 멈춰도 글이 뒤와 겹쳐 보이지 않게 */
+@keyframes tip-in { from { transform: translateY(-3px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tip-pop { animation: none; } }
 .row-tip { display: flex; align-items: center; }
 h3 .info, h2 + .info { vertical-align: 3px; }
@@ -2182,3 +2183,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .shop-name > .shop-emoji { flex: none; }
 .shop-text { min-width: 0; overflow-wrap: anywhere; }
 .shop-item > .icon-btn { margin-left: auto; }
+
+/* body 밖에 붙어서 글꼴과 큰 글씨를 따로 맞춰요 */
+.tip-pop { box-sizing: border-box; font-family: var(--font-body); letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
+.tip-pop.no-arrow::before { display: none; }
