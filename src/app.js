@@ -1421,6 +1421,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🗣️', title: '둘러말해도 알아들어요', text: '"내일 손님 와서 갈비찜 할 거야", "계란이 너무 많아", "뭐 사지"라고 편하게 말해 보세요', action: 'voice-open' },
     { emoji: '✏️', title: '잘못 적은 기록 고치기', text: '기록 탭에서 먹은·버린 재료나 해 먹은 요리를 누르세요', view: 'stats' },
     { emoji: '🔌', title: '정전·반려동물도 물어보세요', text: '“정전됐어”, “강아지한테 포도 줘도 돼?”라고 말하면 조심할 점을 알려 줘요.', view: 'fridge' },
     { emoji: '📦', title: '묶음으로 산 개수도 그대로', text: '햇반 12개 묶음을 가져오면 12개로 들어가요. 밀키트는 요리 이름까지 남아요.', view: 'fridge' },

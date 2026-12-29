@@ -7540,6 +7540,40 @@
    * 깜빡했거나 그만둔 이야기: '우유 넣는 거 깜빡했어' → 넣을지 묻기(이미 있으면 확인), '우유 살 뻔했어' → 안 샀어요,
    * '우유 주문 취소했어'·'마지막으로 언제 장 봤지'는 바로 답해요. 바꿀 말이 없으면 그대로 돌려줘요.
    */
+  /**
+   * 둘러말한 평소 말을 이미 아는 말로 바꿔요. 바꿀 것이 없으면 그대로예요.
+   * '내일 손님 와서 갈비찜 할 거야' → 내일 저녁 갈비찜, '마늘 다져서 냉동실에 넣어 놨어' → 마늘, '계란이 너무 많아' → 계란으로 뭐 해 먹지
+   */
+  function roundSay(text, ctx) {
+    var t = String(text || '').trim().replace(/[.!?~\s]+$/, ''), m;
+    if (!t || t.length > 50 || !ctx || !ctx.presets) return text;
+    var dish = function (n) {
+      return (ctx.allRecipes || ctx.recipes || []).some(function (r) { return normalize(r.name) === normalize(n); }) || (ctx.dishes || []).some(function (d) { var c = String(d).split('|'); return c[0] === n || (c[2] || '').split(',').indexOf(n) >= 0; });
+    };
+    var nameOf = function (w) { var x = w.replace(/(?:은|는|을|를|이|가)$/, ''); return knownFood(w, ctx) ? w : knownFood(x, ctx) ? x : null; };
+    var set = function (day, meal, n) { return day + ' ' + (meal || '저녁') + ' ' + n + josa(n, '으로', '로') + ' 해 줘'; };
+    var DAY = '(내일|모레|글피|(?:이번 ?주 |다음 ?주 )?[월화수목금토일]요일)', MEAL = '(?:(아침|점심|저녁)(?:에는|에|은|으로)? )?', GUEST = '(?:\\S+ (?:와서|오셔서|오니까|온다고 해서|오는데) )?';
+    if ((m = new RegExp('^' + GUEST + DAY + '(?:에는|에|은)? ' + GUEST + MEAL + '(\\S+(?: \\S+)?) (?:할|해 ?먹을|끓일|끓여 ?먹을|만들|만들어 ?먹을|구울|볶을) ?(?:거야|거예요|거다|건데|예정이야|생각이야|계획이야)$').exec(t)) && dish(m[3])) return set(m[1], m[2], m[3]);
+    if ((m = /^(오늘|내일|모레|글피) (아침|점심|저녁)(?:은|는)? (\S+?)(?:이야|야|이에요|예요|입니다|이다)$/.exec(t)) && (dish(m[3]) || nameOf(m[3]) || /(?:카레|면|국|밥|탕|찌개|전골|볶음|구이|찜)$/.test(m[3]))) return set(m[1], m[2], m[3]);
+    if (!ctx.dish && (/^(?:.*(?:마트|시장|장(?:을)? ?보러)\S* (?:.* )?)?(?:뭐|뭘|무엇을) ?(?:사지|살까|사면 ?(?:되지|돼|되나)|사야 ?(?:하지|되지|돼|되나))$/.test(t) || /^(?:지금 )?(?:마트|시장)(?:에)? ?(?:가는 ?(?:중|길)|가고 ?있)(?:이야|이에요|어|어요)$/.test(t))) return '장볼 거 알려 줘';
+    if ((m = /^(?:저번에|지난번에|전에|요전에) 산 (\S+(?: \S+)?) 언제 ?(?:샀지|샀어|샀더라|산 거지|산 거야)$/.exec(t))) return m[1] + ' 언제 샀지';
+    if ((m = /^(\S+(?: \S+)??) ?(?:해동해야|녹여야) ?(?:겠다|겠어|겠네|지|하는데|돼)$/.exec(t)) && (m = nameOf(m[1]))) return m + ' 해동하는 법';
+    if ((m = /^(\S+(?: \S+)??) (?:너무 ?많(?:아|네|다|은데)|(?:너무 )?많이 ?남(?:았어|았네|았다|았는데))(?: (?:어떡하지|어쩌지|어떻게 하지|어떡해|뭐 하지))?$/.exec(t)) && (m = nameOf(m[1]))) return m + josa(m, '으로', '로') + ' 뭐 해 먹지';
+    if (/(?:먹을|해 ?먹을|할) ?(?:건데|거라|거니까) (?:간단한|간단하게 먹을|쉬운) ?(?:거|것|걸로)$/.test(t)) return '간단한 거 뭐 있어';
+    if (/^(?:이거|이 ?앱|앱) (?:어떻게|어떡해) ?(?:쓰는|사용하는|하는) ?(?:거야|건가요|거예요|거지|거더라|건데)$/.test(t)) return '뭐라고 말하면 돼';
+    // 손질한 말은 이름이 아니에요: '양배추 채 썰어서 넣어 놨어' → 양배추
+    var PREP = '(?:(?:채|잘게|깨끗이|깨끗하게|송송|얇게) )?(?:썰어서|다져서|씻어서|다듬어서|손질해서|잘라서|깎아서|까서|소분해서|데쳐서|갈아서)', BOX = '(?: (?:통|밀폐 ?용기|용기|그릇|지퍼백|봉지|락앤락)에(?: 담아(?:서)?)?)?';
+    if ((m = new RegExp('^(\\S+(?: \\S+)??) ' + PREP + BOX + '( (?:냉장고|냉장실|냉동실|김치냉장고)에)? ?((?:다 )?(?:넣었|넣어 ?(?:놨|뒀|놓았|두었))(?:어|어요|다|지|음))$').exec(t)) && nameOf(m[1])) {
+      var got = nameOf(m[1]), owned = (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(got); });
+      // 이미 냉장고에 있는 재료를 손질한 것이면 하나 더 넣지 않아요
+      if (owned && /냉장|김치/.test(m[2] || '')) return text; // 자리를 말했으면 옮긴 것으로 봐요
+      if (owned) return got + (/냉동실/.test(m[2] || '') ? ' 얼렸어' : ' 손질했어');
+      return got + (m[2] || ' 냉장고에') + ' ' + m[3];
+    }
+    if ((m = /^(\S+) (?:소분|손질)해서 (냉동했(?:어|어요|다|지))$/.exec(t)) && nameOf(m[1])) return nameOf(m[1]) + ' ' + m[2];
+    return text;
+  }
+
   function lapseSay(text, ctx) {
     var t = String(text || '').trim().replace(/[.!~\s]+$/, ''), m;
     if (!t || t.length > 40 || !ctx || !ctx.presets) return text;
@@ -7590,7 +7624,7 @@
       if (fixing) return [fixing];
       var care = careSay(text, ctx);
       if (care) return [care];
-      var lapse = lapseSay(text, ctx);
+      var lapse = lapseSay(roundSay(text, ctx), ctx);
       if (lapse && lapse.intent) return [lapse];
       text = buyTalk(endedUp(eachPaid(lapse)));
     }
@@ -8187,7 +8221,7 @@
     return allNames ? words : [line];
   }
 
-  var BIG_NUM_UNIT = /(^|\s)((?:[이삼사오육칠팔구])?십(?:[일이삼사오육칠팔구])?|열\s*(?:한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)?|스무|스물\s*(?:한|두|세|네|다섯)?|서른|마흔|쉰)\s*(?=(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|구(?!\s*[분초])|알|덩이|판|줄|장|조각))/g;
+  var BIG_NUM_UNIT = /(^|\s)((?:[이삼사오육칠팔구])?십(?:[일이삼사오육칠팔구])?|열\s*(?:한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉)?|스무|스물\s*(?:한|두|세|네|다섯)?|서른|마흔|쉰)\s*(?=(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|포(?![가-힣])|구(?!\s*[분초])|알|덩이|판|줄|장|조각))/g;
 
   /** '삼십'·'열두'·'스무' 같은 큰 수 말 → 숫자(없으면 0) */
   function bigKoNum(w) {
