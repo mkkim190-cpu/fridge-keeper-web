@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛍️', title: '사 온 말을 편하게 해도 돼요', text: '“싸길래 딸기 두 팩 샀어”, “퇴근길에 마트 들러서 두부 사 왔어”라고 해도 딸기와 두부만 넣어요', action: 'voice-open' },
     { emoji: '📦', title: '자리를 옮긴 말을 알아들어요', text: '이미 있는 사과를 “냉장고에 넣어 뒀어”라고 하면 하나 더 넣지 않고 자리만 옮겨요', action: 'voice-open' },
     { emoji: '🥘', title: '요리에 넣은 재료를 말해 보세요', text: '“카레에 감자 두 개 넣었어”라고 하면 감자만 두 개 줄여요. “반 컵 마셨어”에 한 통의 반이 줄던 것도 고쳤어요', action: 'voice-open' },
     { emoji: '🍳', title: '요리 고르는 말을 더 잘 알아들어요', text: '“장 안 보고 해 먹을 거”, “계란 빼고 두부로 뭐 해 먹지”, “애들이 좋아하는 거 뭐 있어”처럼 말해 보세요', action: 'voice-open' },
