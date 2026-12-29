@@ -1936,3 +1936,6 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .sheet .hint a { color: var(--accent-text); text-underline-offset: 3px; }
 /* 기록: 배지 제목이 윗카드에 붙지 않게 */
 .medals { margin-top: 20px; }
+
+/* 입력칸 안내 글씨: 브라우저 기본 회색은 어두운 화면에서 흐려서 앱의 보조 글씨색을 써요 */
+::placeholder { color: var(--muted); opacity: 1; }
