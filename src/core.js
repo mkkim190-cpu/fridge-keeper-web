@@ -1383,6 +1383,18 @@
     return h.action !== 'wasted' ? 0 : h.part > 0 && h.part < 1 ? h.part : 1;
   }
 
+  /** 요즘(60일) 자주 버린 재료면 버린 번수, 아니면 0. 두 번 넘게 버렸고 다 먹은 적이 더 많지 않을 때만 */
+  function oftenWasted(name, history, today, synonyms) {
+    var key = canonical(name, synonyms), from = addDays(today, -60), bad = 0, ok = 0;
+    if (!key) return 0;
+    (history || []).forEach(function (h) {
+      if (!h || typeof h.at !== 'string' || h.at.slice(0, 10) < from || h.at.slice(0, 10) > today || canonical(h.name || '', synonyms) !== key) return;
+      if (h.action === 'wasted') bad++;
+      else if (h.action === 'consumed') ok++;
+    });
+    return bad >= 2 && bad >= ok ? bad : 0;
+  }
+
   function monthlyStats(history, key) {
     var rows = history.filter(function (h) { return typeof h.at === 'string' && h.at.slice(0, 7) === key; });
     var consumed = rows.filter(function (h) { return h.action === 'consumed'; }).length;
@@ -8917,7 +8929,7 @@
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     findDishes: findDishes,
-    dishByName: dishByName, menuFood: menuFood,
+    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted,
     recipeNick: recipeNick,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
