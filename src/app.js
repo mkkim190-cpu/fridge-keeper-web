@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '💸', title: '지난번에 얼마였지?', text: '“당근 얼마였어”라고 물으면 언제 얼마에 샀는지 알려 줘요. 다 먹은 재료도 돼요.', action: 'voice-open' },
     { emoji: '🍽️', title: '"내일 저녁 외식이야"라고 말해 보세요', text: '식단에 외식으로 적고 그날 재료는 장보기에서 빼요', action: 'voice-open' },
     { emoji: '🫙', title: '하나만 뜯으면 하나만 줄어요', text: '우유 2팩 중 1팩을 뜯었다고 하면 뜯은 것만 기한을 당겨요', action: 'voice-open' },
     { emoji: '🥫', title: '스팸은 이제 실온에 넣어요', text: '스팸·훈제오리·다진마늘의 기한을 저마다 맞게 고쳤어요', view: 'fridge' },
@@ -1936,7 +1937,7 @@
     var b = budgetNow();
     var money = b ? Math.max(0, Math.min(b.left, b.perDay * 7)) : null;
     if (b && !money) return '';
-    var buys = C.bestBuys(recipeMatches(), state.purchases, money, 4, onShoppingAtAll);
+    var buys = C.bestBuys(recipeMatches(), state.purchases, money, 4, onShoppingAtAll, D.SYNONYMS);
     if (!buys.length) return '';
     var sum = buys.reduce(function (a, x) { return a + x.price; }, 0);
     return '<div class="best-buys"><p class="suggest-title row-tip"><span class="t-ic">🐷</span>이것만 사면 요리가 늘어요' +
@@ -1980,7 +1981,7 @@
     }
 
     if (todo.length) {
-      var est = todo.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases); return a + (g || 0); }, 0);
+      var est = todo.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases, D.SYNONYMS); return a + (g || 0); }, 0);
       var bs = budgetNow();
       if (est) {
         html += '<p class="shop-est"><span class="nowrap">예상 <strong>약 ' + won(est) + '</strong></span>' + (bs ? ' · <span class="nowrap">이번 달 남은 식비 ' + won(bs.left) + '</span>' + (bs.left < est ? ' <span class="bad-txt">모자라요</span>' : '') : '') +
@@ -2076,10 +2077,10 @@
   function renderBroadSheet() {
     var s = ui.sheet;
     var picks = C.broadPicks(s.key, D, {
-      month: Number(today.slice(5, 7)), purchases: state.purchases,
+      month: Number(today.slice(5, 7)), purchases: state.purchases, synonyms: D.SYNONYMS,
       has: function (n) { return inShoppingList(n) ? 'list' : itemsByName(n).length ? 'home' : ''; }
     });
-    var cost = s.picked.reduce(function (a, n) { return a + (C.priceGuess(n, state.purchases) || 0); }, 0);
+    var cost = s.picked.reduce(function (a, n) { return a + (C.priceGuess(n, state.purchases, D.SYNONYMS) || 0); }, 0);
     var body = '<p class="hint row-tip">살 것을 눌러 고르세요.' + infoTip('자주 산 것과 제철인 것을 앞에 보여 줘요. 이미 장보기에 있는 것은 빼고, 집에 있는 것은 뒤에 둬요.', '고르기 안내') + '</p>' +
       '<div class="chips wrap broad-chips">' + picks.map(function (p) {
         var pr = C.foodPreset(p.name, D.PRESETS, null, '샀어');
@@ -2199,7 +2200,7 @@
     });
     return C.fillByShopping({
       recipes: allRecipes(), pickFrom: planRecipes(), items: state.items, days: days, today: today, soonDays: soonDays(), synonyms: D.SYNONYMS,
-      priceOf: function (n) { var g = C.priceGuess(n, state.purchases); return g === null ? 3000 : g; },
+      priceOf: function (n) { var g = C.priceGuess(n, state.purchases, D.SYNONYMS); return g === null ? 3000 : g; },
       listed: inShoppingList, money: bn && !one ? Math.max(0, bn.left) : null, only: index
     });
   }
@@ -2277,7 +2278,7 @@
     var unused = C.unusedUrgentItems(state.items, sim.usedItems, today, remaining, soonDays());
 
     if (shop.length) {
-      var shopCost = shop.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases); return a + (g === null ? 3000 : g); }, 0);
+      var shopCost = shop.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases, D.SYNONYMS); return a + (g === null ? 3000 : g); }, 0);
       var bn = budgetNow();
       html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개 <span class="hint">· 약 ' + won(shopCost) + '</span>' +
         infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요. 냉장고에 있어도 앞 요리에서 다 쓰거나 그날 전에 기한이 끝나면 \'○○용\'으로 한 번 더 사도록 알려 줘요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
@@ -2482,7 +2483,7 @@
     if (key === 'ready') return !m.missing.length;
     if (key === 'quick') return m.recipe.minutes <= 15;
     // 알뜰: 있는 재료로 되거나, 더 살 재료가 3,000원 안팎인 요리
-    if (key === 'cheap') return m.have.length > 0 && C.missingCost(m, state.purchases) <= 3000;
+    if (key === 'cheap') return m.have.length > 0 && C.missingCost(m, state.purchases, D.SYNONYMS) <= 3000;
     if (key === 'mine') return !!m.recipe.custom;
     if (key === 'fav') return isFav(m.recipe.name);
     return true;
@@ -2607,7 +2608,7 @@
     }).join('');
     var missingToBuy = buyNames(m.missing).filter(function (x) { return !inShoppingList(x); });
     var key = esc(r.id);
-    var buyCost = missingToBuy.length ? '약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases)) + '원' : '';
+    var buyCost = missingToBuy.length ? '약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases, D.SYNONYMS)) + '원' : '';
     var actions = '';
     if (opts.ai) {
       actions += '<button class="btn btn-sm btn-primary" data-action="chef-save" data-key="' + key + '">내 레시피에 저장</button>';
@@ -3139,7 +3140,7 @@
     var period = ui.ledger || 'day';
     var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
     html += renderBudgetCard();
-    var sv = C.rescuedSavings(state.history, ui.month, state.purchases);
+    var sv = C.rescuedSavings(state.history, ui.month, state.purchases, D.SYNONYMS);
     if (sv.count) {
       // 글을 한 덩어리(span)로 묶어야 flex 줄에서 낱말마다 칸이 갈라지지 않아요.
       html += '<p class="saved-line row-tip"><span>🌱 기한 다 된 재료 <strong>' + sv.count + '개</strong>를 버리지 않고 먹었어요' +
@@ -3224,7 +3225,7 @@
   /** 알뜰 식단: 예산을 정했으면 더 살 재료 값이 적은 요리를 먼저 골라요. */
   function planCostOf() {
     if (!budget()) return null;
-    return function (m) { return C.missingCost(m, state.purchases); };
+    return function (m) { return C.missingCost(m, state.purchases, D.SYNONYMS); };
   }
 
   /* ---------- 한 해 돌아보기 ---------- */
@@ -5079,14 +5080,18 @@
         return true;
       }
       case 'price-ask': {
-        var priced = names.map(function (n) {
-          var mine = state.purchases.some(function (p) { return p && p.price > 0 && C.normalize(p.name || '') === C.normalize(n); });
-          return { name: n, price: C.priceGuess(n, state.purchases), mine: mine };
-        });
+        var priced = names.map(function (n) { return { name: n, price: C.priceGuess(n, state.purchases, D.SYNONYMS), paid: C.paidFor(n, state.purchases, D.SYNONYMS) }; });
         var known = priced.filter(function (x) { return x.price; });
-        if (!known.length) { voiceSay('answer', '💸 ' + esc(names.join(', ')) + ' 값은 아직 몰라요. 영수증을 찍거나 산 값을 적으면 기억해 둘게요.', { say: '아직 값을 몰라요.' }); return true; }
-        var ps = known.map(function (x) { return x.name + C.josa(x.name, '은', '는') + ' 약 ' + won(x.price) + (x.mine ? '(내가 산 값)' : '(흔한 값)'); }).join(', ');
-        voiceSay('answer', '💸 ' + esc(ps) + '이에요.', { say: ps.replace(/\([^)]*\)/g, '') + '이에요.', next: ['이번 달 얼마 썼어', '장보기 뭐 있어'] });
+        if (!known.length) { voiceSay('answer', '💸 ' + esc(names.join(', ')) + ' 값은 아직 몰라요.' + infoTip('영수증을 찍거나 “' + esc(names[0] || '두부') + ' 3천 원에 샀어”처럼 말하면 기억해 둘게요.'), { say: '아직 값을 몰라요.' }); return true; }
+        // 산 적이 있으면 언제 얼마에 샀는지, 없으면 흔한 값
+        var ps = known.map(function (x) {
+          var l = x.paid[0], is = x.name + C.josa(x.name, '은', '는') + ' ';
+          if (!l) return is + '보통 ' + won(x.price) + '쯤 해요.';
+          var kind = C.normalize(l.name) !== C.normalize(x.name);
+          return is + (kind ? '' : '마지막으로 ') + formatDate(l.at).replace(/\s*\(.\)$/, '') + '에 ' + (kind ? l.name + C.josa(l.name, '을', '를') + ' ' : '') + won(l.price) + '에 샀어요.' + (x.paid.length > 1 ? ' 평균은 ' + won(x.price) + '쯤이에요.' : '');
+        }).join(' ');
+        var pTip = known.every(function (x) { return x.paid.length; }) ? '' : infoTip('산 기록이 없는 재료는 흔한 값으로 어림했어요. 가게와 때에 따라 달라요.');
+        voiceSay('answer', '💸 ' + esc(ps) + pTip, { say: ps, next: ['이번 달 얼마 썼어', '장보기 뭐 있어'] });
         return true;
       }
       case 'search': {
@@ -5829,7 +5834,7 @@
         return true;
       }
       case 'saved-ask': {
-        var sv0 = C.rescuedSavings(state.history, today.slice(0, 7), state.purchases);
+        var sv0 = C.rescuedSavings(state.history, today.slice(0, 7), state.purchases, D.SYNONYMS);
         var svLine = sv0.count ? '이번 달 기한이 가까운 재료 ' + sv0.count + '개를 버리지 않고 먹었어요.' + (sv0.amount ? ' 약 ' + won(sv0.amount) + '을 아꼈어요!' : '') :
           '이번 달엔 아직 구한 재료가 없어요. 기한이 가까운 재료를 먼저 먹으면 아낀 돈으로 쌓여요.';
         voiceSay('answer', (sv0.count ? '💚 ' : '🌱 ') + esc(svLine), { buttons: [['voice-nav', '기록 보기', 'stats']], say: svLine, next: ['급한 거로 뭐 해먹지', '이번 달 얼마나 버렸어'] });
@@ -5859,7 +5864,8 @@
       case 'record-ask': {
         var rs = cmd.span, inR = function (d) { return typeof d === 'string' && (!rs || (d >= rs.from && d <= rs.to)); }, rl = rs ? rs.label + (rs.label === '올해' ? ' ' : '에 ') : '';
         var rKey = cmd.name && C.canonical(cmd.name, D.SYNONYMS);
-        var same = function (n) { return !rKey || C.canonical(n, D.SYNONYMS) === rKey || String(n).split(/\s+/).some(function (w) { return C.normalize(w) === C.normalize(cmd.name); }); };
+        var rAny = (cmd.name && D.BROAD && D.BROAD[cmd.name] || []).map(function (n) { return C.canonical(n, D.SYNONYMS); });  // '고기'는 돼지고기·소고기까지
+        var same = function (n) { var k = C.canonical(C.spendFood(n) || n, D.SYNONYMS); return !rKey || k === rKey || rAny.indexOf(k) >= 0 || String(n).split(/\s+/).some(function (w) { return C.normalize(w) === C.normalize(cmd.name); }); };
         var ledger = state.purchases.filter(function (p) { return p && inR(p.at) && same(p.name); }), recs;
         if (cmd.kind === 'buy') {
           // 가계부와 냉장고에 남은 것. 같은 날 같은 이름은 한 번만 세요.
@@ -6123,8 +6129,8 @@
       case 'shop-cost': {
         var scT = state.shopping.filter(function (x) { return !x.done; }), scD = state.shopping.filter(function (x) { return x.done; });
         if (!scT.length && !scD.length) { voiceSay('answer', '🛒 장보기 목록이 비어 있어요.'); return true; }
-        var scSum = function (l) { return l.reduce(function (a, x) { return a + (C.priceGuess(x.name, state.purchases) || 0); }, 0); };
-        var scNo = scT.concat(scD).filter(function (x) { return !C.priceGuess(x.name, state.purchases); }).length;
+        var scSum = function (l) { return l.reduce(function (a, x) { return a + (C.priceGuess(x.name, state.purchases, D.SYNONYMS) || 0); }, 0); };
+        var scNo = scT.concat(scD).filter(function (x) { return !C.priceGuess(x.name, state.purchases, D.SYNONYMS); }).length;
         var scB = budgetNow(), scAll = scSum(scT) + scSum(scD);
         var scSay = '목록을 다 사면 약 ' + won(scAll) + '이에요.' + (scD.length && scT.length ? ' 담은 것 ' + won(scSum(scD)) + ', 남은 것 ' + won(scSum(scT)) + '이에요.' : '') + (scNo ? ' 값을 모르는 ' + scNo + '개는 뺐어요.' : '') +
           (scB ? ' 이번 달 남은 식비는 ' + won(scB.left) + '이에요.' : '');

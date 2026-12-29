@@ -919,13 +919,34 @@
   };
 
   /** 재료 하나 값 짐작: 내 구매 평균 → 흔한 값 → null */
-  function priceGuess(name, purchases) {
-    var n = normalize(name);
-    var mine = spendRows(purchases).filter(function (r) { return normalize(r.name) === n; }).slice(-6);
+  function priceGuess(name, purchases, synonyms) {
+    var n = normalize(name), key;
+    var mine = paidFor(name, purchases, synonyms).slice(0, 6);
     if (mine.length) return Math.round(mine.reduce(function (a, r) { return a + r.price; }, 0) / mine.length / 100) * 100;
     if (PRICE_GUESS[name]) return PRICE_GUESS[name];
-    var key = Object.keys(PRICE_GUESS).filter(function (k) { return n.indexOf(normalize(k)) >= 0; })[0];
-    return key ? PRICE_GUESS[key] : null;
+    key = Object.keys(PRICE_GUESS).filter(function (k) { return n.indexOf(normalize(k)) >= 0; })[0];
+    if (!key && synonyms) key = canonical(name, synonyms);  // 삼겹살은 돼지고기 값으로 어림해요
+    return PRICE_GUESS[key] || null;
+  }
+
+  /** 가계부 이름에서 재료 하나: '삼겹살 장보기' → '삼겹살'. 여러 가지를 묶어 적은 줄('두부·계란 장보기')은 하나 값을 알 수 없어서 '' */
+  function spendFood(name) {
+    var t = String(name || '').replace(/ 장보기$/, '').trim();
+    return /[·,]| 등$/.test(t) ? '' : t;
+  }
+
+  /** 이 재료를 산 기록, 최근 것부터. 같은 이름이 없으면 같은 종류(돼지고기 → 삼겹살)를 봐요. */
+  function paidFor(name, purchases, synonyms) {
+    var n = normalize(name), k = synonyms ? canonical(name, synonyms) : n, hit = [], kin = [];
+    (purchases || []).forEach(function (r, i) {
+      if (!r || !(r.price > 0) || !isISODate(r.at)) return;
+      var f = spendFood(r.name), one = { name: f, price: r.price, at: r.at, i: i };
+      if (!f) return;
+      if (normalize(f) === n) hit.push(one);
+      else if (synonyms && !hit.length && canonical(f, synonyms) === k) kin.push(one);
+    });
+    if (!hit.length) hit = kin;
+    return hit.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : b.i - a.i; });
   }
 
   /** '과일'·'국거리'처럼 넓은 말이면 그 묶음 이름을 돌려줘요(아니면 null) */
@@ -944,15 +965,15 @@
     spendRows(o.purchases || []).forEach(function (r) { var n = normalize(r.name); bought[n] = (bought[n] || 0) + 1; });
     return ((data.BROAD || {})[key] || []).map(function (n, i) {
       var times = bought[normalize(n)] || 0, on = o.has ? o.has(n) : '';
-      return { name: n, i: i, times: times, season: ((data.IN_SEASON || {})[n] || []).indexOf(o.month) >= 0, off: !!(data.IN_SEASON || {})[n], on: on || '', price: priceGuess(n, o.purchases || []) };
+      return { name: n, i: i, times: times, season: ((data.IN_SEASON || {})[n] || []).indexOf(o.month) >= 0, off: !!(data.IN_SEASON || {})[n], on: on || '', price: priceGuess(n, o.purchases || [], o.synonyms) };
     }).filter(function (x) { return x.on !== 'list'; }).sort(function (a, b) {
       return (a.on === 'home') - (b.on === 'home') || (b.times >= 2) - (a.times >= 2) || b.season - a.season || a.off - b.off || a.i - b.i;
     });
   }
 
   /** 요리에 더 사야 할 재료 값(모르는 재료는 3,000원으로 봐요) */
-  function missingCost(match, purchases) {
-    return (match.missing || []).reduce(function (a, name) { var g = priceGuess(name, purchases); return a + (g === null ? 3000 : g); }, 0);
+  function missingCost(match, purchases, synonyms) {
+    return (match.missing || []).reduce(function (a, name) { var g = priceGuess(name, purchases, synonyms); return a + (g === null ? 3000 : g); }, 0);
   }
 
   /**
@@ -960,7 +981,7 @@
    * matches: matchRecipes 결과, have: 이미 장보기 목록에 있는지 확인하는 함수(이름) → true면 뺌
    * 반환: [{name, price, dishes:[요리 이름]}] (최대 limit개, 합계가 money를 넘지 않게)
    */
-  function bestBuys(matches, purchases, money, limit, skip) {
+  function bestBuys(matches, purchases, money, limit, skip, synonyms) {
     var gain = {};
     matches.forEach(function (m) {
       if (!m.missing.length || m.missing.length > 2 || !m.have.length) return;
@@ -973,7 +994,7 @@
     });
     var list = Object.keys(gain).map(function (k) {
       var g = gain[k];
-      var price = priceGuess(g.name, purchases);
+      var price = priceGuess(g.name, purchases, synonyms);
       g.price = price === null ? 3000 : price;
       g.guessed = price === null;
       g.value = g.score / Math.max(500, g.price);
@@ -1283,12 +1304,12 @@
    * 그 달에 기한이 가까운(rescued) 재료를 버리지 않고 먹어서 아낀 돈.
    * 값은 기록된 값 → 내가 산 평균값 → 흔한 값 순서. 값을 모르면 셈에서 빼요.
    */
-  function rescuedSavings(history, month, purchases) {
+  function rescuedSavings(history, month, purchases, synonyms) {
     var amount = 0, count = 0;
     (history || []).forEach(function (h) {
       if (!h || h.action !== 'consumed' || !h.rescued || typeof h.at !== 'string' || h.at.slice(0, 7) !== month) return;
       count += 1;
-      var v = h.price > 0 ? h.price : priceGuess(h.name, purchases);
+      var v = h.price > 0 ? h.price : priceGuess(h.name, purchases, synonyms);
       if (v > 0) amount += v;
     });
     return { amount: Math.round(amount), count: count };
@@ -3885,6 +3906,11 @@
       return m[3] === '먹었' && (n = food(m[1])) && !(q === 'when' && (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n); })) ? out('eat', q, n) : null;
     }
     if ((m = /^(.+?)(?:을|를|은|는)? (?:얼마나 )?자주 (?:사|사나|사니|샀어|샀나|사는 편이야|사는지)(?:요)?(?: 알려 ?줘)?$/.exec(t)) && (n = food(m[1]))) return out('buy', 'count', n);
+    // 재료 하나 값: 다 먹고 냉장고에 없어도 물을 수 있어요
+    if ((m = /^(?:(?:지난번|저번|전)에 |마지막(?:에|으로) |보통 |요즘 )?(\S+?)(?:은|는|이|가|을|를)?(?: (?:값|가격)(?:은|는|이)?)? (?:지난번에 |저번에 |전에 |마지막에 |보통 |요즘 )?(?:얼마(?:였어?|였지|였더라|였나|였죠|야|예요|에요|지|더라| ?하지| ?해|나 ?해|나 ?하지| ?정도 ?(?:해|하지|야))|(?:얼마(?:에|(?:를|나)? ?주고)|몇 ?원(?:에|주고)) (?:샀|사 ?왔|산 ?거)(?:어|지|더라|나|야|니)?)(?:요)?$/.exec(t)) && (n = food(m[1]) || (m[1].length > 2 && food(m[1].replace(/값$/, ''))))) return { intent: 'price-ask', names: [n], text: String(text).trim() };
+    if ((m = /^(\S+?)(?:은|는)? (?:총 |다 합쳐서? )?얼마 (?:썼|들었)(?:어|지|나|더라|니)?(?:요)?$/.exec(t)) && (n = food(m[1]))) return out('buy', 'sum', n);
+    // '우유 얼마나 마셨어'는 돈이 아니라 먹은 것
+    if ((m = /^(\S+?)(?:을|를|은|는)? 얼마나 (?:많이 )?(?:먹|마셨|썼)(?:었)?(?:어|지|나|더라|니)?(?:요)?$/.exec(t)) && (n = food(m[1]))) return out('eat', 'count', n);
     // 한 재료에 쓴 돈
     if ((m = new RegExp('^(.+?)(?: ?(?:에|값으로|값에|사는 ?데|사는데)) (?:돈 |총 )?(?:얼마나?|몇 원) (?:썼|들었|쓴 ?거야|썼는지)' + end).exec(t)) && (n = food(m[1]))) return out('buy', 'sum', n);
     // 제일 많이·자주
@@ -8571,7 +8597,7 @@
     bareFood: bareFood,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
-    priceGuess: priceGuess,
+    priceGuess: priceGuess, paidFor: paidFor, spendFood: spendFood,
     broadKey: broadKey,
     broadPicks: broadPicks,
     recipeTastes: recipeTastes,
