@@ -5654,6 +5654,22 @@
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') + (lack ? ' ' + lack : '') });
         return true;
       }
+      case 'made-ask': {
+        // '찌개 끓였어' → 어떤 찌개인지 되묻고, 지금 재료로 만들 만한 것부터 버튼으로 보여 줘요
+        var mdMeal = /^(아침|점심|저녁)$/.test(cmd.kind), mdAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
+          .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
+        if (mdMeal) mdAll = C.forMeal(mdAll, C.mealAsked(cmd.kind));
+        else if (!/^(요리|음식)$/.test(cmd.kind)) mdAll = mdAll.filter(function (x) { return C.isDishKind(cmd.kind, x.recipe.name) || x.recipe.name.slice(-cmd.kind.length) === cmd.kind; });
+        var mdNames = mdAll.map(function (x) { return x.recipe.name; });
+        // 오늘 식단에 있는 요리면 그걸 맨 앞에
+        var mdPlan = mdMeal ? voicePlanIndex(0, { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }[cmd.kind]) : -1;
+        var mdDish = mdPlan >= 0 && state.plan.days[mdPlan].recipeId && findRecipe(state.plan.days[mdPlan].recipeId);
+        if (mdDish) mdNames = [mdDish.name].concat(mdNames.filter(function (n) { return n !== mdDish.name; }));
+        mdNames = mdNames.slice(0, 3);
+        var mdSay = mdMeal || /^(요리|음식|도시락)$/.test(cmd.kind) ? '맛있었겠어요! 무엇을 만들었어요?' : '어떤 ' + ({ '면': '국수' }[cmd.kind] || cmd.kind) + C.josa({ '면': '국수' }[cmd.kind] || cmd.kind, '이었어요?', '였어요?');
+        voiceSay('answer', '🍳 ' + mdSay + '<p class="hint">요리 이름을 말하면 쓴 재료를 빼 드려요.</p>', { buttons: mdNames.map(function (n) { return ['voice-try', C.dishEmoji(n) + ' ' + n, (cmd.when ? cmd.when + ' ' : '') + n + ' 해 먹었어']; }), say: mdSay });
+        return true;
+      }
       case 'dish-kind': {
         var dkFits = function (r) { return cmd.quick ? r.minutes <= cmd.quick && !/라떼|스무디|화채/.test(r.name) : C.isDishKind(cmd.kind, r.name); };
         var dkAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return dkFits(x.recipe); })
