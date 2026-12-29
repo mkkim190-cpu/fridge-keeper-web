@@ -1954,3 +1954,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .bars-tap { margin: 0 -8px; gap: 2px; }
 .bars-tap .bar-row { width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .bars-tap .bar-row:active { background: var(--surface-2); }
+
+/* 장보기 줄: 지난번에 산 값 */
+.shop-paid { flex: none; margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shop-paid + .btn { margin-left: 0; }

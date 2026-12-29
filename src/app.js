@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🏷️', title: '장보기에 지난번 값이 보여요', text: '마트에서 지금 값이 싼지 비싼지 바로 견줘 보세요', view: 'shopping' },
     { emoji: '💸', title: '지난번에 얼마였지?', text: '“당근 얼마였어”라고 물으면 언제 얼마에 샀는지 알려 줘요. 다 먹은 재료도 돼요.', action: 'voice-open' },
     { emoji: '🍽️', title: '"내일 저녁 외식이야"라고 말해 보세요', text: '식단에 외식으로 적고 그날 재료는 장보기에서 빼요', action: 'voice-open' },
     { emoji: '🫙', title: '하나만 뜯으면 하나만 줄어요', text: '우유 2팩 중 1팩을 뜯었다고 하면 뜯은 것만 기한을 당겨요', action: 'voice-open' },
@@ -1981,11 +1982,11 @@
     }
 
     if (todo.length) {
-      var est = todo.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases, D.SYNONYMS); return a + (g || 0); }, 0);
+      var est = todo.reduce(function (a, x) { var g = C.priceGuess(shopBase(x.name) || x.name, state.purchases, D.SYNONYMS); return a + (g || 0); }, 0);
       var bs = budgetNow();
       if (est) {
         html += '<p class="shop-est"><span class="nowrap">예상 <strong>약 ' + won(est) + '</strong></span>' + (bs ? ' · <span class="nowrap">이번 달 남은 식비 ' + won(bs.left) + '</span>' + (bs.left < est ? ' <span class="bad-txt">모자라요</span>' : '') : '') +
-          infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. 값을 모르는 건 빼고 더했어요.', '예상 금액 안내') + '</p>';
+          infoTip('내가 산 값(없으면 흔한 값)으로 짐작했어요. 값을 모르는 건 빼고 더했어요. 이름 옆의 값은 지난번에 산 값이에요. 그때 산 양이 다르면 값도 달라요.', '예상 금액 안내') + '</p>';
       }
       html += '<div class="section-head"><h2 class="section-title">살 것 ' + todo.length + '</h2>' +
         (todo.length >= 3 ? '<button class="btn btn-ghost btn-sm" data-action="shop-group" aria-pressed="' + shopGrouped() + '">🛒 코너별</button>' : '') +
@@ -2055,12 +2056,18 @@
     }, { msg: st.emoji + ' ' + st.name + ' ' + add.length + '개를 장보기 목록에 담았어요.' });
   }
 
+  /** 마트에서 지금 값과 견줄 수 있게 지난번에 낸 값 */
+  function paidTag(s) {
+    var l = s.done ? null : C.lastPaid(shopBase(s.name) || s.name, state.purchases, D.SYNONYMS);
+    return l ? '<span class="shop-paid"><span class="sr-only">지난번에 산 값 </span>' + (l.name ? esc(l.name) + ' ' : '') + won(l.price) + '</span>' : '';
+  }
+
   function shopRow(s) {
     var preset = C.foodPreset(s.name, D.PRESETS, null, '샀어');
     var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + foodPic(preset.name, preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
-      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' +
+      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' + paidTag(s) +
       (!s.done && broadOf(s) ? '<button class="btn btn-sm broad-go" data-action="broad-open" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 무엇을 살지 고르기">고르기</button>' : '') +
       (s.done && !stockPlan([s]).goods.length ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +

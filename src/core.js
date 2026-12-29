@@ -935,6 +935,17 @@
     return /[·,]| 등$/.test(t) ? '' : t;
   }
 
+  /**
+   * 장보기 줄에 적을 지난번 값 {price, name}. 이름이 다른 종류면 name에 무엇이었는지('돼지고기' → '삼겹살').
+   * 거꾸로 '순두부'에 두부 값을 보여 주지는 않아요. 다른 물건이라 견줄 수 없어요.
+   */
+  function lastPaid(name, purchases, synonyms) {
+    var r = paidFor(name, purchases, synonyms)[0];
+    if (!r) return null;
+    if (normalize(r.name) === normalize(name)) return { price: r.price, name: '', at: r.at };
+    return canonical(name, synonyms) === normalize(name) ? { price: r.price, name: r.name, at: r.at } : null;
+  }
+
   /** 이 재료를 산 기록, 최근 것부터. 같은 이름이 없으면 같은 종류(돼지고기 → 삼겹살)를 봐요. */
   function paidFor(name, purchases, synonyms) {
     var n = normalize(name), k = synonyms ? canonical(name, synonyms) : n, hit = [], kin = [];
@@ -8597,7 +8608,7 @@
     bareFood: bareFood,
     normalizeVoice: normalizeVoice,
     mentionedNames: mentionedNames,
-    priceGuess: priceGuess, paidFor: paidFor, spendFood: spendFood,
+    priceGuess: priceGuess, paidFor: paidFor, lastPaid: lastPaid, spendFood: spendFood,
     broadKey: broadKey,
     broadPicks: broadPicks,
     recipeTastes: recipeTastes,
