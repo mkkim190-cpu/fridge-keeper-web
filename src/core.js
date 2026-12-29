@@ -1298,6 +1298,19 @@
     var x = tags(a), y = tags(b);
     return (x.main.some(function (w) { return y.main.indexOf(w) >= 0; }) ? 2 : 0) + (x.form && x.form === y.form ? 1 : 0);
   }
+  /** 앞에 있을수록 좋은 요리 목록에서 n개를 고르되, 찌개만 셋처럼 비슷한 것끼리 몰리지 않게 해요. 첫째는 그대로예요. 살 것이 더 많은 요리는 많이 밀려요. */
+  function pickVaried(matches, n) {
+    var out = [], rest = (matches || []).slice();
+    while (out.length < n && rest.length) {
+      var best = 0, low = Infinity;
+      rest.forEach(function (m, i) {
+        var c = out.reduce(function (s, o) { return s + dishAlike(m.recipe.name, o.recipe.name); }, 0) + (m.missing || []).length * 2 + i * 0.1;
+        if (!out.length ? i === 0 : c < low) { low = c; best = i; }
+      });
+      out.push(rest.splice(best, 1)[0]);
+    }
+    return out;
+  }
   /** 가까운 끼니와 비슷할수록 큰 값. near: [{ name, sameDay }] */
   function alikeCost(name, near) {
     return near.reduce(function (s, p) { return s + dishAlike(name, p.name) * (p.sameDay ? 1.2 : 0.7); }, 0);
@@ -10116,6 +10129,7 @@
     cutDays: cutDays,
     fabSpot: fabSpot,
     dishAlike: dishAlike,
+    pickVaried: pickVaried,
     wrongDates: wrongDates,
     keepSaid: keepSaid,
     soldDish: soldDish,

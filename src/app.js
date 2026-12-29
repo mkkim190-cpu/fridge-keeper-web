@@ -2482,7 +2482,8 @@
   function onePlanChips() {
     var meals = planMealsSetting(), meal = meals.indexOf('dinner') >= 0 || !meals.length ? 'dinner' : meals[meals.length - 1];
     var top = C.forMeal(C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS), meal)
-      .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; }).slice(0, 3);
+      .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
+    top = C.pickVaried(top, 3);
     // 냉장고가 비었으면 흔한 요리로. 고르면 없는 재료를 식단 화면에서 바로 장보기에 담을 수 있어요.
     if (!top.length && !state.items.length) top = C.forMeal(firstDishes(9).map(function (r) { return { recipe: r, have: [], missing: r.ingredients }; }), meal).slice(0, 3);
     if (!top.length) return '';
@@ -2768,6 +2769,7 @@
     return ms.concat(all.filter(function (r) { return !seen[r.id]; }).map(function (r) { return { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; }));
   }
 
+  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
   var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기']];
 
   function isFav(name) { return (state.settings.favs || []).indexOf(name) >= 0; }
@@ -6268,7 +6270,6 @@
         // '저녁 뭐 먹지'엔 끼니에 맞는 요리를. 재료나 맛을 말했으면 그걸 먼저 따라요.
         var recMeal = /아침|점심|저녁|아점|브런치|간식/.test(cmd.text || '') || !want.length && !cmd.taste && !cmd.maxMinutes;
         var m = (recMeal ? C.forMeal(recAll, C.mealAsked(cmd.text, new Date().getHours())) : recAll)[0];
-        var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
         if (cmd.taste) ui.recipeTaste = cmd.taste; // '다른 요리'를 누르면 같은 맛으로 골라 둔 파먹기로 가요
         if (!m && cmd.taste) { voiceSay('answer', '지금 재료로 만들 ' + TASTE_WORD[cmd.taste] + ' 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m && cmd.maxMinutes) { voiceSay('answer', cmd.maxMinutes + '분 안에 만들 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
@@ -6638,7 +6639,7 @@
         var ppAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) {
           return cmd.names.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); });
         }).sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
-        ppAll = C.forMeal(ppAll, cmd.meal).slice(0, 3);
+        ppAll = C.pickVaried(C.forMeal(ppAll, cmd.meal), 3);
         if (!ppAll.length) { voiceSay('answer', esc(ppNames) + C.josa(ppNames, '이', '가') + ' 들어가는 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         voiceSay('answer', esc(ppAt) + '에 <strong>' + esc(ppNames) + '</strong> 요리를 넣을게요. 어떤 걸로 할까요?', {
           buttons: ppAll.map(function (x) { return ['voice-try', C.dishEmoji(x.recipe.name) + ' ' + x.recipe.name, ppDay + ' ' + C.MEAL_LABEL[cmd.meal] + '은 ' + x.recipe.name + C.josa(x.recipe.name, '으로', '로') + ' 해 줘']; }),
@@ -8514,7 +8515,7 @@
     'plan-make': function (el) {
       var had = !!activePlan();
       var taste = el && el.taste ? el.taste : null;
-      var TW = { spicy: '매콤한', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
+      var TW = TASTE_WORD;
       ui.planWithout = (el && el.without) || [];
       var wo = ui.planWithout.length ? ui.planWithout.join(', ') + C.josa(ui.planWithout[ui.planWithout.length - 1], '을', '를') + ' 빼고 ' : '';
       var pm = { msg: '' };
