@@ -6430,7 +6430,7 @@
         return voiceExample(x, exCtx);
       }).join('') + '</div>';
     }
-    body += '<form class="add-row voice-form" id="voice-form" autocomplete="off"><input class="input" id="voice-text" placeholder="말 대신 적어도 돼요" maxlength="120" enterkeyhint="send">' +
+    body += '<form class="add-row voice-form" id="voice-form" autocomplete="off"><input class="input" id="voice-text" aria-label="말 대신 적기" placeholder="말 대신 적어도 돼요" maxlength="120" enterkeyhint="send">' +
       '<button class="btn btn-primary" type="submit">하기</button></form>';
     var tip = '<p class="hint row-tip voice-tip">무엇이든 말해 보세요' + infoTip('재료 넣기·다 먹음·버림·얼리기, 장보기 담기·빼기, 지출·식비 적기, 요리 추천, 식단 짜기, 화면 이동, 취소까지 말 한마디로 해요. 못 알아들은 말은 뜻을 골라 주면 다음부터 알아들어요. 들은 말은 이 기기에만 남고, 설정 › 더 보기에서 지울 수 있어요.', '말로 하기 안내') + '</p>';
     body = body.replace('</div>', tip + '</div>');
@@ -7021,7 +7021,7 @@
     var sel = null;
     if (focusId) { try { sel = [active.selectionStart, active.selectionEnd]; } catch (e) { sel = null; } }
 
-    $('today-label').textContent = formatDate(today) + ' · 오늘';
+    $('today-label').innerHTML = esc(formatDate(today)) + '<span class="date-today"> · 오늘</span>';
     view.innerHTML = airy(saveBanner() + RENDERERS[ui.view]());
     $('fab').hidden = ui.view !== 'fridge' || !fridgeItems().length;
     renderTabs();

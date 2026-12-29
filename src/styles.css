@@ -1883,3 +1883,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .ledger-days > li.is-edit { padding: 0; border: 0; background: none; }
 .ledger-days .is-edit .ledger-form { margin: 0; }
 .ledger-rows .is-edit .ledger-form { padding: 10px 0; box-shadow: none; }
+/* 작은 화면에서 앱 이름이 꺾이거나 날짜가 잘리지 않게 */
+.brand-name { white-space: nowrap; }
+@media (max-width: 359px) {
+  .date-today { display: none; }
+  .brand-mark { width: 28px; height: 28px; }
+  html.big-text .brand-name { font-size: 1.125rem; }
+  html.big-text .brand-date { font-size: 13px; }
+  html.big-text .top-actions .icon-btn { width: 40px; }
+  .status-actions .act-pair { flex-basis: 100%; }
+  .sheet-foot .btn-ghost.btn-sm { padding-inline: 8px; font-size: .9375rem; }
+}
