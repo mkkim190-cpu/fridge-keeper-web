@@ -4611,7 +4611,7 @@
         // 이상한 이름('커피에'·'회사에 간식')은 바로 넣지 않고 재료만 남기거나 물어봐요
         var odd = C.oddLines(cmd.lines, voiceCtx());
         if (odd) {
-          if (!odd.lines.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
+          if (!odd.lines.length) { var nf = (odd.not || [])[0]; voiceSay('unknown', nf ? '🧺 ' + esc(nf) + C.josa(nf, '은', '는') + ' 먹는 재료가 아닌 것 같아서 넣지 않았어요.' : '어떤 재료인지 못 알아들었어요. 이름을 같이 말해 주세요.'); return false; }
           cmd = Object.assign({}, cmd, { lines: odd.lines });
           if (odd.ask && !ui.voiceBatch) return doVoice({ intent: 'confirm', cmd: cmd, text: cmd.text });
         }
