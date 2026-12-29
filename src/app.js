@@ -1424,6 +1424,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍣', title: '초밥은 초밥으로', text: '초밥이 김밥으로 들어가던 것을 고치고, 찐빵·브라우니·핫바처럼 21가지를 더했어요', view: 'fridge' },
     { emoji: '🗑️', title: '버리는 법도 물어보세요', text: '“계란 껍질 어떻게 버려”라고 물으면 어디에 버리는지 알려 드려요', action: 'voice-open' },
     { emoji: '🥚', title: '다른 이름으로 불러도 알아들어요', text: '계란으로 적혀 있어도 “달걀 다 먹었어”, 대파도 “파 얼마나 있어”라고 말해 보세요', action: 'voice-open' },
     { emoji: '🧊', title: '있던 재료는 옮기기로 적어요', text: '“우유 냉동실에 넣었어”라고 하면 하나 더 넣지 않고 얼린 것으로 적어요. 새로 샀으면 버튼만 누르세요', action: 'voice-open' },
@@ -4987,6 +4988,8 @@
     if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) rememberVoice(names);
     switch (cmd.intent) {
       case 'add': {
+        // '유난히 초밥 샀어'처럼 다른 말이 섞였으면 재료 이름만 남겨요(안 그러면 비슷한 김밥으로 들어가요)
+        cmd = Object.assign({}, cmd, { lines: C.plainLines(cmd.lines, voiceCtx()) });
         // 이상한 이름('커피에'·'회사에 간식')은 바로 넣지 않고 재료만 남기거나 물어봐요
         var odd = C.oddLines(cmd.lines, voiceCtx());
         if (odd) {
