@@ -884,7 +884,7 @@ select.input-sm { padding-right: 4px; }
   background: var(--surface);
 }
 .day.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
-.day.is-past { opacity: 0.55; }
+.day.is-past { opacity: 0.8; }
 .day-date { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; }
 .dow { font-family: var(--font-display); font-size: var(--fs-xl); line-height: 1; }
 .dnum { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); }
@@ -1219,7 +1219,7 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
   border: 1.5px solid currentColor; border-radius: 50%;
   background: transparent; color: var(--muted);
   font: 700 11px/1 Georgia, 'Times New Roman', serif; font-style: italic;
-  vertical-align: 2px; cursor: pointer; opacity: 0.85;
+  vertical-align: 2px; cursor: pointer;
   position: relative;
 }
 .info::after { content: ''; position: absolute; inset: -12px; } /* 손가락으로 누르기 쉽게 */
@@ -1251,7 +1251,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 
 /* 못 먹는 재료 */
 .avoid .avoid-chip { background: #FFECEC; border-color: #FFD3D3; color: #C2343B; }
-.avoid .avoid-chip span { margin-left: 2px; opacity: 0.6; }
+.avoid .avoid-chip span { margin-left: 2px; }
 .avoid .avoid-sug .chip { font-size: var(--fs-sm); }
 .avoid form .input { flex: 1; min-width: 0; background: var(--surface); }
 :root[data-theme="dark"] .avoid .avoid-chip, .dark .avoid .avoid-chip { background: #3A1E22; border-color: #5A2A30; color: #FF9AA0; }
@@ -1260,7 +1260,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .sets .set-chip .sub { margin-left: 2px; color: var(--accent-text); font-weight: 700; }
 .sets .set-chip span[aria-hidden] { margin-right: 4px; }
 .set-wrap { display: inline-flex; align-items: center; }
-.set-del { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 6px 6px 2px; cursor: pointer; opacity: 0.6; }
+.set-del { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 6px 6px 2px; cursor: pointer; }
 .set-del:hover { opacity: 1; color: #C2343B; }
 
 /* 바코드 찍기 */
@@ -1336,7 +1336,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 
 /* 장보기: 마트 코너별 */
 .aisle { margin: 14px 2px 6px; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.aisle .sub { font-weight: 600; opacity: .7; }
+.aisle .sub { font-weight: 600; }
 .section-head [data-action="shop-group"][aria-pressed="true"] { color: var(--accent-text); }
 
 /* 새로 생긴 기능 */
@@ -1388,7 +1388,7 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .ledger-rows { list-style: none; margin: 6px 0 0; padding: 0; }
 .ledger-rows li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm, 14px); color: var(--ink-soft, inherit); }
 .ledger-rows li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ledger-del { width: 28px; height: 28px; min-height: 0; font-size: 12px; opacity: .6; }
+.ledger-del { width: 28px; height: 28px; min-height: 0; font-size: 12px; }
 .ledger-btns { display: flex; align-items: flex-end; gap: 6px; justify-content: flex-end; }
 .ledger-bars .bar-fill.over { background: #ef6b6b; }
 .ledger-empty { margin: 6px 0 14px; }
