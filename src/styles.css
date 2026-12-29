@@ -2007,3 +2007,19 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .shop-tags { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 4px 36px; margin-top: -4px; }
 .shop-tag { min-height: 32px; max-width: 100%; padding: 0 9px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .shop-tag.is-bad { background: var(--bad-soft); color: var(--bad-text); }
+
+/* 좁은 화면·큰 글씨: 제목과 요리 이름이 쪼개지지 않게 */
+.section-head .section-title { white-space: nowrap; }
+@container (max-width: 270px) {
+  .recipe-head { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "dish title title fav" "dish meta match match"; }
+}
+@container (max-width: 300px) {
+  html.big-text .recipe-head { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "dish title title fav" "dish meta match match"; }
+}
+@media (max-width: 359px) {
+  .pick { flex-wrap: wrap; }
+  .pick .pick-txt { flex: 1 1 60%; }
+  .pick > .btn { flex: 1 1 100%; }
+  .section-head { gap: 2px; }
+  .section-head .btn { padding-inline: 6px; }
+}

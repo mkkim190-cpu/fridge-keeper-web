@@ -1969,7 +1969,7 @@
     var html = '<h1 class="view-title">장보기</h1>';
     html += '<form class="add-row" id="shop-form" autocomplete="off">' +
       '<label class="sr-only" for="shop-input">살 것</label>' +
-      '<input class="input" id="shop-input" maxlength="300" placeholder="살 것 적기 (예: 대파, 두부)">' +
+      '<input class="input" id="shop-input" maxlength="300" placeholder="예: 대파, 두부 2모">' +
       '<button class="btn btn-primary" type="submit">추가</button></form>';
 
     html += renderSets();
