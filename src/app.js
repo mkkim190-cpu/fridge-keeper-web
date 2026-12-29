@@ -2087,6 +2087,17 @@
   }
 
   /** 장보기 한 줄의 예상 값(적은 양만큼) */
+  /** 가계부 값을 고칠 때 그날 산 재료의 가격도 함께 고쳐요(commit 안에서 불러요) */
+  function applyReprice(list) {
+    state.items = state.items.map(function (x) {
+      var hit = list.filter(function (v) { return v.id === x.id; })[0];
+      return hit ? Object.assign({}, x, { unitPrice: hit.unitPrice }) : x;
+    });
+  }
+  /** 재료 값을 고칠 때 그날 가계부 줄도 함께 고쳐요(commit 안에서 불러요) */
+  function applyRow(fix) {
+    if (fix) state.purchases = state.purchases.map(function (p) { return p.id === fix.id ? Object.assign({}, p, { price: fix.price }) : p; });
+  }
   function lineCost(s) { return C.lineCost(s.name, s.qty, state.purchases, D); }
 
   function shopRow(s) {
@@ -3889,8 +3900,11 @@
     // 이름을 바꾸면 알림도 새 이름으로 옮겨요(옛 이름의 다른 재료가 남아 있으면 그대로 둬요).
     var oldItem = editing ? findItem(s.id) : null, oldKey = oldItem ? C.canonical(oldItem.name, D.SYNONYMS) : null;
     var moveOld = oldKey && oldKey !== lowKey && (state.lowAlerts || {})[oldKey] && !state.items.some(function (x) { return x.id !== s.id && C.canonical(x.name, D.SYNONYMS) === oldKey; });
+    // 양은 그대로 두고 값만 고쳤을 때만 가계부도 고쳐요
+    var rowFix = oldItem && record.unitPrice && Number(oldItem.qty) === Number(record.qty) && String(d.price || '') !== String(d.pricePrefill || '') ? C.repriceRow(state.purchases, oldItem, unitPrice) : null;
     closeSheet(true);
     commit(function () {
+      applyRow(rowFix);
       if (editing) state.items = state.items.map(function (x) { return x.id === record.id ? record : x; });
       else state.items.push(record);
       if (!editing && price > 0) state.purchases.push({ id: C.uid(), name: record.name, price: Math.round(price), at: record.boughtAt || today, source: '' });
@@ -3903,7 +3917,7 @@
         state.barcodes = state.barcodes || {};
         state.barcodes[d.barcode] = { name: record.name, title: String(d.memo || record.name).slice(0, 80), at: Date.now() };
       }
-    }, { msg: editing ? record.name + C.josa(record.name, '을', '를') + ' 고쳤어요.' : record.name + C.josa(record.name, '을', '를') + ' ' + D.locationLabel(record.location) + ' 칸에 넣었어요.' });
+    }, { msg: editing ? record.name + C.josa(record.name, '을', '를') + ' 고쳤어요.' + (rowFix ? ' 가계부도 ' + won(rowFix.price) + '으로 맞췄어요.' : '') : record.name + C.josa(record.name, '을', '를') + ' ' + D.locationLabel(record.location) + ' 칸에 넣었어요.' });
   }
 
   /* ---------- 시트: 설정 ---------- */
@@ -5575,10 +5589,10 @@
       case 'price-set': {
         var psIt = names[0] ? itemsByName(names[0])[0] : null;
         if (!psIt) { voiceSay('unknown', esc((names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.')); return true; }
-        var psQty = Number(psIt.qty) || 1, psUnit = cmd.each ? cmd.amount : cmd.amount / psQty;
+        var psQty = Number(psIt.qty) || 1, psUnit = cmd.each ? cmd.amount : cmd.amount / psQty, psRow = C.repriceRow(state.purchases, psIt, psUnit);
         closeSheet(true);
-        commit(function () { state.items = state.items.map(function (x) { return x.id === psIt.id ? Object.assign({}, x, { unitPrice: psUnit }) : x; }); },
-          { msg: '💰 ' + psIt.name + ' 가격을 ' + won(Math.round(psUnit * psQty)) + (psQty > 1 ? '(' + C.formatQty(1, psIt.unit) + '에 ' + won(Math.round(psUnit)) + ')' : '') + '으로 적었어요.' });
+        commit(function () { applyRow(psRow); state.items = state.items.map(function (x) { return x.id === psIt.id ? Object.assign({}, x, { unitPrice: psUnit }) : x; }); },
+          { msg: '💰 ' + psIt.name + ' 가격을 ' + won(Math.round(psUnit * psQty)) + (psQty > 1 ? '(' + C.formatQty(1, psIt.unit) + '에 ' + won(Math.round(psUnit)) + ')' : '') + '으로 적었어요.' + (psRow ? ' 가계부도 맞췄어요.' : '') });
         return true;
       }
       case 'low-stock': {
@@ -5727,10 +5741,11 @@
           : ui.lastSpend && fixList.filter(function (p) { return p.id === ui.lastSpend.id; })[0] || fixList.filter(function (p) { return p.source === '직접'; }).slice(-1)[0];
         if (!fixRow) { voiceSay('answer', cmd.name ? '가계부에 ' + esc(cmd.name) + C.josa(cmd.name, '이', '가') + ' 없어요.' : '고칠 지출이 없어요.'); return true; }
         var fixNew = Object.assign({}, fixRow, cmd.amount ? { price: cmd.amount } : {}, cmd.daysAgo !== null ? { at: C.addDays(today, -cmd.daysAgo) } : {});
+        var fixItems = C.repriceItems(state.items, fixRow, fixNew.price, state.purchases);
         closeSheet(true);
         ui.lastSpend = { id: fixRow.id, at: Date.now() };
-        commit(function () { state.purchases = state.purchases.map(function (p) { return p.id === fixRow.id ? fixNew : p; }); },
-          { msg: '🎙️ ' + fixRow.name + ' ' + (cmd.amount ? won(fixRow.price) + '을 ' + won(fixNew.price) + '으로' : '날짜를 ' + C.formatShortDate(fixNew.at) + '로') + ' 고쳤어요.' });
+        commit(function () { applyReprice(fixItems); state.purchases = state.purchases.map(function (p) { return p.id === fixRow.id ? fixNew : p; }); },
+          { msg: '🎙️ ' + fixRow.name + ' ' + (cmd.amount ? won(fixRow.price) + '을 ' + won(fixNew.price) + '으로' : '날짜를 ' + C.formatShortDate(fixNew.at) + '로') + ' 고쳤어요.' + (fixItems.length ? ' 냉장고 재료 가격도 맞췄어요.' : '') });
         return true;
       }
       case 'spend-undo': {
@@ -8517,9 +8532,11 @@
       if (le) {
         if (le.name === ln && le.price === lp && le.at === ld) { render(); return; }
         if (le.at !== ld) ui.ledgerDate = ld; // 옮긴 날을 바로 보여 줘요
+        var leItems = C.repriceItems(state.items, le, lp, state.purchases);
         commit(function () {
+          applyReprice(leItems);
           state.purchases = state.purchases.map(function (p) { return p.id === le.id ? Object.assign({}, p, { name: ln.slice(0, 40), price: lp, at: ld }) : p; });
-        }, { msg: '🧾 ' + (le.at !== ld ? C.formatShortDate(ld) + ' ' : '') + ln + ' ' + won(lp) + '으로 고쳤어요.' });
+        }, { msg: '🧾 ' + (le.at !== ld ? C.formatShortDate(ld) + ' ' : '') + ln + ' ' + won(lp) + '으로 고쳤어요.' + (leItems.length ? ' 냉장고 재료 가격도 맞췄어요.' : '') });
         return;
       }
       commit(function () { state.purchases.push({ id: C.uid(), name: ln.slice(0, 40), price: lp, at: ld, source: '직접' }); }, { msg: '🧾 ' + ln + ' ' + won(lp) + '을 적었어요.' });

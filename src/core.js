@@ -1061,6 +1061,31 @@
     var one = priceGuess(p.name, purchases, data.SYNONYMS);
     return one ? Math.round(one * (p.qty === null ? 1 : buyTimes(p.name, p.qty, p.unit, data)) / 100) * 100 : null;
   }
+  /**
+   * 냉장고 재료와 가계부 줄이 같은 구매인지. 이름과 산 날이 같고, 값을 낱개 값으로 나눈 양이 말이 될 때만 맞아요.
+   * (남은 양보다 적거나 2.3개처럼 어중간하면 값을 따로 고친 재료라 건드리지 않아요)
+   */
+  function samePurchase(item, row) {
+    if (!item || !row || !(item.unitPrice > 0) || !(row.price > 0) || !item.boughtAt || item.boughtAt !== row.at || normalize(item.name) !== normalize(row.name)) return false;
+    var had = row.price / item.unitPrice, near = Math.max(0.02, had * 0.005);
+    return had >= item.qty - near && Math.abs(had - Math.round(had * 2) / 2) <= near;
+  }
+  /** 가계부 값을 고치면 그때 산 재료의 낱개 값도 같은 비율로 고쳐요. → 고칠 재료 id와 새 낱개 값 */
+  function repriceItems(items, row, price, purchases) {
+    if (!row || !(price > 0) || price === row.price) return [];
+    var hit = (items || []).filter(function (it) { return samePurchase(it, row); });
+    // 같은 날 같은 값에 두 번 샀으면 하나만 고쳐요
+    var twins = (purchases || []).filter(function (p) { return p.id !== row.id && p.at === row.at && p.price === row.price && normalize(p.name) === normalize(row.name); });
+    return (twins.length ? hit.slice(0, 1) : hit).map(function (it) { return { id: it.id, unitPrice: it.unitPrice * price / row.price }; });
+  }
+  /** 재료의 낱개 값을 고치면 그때 적힌 가계부 줄의 값도 고쳐요. → { id, price } 또는 null */
+  function repriceRow(purchases, item, unitPrice) {
+    if (!item || !(unitPrice > 0)) return null;
+    var row = (purchases || []).filter(function (p) { return samePurchase(item, p); })[0];
+    var price = row ? Math.round(row.price * unitPrice / item.unitPrice) : 0;
+    return row && price > 0 && price !== row.price ? { id: row.id, price: price } : null;
+  }
+
   function paidFor(name, purchases, synonyms) {
     var n = normalize(name), k = synonyms ? canonical(name, synonyms) : n, hit = [], kin = [];
     (purchases || []).forEach(function (r, i) {
@@ -9056,7 +9081,7 @@
     stockShopping: stockShopping,
     isDishKind: isDishKind,
     findDishes: findDishes,
-    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted, atHome: atHome, buyTimes: buyTimes, lineCost: lineCost,
+    dishByName: dishByName, menuFood: menuFood, oftenWasted: oftenWasted, atHome: atHome, buyTimes: buyTimes, lineCost: lineCost, repriceItems: repriceItems, repriceRow: repriceRow,
     recipeNick: recipeNick,
     airyEmoji: airyEmoji, emojiGap: emojiGap,
     budgetStatus: budgetStatus,
