@@ -1341,6 +1341,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔌', title: '정전·반려동물도 물어보세요', text: '“정전됐어”, “강아지한테 포도 줘도 돼?”라고 말하면 조심할 점을 알려 줘요.', view: 'fridge' },
     { emoji: '📦', title: '묶음으로 산 개수도 그대로', text: '햇반 12개 묶음을 가져오면 12개로 들어가요. 밀키트는 요리 이름까지 남아요.', view: 'fridge' },
     { emoji: '🧹', title: '기한 지난 재료, 먹은 것과 버린 것을 나눠요', text: '‘한 번에 정리’를 누르면 재료마다 버렸는지 먹었는지 고를 수 있어요', view: 'fridge' },
     { emoji: '🔢', title: '점검하면서 남은 양도 맞춰요', text: '냉장고 점검에서 −, +로 남은 양을 바로 고칠 수 있어요', view: 'fridge' },
@@ -5801,13 +5802,24 @@
         });
         return true;
       }
+      case 'power-ask': {
+        var pwCold = fridgeItems().filter(function (x) { return x.location === 'fridge' && /^(육류|해산물|유제품|달걀·두부|반찬·김치|간편식)$/.test(x.category || ''); }).map(function (x) { return x.name; });
+        pwCold = pwCold.filter(function (n, i) { return pwCold.indexOf(n) === i; });
+        var pwFz = fridgeItems().filter(function (x) { return x.location === 'freezer'; }).length;
+        var pwSay = (cmd.kind === 'door' ? '얼른 닫으세요. 얼마나 열려 있었는지 모르면, 미지근해진 것은 버리는 게 안전해요.' : '문을 열지 마세요. 냉장실은 4시간쯤 버텨요. 냉동실은 꽉 찼으면 48시간, 반쯤 찼으면 24시간쯤이에요.') +
+          ' 4시간 넘게 미지근했던 고기, 생선, 우유, 계란은 버리세요. 맛을 봐서 확인하면 안 돼요.';
+        voiceSay('answer', '<p class="voice-head">⚠️ ' + (cmd.kind === 'out' ? '정전' : cmd.kind === 'door' ? '냉장고 문' : '냉장고 고장') + infoTip('미국 식품안전 안내(FoodSafety.gov, CDC)의 기준이에요. 문을 계속 닫아 두었을 때의 시간이라, 자주 열었다면 더 짧아요. 냉동실 재료는 얼음이 남아 있거나 아직 차가우면 다시 얼려도 돼요.', '기준 안내') + '</p><p>' + esc(pwSay) + '</p>' +
+          (pwCold.length ? '<p class="hint">먼저 볼 것: ' + esc(pwCold.slice(0, 6).join(', ')) + (pwCold.length > 6 ? ' 외 ' + (pwCold.length - 6) + '개' : '') + (pwFz ? ' · 냉동 ' + pwFz + '개' : '') + '</p>' : ''),
+          { say: pwSay, next: ['냉장고 점검하자'] });
+        return true;
+      }
       case 'kitchen-ask': {
         var kqN = names[0], kq = D.kitchenAnswer(kqN, cmd.kind), kqIt = itemsByName(kqN)[0], kqL = kqIt ? C.daysLeft(kqIt, today) : null;
         // 먹을 수 있다는 답이어도 기한이 지난 게 있으면 함께 알려요.
         var kqSay = kq.say + (!kq.bad && kqL !== null && kqL < 0 && /^(raw|peel|sprout)$/.test(cmd.kind) ? ' 다만 지금 있는 건 기한이 ' + (-kqL) + '일 지났어요.' : '');
-        voiceSay('answer', '<p class="voice-head">' + (kq.bad ? '⚠️ ' : '💬 ') + esc(kqN) + infoTip('익히는 온도는 식약처 안내를 따랐고, 나머지는 집에서 흔히 쓰는 기준이에요. 보이지 않는 것은 앱이 알 수 없으니, 의심되면 드시지 마세요.', '먹어도 되는지 안내') + '</p><p>' + esc(kqSay) + '</p>', {
+        voiceSay('answer', '<p class="voice-head">' + (kq.bad ? '⚠️ ' : '💬 ') + esc(kqN) + infoTip(cmd.kind === 'pet' ? '미국 동물학대방지협회(ASPCA)가 주지 말라고 한 음식을 따랐어요. 적힌 음식이 전부는 아니에요.' : '익히는 온도는 식약처 안내를 따랐고, 나머지는 집에서 흔히 쓰는 기준이에요. 보이지 않는 것은 앱이 알 수 없으니, 의심되면 드시지 마세요.', '먹어도 되는지 안내') + '</p><p>' + esc(kqSay) + '</p>', {
           say: kqN + '. ' + kqSay, next: cmd.kind === 'thaw' || cmd.kind === 'cut' ? [kqN + ' 보관법'] : [],
-          buttons: kqIt && /^(mold|odd|sprout)$/.test(cmd.kind) && kq.bad ? [['voice-try', '🗑️ 버렸어요', kqN + ' 버렸어']] : []
+          buttons: kqIt && /^(mold|odd|sprout|froze)$/.test(cmd.kind) && (kq.bad || cmd.kind === 'froze') ? [['voice-try', '🗑️ 버렸어요', kqN + ' 버렸어']] : []
         });
         return true;
       }

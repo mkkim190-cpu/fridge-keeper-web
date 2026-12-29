@@ -481,6 +481,16 @@
     var row = p ? null : MORE_FOODS.map(function (r) { return r.split('|'); }).filter(function (c) { return c[0] === raw || c[6].split(' ').indexOf(raw) >= 0; })[0];
     var key = p ? p.name : raw, cat = p ? p.category : row ? row[2] : '', egg = key === '계란' || key === '메추리알';
     var A = function (say, bad) { return { say: say, bad: !!bad }; };
+    // 냉장실에서 저절로 언 것. 껍데기째 언 계란은 미국 농무부 안내를 따랐어요.
+    if (kind === 'froze') {
+      var set = ' 냉장실이 너무 차갑지 않은지 온도도 확인해 보세요.';
+      if (egg) return A('껍데기에 금이 갔으면 버리세요. 멀쩡하면 냉장실에서 천천히 녹여 속까지 익혀 드세요.' + set, true);
+      if (key === '두부') return A('냉장실에서 녹여 물기를 짜고 찌개나 조림에 쓰면 돼요. 식감이 쫄깃해져요.' + set);
+      if (cat === '유제품' || key === '우유') return A('냉장실에서 천천히 녹이고 잘 섞어 요리에 쓰세요. 맛과 질감이 변해요. 팩이 부풀거나 새면 버리세요.' + set);
+      if (cat === '채소' || cat === '과일') return A('녹으면 물러져요. 녹기 전에 바로 국, 볶음, 주스에 쓰세요.' + set);
+      if (cat === '음료') return A('캔이나 병이 부풀거나 금이 갔으면 버리세요. 멀쩡하면 냉장실에서 천천히 녹이세요.' + set, true);
+      return A('냉장실에서 천천히 녹이고, 녹은 뒤에는 바로 익혀 드세요. 맛과 식감은 변할 수 있어요.' + set);
+    }
     if (kind === 'raw') {
       if (row && /^(회|육회)$/.test(row[0])) return A('날로 먹는 음식이에요. 산 날 바로 드시고, 냄새가 이상하면 드시지 마세요.');
       if (cat === '육류') return A('날로 드시지 마세요. 식중독 위험이 있어서 속까지 완전히(75도에서 1분 넘게) 익혀야 해요.', true);
@@ -517,7 +527,7 @@
     if (kind === 'peel') return key === '감자' ? A('싹이나 초록색으로 변한 곳이 없으면, 깨끗이 씻어 익혀서 껍질째 먹을 수 있어요.') :
       has('사과 배 복숭아 포도 감 고구마 당근 오이 가지 토마토 단호박 애호박 무 자두 체리 블루베리 딸기 연근') ? A('깨끗이 문질러 씻으면 껍질째 먹을 수 있어요.') :
       has('바나나 망고 양파 마늘 아보카도 파인애플 수박 참외 멜론 귤 오렌지 자몽 키위 옥수수') ? A('껍질은 벗기고 드세요.') : A('껍질째 먹어도 되는지는 확실히 몰라요. 벗기고 드시는 게 안전해요.');
-    if (kind === 'pet') return has('양파 대파 쪽파 실파 마늘 마늘쫑 부추 포도 거봉 건포도 초콜릿 초코 초코우유 코코아 아보카도 커피 마카다미아 자일리톨 껌 술 맥주 소주 와인 막걸리') ? A('강아지와 고양이에게 주면 안 돼요. 중독을 일으킬 수 있어요. 이미 먹었으면 바로 동물병원에 물어보세요.', true) :
+    if (kind === 'pet') return has('양파 대파 쪽파 실파 마늘 마늘쫑 부추 포도 거봉 건포도 초콜릿 초코 초코우유 코코아 아보카도 커피 마카다미아 자일리톨 껌 술 맥주 소주 와인 막걸리') || /양파|대파|쪽파|마늘|포도|초콜릿|초코|커피|파김치/.test(raw) ? A('강아지와 고양이에게 주면 안 돼요. 중독을 일으킬 수 있어요. 이미 먹었으면 바로 동물병원에 물어보세요.', true) :
       cat === '육류' || cat === '해산물' || egg ? A('날것이나 덜 익은 것은 주지 마세요. 세균이 있을 수 있고, 뼈는 목에 걸릴 수 있어요. 양념한 것도 피하고, 줘도 되는 양은 수의사에게 물어보세요.', true) :
       cat === '유제품' ? A('설사나 배탈이 날 수 있어서 주지 않는 게 좋아요. 먹고 아파 보이면 수의사에게 물어보세요.', true) : A('반려동물에게 줘도 되는지는 제가 확실히 몰라요. 수의사에게 물어보세요.', true);
     if (kind === 'who') return key === '꿀' ? A('돌 전 아기에게는 꿀을 주면 안 돼요. 다른 경우는 의사에게 물어보세요.', true) : A('사람에 따라 달라서 제가 답하기 어려워요. 의사나 약사에게 물어보세요.', true);
@@ -895,7 +905,7 @@
     ['⚙️ 알림·설정', ['계란 3개 남으면 알려줘', '알림 저녁 8시로', '타이머 10분', '이름순으로 정렬', '글씨 크게 해줘', '다크 모드 켜줘', '말 천천히 해줘', '조용히 해', '쿠팡 주문 가져와', '냉장고 점검하자', '다시 말해줘', '취소']]
   ];
   // 눌러도 냉장고·장보기·가계부가 바뀌지 않는 말의 종류. 도움말에서 이 예시만 바로 하고, 나머지는 입력 칸에 채워요.
-  var VOICE_SAFE = ['price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  var VOICE_SAFE = ['power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.
