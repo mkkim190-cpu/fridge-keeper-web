@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🗓️', title: '언제 샀는지 물어봐요', text: '"지난주에 우유 샀어"라고 하면 언제쯤인지 골라서 기한을 맞춰요. "2주 전에 쌀 샀어"도 알아들어요', view: 'fridge' },
     { emoji: '🫙', title: '뜯은 날도 말한 날짜로', text: '"3일 전에 우유 뜯었어"라고 하면 그날부터 기한을 세요. "지난주에"처럼 모를 때는 며칠인지 물어봐요', view: 'fridge' },
     { emoji: '📆', title: '지난 지출도 날짜대로', text: '"12월 31일에 마트 5000원 썼어", "3일 전에 배달 18000원 썼어"처럼 말하면 그날 가계부에 적어요', view: 'stats' },
     { emoji: '🔎', title: '큰 글씨에서도 반듯하게', text: '휴대폰 글씨를 아주 크게 써도 날짜, 검색 칸, 장보기 이름이 겹치거나 잘리지 않아요', view: 'fridge' },
@@ -4367,6 +4368,7 @@
   function runVoiceOne(text, alts) {
     var ctx = voiceCtx();
     var cmd = C.parseVoiceCommand(text, ctx);
+    if (text && text.intent) text = text.text || ''; // 이미 알아들은 말이면 화면과 기록에는 말한 그대로
     // 첫 후보를 못 알아들으면 다른 후보로 다시 시도
     if (cmd.intent === 'unknown' && alts && alts.length) {
       for (var i = 0; i < alts.length; i++) {
@@ -5218,6 +5220,14 @@
       case 'nonfood': {
         var nfN = names[0] || '그건', nfSay = nfN + C.josa(nfN, '은', '는') + ' 음식이 아니라서 냉장고에 넣지 않았어요.';
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
+        return true;
+      }
+      case 'buy-when': {
+        var bwN = names.join(', ');
+        voiceSay('answer', '🗓️ ' + esc(bwN) + ' 언제쯤 샀나요?' + infoTip('산 날부터 기한을 세서 날짜가 필요해요. "3일 전에 우유 샀어"처럼 말해도 돼요. 기억이 안 나면 오늘 산 것으로 넣어요.', '산 날 안내'), {
+          say: bwN + ', 언제쯤 샀나요?',
+          buttons: (cmd.picks || []).map(function (p) { return ['voice-try', p[0], p[1]]; }).concat([['voice-try', '오늘로 넣기', cmd.plain]])
+        });
         return true;
       }
       case 'kitchen-ask': {
