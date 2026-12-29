@@ -5858,7 +5858,7 @@
     if (/^(?:얼렸|얼려|냉동했|냉동실(?:에|로|으로)? ?(?:넣|옮|보냈|뒀))/.test(m[3])) return { intent: 'freeze', done: /렸|했|었|겼|냈|뒀/.test(m[3]), part: part.half ? part : Object.assign({}, part, { keep: true }), names: [it.name], text: t };
     if (!/^(?:먹었|먹음|마셨|썼|버렸|삶았|구웠|볶았|쪘|해치웠|나눠 ?줬|줬)/.test(m[3])) return null;
     if (part.half) return { intent: /^버렸/.test(m[3]) ? 'waste' : 'eat', half: true, names: [it.name], text: t };
-    return { intent: 'qty-set', names: [it.name], qty: part.amount, unit: part.unit || null, text: t };
+    return { intent: 'qty-set', names: [it.name], qty: part.amount, unit: part.unit || null, wasted: /^버렸/.test(m[3]) || undefined, text: t };
   }
 
   /** 남은 양을 세는 말로: '식빵 네 쪽 남았어'·'네 쪽 남았어'(방금 말한 재료) → { intent: 'qty-set', names: ['식빵'], qty: 4, unit: '쪽' } */
@@ -7390,7 +7390,7 @@
       s.history = raw.history.filter(function (h) {
         return h && typeof h.name === 'string' && (h.action === 'consumed' || h.action === 'wasted') && isISODate(h.at);
       }).map(function (h) {
-        return { id: typeof h.id === 'string' && h.id ? h.id : uid(), name: h.name.slice(0, 40), emoji: str(h.emoji, 8), category: str(h.category, 20), action: h.action, at: h.at, ts: Number(h.ts) || 0, price: Number(h.price) > 0 ? Math.round(Number(h.price)) : null, rescued: h.rescued === true || undefined };
+        return { id: typeof h.id === 'string' && h.id ? h.id : uid(), name: h.name.slice(0, 40), emoji: str(h.emoji, 8), category: str(h.category, 20), action: h.action, amount: str(h.amount, 12) || undefined, at: h.at, ts: Number(h.ts) || 0, price: Number(h.price) > 0 ? Math.round(Number(h.price)) : null, rescued: h.rescued === true || undefined };
       });
     }
     if (Array.isArray(raw.purchases)) {

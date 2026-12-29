@@ -1076,6 +1076,14 @@
     return e;
   }
 
+  /** 일부만 버린 것도 버린 만큼 기록해요('계란 3개 버렸어' → 계란 3개·버린 값은 3개어치). 일부만 먹은 건 지금처럼 적지 않아요. */
+  function partWaste(item, use, action) {
+    if (action !== 'wasted' || !(use > 0)) return;
+    var e = historyEntry(Object.assign({}, item, { qty: use }), 'wasted');
+    e.amount = C.formatQty(use, item.unit);
+    state.history.push(e);
+  }
+
   /** 우유·고기·두부처럼 실온에 두면 안 되는 재료인지 */
   function mustChill(x) {
     var pr = C.foodPreset(x.name, D.PRESETS, x);
@@ -1260,6 +1268,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🗑️', title: '일부만 버린 것도 기록해요', text: '"계란 세 개 버렸어"라고 하면 기록 탭에 버린 양이 남고, 산 값을 적어 뒀으면 그만큼 버린 값도 세요', view: 'stats' },
     { emoji: '🥚', title: '"빼고 다"를 알아들어요', text: '"계란 세 개 빼고 다 얼렸어"는 세 개만 두고 옮겨요. "유통기한 지난 거 다 버렸어"라고 하면 지난 재료를 한 번에 치워요', view: 'fridge' },
     { emoji: '🧊', title: '조금만 얼려도 그만큼만 옮겨요', text: '"식빵 두 쪽 얼렸어"가 한 봉지를 통째로 옮기지 않아요. "식빵 네 쪽 샀어"는 4쪽으로 적어요', view: 'fridge' },
     { emoji: '🍽️', title: '남은 양을 편하게 말해요', text: '"식빵 네 쪽 남았어", "우유 두 잔 남았어"를 알아들어요. 얼마나 남았는지 물으면 "네 쪽"이라고만 답해도 돼요', view: 'fridge' },
@@ -3146,7 +3155,7 @@
     html += renderBadges();
 
     var pct = Math.round(st.wasteRate * 100);
-    html += '<h2 class="section-title">먹은 것·버린 것</h2><div class="stats-tiles">' +
+    html += '<h2 class="section-title">먹은 것·버린 것' + infoTip('다 먹은 재료는 끝까지 먹은 것만 세고, 버린 재료는 일부만 버린 것도 한 번으로 세요.', '세는 방법') + '</h2><div class="stats-tiles">' +
       '<div class="stat ok"><span class="num">' + st.consumed + '</span><span class="lbl">다 먹은 재료</span></div>' +
       '<div class="stat bad"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
       '<div class="stat"><span class="num">' + (st.total ? pct + '%' : '–') + '</span><span class="lbl">버린 비율</span></div>' +
@@ -3202,7 +3211,7 @@
       st.rows.map(function (h) {
         var p = h.at.split('-');
         return '<li><span class="date">' + Number(p[1]) + '.' + Number(p[2]) + '</span>' +
-          '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + foodPic(h.name, h.emoji) + '</span>' : '') + esc(h.name) + '</span>' +
+          '<span class="name">' + (h.emoji ? '<span class="em" aria-hidden="true">' + foodPic(h.name, h.emoji) + '</span>' : '') + esc(h.name) + (h.amount ? ' <span class="sub">' + esc(h.amount) + '</span>' : '') + '</span>' +
           '<span class="pill ' + (h.action === 'wasted' ? 'bad">버림' : 'ok">다 먹음') + '</span></li>';
       }).join('') + '</ul></div>';
     return html;
@@ -4562,7 +4571,7 @@
           commit(function () {
             plan.forEach(function (pl) {
               if (pl.gone) { state.items = state.items.filter(function (y) { return y.id !== pl.x.id; }); state.history.push(historyEntry(pl.x, action)); }
-              else { var r2 = C.applyUse(pl.x, pl.use); state.items = state.items.map(function (y) { return y.id === pl.x.id ? r2.item : y; }); }
+              else { var r2 = C.applyUse(pl.x, pl.use); state.items = state.items.map(function (y) { return y.id === pl.x.id ? r2.item : y; }); partWaste(pl.x, pl.use, action); }
             });
           }, { msg: '🎙️ ' + plan.map(function (pl) { return pl.x.name + ' ' + (pl.gone ? '다' : C.formatQty(pl.use, pl.x.unit)); }).join(', ') + (action === 'wasted' ? ' 버렸어요.' : cmd.cooked ? ' 썼어요.' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요.' : ' 먹었어요.') + missNote });
           return true;
@@ -4609,6 +4618,7 @@
             closeSheet(true);
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
+              partWaste(one, use, action);
             }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.cooked ? ' 썼어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : '') + missNote, extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
@@ -4724,6 +4734,8 @@
         closeSheet(true);
         commit(function () {
           state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: cmd.qty, unit: cmd.unit || x.unit }) : x; });
+          // '계란 세 개 빼고 다 버렸어': 없어진 만큼 버린 기록을 남겨요(단위가 다르면 얼마인지 몰라서 적지 않아요).
+          if (cmd.wasted && (!cmd.unit || cmd.unit === qi.unit)) partWaste(qi, Math.round((Number(qi.qty) - cmd.qty) * 100) / 100, 'wasted');
         }, { msg: cmd.plus ? '🎙️ ' + qi.name + ' ' + cmd.plus + qi.unit + ' 더해서 ' + cmd.qty + qi.unit + C.josa(qi.unit, '이', '가') + ' 됐어요.' : '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
         return true;
       }
