@@ -191,13 +191,24 @@
   /** 냉장고 재료 이름이 레시피 재료에 해당하는지 */
   // 맛우유·차·주스처럼 종류가 여러 가지인 재료는 말한 이름('바나나우유', '유자차')을 그대로 써요.
   var KEEP_ALIAS = { '맛우유': true, '차': true, '주스': true, '과자': true, '잼': true, '소스': true, '드레싱': true };
+  // 대표 이름으로 바꾸면 무엇을 샀는지 알 수 없는 것들: 삼겹살(돼지고기)·콜라(탄산음료)·순두부(두부)는 산 이름 그대로 적어요.
+  // 기한·자리·단위는 대표 재료 것을 쓰고, 요리와는 동의어로 이어져요.
+  var KINDS = {};
+  ('알배추 청양고추 풋고추 꽈리고추 다진마늘 방울토마토 대추방울토마토 로메인 샤인머스캣 삼겹살 목살 앞다리살 차돌박이 닭가슴살 닭다리 스팸 훈제오리 굴비 모시조개 ' +
+    '김밥김 파래김 국물멸치 순두부 연두부 도토리묵 청포묵 감자전분 옥수수전분 올리브유 카놀라유 포도씨유 물엿 튀김가루 스파게티 떡볶이떡 가래떡 꿀떡 인절미 송편 백설기 절편 시루떡 찰떡 ' +
+    '소면 중면 그래놀라 콜라 사이다 원두 커피믹스 레드와인 화이트와인 왕교자 김치만두 고기만두 새우만두 물만두 군만두 감자만두 아몬드 호두 치즈버거 새우버거 삼각김밥 꼬마김밥').split(' ').forEach(function (n) { KINDS[n] = true; });
+  function kindIn(preset, title) {
+    var t = normalize(title), best = '';
+    (preset.aliases || []).forEach(function (al) { if (KINDS[al] && al.length > best.length && t.indexOf(normalize(al)) >= 0) best = al; });
+    return best;
+  }
   function keptName(preset, title) {
     // 반찬·절임·즉석 요리는 말한 이름 그대로 적어요: '오이소박이', '감자탕'
     if (/^(반찬|장아찌|젓갈|밀키트|케이크|주스|잼|김치|튀김)$/.test(preset.name) || /말랭이/.test(title)) {
       var hw = headWord(title).split(' ').pop();
       if (hw.length >= 2 && hw.length <= 8 && headPreset(hw, [preset])) return hw;
     }
-    if (!KEEP_ALIAS[preset.name]) return preset.name;
+    if (!KEEP_ALIAS[preset.name]) return kindIn(preset, title) || preset.name;
     var t = normalize(title), best = '';
     (preset.aliases || []).forEach(function (al) { if (normalize(al).length > best.length && t.indexOf(normalize(al)) >= 0) best = al; });
     return best && best.length <= 8 ? best : preset.name;
@@ -218,6 +229,8 @@
     var said = normalize(itemName), want = normalize(ingredient);
     if (said !== want && (HOME_DISH.test(said) || HOME_DISH_OR_BUY.test(said))) return false;
     if (said !== want && READY_FOOD.test(said) && !READY_FOOD.test(want) && !(synonyms && Object.prototype.hasOwnProperty.call(synonyms, said))) return false;
+    // 떡볶이·닭갈비에 넣는 떡은 가래떡이지 인절미나 송편이 아니에요
+    if (b === '떡' && /^(?:꿀떡|인절미|송편|백설기|절편|시루떡|찰떡)$/.test(said) && said !== want) return false;
     if (/.요거트$/.test(said) && b !== '요거트' && said !== want) return false;
     // '고추장'은 고추가, '삼겹살김밥'은 돼지고기가 아니에요: 끝말이 다른 음식인데 요리 재료에는 그 말이 없으면 달라요.
     if (b === '고추' && /고추장$/.test(a)) return false;
@@ -6570,6 +6583,29 @@
     return text;
   }
   /**
+   * 냉장고에는 '삼겹살'로 적혀 있는데 '돼지고기 200그램 먹었어'라고 하면 '삼겹살 200그램 먹었어'로 들어요.
+   * 새로 산 말은 그대로 두고, '돼지고기'라고 적힌 것이 따로 있으면 그것이 먼저예요.
+   */
+  function kindWords(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), m;
+    if (!ctx || !ctx.presets || t.length > 40 || !(m = /^([가-힣]+?)(은|는|을|를|이|가|도)? (.+)$/.exec(t))) return text;
+    if (!/(?:먹었|마셨|썼|버렸|얼렸|녹였|꺼냈|뜯었|옮겼|옮겨|해동했|해동해|얼려|상했|남았|남음|(?:개|g|그램|kg|킬로|모|봉|봉지|팩|병|캔|장|알|일|까지)(?:이야|야|예요|이에요))(?:어|어요|네|다)?(?: ?(?:줘|뒀어|놨어))?[.!~]*$/.test(t) || /샀|사 ?왔|사야|장보기/.test(t)) return text;
+    var has = function (w) { return (ctx.items || []).some(function (x) { return normalize(x.name) === normalize(w); }); };
+    var hit = null, word = '', tail = m[2] || '';
+    [m[1] + tail, m[1]].forEach(function (w, i) {
+      if (hit || (i && !tail)) return;
+      hit = ctx.presets.filter(function (p) { return p.name === w || (!KINDS[w] && (p.aliases || []).indexOf(w) >= 0); })[0] || null;
+      if (hit) { word = w; if (!i) tail = ''; }
+    });
+    if (!hit || has(word) || has(hit.name)) return text;
+    var kinds = (ctx.items || []).map(function (x) { return x.name; }).filter(function (n, i, arr) { return KINDS[n] && hit.aliases.indexOf(n) >= 0 && arr.indexOf(n) === i; });
+    // 삼겹살과 목살이 함께 있으면 앱이 기한이 가까운 것을 고르게 두되, 새로 만들어 버리는 말만 첫 번째 것으로 이어요
+    if (!kinds.length || (kinds.length > 1 && !/얼렸|얼려|\d|(?:한|두|세|네|반) ?(?:개|모|봉|팩|병|캔|장|알|근)/.test(m[3]))) return text;
+    var PAIR = { '은': '는', '는': '은', '을': '를', '를': '을', '이': '가', '가': '이' }, k = kinds[0];
+    if (PAIR[tail]) tail = /^[은을이]$/.test(tail) ? josa(k, tail, PAIR[tail]) : josa(k, PAIR[tail], tail);
+    return k + tail + ' ' + m[3];
+  }
+  /**
    * 짜 둔 식단을 고치는 말. 아니면 null
    * '저녁 떡국으로 바꿔 줘' → 오늘 저녁, '내일 저녁 빼 줘' → 그 한 끼만 비우기,
    * '떡국 말고 김치찌개로 바꿔 줘' → plan-replace, '떡국 내일로 미뤄 줘' → plan-postpone
@@ -6606,7 +6642,7 @@
   }
 
   function splitVoice(text, ctx) {
-    text = plainWords(realPart(text), ctx);
+    text = kindWords(plainWords(realPart(text), ctx), ctx);
     // '두부 사는 걸 깜빡하고 우유 샀어': 두부는 장보기로, 우유는 산 것으로
     var fg = /^(\S+(?: \S+)?) (?:사는|살) (?:걸|거|것을|것) (?:깜빡하|깜박하|까먹|잊|잊어버리)고 (?:그냥 )?(\S+ .+)$/.exec(String(text || '').trim());
     if (fg && ctx) return splitVoice(fg[1] + ' 사는 걸 깜빡했어', ctx).concat(splitVoice(fg[2], ctx));

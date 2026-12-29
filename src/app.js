@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🏷️', title: '산 이름 그대로 적어요', text: '삼겹살은 삼겹살로, 콜라는 콜라로. 요리 추천도 그대로 이어져요', view: 'fridge' },
     { emoji: '📅', title: '날짜로 식단 말하기', text: "'1월 1일에 떡국 먹자'처럼 날짜나 '새해에', '사흘 뒤에'로 말해도 그날 식단에 넣어요.", action: 'voice-open' },
     { emoji: '📅', title: '오늘 저녁만 식단에 넣기', text: '일주일치를 짜지 않아도, 지금 재료로 만들 요리를 눌러 한 끼만 넣을 수 있어요', view: 'plan' },
     { emoji: '🛒', title: '추천받은 요리, 없는 재료만 담기', text: '"오늘 뭐 먹지"라고 묻고 이어서 "없는 거 담아 줘"라고 말하면 돼요', action: 'voice-open' },
