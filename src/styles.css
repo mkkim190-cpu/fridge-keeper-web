@@ -2023,3 +2023,18 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .section-head { gap: 2px; }
   .section-head .btn { padding-inline: 6px; }
 }
+
+/* 좁은 화면의 설정: 별명과 냉장고 이름이 칸 안에서 잘리지 않게 */
+@media (max-width: 359px) {
+  .profile .row { flex-wrap: wrap; }
+  .profile .row > .input { flex: 1 1 100%; }
+  .profile .row > .btn { flex: 1; }
+  .fridge-row > span[aria-hidden="true"]:first-child { display: none; }
+  .fridge-row { gap: 6px; }
+  .fridge-row .input { padding: 0 10px; }
+  /* '임박 기준'의 ⓘ가 − 버튼에 겹치지 않게 */
+  .setting { gap: 8px; }
+  .setting > .stepper { gap: 0; }
+  .setting > .stepper output { min-width: 2.2em; }
+  .account h3 { font-size: 1rem; letter-spacing: -.04em; }
+}
