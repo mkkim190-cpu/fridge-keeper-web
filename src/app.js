@@ -2217,6 +2217,8 @@
     var meals = planMealsSetting(), meal = meals.indexOf('dinner') >= 0 || !meals.length ? 'dinner' : meals[meals.length - 1];
     var top = C.forMeal(C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS), meal)
       .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; }).slice(0, 3);
+    // 냉장고가 비었으면 흔한 요리로. 고르면 없는 재료를 식단 화면에서 바로 장보기에 담을 수 있어요.
+    if (!top.length && !state.items.length) top = C.forMeal(firstDishes(9).map(function (r) { return { recipe: r, have: [], missing: r.ingredients }; }), meal).slice(0, 3);
     if (!top.length) return '';
     return '<p class="empty-eg">오늘 ' + C.MEAL_LABEL[meal] + '만 고르기</p><div class="chips wrap empty-chips">' + top.map(function (m) {
       return '<button class="chip" data-action="plan-one" data-key="' + esc(m.recipe.id) + '" data-value="' + meal + '">' + C.dishEmoji(m.recipe.name) + ' ' + esc(m.recipe.name) + '</button>';
@@ -2487,6 +2489,22 @@
   }
 
   /** 재료가 하나도 없을 때 다른 화면에서 냉장고로 가는 버튼 */
+  // 냉장고가 비었을 때 먼저 보여 줄 집밥
+  var FIRST_DISHES = ['김치찌개', '된장찌개', '계란말이', '제육볶음', '카레라이스', '떡볶이', '불고기', '김치볶음밥'];
+  /** 냉장고가 비어도 고를 수 있는 흔한 요리. 새해·명절이 가까우면 그날 음식을 맨 앞에 둬요. */
+  function firstDishes(n) {
+    var ok = okRecipes(), f = C.festiveNext(today)[0], names = (f && f.left <= f.early ? f.dishes.slice(0, 1) : []).concat(FIRST_DISHES), out = [];
+    names.forEach(function (x) { var r = ok.filter(function (y) { return y.name === x; })[0]; if (r && out.indexOf(r) < 0) out.push(r); });
+    return out.slice(0, n);
+  }
+  function firstDishChips() {
+    var rs = state.items.length ? [] : firstDishes(8);
+    if (!rs.length) return '';
+    return '<div class="first-dishes"><p class="empty-eg row-tip">먹고 싶은 요리부터 고르기' + infoTip('요리를 누르면 만드는 법과 필요한 재료가 나와요. 재료는 한 번에 장보기에 담을 수 있어요.', '요리부터 고르기 안내') + '</p><div class="chips wrap empty-chips">' + rs.map(function (r) {
+      return '<button class="chip" data-action="first-dish" data-key="' + esc(r.id) + '" aria-pressed="' + (ui.recipeFocus === r.id) + '">' + C.dishEmoji(r.name) + ' ' + esc(r.name) + '</button>';
+    }).join('') + '</div></div>';
+  }
+
   function startFillBtn() { return state.items.length ? '' : '<button class="btn btn-primary" data-action="start-fill">' + icon('plus') + '재료 넣으러 가기</button>'; }
 
   /** 검색한 이름과 맞는, 레시피 없이 재료만 아는 요리 */
@@ -2525,13 +2543,13 @@
         : ui.recipeFilter === 'fav' ? '요리 카드의 ♡를 누르면 여기에 모여요.'
         : ui.recipeFilter === 'mine' ? '‘레시피 쓰기’로 우리 집 요리를 적거나, AI 셰프 추천을 저장하면 여기에 모여요.'
           : '검색어나 거르기 조건을 바꿔 보세요.';
-      return '<div class="empty"><strong>' + (state.items.length || q ? '맞는 요리가 없어요' : '재료부터 넣어 볼까요?') + '</strong><p>' + why + '</p>' + startFillBtn() + '</div>';
+      return '<div class="empty"><strong>' + (state.items.length || q ? '맞는 요리가 없어요' : '재료부터 넣어 볼까요?') + '</strong><p>' + why + '</p>' + startFillBtn() + (q ? '' : firstDishChips()) + '</div>';
     }
     // 한꺼번에 다 펼치면 너무 길어요. 10개씩 보여 주고, 거르기나 검색을 바꾸면 처음부터 다시 세요.
     var sig = [ui.recipeFilter, ui.recipeTaste || '', q, ui.recipeFocus || ''].join('|');
     if (ui.recipeSig !== sig) { ui.recipeSig = sig; ui.recipeShown = RECIPE_PAGE; }
     var rest = list.length - ui.recipeShown;
-    return '<div class="recipes">' + list.slice(0, ui.recipeShown).map(function (m) { return recipeCard(m, { open: m.recipe.id === ui.recipeFocus }); }).join('') + '</div>' +
+    return '<div class="recipes">' + list.slice(0, ui.recipeShown).map(function (m) { return recipeCard(m, { open: m.recipe.id === ui.recipeFocus }); }).join('') + '</div>' + (q ? '' : firstDishChips()) +
       (rest > 0 ? '<button class="btn recipe-more" data-action="recipe-more">🍳 요리 더 보기 <span class="sub">' + rest + '</span></button>' : '') + more;
   }
 
@@ -7665,7 +7683,14 @@
       ui.recipeFocus = el.dataset.key;
       ui.recipeFilter = 'all';
       ui.recipeQuery = '';
-      setView('recipes');
+      if (ui.view === 'recipes') { render(); window.scrollTo(0, 0); } else setView('recipes'); // 같은 화면이면 setView가 다시 그리지 않아요
+    },
+    // 빈 냉장고의 '요리부터 고르기': 같은 요리를 다시 누르면 접어요
+    'first-dish': function (el) {
+      var key = el.dataset.key;
+      ACTIONS['show-recipe']({ dataset: { key: ui.recipeFocus === key ? '' : key } });
+      var c = document.querySelector('.first-dishes [data-key="' + key + '"]');
+      if (c) c.focus({ preventScroll: true });
     },
     'item-recipe': function (el) {
       closeSheet(true);

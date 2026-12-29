@@ -1922,3 +1922,10 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .voice-result > .voice-help { margin: -4px 0; padding-block: 2px; }
 .voice-result > .voice-help > summary { min-height: 40px; }
 .voice-help .chip { max-width: 100%; height: auto; white-space: normal; text-align: left; word-break: keep-all; }
+
+/* 냉장고가 비었을 때 고르는 흔한 요리 */
+.first-dishes { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 8px; }
+.first-dishes .chips { justify-content: center; }
+.recipes + .first-dishes { margin-top: 20px; }
+.recipes + .first-dishes .chip { min-height: 40px; }
+.first-dishes .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
