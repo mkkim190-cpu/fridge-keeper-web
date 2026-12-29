@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛒', title: '추천받은 요리, 없는 재료만 담기', text: '"오늘 뭐 먹지"라고 묻고 이어서 "없는 거 담아 줘"라고 말하면 돼요', action: 'voice-open' },
     { emoji: '😋', title: '"두부 먹어야 돼"라고 말해 보세요', text: '"먹자", "버리기 아까워", "쓸 일이 없어"라고 해도 그 재료로 해 먹을 요리를 골라 줘요', action: 'voice-open' },
     { emoji: '🛟', title: '이상한 이름은 넣기 전에 물어봐요', text: '말을 잘못 알아들어도 엉뚱한 재료가 냉장고에 들어가지 않아요', view: 'fridge' },
     { emoji: '🧑‍🍳', title: '요리에 넣어도 되는지 물어보세요', text: '"김치찌개에 두부 넣을까", "뭐 들어가"라고 물으면 레시피와 냉장고를 보고 답해요', action: 'voice-open' },
@@ -4252,6 +4253,7 @@
       presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS,
       items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
+      dish: ui.dishTalk && Date.now() - ui.dishTalk.at < 120000 ? ui.dishTalk.id : null, // 방금 이야기한 요리
       allRecipes: allRecipes().map(function (r) { return { id: r.id, name: r.name }; }), // 못 먹는 재료가 든 요리도: '넣지 마세요'라고 답할 때
       hides: state.settings.hides,
       shopping: state.shopping.filter(function (s) { return !s.done; }).map(function (s) { return s.name; }),
@@ -4515,6 +4517,7 @@
   }
 
   function doVoice(cmd) {
+    if (cmd.recipeId) ui.dishTalk = { id: cmd.recipeId, at: Date.now() }; // '없는 거 담아 줘'가 어느 요리인지
     if (cmd.intent !== 'spend' && cmd.intent !== 'spend-fix') ui.lastSpend = null; // 다른 이야기로 넘어갔어요
     var names = cmd.names || [];
     ui.voiceIntent = cmd.intent;
@@ -5617,6 +5620,8 @@
         if (!m && cmd.another) { voiceSay('answer', '더 추천할 요리가 없어요. 파먹기에서 둘러볼까요?', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
         if (!m) { closeSheet(true); setView('recipes'); return true; }
         ui.recSeen = seen.concat([m.recipe.id]);
+        ui.dishTalk = { id: m.recipe.id, at: Date.now() };
+        var lackBuy = buyNames(m.missing).filter(function (x) { return !inShoppingList(x); });
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         // 없는 재료와 기한이 지난 재료를 함께 말해 줘요. 같은 재료로 기한이 남은 게 있으면 지난 건 말하지 않아요.
         var lack = C.missingSay(m.missing, staleItem), oldSay = m.missing.some(staleItem);
@@ -5624,7 +5629,7 @@
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
           (lack ? '<p class="hint">' + (oldSay ? '⚠️ ' : '🛒 ') + esc(lack) + '</p>' : '') +
           '<p class="hint">' + (cmd.maxMinutes ? '⏱️ 금방 돼요. ' : '') + (cmd.taste ? TASTE_WORD[cmd.taste] + ' 요리예요. ' : '') + (cmd.without ? esc([].concat(cmd.without).join(', ')) + C.josa([].concat(cmd.without).slice(-1)[0], '이', '가') + ' 안 들어가요. ' : '') + (isFav(m.recipe.name) ? '♥ 즐겨찾는 요리예요. ' : '') + (urgent.length ? esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 써요. ' : '') + '재료 ' + m.have.length + '/' + m.recipe.ingredients.length + ' · ' + m.recipe.minutes + '분</p>',
-          { buttons: [['voice-recipe', '레시피 보기', m.recipe.id], ['voice-nav', '다른 요리', 'recipes']],
+          { buttons: [['voice-recipe', '레시피 보기', m.recipe.id]].concat(lackBuy.length ? [['voice-recipe-shop', '🛒 ' + lackBuy.length + '개 담기', m.recipe.id]] : [['voice-nav', '다른 요리', 'recipes']]),
             say: m.recipe.name + ' 어때요? ' + (urgent.length ? urgent.join(', ') + C.josa(urgent[urgent.length - 1], '을', '를') + ' 먼저 쓸 수 있어요.' : '') + (lack ? ' ' + lack : '') });
         return true;
       }
@@ -6263,6 +6268,7 @@
       }
       case 'recipe-shop': case 'recipe-can': {
         var rc = findRecipe(cmd.recipeId);
+        if (!rc && !cmd.recipeId) { voiceSay('answer', '🛒 어떤 요리의 재료를 담을까요? 예: "김치찌개 재료 담아 줘"', { say: '어떤 요리의 재료를 담을까요?', next: ['김치찌개 재료 담아 줘', '오늘 뭐 먹지'] }); return true; }
         if (!rc) { voiceSay('unknown', '어떤 요리인지 못 찾았어요.'); return false; }
         var mc = C.matchRecipes([rc], state.items, today, soonDays(), D.SYNONYMS)[0];
         var miss = mc ? mc.missing : rc.ingredients.slice();

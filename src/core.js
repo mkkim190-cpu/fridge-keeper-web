@@ -6111,6 +6111,23 @@
   var CLAUSE_DO = ['add', 'eat', 'waste', 'freeze', 'opened', 'shop-add'];
 
   /**
+   * 요리 이야기를 하던 중의 '없는 거 담아 줘'·'재료 다 있어' → 그 요리의 없는 재료를 담거나 알려 줘요.
+   * ctx.dish: 방금 이야기한 요리 id(2분). 어떤 요리인지 모르면 recipeId 없이 돌려줘서 물어봐요. 명령 하나나 null
+   */
+  function lackSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!?~]+$/, '');
+    if (!ctx || !ctx.presets) return null;
+    var dish = ctx.dish || null;
+    var m = /^(?:그럼 |그러면 |그 요리 |거기 )?(?:(없는|모자란|모자라는|부족한|빠진|필요한|나머지) )?(거|것|것만|걸|재료|재료들|재료만|재료를|거를)(?: 다| 모두| 전부)?(?: 장보기(?:에| 목록에)?)?(?: 좀)? ?(?:담아|넣어|추가해|적어|올려|사야겠다|사야겠어|사야 돼|사야지|살래)(?: ?(?:줘|주세요|줄래|놔|둬))?(?:요)?$/.exec(t);
+    if (m && (m[1] || /재료/.test(m[2]))) {
+      if (!dish && !/재료/.test(m[2])) return null;
+      return [{ intent: 'recipe-shop', recipeId: dish, text: t }];
+    }
+    if (dish && /^(?:그럼 |그러면 )?(?:(?:없는|모자란|부족한|빠진) ?(?:거|게|건|것|재료)(?:는|가|이)? ?(?:뭐|뭔|있|무엇).*|뭐(?:가)? ?(?:없어|없지|없는데|부족해|모자라|빠졌어)|재료(?:는|가)? ?(?:다 ?)?(?:있어|있나|있지|돼)|뭐(?:만)? ?(?:더 ?)?사(?:면|야) ?(?:돼|되|해)|뭐 ?사야 ?(?:돼|해|하지))(?:요)?$/.test(t)) return [{ intent: 'recipe-can', recipeId: dish, text: t }];
+    return null;
+  }
+
+  /**
    * 아직 하지 않은 일: '두부 먹어야 돼'·'먹자'·'쓸 일이 없어'·'버리기 아까워' → 두부로 해 먹을 요리를 추천해요.
    * '버릴 뻔'·'먹었으면 치워'·'다 먹기 전에 알려 줘'를 먹거나 버린 걸로 적지 않아요. 바꾼 말들이나 null
    */
@@ -6305,7 +6322,7 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
-    var ro = restOf(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
+    var ro = restOf(text, ctx) || lackSay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];
