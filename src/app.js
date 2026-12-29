@@ -5114,6 +5114,22 @@
           return true;
         }
         if (cmd.plus) cmd.qty = (Number(qi.qty) || 0) + cmd.plus;
+        // 같은 재료가 두 묶음이면 '하나 남았어'는 모두 합친 개수예요
+        var lots = itemsByName(names[0]).filter(function (x) { return C.normalize(x.name) === C.normalize(qi.name); });
+        var kept = !cmd.plus && /남|빼고/.test(cmd.text || '') ? C.leftOver(lots, cmd.qty, cmd.unit) : null;
+        if (kept) {
+          var keptQ = C.formatQty(cmd.qty, qi.unit);
+          closeSheet(true);
+          commit(function () {
+            kept.forEach(function (k) {
+              var was = lots.filter(function (x) { return x.id === k.id; })[0];
+              if (cmd.wasted) partWaste(was, Math.round((Number(was.qty) - k.qty) * 100) / 100, 'wasted');
+            });
+            state.items = state.items.map(function (x) { var k = kept.filter(function (e) { return e.id === x.id; })[0]; return k ? Object.assign({}, x, { qty: k.qty }) : x; })
+              .filter(function (x) { return !kept.some(function (e) { return e.id === x.id && !(e.qty > 0); }); });
+          }, { msg: '🎙️ ' + qi.name + C.josa(qi.name, '은', '는') + ' 모두 합쳐 ' + keptQ + ' 남은 걸로 고쳤어요.' });
+          return true;
+        }
         closeSheet(true);
         commit(function () {
           state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: cmd.qty, unit: cmd.unit || x.unit }) : x; });

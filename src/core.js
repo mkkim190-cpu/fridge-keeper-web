@@ -7125,6 +7125,25 @@
   }
 
   /**
+   * 같은 재료가 여러 묶음일 때 '두부 하나 남았어' → 모두 합쳐 그만큼만 남겨요. 먼저 먹을 것부터 없어진 걸로 봐요.
+   * lots는 먼저 먹을 순서. 돌려주는 값은 [{ id, qty }](0이면 없어진 묶음), 단위나 자리가 달라 합칠 수 없으면 null
+   */
+  function leftOver(lots, qty, unit) {
+    if (!lots || lots.length < 2 || !(qty > 0)) return null;
+    // '두부 두 개 남았어'의 '개'는 모·팩·병을 세는 말이기도 해요
+    var u = !unit || (unit === '개' && /^(?:모|팩|병|봉지?|통|캔|단|포기|송이|마리|알|장)$/.test(lots[0].unit)) ? lots[0].unit : unit;
+    if (lots.some(function (x) { return x.unit !== u || x.location !== lots[0].location || !(Number(x.qty) > 0); })) return null;
+    var need = qty, out = lots.slice().reverse().map(function (x) {
+      var keep = Math.min(Number(x.qty), need);
+      need = Math.round((need - keep) * 100) / 100;
+      return { id: x.id, qty: keep };
+    });
+    // 적어 둔 것보다 많이 남았다고 하면 가장 나중 묶음에 더해요
+    out[0].qty = Math.round((out[0].qty + need) * 100) / 100;
+    return out.reverse();
+  }
+
+  /**
    * '우유 있고 두부는 버려 줘'처럼 앞 재료는 상태만 말하고 뒤 재료에 할 일을 말한 것 → 나눠요. 뒤의 일이 앞 재료에 묻지 않게요.
    * 앞 재료에 할 일이 없으면 뒷말만 돌려줘요. 아니면 null
    */
@@ -9252,6 +9271,7 @@
     shiftMonth: shiftMonth,
     formatMonth: formatMonth,
     daysLeft: daysLeft,
+    leftOver: leftOver,
     freshness: freshness,
     dday: dday,
     leftText: leftText,
