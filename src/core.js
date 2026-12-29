@@ -6229,7 +6229,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(plan-pick|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -7766,6 +7766,24 @@
   }
 
   /** 앞날의 끼니나 식단에 요리를 넣어 달라는 말('내일 저녁에 카레 넣어 줘'). 냉장고에 넣는 게 아니라 식단에 적어요. */
+  /** '내일 저녁에 두부 넣어 줘': 요리가 아니라 재료면 그 끼니에 넣을 요리를 고르게 해요. 두부를 냉장고에 새로 넣지 않아요. */
+  function planPickSay(text, ctx) {
+    var t = String(text || '').trim().replace(/[.!~\s]+$/, '');
+    var m = /^(오늘|내일|모레|글피|(?:이번 ?주 |다음 ?주 |담 ?주 )?[월화수목금토일]요일|주말|(?:[0-9]{1,2}월 ?)?[0-9]{1,2}일)(?:날)?(?:에)? ?(아침|점심|저녁)(?:에|은|는|으로|엔|에는)? (\S+(?: \S+)??) (?:(?:요리|반찬)(?:를|을|로)? ?)?(?:(?:넣어|적어|올려|추가해|해|먹게 ?해|써) ?(?:줘|주세요|줄래)|(?:해 ?)?(?:먹을래|먹을 ?거야|먹을게|먹을 ?거예요|먹고 ?싶어|쓸 ?거야|쓸래|쓸게))$/.exec(t);
+    if (!m) return null;
+    var names = m[3].split(/(?:이랑|랑|하고|과|와) /).map(function (w) {
+      var hit = null;
+      [w, w.replace(/(\S)(?:을|를|도)$/, '$1'), w.replace(/(\S)(?:으로|로)$/, '$1')].forEach(function (x) {
+        var p = !hit && foodPreset(x, ctx.presets);
+        // '잡채'·'스테이크'처럼 요리 이름이기도 하면 그 요리예요
+        if (p && (ctx.allRecipes || ctx.recipes || []).some(function (r) { return normalize(r.name) === normalize(x); })) p = null;
+        if (p && !p.dish && /^(?:채소|육류|해산물|달걀·두부|반찬·김치)$/.test(p.category) && presetKeys(p).indexOf(normalize(x)) >= 0) hit = x;
+      });
+      return hit;
+    });
+    return names.every(Boolean) ? { intent: 'plan-pick', names: names, day: voiceDay(m[1] + ' ' + m[2] + '은', ctx.today), meal: { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }[m[2]], text: text } : null;
+  }
+
   function planInSay(text, ctx) {
     var t = String(text || '').trim().replace(/[.!~\s]+$/, ''), PUT = '(?:넣어|적어|올려|추가해|추가|써|잡아)(?: ?(?:줘|주세요|줄래|둬|놔))?';
     var DAY = '(오늘|내일|모레|글피|(?:이번 ?주 |다음 ?주 |담 ?주 )?[월화수목금토일]요일|주말|(?:[0-9]{1,2}월 ?)?[0-9]{1,2}일)', MEAL = '(아침|점심|저녁)';
@@ -7986,7 +8004,9 @@
       var told = tellSay(text);
       if (told && told.intent) return [told];
       if (told) text = told;
-      var inPlan = ctx && ctx.presets && planInSay(text, ctx);
+      // '장보기에서 우유 말고 두유로 바꿔 줘' = '장보기에서 우유를 두유로 바꿔 줘'
+      text = String(text || '').replace(/^((?:장보기|장볼 ?거|살 ?거|쇼핑)(?: ?목록| ?리스트)?(?:에서|에)?) (\S+) (?:말고|대신에?|빼고) (\S+(?:으로|로)) (바꿔|바꾸)/, function (_, at, a, b, v) { return at + ' ' + a + josa(a, '을', '를') + ' ' + b + ' ' + v; });
+      var inPlan = ctx && ctx.presets && (planPickSay(text, ctx) || planInSay(text, ctx));
       if (inPlan && inPlan.intent) return [inPlan];
       if (inPlan) text = inPlan;
       text = usePlain(text, ctx);

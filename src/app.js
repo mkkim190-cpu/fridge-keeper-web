@@ -1427,6 +1427,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍳', title: '재료만 말해도 식단에', text: '"내일 저녁에 두부 넣어 줘"라고 하면 두부 요리를 보여 줘요. 고르면 그 끼니에 들어가요.', action: 'voice-open' },
     { emoji: '🔪', title: '자른 채소·과일도 챙겨요', text: '"수박 잘랐어"라고 말하거나 재료에서 "잘랐어요"를 누르면 기한을 알맞게 당겨요', view: 'fridge' },
     { emoji: '🍽️', title: '식단이 덜 물려요', text: '된장국 다음에 된장찌개처럼 비슷한 요리가 연달아 나오지 않게 짜요', view: 'plan' },
     { emoji: '📅', title: '예전에 적힌 기한도 살펴봐요', text: '농어·대구처럼 7일로 잘못 적힌 재료가 있으면 냉장고 탭에 기한 확인 버튼이 떠요', view: 'fridge' },
@@ -6627,6 +6628,22 @@
         var want = cmd.intent === 'speak-on';
         if (speakOn() !== want) ACTIONS['voice-speak-toggle']();
         voiceSay('answer', want ? '🔊 소리로 대답할게요.' : '🔇 소리 대답을 껐어요. 글로만 보여 드려요.', { say: want ? '소리로 대답할게요.' : '' });
+        return true;
+      }
+      case 'plan-pick': {
+        // 재료만 말했으면 그 재료가 들어가는 요리를 셋까지 보여 주고, 누른 요리를 그 끼니에 넣어요
+        var ppAt = dayWord(cmd.day) + ' ' + C.MEAL_LABEL[cmd.meal], ppNames = cmd.names.join(', ');
+        var ppD = C.addDays(today, cmd.day).split('-'), ppDay = Number(ppD[1]) + '월 ' + Number(ppD[2]) + '일';
+        if (cmd.day < 0) { voiceSay('answer', esc(ppAt) + '은 이미 지난 날이에요.'); return true; }
+        var ppAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) {
+          return cmd.names.every(function (w) { return x.recipe.ingredients.some(function (i) { return i.indexOf(w) >= 0 || w.indexOf(i) >= 0; }); });
+        }).sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
+        ppAll = C.forMeal(ppAll, cmd.meal).slice(0, 3);
+        if (!ppAll.length) { voiceSay('answer', esc(ppNames) + C.josa(ppNames, '이', '가') + ' 들어가는 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
+        voiceSay('answer', esc(ppAt) + '에 <strong>' + esc(ppNames) + '</strong> 요리를 넣을게요. 어떤 걸로 할까요?', {
+          buttons: ppAll.map(function (x) { return ['voice-try', C.dishEmoji(x.recipe.name) + ' ' + x.recipe.name, ppDay + ' ' + C.MEAL_LABEL[cmd.meal] + '은 ' + x.recipe.name + C.josa(x.recipe.name, '으로', '로') + ' 해 줘']; }),
+          say: ppAt + '에 넣을 요리를 골라 주세요. ' + ppAll.map(function (x) { return x.recipe.name; }).join(', ')
+        });
         return true;
       }
       case 'plan-set': {
