@@ -2085,3 +2085,9 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 :root[data-theme="dark"] .seg button[aria-pressed="true"] { background: #4A4A57; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg button[aria-pressed="true"] { background: #4A4A57; } }
 .check-card.is-still .check-big { animation: none; }
+.news-list li.sweep-item { flex-wrap: wrap; row-gap: 8px; }
+.sweep-name { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.sweep-name .hint b { color: var(--bad-text); font-weight: 600; }
+.news-list li > .sweep-pick { flex: 1 0 100%; }
+.sweep-pick button { min-height: 44px; }
+@media (min-width: 560px) { .news-list li > .sweep-pick { flex: 0 0 270px; } }

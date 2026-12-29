@@ -1205,6 +1205,51 @@
     }, { msg: prefix + '기한 지난 ' + gone.map(function (x) { return x.name; }).join(', ') + C.josa(gone[gone.length - 1].name, '을', '를') + ' 버린 것으로 정리했어요.' });
   }
 
+  function openSweep() {
+    var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; })
+      .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
+    if (!gone.length) { showToast('기한 지난 재료가 없어요.'); return; }
+    ui.sheet = { type: 'sweep', ids: gone.map(function (x) { return x.id; }), picks: {}, returnFocus: document.activeElement };
+    renderSheet();
+  }
+
+  /** 정리 창에 아직 있는 재료와 고른 답(처음엔 '버렸어요') */
+  function sweepRows() {
+    var s = ui.sheet;
+    return s.ids.map(findItem).filter(Boolean).map(function (x) { return { item: x, pick: s.picks[x.id] || 'wasted' }; });
+  }
+
+  function sweepLabel() {
+    var n = sweepRows().filter(function (r) { return r.pick !== 'keep'; }).length;
+    return n ? n + '개 정리하기' : '그대로 두기';
+  }
+
+  function renderSweepSheet() {
+    var KINDS3 = [['wasted', '버렸어요'], ['consumed', '먹었어요'], ['keep', '있어요']];
+    var rows = sweepRows().map(function (r) {
+      var x = r.item;
+      return '<li class="sweep-item"><span class="news-emoji" aria-hidden="true">' + itemPic(x) + '</span>' +
+        '<div class="sweep-name"><strong>' + esc(x.name) + '</strong><span class="hint">' + esc(C.formatQty(x.qty, x.unit)) + ' · <b>' + esc(C.leftText(C.daysLeft(x, today))) + '</b></span></div>' +
+        '<div class="seg sweep-pick" role="group" aria-label="' + esc(x.name) + '">' + KINDS3.map(function (k) {
+          return '<button data-action="sweep-pick" data-id="' + esc(x.id) + '" data-value="' + k[0] + '" aria-pressed="' + (r.pick === k[0]) + '">' + k[1] + '</button>';
+        }).join('') + '</div></li>';
+    });
+    return sheetFrame('기한 지난 재료 정리', '<p class="datefix-lead">어떻게 됐는지 골라 주세요.' + infoTip('먹은 것과 버린 것을 나눠 적어야 버린 비율이 맞아요. ‘있어요’를 고른 재료는 그대로 둬요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
+      '<button class="btn btn-primary" data-action="sweep-apply">' + sweepLabel() + '</button>');
+  }
+
+  function applySweep() {
+    var rows = sweepRows(), of = function (k) { return rows.filter(function (r) { return r.pick === k; }).map(function (r) { return r.item; }); };
+    var ate = of('consumed'), threw = of('wasted'), gids = ate.concat(threw).map(function (x) { return x.id; });
+    closeSheet(true);
+    if (!gids.length) return;
+    commit(function () {
+      ate.forEach(function (x) { state.history.push(historyEntry(x, 'consumed')); });
+      threw.forEach(function (x) { state.history.push(historyEntry(x, 'wasted')); });
+      state.items = state.items.filter(function (x) { return gids.indexOf(x.id) < 0; });
+    }, { msg: '🧹 ' + [ate.length ? '먹은 것 ' + ate.length + '개' : '', threw.length ? '버린 것 ' + threw.length + '개' : ''].filter(Boolean).join(', ') + '로 정리했어요.' });
+  }
+
   function markOpened(op, on, count) {
     on = on || today;
     // 얼려 둔 건 봉지를 뜯어도 얼어 있어서 기한을 당기지 않아요
@@ -1296,6 +1341,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧹', title: '기한 지난 재료, 먹은 것과 버린 것을 나눠요', text: '‘한 번에 정리’를 누르면 재료마다 버렸는지 먹었는지 고를 수 있어요', view: 'fridge' },
     { emoji: '🔢', title: '점검하면서 남은 양도 맞춰요', text: '냉장고 점검에서 −, +로 남은 양을 바로 고칠 수 있어요', view: 'fridge' },
     { emoji: '🧳', title: '집을 비울 때 알려 주세요', text: '식단의 ‘집 비우기’를 누르거나 “내일부터 일요일까지 여행 가”라고 하면, 그사이 기한이 끝나는 재료를 알려 줘요', view: 'plan' },
     { emoji: '👀', title: '장 볼 때 고르는 법', text: '장보기에서 "고르는 법"을 누르면 살 것들의 고르는 요령만 모아 보여 줘요. "수박 고르는 법"이라고 말해도 돼요', view: 'shopping' },
@@ -1929,8 +1975,7 @@
     // 상태별로 나누지 않고 고른 정렬대로 한 목록으로 보여 줘요. 기한 상태는 오른쪽 D-day 색으로 보여요.
     // 기한 지난 재료가 2개 이상이면 한 번에 정리하는 칩을 목록 위에 보여 줘요(되돌리기 가능).
     var expiredN = items.filter(function (x) { return C.daysLeft(x, today) < 0; }).length;
-    var sweep = expiredN >= 2 ? '<div class="sweep-row"><button class="sweep-chip" data-action="sweep-expired">🧹 기한 지난 ' + expiredN + '개 한 번에 정리</button>' +
-      infoTip('기한이 지난 재료를 모두 \'버림\'으로 기록하고 냉장고에서 빼요. 실수했으면 아래 알림의 되돌리기를 누르세요.', '한 번에 정리 안내') + '</div>' : '';
+    var sweep = expiredN >= 2 ? '<div class="sweep-row"><button class="sweep-chip" data-action="sweep-expired">🧹 기한 지난 ' + expiredN + '개 한 번에 정리</button></div>' : '';
     var wrongN = wrongDates().length;
     if (wrongN) sweep += '<div class="sweep-row"><button class="sweep-chip is-date" data-action="datefix-open">📅 기한을 다시 볼 재료 ' + wrongN + '개</button>' +
       infoTip('앱이 예전에 보관 날수를 잘못 알고 적은 재료예요. 눌러서 바뀔 날짜를 보고 고를 수 있어요. 직접 고친 날짜는 건드리지 않아요.', '기한 다시 보기 안내') + '</div>';
@@ -6398,6 +6443,8 @@
         var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; });
         if (!gone.length) { voiceSay('answer', '🌟 기한 지난 재료가 없어요!', { say: '기한 지난 재료가 없어요.' }); return true; }
         closeSheet(true);
+        // '정리해 줘'는 버리라는 말이 아닐 수 있어서 재료마다 골라요
+        if (/정리/.test(cmd.text || '') && !/버[려렸리]|정리했/.test(cmd.text)) { setView('fridge'); openSweep(); return true; }
         sweepExpired(gone, '🎙️ ');
         return true;
       }
@@ -7427,7 +7474,7 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -7730,7 +7777,13 @@
       box.focus();
       box.scrollIntoView({ block: 'center' });
     },
-    'sweep-expired': function () { var gone = fridgeItems().filter(function (x) { return C.daysLeft(x, today) < 0; }); if (gone.length) sweepExpired(gone, '🧹 '); },
+    'sweep-expired': function () { openSweep(); },
+    'sweep-pick': function (el) {
+      ui.sheet.picks[el.dataset.id] = el.dataset.value;
+      [].forEach.call(el.parentNode.children, function (b) { b.setAttribute('aria-pressed', String(b === el)); });
+      document.querySelector('.sheet [data-action="sweep-apply"]').textContent = sweepLabel();
+    },
+    'sweep-apply': function () { applySweep(); },
     'voice-confirm': function () { var pc = ui.pendingCmd; ui.pendingCmd = null; if (pc) { ui.voiceIntent = pc.intent; doVoice(pc); } },
     'voice-shop': function (el) { closeSheet(true); addShopping(el.dataset.value); },
     'voice-cook': function (el) {
