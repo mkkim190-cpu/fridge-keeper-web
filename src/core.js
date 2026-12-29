@@ -6430,6 +6430,67 @@
     return has.length ? [small(has)] : null;
   }
 
+  /**
+   * 기록 직전의 안전장치: 안 한 일('두부 아직 안 뜯었어'·'김치찌개 만들려다가 안 만들었어'), 앞으로 할 일('나중에 넣을게'),
+   * 모르는 일('감자 꺼냈는지 모르겠어')을 한 일로 적으려 하면 막아요. 막을 때는 대신할 명령을, 아니면 null을 돌려줘요.
+   */
+  var DID = '(?:다 |해 |시켜 |끓여 |구워 |볶아 )?(?:먹었|마셨|샀|사 왔|사왔|버렸|얼렸|넣었|만들었|썼|뜯었|열었|개봉했|꺼냈|옮겼|끓였|시켰|주문했|구웠|볶았|삶았|부쳤|무쳤|녹였|했)';
+  var DO = '(?:다 |해 |시켜 |끓여 |구워 |볶아 )?(?:먹|마시|사|사 오|버리|얼리|넣|만들|쓰|뜯|열|개봉하|꺼내|옮기|끓이|시키|주문하|굽|볶|삶|부치|무치|녹이|하)';
+  var WILL = '(?:다 |해 |시켜 |끓여 |구워 |볶아 )?(?:먹을|마실|살|사 올|버릴|얼릴|넣을|만들|쓸|뜯을|열|개봉할|꺼낼|옮길|끓일|시킬|주문할|구울|볶을|삶을|부칠|무칠|녹일|할)';
+  var DOING = '(?:다 |해 )?(?:먹는|마시는|사는|사 오는|버리는|얼리는|넣는|만드는|쓰는|뜯는|여는|꺼내는|옮기는|끓이는|시키는|주문하는|굽는|볶는|삶는|하는)';
+  var NOT_DONE = new RegExp('^(.+?) (?:' + [
+    '(?:아직 )?(?:안|못) ' + DID + '(?:어|네|지|는데)',
+    DO + '지 ?(?:않았|못했|못 했|않았는)(?:어|네|는데)',
+    DO + '으?려(?:다가?|고 ?하다가?) ?(?:말았|안 ?' + DID + '|못 ?' + DID + '|깜빡했)어',
+    DO + '으?려고 (?:했는데|했다가|했었는데)(?: (?:그만 |그냥 |결국 )?(?:깜빡했어|잊었어|잊어버렸어|까먹었어|말았어|귀찮았어|뒀어|(?:안|못) ' + DID + '어))?',
+    DOING + ' ?(?:거|걸|것을) ?(?:깜빡했|잊었|까먹었|잊어버렸)어',
+    WILL + ' 뻔(?:했어|했네)?',
+    WILL + '까 봐',
+    DID + '어야 (?:했는데|했어|하는데|했나)',
+    DID + '으면 (?:좋겠다|좋겠어|좋았을 ?텐데)',
+    DID + '는 ?줄 (?:알았어|알았는데|알고 있었어)',
+    '안 ' + WILL + '(?:래| ?거야|게)',
+    '(?:나중에|이따가?|내일|모레|다음에|주말에) (?:버릴|얼릴|넣을|뜯을|꺼낼|옮길|녹일)(?:게|래| ?거야| ?예정이야)',
+    '(?:버릴|얼릴|넣을|뜯을|꺼낼|옮길|녹일) (?:예정이야|생각이야|계획이야)'
+  ].join('|') + ')$');
+  var NOT_SURE = new RegExp('^(.+?) (?:' + [
+    DID + '는지 ?(?:안 ' + DID + '는지 ?)?(?:잘 )?(?:모르겠어|모르겠네|모르겠다|기억이? ?안 ?나|기억 ?안 ?나|가물가물해|헷갈려)',
+    DID + '으면 ?(?:좀 )?알려 ?(?:줘|주세요)',
+    '(?:누가|벌써|다|이미) ' + DID + '(?:어|나|지)\\?',
+    DID + '다고 했나'
+  ].join('|') + ')$');
+  var WRITES = /^(?:add|eat|cook|waste|freeze|move|opened|incoming|eat-out|shop-add|expiry|qty-set|item-remove|spend|thaw)$/;
+  function heldBack(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), ask = /[?？]\s*$/.test(t);
+    t = t.replace(/[.!~?？\s]+$/, '').replace(/(어|해|줘|네|게|래|야|나|지|데)요$/, '$1') + (ask ? '?' : '');
+    if (!ctx || ctx.noGuard || t.length > 45) return null;
+    var no = NOT_DONE.exec(t.replace(/\?$/, '')), odd = NOT_SURE.exec(t) || (no ? null : NOT_SURE.exec(t.replace(/\?$/, '')));
+    var m = no && !ask ? no : odd;
+    if (!m) return null;
+    var names = m[1].replace(/^(?:아 |참 |나 |내가 |오늘 |어제 |아까 |아침에 |점심에 |저녁에 |냉장고에 있는 )+/, '').replace(/ (?:아직|오늘|어제|아까|결국|그냥|또|하나도|전부|다)$/, '')
+      .split(/(?:이랑|랑|하고|,) ?| (?:그리고) /).map(function (n) { return n.trim().replace(/(\S)(?:은|는|을|를|도|이|가)$/, function (all, a) { return knownFood(n.trim(), ctx) ? all : a; }).trim(); }).filter(Boolean);
+    if (!names.length || !names.every(function (n) { return knownFood(n, ctx); })) return null;
+    // 원래 길로 들어 보고, 무언가를 적으려 할 때만 막아요.
+    var quiet = Object.assign({}, ctx, { noGuard: true });
+    var writes = splitVoice(text, quiet).some(function (x) { var r = x && x.intent ? x : parseVoiceCommand(x, quiet); return WRITES.test(r.intent) && !r.undo; }); // '안 뜯었어'는 뜯은 표시를 되돌리는 말
+    if (!writes) return null;
+    var body = t.slice(m[1].length);
+    // 사려다 못 산 것은 장보기 이야기예요('사는 거 깜빡했어'는 담아요).
+    if (/(?:사는|사 오는) ?(?:거|걸|것을)/.test(body)) return names.some(function (n) { return dishNamed(n, ctx); }) ? [{ intent: 'shop-keep', names: names, text: text }] : null;
+    if (m === no) return [{ intent: /사려|샀어야|못 ?(?:샀|사)|사지 ?못/.test(body) ? 'shop-keep' : 'keep-as-is', names: names, text: text }];
+    if (/뜯었|열었|개봉했/.test(body)) return [{ intent: 'opened-ask', names: names.slice(0, 1), text: text }];
+    return [{ intent: 'search', names: names, text: text }];
+  }
+  function dishNamed(n, ctx) { return (ctx.allRecipes || ctx.recipes || []).some(function (x) { return normalize(x.name) === normalize(n); }); }
+  /** 냉장고에 있거나, 앱이 아는 재료·요리 이름인지 */
+  function knownFood(n, ctx) {
+    var k = normalize(n);
+    if (!k) return false;
+    if (dishNamed(n, ctx) || (ctx.items || []).some(function (x) { return normalize(x.name) === k; })) return true;
+    return [].concat(ctx.presets || [], (ctx.more || []).map(function (x) { return typeof x === 'string' ? { name: x.split('|')[0], aliases: (x.split('|')[6] || '').split(' ') } : x; }))
+      .some(function (x) { return normalize(x.name) === k || (x.aliases || []).some(function (y) { return y && normalize(y) === k; }); });
+  }
+
   /** '우유 뜯고 계란은 버렸어' → ['우유 뜯었어', '계란은 버렸어']. 앞뒤가 저마다 재료 있는 한 가지 일일 때만 나눠요. */
   function clauseSay(text, ctx) {
     if (!ctx || !ctx.presets) return null;
@@ -6461,6 +6522,8 @@
   }
 
   function splitVoice(text, ctx) {
+    var held = heldBack(text, ctx);
+    if (held) return held;
     text = joinBuy(text);
     if (kitchenQuiz(text, ctx)) return [String(text).trim()];
     text = qtySay(text, ctx);

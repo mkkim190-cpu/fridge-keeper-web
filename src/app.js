@@ -5424,7 +5424,7 @@
       case 'keep-as-is': {
         var kaN = names.join(', ');
         var kaHas = names.some(function (n) { return itemsByName(n).length; });
-        var kaSay = '알겠어요. ' + kaN + C.josa(names[names.length - 1], '은', '는') + (kaHas ? ' 냉장고에 그대로 둘게요.' : ' 넣지 않을게요.') + (cmd.wrong ? ' 방금 잘못 바뀐 게 있으면 되돌릴 수 있어요.' : '');
+        var kaSay = '알겠어요. ' + kaN + C.josa(names[names.length - 1], '은', '는') + (kaHas ? ' 냉장고에 그대로 둘게요.' : names.some(function (n) { return allRecipes().some(function (r) { return C.normalize(r.name) === C.normalize(n); }); }) ? ' 적지 않을게요.' : ' 넣지 않을게요.') + (cmd.wrong ? ' 방금 잘못 바뀐 게 있으면 되돌릴 수 있어요.' : '');
         voiceSay('answer', '👌 ' + esc(kaSay), { say: kaSay, buttons: cmd.wrong ? [['voice-try', '↩️ 방금 한 일 되돌리기', '되돌려줘']] : [] });
         return true;
       }
