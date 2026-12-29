@@ -6111,6 +6111,35 @@
   var CLAUSE_DO = ['add', 'eat', 'waste', 'freeze', 'opened', 'shop-add'];
 
   /**
+   * 넣기 전 안전장치: 말뜻을 잘못 알아들어 '커피에'·'두부 되는데' 같은 이름이 재료로 들어가지 않게 해요.
+   * '문 쪽에 우유'·'두부 썰어서' → 재료 이름만 남겨요(ask: false). '회사에 간식'처럼 뜻이 불확실하면 묻게 해요(ask: true).
+   * 반환: { lines, ask } 또는 이상한 이름이 없으면 null
+   */
+  function oddLines(lines, ctx) {
+    var ask = false, hit = false, knows = function (w) {
+      w = String(w).replace(/[0-9.]+ ?\S*$/, '').trim();
+      return !!w && (!!foodList(w, ctx) || !!REAL_WORD[w] || !!((ctx.presets || []).more && moreFood(w, ctx.presets.more, true)) || !!(ctx.more && moreFood(w, ctx.more, true)));
+    };
+    // 말없이 떼어도 되는 말: 넣은 자리, 때, 산 곳, 손질한 방법
+    var FINE = /(?:칸|쪽|층|서랍|문|선반|박스|상자|통|실|냉장고|안|옆|위|아래|뒤|앞|아침|점심|저녁|밤|새벽|낮|주말|오전|오후|전|때|날|[월일주])에$|에서$|[가-힣](?:어서|아서|해서|와서|려서|워서|파서|라서|나서)$|^와서$/;
+    var ODD = /[가-힣](?:에|에서|에게|한테|는데|은데|려고|지만|으면|을까|습니다|었어|았어|했어|어요|아요|네요|거든|잖아|라고|다고|냐고|자고|어서|아서|해서|와서|려서|워서|파서|라서|나서)$|^와서$/;
+    var out = (lines || []).map(function (l) {
+      var ws = String(l).trim().split(/\s+/), at = -1;
+      if (knows(l)) return l;
+      // '엄마표 잡채'·'할머니 식혜'·'옆집 떡' → 누가 준 건지는 떼고 재료만
+      var who = /^(?:(?:우리 )?(?:친정|시댁|외|친)?(?:엄마|어머니|할머니|할머님|시어머니|장모님|이모|고모|언니|누나|처가|친정|시댁|옆집|앞집|이웃집|친구)(?:표|네|가 (?:준|해 ?준|만든|보내 ?준))?|수제|홈메이드) (.+)$/.exec(String(l).trim());
+      if (who && (knows(who[1]) || cookedLine(who[1], '만들었어').dish || /^[가-힣]+(?:찜|탕|국|찌개|전골|볶음|무침|조림|구이|나물|김치|장아찌|반찬|죽|밥|떡|전)$/.test(who[1]))) { hit = true; return who[1]; }
+      ws.forEach(function (w, i) { if ((ODD.test(w) && !knows(w)) || (ws.length === 1 && /^(?:그냥|뭔가|이미|아까|방금|다시|도로|또)$/.test(w))) at = i; });
+      if (at < 0) return l;
+      hit = true;
+      if (!ws.every(function (w) { return !ODD.test(w) || knows(w) || FINE.test(w); })) ask = true;
+      var after = ws.slice(at + 1).join(' '), before = ws.slice(0, at).filter(function (w) { return !ODD.test(w) || knows(w); }).join(' ');
+      return after || (knows(before) ? before : '');
+    }).filter(Boolean);
+    return hit ? { lines: out, ask: ask } : null;
+  }
+
+  /**
    * 냉장고에 넣은 게 아닌 '넣다': '커피에 우유 넣었어'(마심)·'도시락에 계란 넣었어'(씀)·'김치찌개에 두부 넣을까'(물음)·'통에 김치 넣었어'(담음)
    * → 바꾼 말들이나 명령. 아니면 null
    */
@@ -8101,6 +8130,7 @@
     longExpiry: longExpiry,
     moreFood: moreFood,
     ownFood: ownFood,
+    oddLines: oddLines,
     productFood: productFood,
     isGoods: isGoods,
     fitAmount: fitAmount,

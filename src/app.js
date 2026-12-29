@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛟', title: '이상한 이름은 넣기 전에 물어봐요', text: '말을 잘못 알아들어도 엉뚱한 재료가 냉장고에 들어가지 않아요', view: 'fridge' },
     { emoji: '🧑‍🍳', title: '요리에 넣어도 되는지 물어보세요', text: '"김치찌개에 두부 넣을까", "뭐 들어가"라고 물으면 레시피와 냉장고를 보고 답해요', action: 'voice-open' },
     { emoji: '☕', title: '"넣었어"를 더 똑똑하게 알아들어요', text: '"커피에 우유 넣었어"는 쓴 걸로 적고, "김치찌개에 두부 넣을까"는 레시피를 보여 줘요', action: 'voice-open' },
     { emoji: '🍲', title: '요리에 더 넣은 재료도 챙겨요', text: '"시금치 넣고 김치찌개 끓였어"라고 하면 쓴 재료 창에 시금치도 나와요', action: 'voice-open' },
@@ -4518,6 +4519,13 @@
     if (names.length && /^(search|eat|waste|freeze|move|expiry)$/.test(cmd.intent)) rememberVoice(names);
     switch (cmd.intent) {
       case 'add': {
+        // 이상한 이름('커피에'·'회사에 간식')은 바로 넣지 않고 재료만 남기거나 물어봐요
+        var odd = C.oddLines(cmd.lines, voiceCtx());
+        if (odd) {
+          if (!odd.lines.length) { voiceSay('unknown', '어떤 재료인지 못 알아들었어요.'); return false; }
+          cmd = Object.assign({}, cmd, { lines: odd.lines });
+          if (odd.ask && !ui.voiceBatch) return doVoice({ intent: 'confirm', cmd: cmd, text: cmd.text });
+        }
         // '라면 샀어'인데 장보기에 '라면 20개'가 있으면 그 양으로 넣어요.
         var addLines = cmd.lines.map(function (l) {
           if (/\d/.test(l)) return l;
