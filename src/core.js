@@ -2533,10 +2533,18 @@
     return n + '일쯤';
   }
 
+  /** '토마토파스타'·'계란후라이'처럼 재료 이름 뒤에 다른 말이 바로 붙은 음식인지('두부 부침용'·'콩나물 300g'은 재료) */
+  function gluedDish(name, p) {
+    var raw = String(name || '').trim();
+    if ([p.name].concat(p.aliases || []).indexOf(raw) >= 0) return false;
+    return [p.name].concat(p.aliases || []).some(function (k) { var i = raw.indexOf(k); return i >= 0 && /^[가-힣]/.test(raw.slice(i + k.length)); }) &&
+      ![p.name].concat(p.aliases || []).some(function (k) { return k.length >= 2 && raw.replace(/\s.*$/, '').slice(-k.length) === k; });
+  }
+
   /** 보관법 답. o = { presets, more, noFreeze, tip } → { say, tip } 또는 모르는 재료면 null */
   function keepAnswer(name, ask, place, o) {
     var p = o.presets.filter(function (x) { return x.name === name || (x.aliases || []).indexOf(name) >= 0; })[0] || (o.more && moreFood(name, o.more, true)) || foodPreset(name, o.presets);
-    if (!p || p.dish) return null;
+    if (!p || p.dish || (!p.more && gluedDish(name, p))) return null;
     var LOC = { fridge: '냉장실', freezer: '냉동실', pantry: '서늘한 실온' }, about = aboutDays(p.days), J = josa(name, '은', '는');
     // 날로 먹는 회나 바로 먹는 음식은 집에서 얼렸다 먹으라고 하지 않아요.
     var no = (o.noFreeze || []).indexOf(p.name) >= 0 || p.category === '간편식' || p.row === '회' || p.row === '육회', base = LOC[p.location] + '에서 ' + about + ' 가요.', s;
@@ -2551,7 +2559,7 @@
       s = place === p.location ? '네, ' + name + J + ' ' + base : name + J + ' ' + LOC[p.location] + '에 두는 게 좋아요. ' + about + ' 가요.' + (place === 'fridge' && p.location === 'freezer' && p.category === '해산물' ? ' 하루 이틀 안에 먹을 거면 냉장실도 괜찮아요.' : '');
     } else if (ask === 'days') s = name + J + ' ' + base;
     else s = name + J + ' ' + LOC[p.location] + '에 두세요. ' + about + ' 가요.';
-    return { say: s, location: p.location, tip: ask === 'place' && place === 'freezer' ? null : o.tip || null, freeze: p.location !== 'freezer' && !no };
+    return { say: s, where: LOC[p.location] + '에서 ' + about + ' 가요', location: p.location, tip: ask === 'place' && place === 'freezer' ? null : o.tip || null, freeze: p.location !== 'freezer' && !no };
   }
 
   /** 냉장고에 있는지: '건새우'를 말하면 새우를 꺼내 주듯, 같은 것으로 듣는 재료까지 봐요. */
@@ -7433,6 +7441,7 @@
     wrongDates: wrongDates,
     wrongNames: wrongNames,
     keepAnswer: keepAnswer,
+    gluedDish: gluedDish,
     LEFTOVER: LEFTOVER,
     parseImportHash: parseImportHash,
     orderBookmarklet: orderBookmarklet,

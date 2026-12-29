@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '💡', title: '모든 재료에 보관 꿀팁', text: '재료를 누르면 어디에 두고 며칠쯤 가는지 보여요. 이름만 닮은 다른 재료의 팁이 나오던 것도 고쳤어요', view: 'fridge' },
     { emoji: '🧺', title: '보관법을 말로 물어보세요', text: '"배추 보관법", "감자 냉장고에 넣어도 돼", "딸기 얼려도 돼". 냉장고에 없는 재료도 알려 드려요', view: 'fridge' },
     { emoji: '🌿', title: '덜 흔한 재료도 똑같이', text: '"우엉 싫어", "비트로 뭐 해 먹지", "쥐포 얼려도 돼"처럼 덜 흔한 재료도 흔한 재료처럼 알아들어요', view: 'fridge' },
     { emoji: '🏷️', title: '이상한 이름 한 번에 정리', text: '"두부 식단에"처럼 잘못 들어간 이름이 있으면 냉장고 목록 위에서 알려 드려요. 골라서 고칠 수 있어요', view: 'fridge' },
@@ -3297,7 +3298,9 @@
         '</div>' +
         '</div>';
       var tip = D.storageTip(original.name, C);
-      if (tip) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관 꿀팁</strong></summary><p>' + esc(tip) + '</p></details>';
+      // 남은 음식은 재료와 날수가 달라서 보여 주지 않아요.
+      var keep = original.source === C.LEFTOVER ? null : C.keepAnswer(original.name, 'how', null, { presets: D.PRESETS, more: D.MORE_FOODS, noFreeze: D.NO_FREEZE });
+      if (tip || keep) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관 꿀팁</strong></summary>' + (keep ? '<p><b>' + esc(keep.where) + '</b></p>' : '') + (tip ? '<p>' + esc(tip) + '</p>' : '') + '</details>';
       html += itemRecipeChips(original);
     }
 
@@ -5198,9 +5201,7 @@
       }
       case 'keep-how': {
         var khN = names[0], khIt = itemsByName(khN)[0];
-        // 팁은 이름이 꼭 맞을 때만: '콩비지'에 콩의 팁을 보여 주지 않아요.
-        var khP = D.PRESETS.filter(function (p) { return p.name === khN || (p.aliases || []).indexOf(khN) >= 0; })[0];
-        var kh = C.keepAnswer(khN, cmd.ask, cmd.place, { presets: D.PRESETS, more: D.MORE_FOODS, noFreeze: D.NO_FREEZE, tip: D.TIPS[khN] || (khP && D.TIPS[khP.name]) });
+        var kh = C.keepAnswer(khN, cmd.ask, cmd.place, { presets: D.PRESETS, more: D.MORE_FOODS, noFreeze: D.NO_FREEZE, tip: D.storageTip(khN, C) });
         if (!kh) { voiceSay('answer', esc(khN) + ' 보관법은 아직 몰라요.', { next: [] }); return true; }
         var khAt = khIt && khIt.location !== kh.location ? ' 지금은 ' + ({ fridge: '냉장실', freezer: '냉동실', pantry: '실온' }[khIt.location] || '냉장실') + '에 있어요.' : '';
         var khNow = khAt + (khIt && khIt.expiresAt ? ' 지금 있는 건 ' + formatDate(khIt.expiresAt) + '까지예요.' : '');

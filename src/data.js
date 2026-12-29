@@ -249,6 +249,7 @@
     '계란': '뾰족한 쪽이 아래로 가게, 문 칸보다 안쪽 칸에 두세요.',
     '두부': '남은 두부는 물에 잠기게 담가 냉장하고 물을 매일 갈아 주세요.',
     '요거트': '뚜껑을 연 건 2~3일 안에 드세요.',
+    '멸균우유': '뜯기 전에는 서늘한 실온에 둬도 돼요. 뜯은 뒤에는 냉장하고 빨리 드세요.',
     '치즈': '랩으로 꼭 싸서 공기를 막아 주세요. 슬라이스 치즈는 냉동해도 돼요.',
     '버터': '조금씩 잘라 냉동해 두고 쓸 만큼만 꺼내세요.',
     '돼지고기': '한 번 먹을 만큼 나눠 랩으로 싸서 냉동하세요. 해동은 냉장실에서 천천히요.',
@@ -268,8 +269,11 @@
   function storageTip(name, core) {
     var raw = String(name || '').trim();
     if (TIPS[raw]) return TIPS[raw];
-    var p = core.findPreset(raw, PRESETS);
-    return (p && TIPS[p.name]) || null;
+    var p = core.findPreset(raw, PRESETS), own = core.foodPreset(raw, PRESETS);
+    if (!p || !TIPS[p.name] || !own || own.dish || (!own.more && core.gluedDish(raw, p))) return null;
+    // 이름만 닮은 다른 음식('고구마순'·'고추냉이'·'건표고')에는 팁을 빌려 주지 않아요. 끝말과 종류·자리가 같은 것('총각김치')만 빌려요.
+    if (own.more && !(raw.slice(-p.name.length) === p.name && own.category === p.category && own.location === p.location && own.days <= p.days * 2 && own.days * 2 >= p.days)) return null;
+    return TIPS[p.name];
   }
 
   /**
