@@ -2142,3 +2142,15 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .plan-arrow { width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); opacity: 0.7; }
 .plan-sum[aria-expanded="true"] .plan-arrow { transform: translateY(2px) rotate(225deg); }
 .seg [aria-pressed="true"] .count { color: inherit; opacity: 0.8; }
+/* 재료 창 머리: 이름 옆에 기한, 그 아래 한 줄로 자세한 내용 */
+.status-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
+.status-top .item-emoji { grid-row: 1 / span 2; }
+.status-top .txt { display: contents; }
+.status-top .sc-name { grid-column: 2; grid-row: 1; }
+.status-top .tape { grid-column: 3; grid-row: 1; }
+.status-top .hint { grid-column: 2 / -1; grid-row: 2; }
+@media (max-width: 380px) {
+  .pair .paste-btn { padding-left: 8px; padding-right: 8px; }
+  .status-top .item-emoji { grid-row: 1; width: 40px; height: 40px; }
+  .status-top .hint { grid-column: 1 / -1; }
+}

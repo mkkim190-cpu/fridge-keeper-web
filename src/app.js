@@ -3802,7 +3802,7 @@
 
     if (!editing && !s.shoppingId) {
       html += '<button class="entry entry-sm" data-action="open-import">' + icon('receipt') +
-        '<span class="entry-txt"><strong>여러 개를 한 번에 넣으려면</strong><span>구매내역·영수증 가져오기</span></span>' + icon('right') + '</button>';
+        '<span class="entry-txt"><strong>여러 개 한 번에 넣기</strong><span>구매내역·영수증 가져오기</span></span>' + icon('right') + '</button>';
     }
 
     var e = s.errors;
@@ -4286,8 +4286,8 @@
       (nativeApp ? ' 쇼핑 앱 주문내역 글을 복사한 뒤 첫 버튼을 누르거나, 캡처를 갤러리에서 공유 → 냉장고지기로 보내도 바로 읽어요.' : '')) + '</p>';
     html += '<div class="import-main">' +
       '<button class="btn btn-primary paste-btn" data-action="import-clipboard"' + (s.busy ? ' disabled' : '') + '>' + icon('receipt') + '복사한 주문목록 바로 가져오기</button>' +
-      '<div class="pair"><label class="btn paste-btn" for="import-images">📸 주문 캡처 올리기</label>' +
-      '<label class="btn paste-btn" for="import-receipt">🧾 영수증 찍기</label>' + infoTip(imageModeText() + ' 영수증은 밝은 곳에서 평평하게 펴고, 상품 줄과 금액이 모두 나오게 찍어 주세요. 길면 나눠 찍어 여러 장 올려도 돼요.', '이미지 읽기 안내') + '</div>' +
+      '<div class="pair"><label class="btn paste-btn" for="import-images">📸 주문 캡처</label>' +
+      '<label class="btn paste-btn" for="import-receipt">🧾 영수증</label>' + infoTip(imageModeText() + ' 영수증은 밝은 곳에서 평평하게 펴고, 상품 줄과 금액이 모두 나오게 찍어 주세요. 길면 나눠 찍어 여러 장 올려도 돼요.', '이미지 읽기 안내') + '</div>' +
       '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
       '<input class="sr-only" type="file" id="import-receipt" accept="image/*" capture="environment"' + (s.busy ? ' disabled' : '') + '>' +
       '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p></div>';
@@ -7052,7 +7052,7 @@
     var r = s.result;
     var body = '<div class="voice-wrap">' +
       '<button type="button" class="voice-mic' + (s.listening ? ' is-listening' : '') + '" data-action="voice-listen" aria-label="' + (s.listening ? '그만 듣기' : '말하기') + '"' + (can ? '' : ' disabled') + '>🎙️</button>' +
-      '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + s.heard + '”' : (can ? '🎙️을 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
+      '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + s.heard + '”' : (can ? '마이크를 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
       '</div>';
     var topic = ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : null;
     if (topic) body += '<p class="voice-topic row-tip"><span class="pill">💬 ' + esc(topic.join(', ')) + ' 이야기 중</span>' +
