@@ -2484,7 +2484,9 @@
         startFillBtn() + onePlanChips() + '</div>';
       return html + (state.items.length ? awayBtn() : '');
     }
-    html += controls;
+    // 짠 뒤에는 기간·끼니를 한 줄로 접어, 오늘 식단이 먼저 보이게 해요.
+    html += '<button type="button" class="chip plan-sum" data-action="plan-ctl" aria-expanded="' + !!ui.planCtl + '" aria-label="기간과 끼니 바꾸기">' + n + '일 · ' +
+      planMealsSetting().map(function (m) { return C.MEAL_LABEL[m]; }).join('·') + ' <span class="plan-arrow" aria-hidden="true"></span></button>' + (ui.planCtl ? controls : '');
 
     var sim = planSim(plan);
     var shop = C.planShopping(sim.days, D.SYNONYMS, state.items);
@@ -8331,6 +8333,7 @@
       persist();
       renderSheet();
     },
+    'plan-ctl': function () { ui.planCtl = !ui.planCtl; render(); refocus('[data-action="plan-ctl"]'); },
     'plan-days': function (el) {
       var n = Number(el.dataset.value);
       var had = !!activePlan();

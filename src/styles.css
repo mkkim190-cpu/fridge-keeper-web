@@ -2137,3 +2137,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .ate-list .ate-date { flex: 1; min-width: 0; }
 .ate-list .btn { flex: none; min-width: 74px; }
 .ate-list li.is-off .ate-date { opacity: 0.45; text-decoration: line-through; }
+/* 식단: 기간·끼니를 한 줄로 접기 */
+.plan-sum { display: inline-flex; align-items: center; gap: 8px; width: fit-content; justify-self: start; align-self: flex-start; margin-bottom: 0; }
+.plan-arrow { width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); opacity: 0.7; }
+.plan-sum[aria-expanded="true"] .plan-arrow { transform: translateY(2px) rotate(225deg); }
+.seg [aria-pressed="true"] .count { color: inherit; opacity: 0.8; }
