@@ -1966,3 +1966,17 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 
 /* 재료 창: 고치는 칸을 접은 첫 모습 */
 .sc-memo { margin: 10px 2px 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+/* 식단: 앞으로의 끼니는 한 줄로 접어 둬요 */
+.day.can-fold:not(.is-open) { padding-block: 8px; }
+.day.can-fold .day-body { min-width: 0; }
+.day.can-fold .meal-tag { margin: 0; }
+.day.can-fold:not(.is-open) .day-body { flex-direction: row; align-items: center; gap: 10px; }
+.day.can-fold:not(.is-open) .meal-tag { flex: none; }
+.day-fold { flex: 1; width: 100%; min-height: 44px; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.day-fold strong { font-size: 1.0625rem; font-weight: 700; word-break: keep-all; }
+.day-fold .meta { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.day-fold::after { content: ''; flex: none; width: 7px; height: 7px; margin-right: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
+.day-fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
+.day-need { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
+.day.can-fold:not(.is-open) .day-date { justify-content: center; padding-top: 0; }

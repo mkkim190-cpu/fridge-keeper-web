@@ -2329,6 +2329,14 @@
     return html;
   }
 
+  function planDayKey(d) { return d.date + '/' + (d.meal || 'dinner'); }
+  /** 바로 다음에 해 먹을 끼니의 자리(없으면 -1). */
+  function planNextIndex() {
+    var days = state.plan ? state.plan.days : [];
+    for (var k = 0; k < days.length; k++) if (days[k].date >= today && !days[k].done && dayRecipe(days[k])) return k;
+    return -1;
+  }
+
   function planDayCard(d, i, s, sameDay) {
     var lab = planDowLabel(d.date);
     var past = d.date < today;
@@ -2356,7 +2364,16 @@
       }
       return html + '</div></li>';
     }
-    html += '<div class="day-title"><strong>' + esc(dish) + '</strong>' + (known ? '<span class="meta">' + r.minutes + '분</span>' : '') +
+    // 앞으로 먹을 끼니는 한 줄로: 누르면 재료와 버튼이 펼쳐져요. 바로 다음 끼니는 늘 펼쳐 둬요.
+    var folds = !d.done && !past && !!s && i !== planNextIndex();
+    if (folds) {
+      var open = ui.planDayOpen === planDayKey(d) || ui.planMore === i;
+      var need = (s.missing || []).filter(function (x) { return !inShoppingList(x); });
+      html = html.replace('class="' + cls + '"', 'class="' + cls + ' can-fold' + (open ? ' is-open' : '') + '"') +
+        '<button class="day-fold" data-action="plan-day-open" data-value="' + esc(planDayKey(d)) + '" aria-expanded="' + open + '"><span class="day-fold-txt"><strong>' + esc(dish) + '</strong>' + (known ? ' <span class="meta">' + r.minutes + '분</span>' : '') + (d.locked ? ' <span title="다시 짜도 그대로 둬요">📌<span class="sr-only">고정</span></span>' : '') +
+        (!open && need.length ? '<span class="day-need">🛒 ' + esc(need.slice(0, 2).join(', ')) + (need.length > 2 ? ' 외 ' + (need.length - 2) + '개' : '') + '</span>' : '') + '</span></button>';
+      if (!open) return html + '</div></li>';
+    } else html += '<div class="day-title"><strong>' + esc(dish) + '</strong>' + (known ? '<span class="meta">' + r.minutes + '분</span>' : '') +
       (d.locked && !d.done ? '<span class="pill mine" title="다시 짜도 그대로 둬요">📌 고정</span>' : '') +
       (d.done ? '<span class="pill ok">해 먹음</span>' : '') + '</div>';
     if (!d.done && !past && s) {
@@ -7516,6 +7533,13 @@
       var text = v.log.map(function (x) { return (x.ok ? '✓ ' : '✗ ') + x.text + ' → ' + x.intent; }).join('\n') +
         '\n\n[가르친 말]\n' + Object.keys(v.learned).map(function (k) { return k + ' → ' + v.learned[k]; }).join('\n');
       copyText(text).then(function (r) { showToast(r === 'copied' ? '음성 기록을 복사했어요. 개발자에게 보내 주면 더 잘 알아듣게 고칠게요.' : '복사가 막혀 있어요.'); });
+    },
+    'plan-day-open': function (el) {
+      ui.planDayOpen = el.getAttribute('aria-expanded') === 'true' ? '' : el.dataset.value;
+      ui.planMore = undefined;
+      render();
+      var again = document.querySelector('.day-fold[data-value="' + el.dataset.value + '"]');
+      if (again) again.focus({ preventScroll: true });
     },
     'plan-more': function (el) { ui.planMore = Number(el.dataset.index); render(); },
     'budget-edit': function () { ui.budgetEdit = true; render(); focusLater('budget-input'); },
