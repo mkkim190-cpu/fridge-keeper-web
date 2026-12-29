@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍲', title: '요리에 더 넣은 재료도 챙겨요', text: '"시금치 넣고 김치찌개 끓였어"라고 하면 쓴 재료 창에 시금치도 나와요', action: 'voice-open' },
     { emoji: '🥣', title: '함께 먹은 재료를 모두 알아들어요', text: '"시리얼 우유에 말아 먹었어", "양파 넣고 계란 볶아 먹었어"처럼 말하면 둘 다 적어요', action: 'voice-open' },
     { emoji: '🤔', title: '되물으면 기록을 찾아 줘요', text: '"우유 먹었다고 했지", "두부 버렸다고 했나"처럼 물으면 적어 둔 기록을 알려 줘요', action: 'voice-open' },
     { emoji: '🎙️', title: '가계부를 말로 고쳐요', text: '지출을 적은 뒤 "아니 3만원이야", "어제 쓴 거야"라고 말해 보세요', view: 'stats' },
@@ -2722,7 +2723,7 @@
 
   /* ---------- 시트: 요리했어요 ---------- */
 
-  function openCookSheet(key, planDate, skip, more, at, leftover) {
+  function openCookSheet(key, planDate, skip, more, at, leftover, add) {
     var rs = [key].concat(more || []).map(findRecipe).filter(Boolean);
     if (!rs.length) return;
     // 두 요리에 함께 쓴 재료는 양을 더해요.
@@ -2735,6 +2736,11 @@
         var sum = [same, u].reduce(function (a, x) { return a + (x.mode === 'n' ? x.n : x.mode === 'one' ? 1 : Number(it.qty)); }, 0);
         if (sum < Number(it.qty)) { same.mode = 'n'; same.n = sum; } else same.mode = 'all';
       });
+    });
+    // '시금치 넣고 김치찌개 끓였어': 레시피에 없던 재료도 함께 보여 줘요. 이미 있으면 '안 씀'만 풀어요.
+    (add || []).forEach(function (n) {
+      var it = itemsByName(n)[0], had = it && uses.filter(function (u) { return u.itemId === it.id; })[0];
+      if (it && !had) uses.push({ itemId: it.id, mode: useMode(it) }); else if (had && had.mode === 'none') had.mode = useMode(it);
     });
     // 지난 날 식단을 '해 먹었어요'로 적으면 그날 기록이에요.
     var pday = String(planDate || '').slice(0, 10);
@@ -6235,7 +6241,7 @@
         }
         if (cmd.read) { ui.cookStep = { id: cmd.recipeId, i: 0 }; voiceStep(); return true; }
         closeSheet(true);
-        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at, cmd.leftover);
+        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at, cmd.leftover, cmd.with);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
         return true;
       }

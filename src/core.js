@@ -6111,13 +6111,43 @@
   var CLAUSE_DO = ['add', 'eat', 'waste', 'freeze', 'opened', 'shop-add'];
 
   /**
+   * 요리에 더 넣은 재료: '시금치 넣고 김치찌개 끓였어'·'김치찌개에 두부 넣고 끓여 먹었어'·'김치찌개 끓일 때 두부 넣었어'
+   * → 그 요리 기록에 with: ['시금치']를 붙여요. 넣은 재료를 냉장고에 새로 넣지 않아요. 아니면 null
+   */
+  function cookWith(t, ctx) {
+    if (!ctx.dishes && !ctx.recipes) return null;
+    var pre = '^((?:어제|그제|그저께|엊그제|오늘|방금|아까) )?(?:(?:아침|점심|저녁|야식)(?:에|으로)? )?', E = '(?:어|어요|다|음|습니다)$', m, a, d;
+    var MADE = '(?:(?:끓여|만들어|해|볶아|부쳐|비벼|구워|쪄|조려|무쳐) ?먹었|끓였|만들었|했|볶았|부쳤|비볐|조렸|무쳤)';
+    if ((m = new RegExp(pre + '(.+?)(?:을|를|도)? (?:조금 |좀 |많이 |듬뿍 |더 )?넣(?:고|어서) (\\S+?)(?:을|를)? ' + MADE + E).exec(t)) && !/에(?: |$)/.test(m[2])) { a = m[2]; d = m[3]; }
+    else if ((m = new RegExp(pre + '(\\S+?)에 (?:다가? )?(.+?)(?:을|를|도)? (?:조금 |좀 |많이 |듬뿍 |더 )?넣(?:고|어서?) ' + MADE.replace('(?:끓여', '(?:(?:끓여').replace(' ?먹었|', ' ?)?먹었|') + E).exec(t))) { d = m[2]; a = m[3]; }
+    else if ((m = new RegExp(pre + '(\\S+?)(?:을|를)? (?:끓일|만들|할|볶을|부칠|해 ?먹을) ?때 (.+?)(?:을|를|도)? (?:조금 |좀 |많이 |듬뿍 |더 )?넣었' + E).exec(t))) { d = m[2]; a = m[3]; }
+    else return null;
+    if ((ctx.items || []).some(function (it) { return normalize(it.name) === normalize(d); })) return null;
+    var add = foodList(a, ctx);
+    if (!add || !add.length) return null;
+    var made = function (n) { var r = parseVoiceCommand((m[1] || '') + n + ' 해 먹었어', ctx); return r && r.intent === 'cook' && r.recipeId ? r : null; };
+    // '김치 넣고 볶음밥' → 김치볶음밥
+    var own = add.length === 1 && (ctx.recipes || []).some(function (q) { return normalize(q.name) === normalize(add[0] + d); }) ? made(add[0] + d) : null;
+    var r = own || made(d);
+    if (!r) return null;
+    r.text = t;
+    if (!own) r.with = add;
+    return r;
+  }
+
+  /**
    * 함께 먹은 말: '양파 넣고 계란 볶아 먹었어'·'시리얼 우유에 말아 먹었어'·'식빵 두 쪽에 치즈 한 장 올려 먹었어'
    * → 둘 다 먹은 걸로 바꾼 말들. 아니면 null ('넣고'를 냉장고에 넣었다는 말로 듣지 않게 먼저 봐요)
    */
   function mixEat(text, ctx) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, a, b;
-    if (!ctx || !ctx.presets || t.length > 50 || !/먹었(?:어|어요|다|음|습니다)$/.test(t)) return null;
-    t = t.replace(/^(?:(?:오늘|방금|아까) )?(?:(?:아침|점심|저녁|간식|야식)(?:에|으로|로)? )?/, '');
+    // '두부 넣고 김치찌개 끓여 줘'·'끓이자'·'어떻게 끓여': 부탁이나 물음이라 두부를 넣지 않고 요리만 봐요
+    if (ctx && ctx.presets && t.length <= 50 && (m = /^(\S+(?: \S+)?)(?:을|를|도)? 넣고 (\S+?)(?:을|를)? (레시피(?: (?:알려|보여) ?(?:줘|주세요))?|(?:끓이|만드|만들|볶|부치)는 ?(?:법|방법)(?: ?알려 ?줘)?|(?:어떻게 |맛있게 )?(?:끓여|만들어|해|볶아|부쳐|비벼|끓이|만들|볶|부치)(?: ?먹)?(?: ?(?:줘|주세요|요|자|까|래|는 ?법|는 ?방법|고 ?싶어|고 ?싶다|을까|을래))?\??)$/.exec(t.replace(/끓일(?=까|래)/, '끓이').replace(/만들(?=까|래)/, '만들'))) && foodList(m[1], ctx) && !foodList(m[2], ctx) && (ctx.dishes ? dishFind(m[2], ctx) : null)) return [m[2] + ' ' + m[3]];
+    if (!ctx || !ctx.presets || t.length > 50 || !/었(?:어|어요|다|음|습니다)$|했(?:어|어요|다|음|습니다)$|[볶부쳤였]았?(?:어|어요|다|음|습니다)$/.test(t)) return null;
+    var cw = cookWith(t, ctx);
+    if (cw) return [cw];
+    if (!/먹었(?:어|어요|다|음|습니다)$/.test(t)) return null;
+    t = t.replace(/^(?:(?:어제|그제|그저께|엊그제|오늘|방금|아까) )?(?:(?:아침|점심|저녁|간식|야식)(?:에|으로|로)? )?/, '');
     var V = '(?:볶아|부쳐|구워|끓여|삶아|비벼|말아|타|싸|찍어|얹어|올려|발라|뿌려|곁들여|넣어|섞어|쪄|데쳐|무쳐|갈아|지져|튀겨|버무려)서? ?';
     var end = '먹었(?:어|어요|다|음|습니다)$', N = '(?: ((?:[0-9]+|한|두|세|네|다섯|반) ?(?:개|쪽|장|조각|줌|컵|공기|알|팩|봉|봉지|모|숟갈|스푼|줄|병|캔|통)))?';
     var stock = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); }); };
@@ -6129,8 +6159,6 @@
       ns.forEach(function (n) { each[n] = { cooked: true, small: true }; });
       return { intent: 'eat', names: ns, each: each, cooked: true, text: String(text).trim() };
     };
-    // '두부 넣고 김치찌개 끓여 먹었어': 요리한 걸로 적고, 넣은 재료를 냉장고에 새로 넣지 않아요
-    if (ctx.dishes && (m = /^(.+?)(?:을|를|도)? (?:조금 |좀 |많이 |듬뿍 )?넣고 (\S+?)(?:을|를)? (?:끓여|만들어|해|볶아|부쳐|비벼|구워|쪄|조려) ?먹었\S*$/.exec(t)) && !/에$/.test(m[1]) && one(m[1]) && !stock(m[2]) && dishFind(m[2], ctx)) return [m[2] + ' 해 먹었어'];
     if ((m = new RegExp('^(\\S+?)(?:을|를|도)? 넣고 (\\S+?)(?:을|를)?' + N + ' ' + V + end).exec(t)) && m[3] && one(m[1]) && one(m[2]) && stock(m[2])) return (stock(m[1]) ? [small([m[1]])] : []).concat(m[2] + ' ' + m[3] + ' 먹었어');
     // 양을 말했으면 따로따로 적어요
     if ((m = new RegExp('^(\\S+)' + N + '에 (?:다가? )?(\\S+?)(?:을|를)?' + N + ' ' + V + end).exec(t)) && (m[2] || m[4]) && one(m[1]) && one(m[3]) && stock(m[1]) && stock(m[3]))
