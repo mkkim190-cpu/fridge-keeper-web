@@ -7561,6 +7561,23 @@
     if ((m = /^(\S+(?: \S+)??) (?:너무 ?많(?:아|네|다|은데)|(?:너무 )?많이 ?남(?:았어|았네|았다|았는데))(?: (?:어떡하지|어쩌지|어떻게 하지|어떡해|뭐 하지))?$/.exec(t)) && (m = nameOf(m[1]))) return m + josa(m, '으로', '로') + ' 뭐 해 먹지';
     if (/(?:먹을|해 ?먹을|할) ?(?:건데|거라|거니까) (?:간단한|간단하게 먹을|쉬운) ?(?:거|것|걸로)$/.test(t)) return '간단한 거 뭐 있어';
     if (/^(?:이거|이 ?앱|앱) (?:어떻게|어떡해) ?(?:쓰는|사용하는|하는) ?(?:거야|건가요|거예요|거지|거더라|건데)$/.test(t)) return '뭐라고 말하면 돼';
+    var PUT = '(?:(?:다시 )?(?:통|냉장고|냉장실|밀폐 ?용기|용기|그릇|봉지)에 ?)?(?:다시 )?(?:넣었|넣어 ?(?:놨|뒀|놓았|두었)|뒀|놨)', DONE = '(?:어|어요|다|지|음)$';
+    // 남긴 것·나눠 준 것은 새로 산 게 아니에요
+    if ((m = new RegExp('^(\\S+(?: \\S+)??) 반 ?(모|개|통|팩|봉지|병|포기)?(?:은|만)? (?:남겼|남겨 ?(?:놨|뒀|놓았|두었)|남겨서 ' + PUT + ')' + DONE).exec(t)) && nameOf(m[1])) return nameOf(m[1]) + ' 반 ' + (m[2] ? m[2] + ' ' : '') + '남았어';
+    if ((m = new RegExp('^(\\S+(?: \\S+)??) (?:먹다가?|쓰다가?|마시다가?) 남은 ?(?:거|것|걸)(?:를|을)? ' + PUT + DONE).exec(t)) && nameOf(m[1])) return '먹다 남은 ' + nameOf(m[1]) + ' 넣어 놨어';
+    if ((m = new RegExp('^(\\S+)((?: (?:반|[0-9]+ ?\\S+|(?:한|두|세|네|다섯|여섯) ?\\S+))?)( \\S+(?:에|에게|한테|이랑|랑|하고))? (나눠 ?줬|나눠 ?드렸|나눴)' + DONE).exec(t)) && nameOf(m[1]) && !/(?:이랑|랑|하고)$/.test(m[1])) {
+      if (/반/.test(m[2])) return nameOf(m[1]) + m[2] + ' 줬어';
+      if (m[3] || m[4] === '나눴') return nameOf(m[1]) + m[2] + ' 나눠 줬어';
+    }
+    if ((m = new RegExp('^(\\S+?)(?:이랑|랑|하고|와|과) ?(\\S+?)(?:을|를)?(?: \\S+(?:에|에게|한테))? (?:나눠 ?줬|나눠 ?드렸)' + DONE).exec(t)) && nameOf(m[1]) && nameOf(m[2])) return { intent: 'eat', gave: true, names: [nameOf(m[1]), nameOf(m[2])], text: text };
+    if ((m = /^(\S+(?: \S+)??) (?:베란다|다용도실|창고|팬트리|찬장|싱크대|선반|뒷베란다)(?:으)?로 (옮겼|옮겨 ?(?:놨|뒀)|옮겨)(어|어요|다)?(?: 줘)?$/.exec(t)) && nameOf(m[1])) return nameOf(m[1]) + ' 실온으로 옮겼어';
+    if ((m = /^(\S+(?: \S+)??) (?:유통 ?기한|소비 ?기한|기한|날짜)(?:이|가|은|는)? (어제|그저께|[0-9]+월 [0-9]+일)(?:까지)?(?:야|이야|이에요|예요|였어|이었어|였네|이네|네)$/.exec(t)) && nameOf(m[1])) {
+      var past = m[2] === '어제' ? -1 : m[2] === '그저께' ? -2 : 0, iso = past ? addDays(ctx.today, past) : '';
+      return nameOf(m[1]) + ' 기한 ' + (iso ? Number(iso.slice(5, 7)) + '월 ' + Number(iso.slice(8)) + '일' : m[2]) + '로 바꿔';
+    }
+    if ((m = /^(\S+) (?:한|두|큰) ?(?:냄비|솥|들통|통|대접) (?:가득 )?(끓였|만들었|했)(어|어요|다|지)$/.exec(t)) && (dish(m[1]) || nameOf(m[1]))) return m[1] + ' ' + m[2] + m[3];
+    if ((m = new RegExp('^(\\S+) (?:냉동실에 )?(?:소분|손질)해서 (?:냉동했|얼렸|(?:냉동실에 )?넣었|넣어 ?(?:놨|뒀))' + DONE).exec(t)) && /냉동|얼렸/.test(t) && (nameOf(m[1]) || /^(?:소|돼지|닭)?고기$|^생선$|^해물$/.test(m[1]))) return (nameOf(m[1]) || m[1]) + ' 냉동했어';
+    if ((m = new RegExp('^(\\S+) (부쳐|지져|튀겨)서 ' + PUT + DONE).exec(t)) && nameOf(m[1])) return nameOf(m[1]) + ' ' + m[2] + ' 놨어';
     // 손질한 말은 이름이 아니에요: '양배추 채 썰어서 넣어 놨어' → 양배추
     var PREP = '(?:(?:채|잘게|깨끗이|깨끗하게|송송|얇게) )?(?:썰어서|다져서|씻어서|다듬어서|손질해서|잘라서|깎아서|까서|소분해서|데쳐서|갈아서)', BOX = '(?: (?:통|밀폐 ?용기|용기|그릇|지퍼백|봉지|락앤락)에(?: 담아(?:서)?)?)?';
     if ((m = new RegExp('^(\\S+(?: \\S+)??) ' + PREP + BOX + '( (?:냉장고|냉장실|냉동실|김치냉장고)에)? ?((?:다 )?(?:넣었|넣어 ?(?:놨|뒀|놓았|두었))(?:어|어요|다|지|음))$').exec(t)) && nameOf(m[1])) {
@@ -7618,13 +7635,22 @@
     return null;
   }
 
+  // 말을 고쳐 쓰는 규칙끼리 서로 되돌리면 끝없이 돌 수 있어요. 너무 깊어지면 들은 말 그대로 돌려줘요.
+  var splitDepth = 0;
   function splitVoice(text, ctx) {
+    if (splitDepth >= 15) return [text];
+    splitDepth += 1;
+    try { return splitVoiceIn(text, ctx); } finally { splitDepth -= 1; }
+  }
+  function splitVoiceIn(text, ctx) {
     if (typeof text === 'string') {
       var fixing = logSay(text, ctx);
       if (fixing) return [fixing];
       var care = careSay(text, ctx);
       if (care) return [care];
-      var lapse = lapseSay(roundSay(text, ctx), ctx);
+      var round = roundSay(text, ctx);
+      if (round && round.intent) return [round];
+      var lapse = lapseSay(round, ctx);
       if (lapse && lapse.intent) return [lapse];
       text = buyTalk(endedUp(eachPaid(lapse)));
     }
