@@ -235,8 +235,8 @@
    */
   // 상품명은 끝말이 진짜 이름이에요: '김치 만두'는 만두, '감자칩'은 과자, '마늘 빵'은 빵.
   var HEAD_NAMES = [
-    [/(만두|교자|딤섬)$/, '냉동만두'], [/(식빵|바게트|빵|크루아상|머핀|카스테라)$/, '식빵'], [/주스$/, '주스'], [/김밥$/, '김밥'],
-    [/(깡|칩|과자|스낵|쿠키|크래커|젤리|양파링|팝콘|비스킷)$/, '과자'], [/볶음밥$/, '냉동볶음밥'], [/떡볶이$/, '떡볶이'], [/피자$/, '냉동피자'],
+    [/(만두|교자|딤섬)$/, '냉동만두'], [/(식빵|바게트|빵|크루아상|머핀|카스테라|소보로)$/, '식빵'], [/주스$/, '주스'], [/김밥$/, '김밥'],
+    [/(깡|칩|과자|스낵|쿠키|크래커|젤리|양파링|팝콘|비스킷|웨하스)$/, '과자'], [/볶음밥$/, '냉동볶음밥'], [/떡볶이$/, '떡볶이'], [/피자$/, '냉동피자'],
     [/(땅콩|피넛)버터$/, '땅콩버터'], [/(전분|전분가루)$/, '전분'], [/잼$/, '잼'], [/드레싱$/, '드레싱'], [/소스$/, '소스'], [/아이스크림$/, '아이스크림'],
     // 김치 종류는 맛도 기한도 달라 이름 그대로: '파김치'·'열무김치'. '배추김치'·'신김치'는 그냥 김치.
     // 원재료보다 훨씬 빨리 상하는 음식: '간장게장'을 간장(1년)으로, '참치마요'를 통조림으로 보지 않게
@@ -6623,11 +6623,49 @@
    * 영수증·주문내역의 상품명에서 기본 재료에 없는 음식 찾기: '제주 천혜향 2kg' → 천혜향, '노르웨이 생연어회 300g' → 연어회
    * 이름이 상품명의 끝에 있을 때만 봐요('올리브 비누'·'문어 인형'·'치킨무'에 걸리지 않게).
    */
+  function productWords(title) {
+    var w = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\d[\d.,]*\s*(?:kg|g|ml|l|개입|개|입|구|마리|팩|봉지|봉|병|통|캔|단|모|줄|미|매|장|인분|호|cm|롤|박스|세트)?(?=\s|$|[,xX*])/gi, ' ').split(/[\s,/]+/).filter(Boolean);
+    while (w.length > 1 && (PRODUCT_TAIL.test(w[w.length - 1]) || !/[가-힣]/.test(w[w.length - 1]))) w.pop();
+    return w;
+  }
+
+  /**
+   * 상품 이름에 든 재료가 아니라 끝말이 가리키는 음식을 찾아요: '고추장불고기'에 고추장(180일), '콩나물국밥'에 콩나물이 붙지 않게.
+   * 정해 둔 것만 보고, 나머지는 null(예전 규칙대로).
+   */
+  function titleFood(title, presets) {
+    var last = productWords(title).pop() || '', n = normalize(last), as = function (o) { return Object.assign({ name: last, aliases: [] }, o); };
+    if (!n) return null;
+    var known = presets.some(function (p) { return presetKeys(p).indexOf(n) >= 0; }), row = !known && presets.more && moreFood(last, presets.more, true);
+    if (row) return /^(설렁탕|죽|등심|항정살)$/.test(row.row) ? null : row;
+    if (known) return null;
+    if (/불고기$/.test(n)) return as({ emoji: '🥩', category: '육류', location: 'fridge', days: 3, unit: '팩' });
+    if (/[가-힣]라떼$/.test(n)) return as({ emoji: '🥤', category: '음료', location: 'fridge', days: 10, unit: '개' });
+    if (HOME_DISH.test(n) || /[가-힣]국밥$/.test(n)) return as({ emoji: dishEmoji(last), category: '간편식', location: 'fridge', days: SOON_DISH.test(n) ? 1 : 3, unit: '팩' });
+    var p = /(?:홀|[가-힣])캔(?=\s|$|\d)|통조림/.test(title) && bestPresetMatch(title, presets);
+    if (p && /^(채소|과일)$/.test(p.category)) return { name: p.name + '캔', aliases: [], emoji: '🥫', category: '소스·양념', location: 'pantry', days: 700, unit: '캔' };
+    return null;
+  }
+
+  /** 맞출 때만 떼는 말: '딸기맛 웨하스'의 딸기맛, '서울우유 스트링치즈'의 서울우유. 떼고 나서 아는 음식이 없으면 그대로 둬요. */
+  function plainTitle(title, presets) {
+    var t = title.replace(/^(?:\[[^\]]*\]\s*)?(?:서울|매일|남양|연세|건국|부산|파스퇴르)우유\s+(?=[가-힣])/, '').replace(/[가-힣]+맛\s+(?=[가-힣])/g, '');
+    return t !== title && (bestPresetMatch(t, presets) || productFood(t, presets)) ? t : title;
+  }
+
+  /** 가져온 상품을 끝말 그대로 적을지: 앞말이 아는 재료일 때만('감자빵'은 그대로, 상표가 붙은 '곰곰식빵'은 식빵) */
+  function keepTitle(title, presets) {
+    var last = productWords(title).pop() || '', m = keepSaid(last, presets) && OWN_NAME.exec(last), head = m && last.slice(0, m.index);
+    if (!m) return null;
+    if (/^(?:피자|단팥|팥|밤|크림|슈크림|스트링|메론|연유|모카|소시지|콩|메밀|찹쌀|꿀|호두|아몬드|불고기|치킨|튀김|볶음|유부|또띠아|닭|해물|들깨|쌀)$/.test(head)) return last;
+    // '도시락김밥'의 도시락은 재료가 아니라 파는 모양이에요.
+    return head !== '도시락' && presets.some(function (p) { return presetKeys(p).indexOf(normalize(head)) >= 0; }) ? last : null;
+  }
+
   function productFood(title, presets) {
     var more = (presets || []).more;
     if (!more) return null;
-    var w = String(title || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\d[\d.,]*\s*(?:kg|g|ml|l|개입|개|입|구|마리|팩|봉지|봉|병|통|캔|단|모|줄|미|매|장|인분|호|cm|롤|박스|세트)?(?=\s|$|[,xX*])/gi, ' ').split(/[\s,/]+/).filter(Boolean);
-    while (w.length > 1 && (PRODUCT_TAIL.test(w[w.length - 1]) || !/[가-힣]/.test(w[w.length - 1]))) w.pop();
+    var w = productWords(title);
     var last = normalize(w[w.length - 1] || ''), best = null, len = 0;
     more.forEach(function (row) {
       var c = row.split('|');
@@ -6692,7 +6730,8 @@
       if (row.food === false || isNonFood(title, opts.nonFood) || isGoods(title, opts.presets)) { skipped += 1; return; }
       var brand = brandFood(title, opts.presets);
       if (brand && brand.skip) { skipped += 1; return; }
-      var preset = brand || productFood(title, opts.presets) || matchProduct(title, opts.presets, opts.nonFood) ||
+      var plain = brand ? title : plainTitle(title, opts.presets);
+      var preset = brand || titleFood(plain, opts.presets) || productFood(plain, opts.presets) || matchProduct(plain, opts.presets, opts.nonFood) ||
         (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
         (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
       if (!preset) {
@@ -6726,6 +6765,9 @@
       // '칠성사이다 1.5L'처럼 1리터가 넘는 음료는 캔이 아니라 병이에요.
       if (unit === '캔' && /(^|[^\d.])(1(\.\d+)?|[2-9](\.\d+)?)\s*(L|리터)(?![a-z])/i.test(title)) unit = '병';
       if (unit === '캔' && /\d\s*병\s*$/.test(title)) unit = '병';
+      // '감자빵 3개'는 감자빵 3개로
+      var own = !brand && keepTitle(plain, opts.presets);
+      if (own && unit === '봉' && /\d\s*개/.test(title)) unit = '개';
       var key = normalize(cleanTitle(title)) + '|' + date;
       if (inList[key]) return;
       inList[key] = true;
@@ -6736,7 +6778,7 @@
       items.push({
         key: key,
         title: title,
-        name: preset.brand || keptName(preset, title),
+        name: preset.brand || own || keptName(preset, title),
         emoji: preset.emoji,
         category: preset.category,
         location: location,
