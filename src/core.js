@@ -3221,6 +3221,7 @@
       .replace(new RegExp('([0-9]+\\.[0-9]+)\\s*' + L + END, 'g'), function (m, a) { return big(a) + 'ml'; })
       .replace(new RegExp('(^| )(\\S*김)\\s+' + N + '\\s*톳(?=\\s|$)'), function (m, s, f, x) { return s + f + ' ' + n(x) * 100 + '장'; })
       .replace(new RegExp('((?:오징어|북어|황태|명태|코다리)\\S*)\\s+' + N + '\\s*(?:축|쾌|태)(?=\\s|$)'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
+      .replace(new RegExp('((?:굴비|조기|부세|청어|과메기|비웃)\\S*)\\s+' + N + '\\s*두름(?=\\s|$)'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
       .replace(new RegExp('([가-힣]{2,})\\s+' + N + '\\s*(?:바가지|움큼|웅큼|주먹|소쿠리|무더기)(?=\\s|$)', 'g'), '$1');
   }
 
@@ -3232,6 +3233,7 @@
     var t = String(line || '').trim(), m;
     if ((m = /\s반의\s*반\s*([가-힣]{1,3})?$/.exec(t))) return { qty: 0.25, unit: m[1] || unit };
     if ((m = /\s(\d+(?:\.\d+)?)\s*(kg|g)$/i.exec(t))) return /^(g|kg)$/.test(unit) ? null : { qty: Number(m[1]), unit: m[2].toLowerCase() };
+    if ((m = /\s(\d+)\s*포$/.exec(t)) && Number(m[1]) >= 5 && !isBulkUnit(unit)) return { qty: Number(m[1]), unit: '포' };
     if ((m = /\s(\d+)\s*(마리|묶음|장|줄|조각|쪽|토막|뿌리|대|알|톨|점|덩이|덩어리|꼬치|인분|되|말|자루|바구니|짝|팩|봉|병|캔|통|모|단|송이|포기|망|상자|박스)$/.exec(t)) && Number(m[1]) > 0) return { qty: Number(m[1]), unit: m[2] };
     return null;
   }
@@ -7904,6 +7906,7 @@
   function toNumber(s) { return Number(String(s).replace(/[^\d.]/g, '')) || 0; }
 
   function looksLikeProduct(line) {
+    if (/^(?:톳|쑥|잣)\s+\d/.test(line)) return true;
     return line.length >= 4 && /[가-힣]{2,}/.test(line) && (/\d/.test(line) || /[\[\]()]/.test(line) || line.length >= 8);
   }
 
@@ -7936,7 +7939,7 @@
       .replace(/\s+((?:\d{1,3}\s*[만천]|[일이삼사오육칠팔구]?[만천])(?:\s*(?:\d{1,4}|[일이삼사오육칠팔구]?)\s*[천백]?)?)\s*원(어치|에)?\s*$/, function (m0, w) { var won = parseWon(w + '원'); if (won && !tailPrice) tailPrice = won; return won ? '' : m0; });
     if ((m = t.match(/[,·]\s*(\d{1,3})\s*개\s*$/))) r.count = +m[1];
     // '두부 300g 2개'처럼 용량 뒤에 띄어 쓴 개수도 주문 수량입니다.
-    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|개입|입|팩|봉|병|장|매)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통)\s*$/i))) r.count = +m[1];
+    else if ((m = t.match(/(?:\d\s*(?:kg|g|ml|l|리터|구|개입|입|팩|봉|병|장|매|포)|[)\]])\s+(\d{1,3})\s*(?:개|봉지|봉|팩|모|단|병|캔|통|마리)\s*$/i))) r.count = +m[1];
     // '양배추 1/2통' → 0.5
     else if (/(?:^|\s)1\/2\s*(?:통|개|모|단|포기|마리)\s*$/.test(t)) r.count = 0.5;
     // '양파 2개', '대파 2단', '두부 1모'처럼 숫자가 개수 하나뿐이면 그게 수량입니다.
@@ -7950,6 +7953,14 @@
     if ((m = t.match(/수량\s*:?\s*(\d{1,3})/))) r.count = +m[1];
     if ((m = t.match(/(?:^|[\s\d)\]]|\d\s*(?:g|kg|ml|l))[x×*]\s*(\d{1,3})(?![\d.]|\s*(?:g|kg|ml|l|cm|mm)\b)/i))) r.packs = +m[1];
     if ((m = t.match(/(\d{1,3})\s*(?:개입|구|입|미)(?![가-힣])/))) r.pieces = +m[1];
+    // '대란 30구 2판' → 60개
+    if ((m = /(\d{2})\s*구\s+(\d{1,2})\s*판\s*$/.exec(t))) { r.count = Number(m[2]); r.pieces = Number(m[1]); }
+    // 옛 단위와 낱개 단위: '고등어 2손' → 4마리, '굴비 1두름' → 20마리, '마늘 1접' → 100통, '석류즙 30포' → 30포, '사과 5kg 18과' → 18개
+    if ((m = /(?:^|\s)(\d{1,3})\s*(손|두름|축|쾌|접|톳|포|과|미|장|매)(?=\s*(?:$|[,()x×*]|내외|\d{1,2}\s*(?:개|박스)\s*$))/.exec(t)) && !/\d\s*(?:봉|팩|개입)/.test(t)) {
+      var OLD = { '손': [2, '마리'], '두름': [20, '마리'], '축': [20, '마리'], '쾌': [20, '마리'], '접': [100, /마늘/.test(t) ? '통' : '개'], '톳': [100, '장'], '포': [1, '포'], '과': [1, '개'], '미': [1, '마리'], '장': [1, '장'], '매': [1, '장'] }[m[2]];
+      var many = Number(m[1]), fits = m[2] === '포' ? many >= 5 : m[2] === '톳' ? /김/.test(t) : /장|매/.test(m[2]) ? /김|치즈|또띠아|라이스페이퍼|만두피|깻잎/.test(t) : true;
+      if (fits) { r.pieces = many * OLD[0]; r.unit = OLD[1]; }
+    }
     // 'x 2개입'은 묶음 수가 아니라 낱개 수입니다.
     if (r.pieces && /[x×*]\s*\d{1,3}\s*(?:개입|구|입)(?![가-힣])/i.test(t)) r.packs = 1;
     if ((m = t.match(/(\d+(?:\.\d+)?)\s*(kg|g|ml|l|리터)(?![a-z])/i))) {
@@ -8783,6 +8794,7 @@
         // '시금치 한 단'·'마늘 한 통'처럼 묶음 단위를 말하면 재료 기본 단위(봉) 대신 말한 단위로 적어요.
         else if (q.countUnit && !q.pieces && unit !== q.countUnit && /^(단|통|포기|송이|묶음|망|박스)$/.test(q.countUnit)) unit = q.countUnit;
       }
+      if (q.unit && !isBulkUnit(preset.unit)) unit = q.unit;
       // '칠성사이다 1.5L'처럼 1리터가 넘는 음료는 캔이 아니라 병이에요.
       if (unit === '캔' && /(^|[^\d.])(1(\.\d+)?|[2-9](\.\d+)?)\s*(L|리터)(?![a-z])/i.test(title)) unit = '병';
       if (unit === '캔' && /\d\s*병\s*$/.test(title)) unit = '병';
