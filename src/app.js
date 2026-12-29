@@ -648,8 +648,7 @@
     state = next;
     undoStack = []; // 받아 온 내용이 '되돌리기'로 지워지지 않게
     storageSet(JSON.stringify(state));
-    render();
-    if (ui.sheet && ui.sheet.type !== 'import') renderSheet();
+    softDraw(true, !!ui.sheet && ui.sheet.type !== 'import');
   }
 
   /** 서버와 이 기기를 맞춥니다. 로그인 직후, 앱으로 돌아올 때, 버튼을 누를 때. */
@@ -736,7 +735,7 @@
   }
 
   function refreshAccount() {
-    if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
+    if (ui.sheet && ui.sheet.type === 'settings') softDraw(false, true);
   }
 
   /** 새 휴대폰에서 처음 열었을 때: 쓰던 냉장고를 불러올 길. 로그인했거나 로그인 정보가 남아 있으면 안 보여요. */
@@ -1421,6 +1420,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '✍️', title: '적던 글이 지워지지 않아요', text: '식구가 냉장고를 바꿔도 쓰고 있던 글과 커서가 그대로 있어요', view: 'fridge' },
     { emoji: '🗣️', title: '둘러말해도 알아들어요', text: '"내일 손님 와서 갈비찜 할 거야", "계란이 너무 많아", "뭐 사지"라고 편하게 말해 보세요', action: 'voice-open' },
     { emoji: '✏️', title: '잘못 적은 기록 고치기', text: '기록 탭에서 먹은·버린 재료나 해 먹은 요리를 누르세요', view: 'stats' },
     { emoji: '🔌', title: '정전·반려동물도 물어보세요', text: '“정전됐어”, “강아지한테 포도 줘도 돼?”라고 말하면 조심할 점을 알려 줘요.', view: 'fridge' },
@@ -7742,6 +7742,50 @@
     }
   }
 
+  /* 식구나 다른 탭이 바꿔서 뒤에서 새로 그릴 때: 적던 글과 커서, 펼쳐 둔 칸을 그대로 옮겨요. */
+  var lastTyped = 0, softTimer = null, softWant = { view: false, sheet: false };
+  function typedFields() {
+    return [].slice.call(document.querySelectorAll('#view input, #view textarea, #sheet-layer input, #sheet-layer textarea')).filter(function (el) {
+      return !/^(checkbox|radio|file|button|submit|range|hidden)$/.test(el.type);
+    });
+  }
+  function fieldKey(el) { return el.id || el.tagName + JSON.stringify(el.dataset) + (el.name || ''); }
+  function openBoxes() { return [].slice.call(document.querySelectorAll('#view details, #sheet-layer details')); }
+  function boxKey(d) { var h = d.querySelector('summary'); return d.id || (h ? h.textContent.replace(/[0-9]+/g, '') : ''); }
+  function keepTyped(draw) {
+    var typed = {}, open = {}, now = document.activeElement, at = null, key = null;
+    typedFields().forEach(function (el) {
+      if (el.value !== el.defaultValue) typed[fieldKey(el)] = el.value;
+      if (el === now) { key = fieldKey(el); try { at = [el.selectionStart, el.selectionEnd]; } catch (e) { at = null; } }
+    });
+    openBoxes().forEach(function (d) { open[boxKey(d)] = d.open; });
+    draw();
+    openBoxes().forEach(function (d) { var k = boxKey(d); if (k in open && d.open !== open[k]) d.open = open[k]; });
+    typedFields().forEach(function (el) {
+      var k = fieldKey(el);
+      if (k in typed && el.value !== typed[k]) el.value = typed[k];
+      if (k !== key) return;
+      if (document.activeElement !== el) el.focus({ preventScroll: true });
+      if (at && at[0] !== null) { try { el.setSelectionRange(at[0], at[1]); } catch (e) { /* 날짜 칸 등은 커서가 없어요 */ } }
+    });
+  }
+  /** 글자를 치는 중이면 손을 멈출 때까지 기다려요(한글이 조합되다 끊기지 않게). */
+  function softDraw(view, sheet) {
+    softWant.view = softWant.view || view;
+    softWant.sheet = softWant.sheet || sheet;
+    window.clearTimeout(softTimer);
+    if (Date.now() - lastTyped < 3000 && typedFields().indexOf(document.activeElement) >= 0) {
+      softTimer = window.setTimeout(function () { softDraw(false, false); }, 1000);
+      return;
+    }
+    var w = softWant;
+    softWant = { view: false, sheet: false };
+    keepTyped(function () {
+      if (w.view) render();
+      if (w.sheet && ui.sheet && ui.sheet.type !== 'import') renderSheet();
+    });
+  }
+
   function setView(v) {
     if (VIEWS.indexOf(v) < 0) v = 'fridge';
     if (ui.view === v) { window.scrollTo(0, 0); return; }
@@ -8723,6 +8767,7 @@
 
   document.addEventListener('input', function (e) {
     var t = e.target;
+    lastTyped = Date.now();
     if (t.dataset.bind === 'query') {
       ui.query = t.value;
       var box = $('fridge-results');
@@ -8982,7 +9027,7 @@
     if (r.from !== 'saved') return;
     state = r.state;
     undoStack = [];
-    render();
+    softDraw(true, false);
   }
   window.addEventListener('storage', function (e) { if (e.key === STORAGE_KEY) takeOtherTab(e.newValue); });
 
