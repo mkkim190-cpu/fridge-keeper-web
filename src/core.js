@@ -2429,9 +2429,7 @@
     if (!known(w)) return null;
     var key = canonical(w, ctx.synonyms), has = function (x) { var n = typeof x === 'string' ? x : x.name; return canonical(n, ctx.synonyms) === key || itemMatches(n, w, ctx.synonyms) || itemMatches(w, n, ctx.synonyms); };
     if ((ctx.shopping || []).some(has)) return null;
-    // '건새우'를 말하면 새우를 꺼내 주듯, 같은 것으로 듣는 재료가 있으면 원래대로 해요.
-    var as = parseVoiceTidy(w + ' 버렸어', ctx), own = (as && as.names || []).map(normalize);
-    if (ctx.items.some(function (it) { return own.indexOf(normalize(it.name)) >= 0 || canonical(it.name, ctx.synonyms) === key; })) return null;
+    if (ownsFood(w, ctx)) return null;
     var out = { intent: 'search', names: [w], text: text };
     if (mv) return /^냉동/.test(mv[1]) ? { intent: 'freeze', names: [w], done: /^겼/.test(mv[2]), text: text } : { intent: 'move', names: [], missing: [w], to: /^냉장/.test(mv[1]) ? 'fridge' : 'pantry', thaw: false, text: text };
     if (gone) out.gone = true;
@@ -2442,9 +2440,57 @@
     return out;
   }
 
+  /**
+   * 재료 이름 뒤에 붙은 군말이 이름으로 들어가지 않게 풀어 들어요: '두부 식단에 넣어 줘'·'두부 통에 넣어 줘'·'두부 두 개 맞아'·'우엉 어디서 샀어'.
+   * 바꿔 말한 문장이나 명령을 돌려주고, 상관없는 말이면 null이에요.
+   */
+  function tailSay(text, ctx) {
+    if (!ctx.presets) return null;
+    var t = String(text || '').trim().replace(/[.!~?\s]+$/, ''), m = /^(\S+) (.+)$/.exec(t);
+    if (!m) return null;
+    var known = function (w) { return !!REAL_WORD[w] || ctx.presets.some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) || !!(ctx.more && moreFood(w, ctx.more, true)); };
+    var w = known(m[1]) ? m[1] : m[1].replace(/(?:은|는|이|가|을|를)$/, '');
+    if (!known(w)) return null;
+    var q = m[2], k, find = { intent: 'search', names: [w], text: text };
+    var PUT = '(넣어 ?(?:줘|주세요|놨어|놨어요|뒀어|뒀어요)|넣었어|넣었어요|샀어|샀어요|사 ?왔어|사 ?왔어요)';
+    var QTY = '((?:\\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?[가-힣a-zA-Z]{1,3}|하나|둘|셋|넷)';
+    // 끼니나 식단에 넣어 달라는 말은 그 재료로 만들 요리를 찾는 말이에요.
+    if (/^(?:(?:오늘|내일|모레) )?(?:식단|메뉴|아침|점심|저녁)(?:에|에다)? ?(?:넣어|추가해) ?(?:줘|주세요)$/.test(q)) return { intent: 'recommend', names: [w], text: text };
+    if (/^레시피(?:를|도)? ?넣어 ?(?:줘|주세요)$/.test(q)) return [w + ' 레시피 추가해 줘'];
+    if (/^요리(?:를|도)? ?(?:추가해|넣어) ?(?:줘|주세요)$/.test(q)) return { intent: 'recommend', names: [w], text: text };
+    if (/^(?:없으면|없는데|떨어지면) (?:뭐|뭘|무엇을)(?:로)? ?(?:넣어|넣지|써|쓰지|대신해)(?:요)?$/.test(q)) return [w + ' 대신 뭐 넣어'];
+    if (/^(?:표시|스티커)(?:를|도)? ?(?:넣어|해|붙여) ?(?:줘|주세요)$|^(?:가격|값)(?:을|도)? ?넣어 ?(?:줘|주세요)$|^(?:맛없어|맛없네|맛 없어|맛이 없어)(?:요)?$/.test(q)) return find;
+    if (new RegExp('^' + QTY + ' ?(?:아니야|아니에요|아닌데)$').test(q)) return find;
+    if ((k = new RegExp('^' + QTY + ' ?(?:인데|맞아|맞아요|이야|이에요|뿐이야|뿐이에요|밖에 없어|밖에 안 남았어)$').exec(q))) return [w + ' ' + k[1] + ' 남았어'];
+    if ((k = new RegExp('^' + QTY + ' ?(?:더해|보태) ?(?:줘|주세요)$').exec(q))) return [w + ' ' + k[1] + ' 추가해 줘'];
+    if (/^잘못 (?:샀|사 ?왔)(?:어|어요|다)$/.test(q)) return { intent: 'shop-keep', names: [w], text: text };
+    if (/^언제 (?:샀|사 ?왔)(?:어|어요|지|더라)$/.test(q)) return { intent: 'record-ask', kind: 'buy', q: 'when', name: w, names: [w], span: null, text: text };
+    if (/^어디(?:서|에서) (?:샀|사 ?왔)(?:어|어요|지|더라)$/.test(q)) return find;
+    // 준 것은 없으면 새로 넣지 않고 없다고만 해요('나눠 줬어'는 누가 나눠 준 것일 수도 있어서 그대로 둬요).
+    if (/^(?:빌려|갖다) ?줬(?:어|어요|다)$/.test(q)) return ownsFood(w, ctx) ? [w + ' 나눠 줬어'] : { intent: 'search', names: [w], gone: true, text: text };
+    // 그릇에 옮겨 담은 건 산 게 아니에요.
+    var BOX = '(?:통|밀폐 ?용기|비닐|지퍼백|봉지|그릇|반찬통|용기|락앤락|병)에';
+    if (new RegExp('^(?:나눠|덜어|옮겨) ?담(?:았어|았어요|아 ?놨어|아 ?뒀어)$|^' + BOX + ' (?:넣어 ?(?:놨어|뒀어)|넣었어|담았어|옮겼어|담아 ?놨어)(?:요)?$').test(q)) return ownsFood(w, ctx) ? { intent: 'keep-as-is', names: [w], text: text } : { intent: 'search', names: [w], put: w, text: text };
+    var MID = '(?:그냥|빨리|얼른|먼저|일단|여기에?|거기에?|저기에?|이거|그거|엄청|한가득|가득|(?:맨 )?(?:위|아래|밑|안) ?(?:쪽|칸)에|(?:야채|채소|과일|신선|육류|고기) ?칸에|문 ?쪽에|문에|서랍에|' + BOX + '|(?:작은|큰|새|좋은|싼|비싼) ?(?:거|것|걸)(?:로)?)';
+    if ((k = new RegExp('^((?:' + MID + ' )+)(?:' + QTY + ' )?' + PUT + '$').exec(q))) {
+      return [w + (k[2] ? ' ' + k[2] : '') + (/칸에|쪽에|문에|서랍에/.test(k[1]) ? ' 냉장고에' : '') + ' ' + k[3]];
+    }
+    if ((k = new RegExp('^(유기농|국산|수입산|냉동|무농약) (?:' + QTY + ' )?' + PUT + '$').exec(q))) return [k[1] + ' ' + w + (k[2] ? ' ' + k[2] : '') + ' ' + k[3]];
+    return null;
+  }
+
+  /** 냉장고에 있는지: '건새우'를 말하면 새우를 꺼내 주듯, 같은 것으로 듣는 재료까지 봐요. */
+  function ownsFood(w, ctx) {
+    var as = parseVoiceTidy(w + ' 버렸어', ctx), own = (as && as.names || []).map(normalize), key = canonical(w, ctx.synonyms);
+    return (ctx.items || []).some(function (it) { return own.indexOf(normalize(it.name)) >= 0 || canonical(it.name, ctx.synonyms) === key; });
+  }
+
   function parseVoiceCommand(text, ctx) {
     var abs = absentSay(text, ctx || {});
     if (abs) return abs;
+    var tal = tailSay(text, ctx || {});
+    if (tal && tal.intent) return tal;
+    if (tal && tal[0] !== text) { var tar = parseVoiceCommand(tal[0], ctx); if (tar) tar.text = text; return tar; }
     var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) { if (hom.intent) return hom; var hmr = parseVoiceCommand(hom[0], ctx); if (hmr) hmr.text = text; return hmr; }
     var opn = openSay(text, ctx || {});
