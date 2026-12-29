@@ -3381,7 +3381,7 @@
       return m.have.some(function (h) { return h.item && h.item.id === item.id; });
     }).slice(0, 3);
     if (!top.length) return '';
-    return '<div class="item-recipes"><p class="suggest-title">' + esc(item.name) + (/[가-힣]$/.test(item.name) && (item.name.charCodeAt(item.name.length - 1) - 0xac00) % 28 === 8 ? '로' : C.josa(item.name, '으로', '로')) + ' 만들 요리</p><div class="chips wrap">' +
+    return '<div class="item-recipes"><p class="suggest-title">' + esc(item.name) + (/[가-힣]$/.test(item.name) && (item.name.charCodeAt(item.name.length - 1) - 0xac00) % 28 === 8 ? '로' : C.josa(item.name, '으로', '로')) + ' 만들 요리</p><div class="chips">' +
       top.map(function (m) {
         var miss = m.missing.length ? ' <span class="hint">' + m.missing.length + '개 없음</span>' : ' <span class="hint">다 있음</span>';
         return '<button class="chip" data-action="item-recipe" data-key="' + esc(m.recipe.id) + '">' + C.dishEmoji(m.recipe.name) + ' ' + esc(m.recipe.name) + miss + '</button>';

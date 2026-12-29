@@ -1912,3 +1912,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 }
 .recipe-head .buy-cost { display: inline-block; white-space: nowrap; }
 @container (max-width: 300px) { .recipe-head .meta { white-space: normal; } }
+
+/* 펼치기 표시(⌄)를 어디서나 같은 모양으로 */
+.howto > summary, .more-fields > summary, .voice-help > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
+.howto > summary::-webkit-details-marker, .more-fields > summary::-webkit-details-marker, .voice-help > summary::-webkit-details-marker { display: none; }
+.howto > summary::after, .more-fields > summary::after, .voice-help > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 0 auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
+.howto[open] > summary::after, .more-fields[open] > summary::after, .voice-help[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+@media (prefers-reduced-motion: reduce) { .howto > summary::after, .more-fields > summary::after, .voice-help > summary::after { transition: none; } }
+.voice-result > .voice-help { margin: -4px 0; padding-block: 2px; }
+.voice-result > .voice-help > summary { min-height: 40px; }
+.voice-help .chip { max-width: 100%; height: auto; white-space: normal; text-align: left; word-break: keep-all; }
