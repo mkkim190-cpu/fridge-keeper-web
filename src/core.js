@@ -6142,6 +6142,54 @@
   }
 
   /**
+   * '내일 카레 먹자'·'이번 주 금요일에 라면 끓여 먹자' → 그날 저녁 식단 말. 아는 요리면 null(원래 길로), 요리 이야기가 아니면 undefined.
+   */
+  function dishPlan(t, ctx) {
+    var m = /^((?:오늘|내일|모레|글피|(?:(?:이번|다음) 주 )?[월화수목금토일]요일)?(?:에|은)? ?(?:아침|점심|저녁)?(?:에|은)? ?)(\S+?)(?:을|를)? (?:(?:해|끓여|시켜|만들어) ?)?먹(?:자|을래|을 거야|을 거예요|어야지|을까 해)(?:요)?$/.exec(t);
+    if (!m) return undefined;
+    var name = normalize(m[2]), known = (ctx.allRecipes || ctx.recipes || []).map(function (x) { return normalize(x.name); }), day = m[1].trim();
+    if (known.indexOf(name) >= 0) return null;
+    if (!day || name === '밥' || !/(카레|라면|만두|김밥|밥|샐러드|떡볶이|국|찌개|탕|찜|면|국수|피자|치킨|돈까스|죽|파스타|스파게티|샌드위치|토스트|버거)$/.test(name)) return undefined;
+    // '카레'는 앱에 있는 '카레라이스'로 이어요
+    var dish = known.indexOf(name + '라이스') >= 0 ? name + '라이스' : m[2], meal = /아침|점심|저녁/.test(day);
+    return [(/^(?:아침|점심|저녁)/.test(day) ? '오늘 ' : '') + (meal ? day : day.replace(/(?:에|은)$/, '') + ' 저녁에') + ' ' + dish + ' 먹자'];
+  }
+
+  /**
+   * 날짜나 명절로 말한 식단: '1월 1일에 떡국 먹자'·'새해에 떡국 먹을 거야'·'사흘 뒤에 뭐 먹지' → 요일로 바꿔 줘요('금요일에 떡국 먹자').
+   * 두 주보다 먼 날과 이미 한 일은 그대로 둬요. 바꾼 말이나 null
+   */
+  function dateMeal(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~?？]+$/, '');
+    if (!ctx || !isISODate(ctx.today) || t.length > 40) return null;
+    var m = /^((?:\d{1,2}월 ?)?\d{1,2}일(?: ?(?:뒤|후))?|(?:이틀|사흘|나흘|닷새|엿새|일주일) ?(?:뒤|후)|새해 첫날|새해|신정|설날|정월 ?대보름|동지|크리스마스|추석|초복|중복|말복|(?:이번 )?주말)(?:에는|에|은|는|날)? (.+)$/.exec(t);
+    if (!m || !/(?:먹(?:자|을 ?거야|을 ?거예요|을래|어야지|지|을까|을까 해|고 싶어)|(?:끓일|만들|할) ?(?:거야|게|래)|끓이자|만들자|하자|식단.*(?:넣어|적어|해|바꿔) ?(?:줘|주세요)|식단(?:에|은)? ?(?:뭐야|뭐 있어|알려 ?줘))(?:요)?$|^(?:(?:아침|점심|저녁)(?:은|에|엔)? )?(\S+)$/.test(m[2])) return null;
+    var only = /^(?:(?:아침|점심|저녁)(?:은|에|엔)? )?(\S+)$/.exec(m[2]);
+    // '1월 1일은 떡국'처럼 요리 이름만 있을 때는 아는 요리일 때만
+    if (only && !(ctx.allRecipes || ctx.recipes || []).some(function (x) { return normalize(x.name) === normalize(only[1]); })) return null;
+    var DAYS = { '이틀': 2, '사흘': 3, '나흘': 4, '닷새': 5, '엿새': 6, '일주일': 7 }, k = /^(이틀|사흘|나흘|닷새|엿새|일주일)/.exec(m[1]), n;
+    if (k) n = DAYS[k[1]];
+    else if (/^\d+일 ?(?:뒤|후)$/.test(m[1])) n = Number(/\d+/.exec(m[1])[0]);
+    else if (/주말$/.test(m[1])) n = (6 - new Date(ctx.today + 'T00:00:00').getDay() + 7) % 7;
+    else if (/\d/.test(m[1])) {
+      var p = /^(?:(\d+)월 ?)?(\d+)일$/.exec(m[1]), y = Number(ctx.today.slice(0, 4)), mo = Number(p[1] || ctx.today.slice(5, 7));
+      var at = function (yy, mm) { var iso = new Date(Date.UTC(yy, mm - 1, Number(p[2]))).toISOString().slice(0, 10); return Number(iso.slice(8)) === Number(p[2]) ? daysBetween(ctx.today, iso) : NaN; };
+      n = at(y, mo);
+      if (n < 0) n = p[1] ? at(y + 1, mo) : at(y, mo + 1);
+    } else {
+      var f = FESTIVE_WORD[m[1]] || FESTIVE_WORD[m[1].replace(' ', '')], fn = f && festiveNext(ctx.today, f);
+      n = fn ? fn.left : NaN;
+      if (/^뭐 |음식/.test(m[2])) return null; // '설날에 뭐 먹지'는 명절 음식을 보여 줘요
+    }
+    if (!(n >= 0 && n < 14)) return null;
+    var wd = (new Date(ctx.today + 'T00:00:00').getDay() + 6) % 7, say = n < 3 ? ['오늘', '내일', '모레'][n] :
+      ['이번 주', '다음 주'][Math.floor((wd + n) / 7)] && ['이번 주', '다음 주'][Math.floor((wd + n) / 7)] + ' ' + '월화수목금토일'.charAt((wd + n) % 7) + '요일';
+    if (!say) return null;
+    say += (/^(?:식단|아침|점심|저녁)/.test(m[2]) ? ' ' : only ? '은 ' : '에 ') + m[2];
+    return dishPlan(say, ctx) || [say];
+  }
+
+  /**
    * 요리했다는 말: '전 부쳤어'·'찌개 끓였어'·'저녁 했어'는 어떤 요리인지 되묻고,
    * '상추 무쳤어'는 그 재료를 쓴 걸로, '밥 비볐어'는 비빔밥으로 알아들어요. 바꾼 말들이나 명령, 또는 null
    */
@@ -6191,6 +6239,9 @@
   function wishSay(text, ctx) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
     if (!ctx || !ctx.presets || t.length > 40) return null;
+    // '떡국 먹자'·'내일 카레 먹자'는 재료가 아니라 요리 이야기예요. 날을 말했으면 식단에 넣어요.
+    var dm = dishPlan(t, ctx);
+    if (dm !== undefined) return dm;
     t = t.replace(/^(?:(?:나|우리|이제|오늘|내일|이따|이따가|아침|점심|저녁|오늘 저녁|내일 아침)(?:에|은|는)? )(?=\S+ .*(?:먹|쓰|써|해치))/, '');
     if (!(m = /^(\S+?(?:이랑|랑|하고) \S+|\S+) (.+)$/.exec(t))) return null;
     var l = foodList(m[1], ctx), w = m[1].replace(/(?:을|를|은|는|도)$/, ''), r = m[2];
@@ -6379,7 +6430,7 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
-    var ro = restOf(text, ctx) || madeSay(text, ctx) || lackSay(text, ctx) || buySay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
+    var ro = restOf(text, ctx) || dateMeal(text, ctx) || madeSay(text, ctx) || lackSay(text, ctx) || buySay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];
