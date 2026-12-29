@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🫙', title: '뜯은 날도 말한 날짜로', text: '"3일 전에 우유 뜯었어"라고 하면 그날부터 기한을 세요. "지난주에"처럼 모를 때는 며칠인지 물어봐요', view: 'fridge' },
     { emoji: '📆', title: '지난 지출도 날짜대로', text: '"12월 31일에 마트 5000원 썼어", "3일 전에 배달 18000원 썼어"처럼 말하면 그날 가계부에 적어요', view: 'stats' },
     { emoji: '🔎', title: '큰 글씨에서도 반듯하게', text: '휴대폰 글씨를 아주 크게 써도 날짜, 검색 칸, 장보기 이름이 겹치거나 잘리지 않아요', view: 'fridge' },
     { emoji: '🛡️', title: '안전 답을 더 정확하게', text: '익히는 온도, 싹 난 감자, 곰팡이, 다시 얼리기 답을 공식 안내와 견주어 바로잡았어요', view: 'fridge' },
@@ -5038,6 +5039,13 @@
         var op = itemsByName((cmd.names || [])[0] || '').slice().sort(function (a, b) { return opRank(a) - opRank(b) || String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0];
         if (!op) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
         if (cmd.future) { voiceSay('answer', '📅 ' + esc(cmd.future) + C.josa(cmd.future, '은', '는') + ' 아직 오지 않은 날이에요. 뜯은 날을 다시 말해 주세요.', { say: '뜯은 날을 다시 말해 주세요.' }); return true; }
+        if (cmd.vague) {
+          voiceSay('answer', '🫙 ' + esc(op.name) + C.josa(op.name, '을', '를') + ' 며칠에 뜯었나요?' + infoTip('뜯은 날부터 기한을 다시 세서 날짜가 필요해요. "' + op.name + ' 12월 25일에 뜯었어"처럼 말해도 돼요.', '뜯은 날 안내'), {
+            say: op.name + C.josa(op.name, '을', '를') + ' 며칠에 뜯었나요?',
+            buttons: [3, 7, 10].map(function (n) { return ['voice-try', n + '일 전', op.name + ' ' + n + '일 전에 뜯었어']; })
+          });
+          return true;
+        }
         if (cmd.undo) {
           var ou = itemsByName(cmd.names[0]).filter(function (x) { return x.openedAt; })[0];
           if (!ou) { voiceSay('answer', '👌 ' + esc(op.name) + C.josa(op.name, '은', '는') + ' 안 뜯은 걸로 되어 있어요.'); return true; }

@@ -2147,6 +2147,8 @@
     if (!pl || splitVoice(pl.rest, ctx).length !== 1) return null;
     var r = parseVoiceCommand(pl.rest, ctx);
     if (r && r.intent === 'search' && r.made) return Object.assign(r, { text: text }); // '엊그제 카레 만들었어' → 이름은 카레
+    // '어제 우유 뜯었어' → 뜯은 날도 어제로(오늘로 적으면 뜯은 뒤 기한이 늘어나요)
+    if (r && r.intent === 'opened' && !r.date && !r.undo && (r.names || []).length) return Object.assign(r, { date: pl.at, text: text });
     if (!r || !/^(?:cook|eat|waste|add)$/.test(r.intent) || !(r.recipeId || (r.names || r.lines || []).length)) return null;
     return Object.assign(r, { at: pl.at, text: text });
   }
@@ -3978,6 +3980,12 @@
     if (/^냉장(?:고|실)(?:로|으로)\s*(?:내려|내렸|꺼내)/.test(rest)) return say('냉장실로 옮겨 줘');
     if (/^김치\s*냉장고(?:로|에|으로)\s*옮/.test(rest) && !(ctx.fridges || []).some(function (f) { return /김치/.test(f); })) return say('냉장실로 옮겨 줘');
     // 뜯은 날·산 날
+    // '우유 개봉일 12월 25일'·'우유 12월 25일에 개봉'
+    if ((m = /^(?:개봉일|개봉 ?날짜|뜯은 ?날)(?:은|이)? (\S.*?)(?:이야|야|이에요|예요)?$/.exec(rest) || /^(\S.*?)(?:에)? 개봉$/.exec(rest))) {
+      var obd = /^오늘/.test(m[1]) ? today : pastDate(m[1], today);
+      if (obd && obd <= today) return out('opened', { date: obd });
+    }
+    if ((m = /^(?:\S+\s+)?(?:언제|며칠에|몇 ?일에)?\s*(?:어제|그저께|오늘|벌써|이미)?\s*(?:뜯었|땄|개봉했)(?:나|던가|더라|니|을까)$/.exec(rest))) return out('opened-ask');
     if (/^(?:아직\s*)?안\s*(?:뜯었|열었|땄)(?:어|다|음|어요|는데)$/.test(rest)) return out('opened', { undo: true });
     if ((m = new RegExp('^(?:뜯은|개봉한|연)\\s*지\\s*' + SPAN + '(?:이나|정도|쯤)?\\s*(?:됐|지났|되었|넘었)').exec(rest))) return out('opened', { date: addDays(today, -spanDays(m[1])) });
     if (/^\S.*\s(?:뜯었|개봉했|열었|땄)(?:어|다|음|어요)$/.test(rest)) { var od = pastDate(rest, today); if (od && od < today) return out('opened', { date: od }); }
@@ -5179,7 +5187,8 @@
       if (intent === 'spend-remove') return out('spend-remove', Object.assign(extra, { amount: amount, daysAgo: amount ? null : /그저께|그제/.test(t) ? 2 : /어제/.test(t) ? 1 : /오늘/.test(t) ? 0 : null }));
       if (intent === 'plan-days') return out('plan-days', Object.assign(extra, { days: /(3|삼)\s*일|사흘/.test(t) ? 3 : /(5|오)\s*일|닷새/.test(t) ? 5 : 7 }));
       if (intent === 'item-open') return out('item-open', Object.assign(extra, { names: inItems.slice(0, 1) }));
-      if (intent === 'opened') return out('opened', Object.assign(extra, { names: inItems.slice(0, 1) }));
+      // '지난주에 우유 뜯었어'는 며칠인지 몰라서 오늘로 적지 않고 날을 다시 물어요.
+      if (intent === 'opened') return out('opened', Object.assign(extra, { names: inItems.slice(0, 1) }, /(지난 ?주|저번 ?주|지난 ?달|저번 ?달|며칠 ?전|얼마 ?전|한참 ?전|예전)/.test(t) ? { vague: true } : {}));
       if (intent === 'opened-list') return out('opened-list', extra);
       if (intent && intent.indexOf('list-ask:') === 0) return out('list-ask', Object.assign(extra, { what: intent.slice(9), item: intent === 'list-ask:shopping' ? (/^(\S{1,12}?)(?:은|는|이|가|도)?\s+(?:장보기|쇼핑\s*목록)/.exec(t) || [])[1] || null : null, category: (function () { var cm = t.match(/^(고기|육류|채소|야채|과일|해산물|생선|유제품|반찬|음료|간식|냉동식품)/); return cm ? ({ 고기: '육류', 야채: '채소', 생선: '해산물', 반찬: '반찬·김치', 간식: '간편식' }[cm[1]] || cm[1]) : null; })(), location: /냉동/.test(t) ? 'freezer' : /실온/.test(t) ? 'pantry' : /냉장실/.test(t) ? 'fridge' : null }));
       switch (intent) {
