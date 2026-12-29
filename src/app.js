@@ -1080,7 +1080,7 @@
   function partWaste(item, use, action) {
     if (action !== 'wasted' || !(use > 0)) return;
     var e = historyEntry(Object.assign({}, item, { qty: use }), 'wasted');
-    e.amount = C.formatQty(use, item.unit);
+    e.amount = partLabel(use, item.unit);
     state.history.push(e);
   }
 
@@ -1268,6 +1268,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍽️', title: '일부만 먹거나 버릴 수 있어요', text: '재료를 누르고 "일부만"을 고르면 양을 정해서 먹음·버림으로 적어요', view: 'fridge' },
     { emoji: '🗑️', title: '일부만 버린 것도 기록해요', text: '"계란 세 개 버렸어"라고 하면 기록 탭에 버린 양이 남고, 산 값을 적어 뒀으면 그만큼 버린 값도 세요', view: 'stats' },
     { emoji: '🥚', title: '"빼고 다"를 알아들어요', text: '"계란 세 개 빼고 다 얼렸어"는 세 개만 두고 옮겨요. "유통기한 지난 거 다 버렸어"라고 하면 지난 재료를 한 번에 치워요', view: 'fridge' },
     { emoji: '🧊', title: '조금만 얼려도 그만큼만 옮겨요', text: '"식빵 두 쪽 얼렸어"가 한 봉지를 통째로 옮기지 않아요. "식빵 네 쪽 샀어"는 4쪽으로 적어요', view: 'fridge' },
@@ -1564,6 +1565,27 @@
 
   // '계란 3개 남으면 알려줘'로 정해 둔 개수 아래로 처음 내려갔는지(먹기 버튼·말·요리 기록 모두 같은 기준)
   function lowAlertHit(item, newQty) { return C.lowAlertHit(item, newQty, state.lowAlerts, D.SYNONYMS); }
+
+  /** 재료 화면의 '일부만': 고른 양만큼 먹거나 버려요. 버린 건 양까지 기록해요. */
+  function usePart(id, action) {
+    var item = findItem(id), use = ui.sheet && ui.sheet.part;
+    if (!item || !(use > 0) || use >= Number(item.qty)) return;
+    var res = C.applyUse(item, use), low = lowAlertHit(item, res.item.qty);
+    closeSheet(true);
+    commit(function () {
+      state.items = state.items.map(function (x) { return x.id === id ? res.item : x; });
+      partWaste(item, use, action);
+    }, { msg: item.name + ' ' + partLabel(use, item.unit) + (action === 'wasted' ? ' 버렸어요. ' : ' 먹었어요. ') + partLabel(res.item.qty, item.unit) + ' 남았어요.' + (low ? ' 🔔 정해 둔 ' + C.formatQty(low, item.unit) + ' 이하예요.' : ''),
+      extra: low ? addToShoppingAction(item.name) : [] });
+  }
+  /** 창을 다시 그린 뒤에도 누르던 버튼에 초점을 둬요(없으면 다음 것). */
+  function refocus(sel, other) {
+    var el = document.querySelector('.sheet ' + sel) || (other && document.querySelector('.sheet ' + other));
+    if (el) el.focus({ preventScroll: true });
+  }
+  function partLabel(q, unit) {
+    return q === 0.25 ? '4분의 1' : q === 0.75 ? '4분의 3' : C.formatQty(q, unit);
+  }
 
   function useOne(id) {
     var item = findItem(id);
@@ -3310,6 +3332,17 @@
       }).join('') + '</div></div>';
   }
 
+  function partPanel(item, part) {
+    var ps = part ? C.partSteps(item.qty, item.unit) : null;
+    if (!ps) return '';
+    return '<div class="part-panel"><div class="stepper part-step">' +
+      '<button class="step" data-action="part-step" data-dir="-1" aria-label="줄이기"' + (part <= ps.step ? ' disabled' : '') + '>−</button>' +
+      '<output aria-live="polite">' + esc(partLabel(part, item.unit)) + '</output>' +
+      '<button class="step" data-action="part-step" data-dir="1" aria-label="늘리기"' + (part >= ps.max ? ' disabled' : '') + '>+</button></div>' +
+      '<div class="part-do"><button class="btn" data-action="part-do" data-kind="consumed" data-id="' + esc(item.id) + '">😋 먹었어요</button>' +
+      '<button class="btn btn-danger" data-action="part-do" data-kind="wasted" data-id="' + esc(item.id) + '">🗑️ 버렸어요</button></div></div>';
+  }
+
   function renderItemSheet() {
     var s = ui.sheet;
     var d = s.draft;
@@ -3333,7 +3366,8 @@
         (canFreeze(original) ? '<span class="act-pair"><button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
           (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') + '</span>' : '') +
         (!original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') + '</span>' : '') +
-        '</div>' +
+        (C.partSteps(original.qty, original.unit) ? '<button class="btn" data-action="part-open" aria-expanded="' + (s.part ? 'true' : 'false') + '">🍽️ 일부만</button>' : '') +
+        '</div>' + partPanel(original, s.part) +
         '</div>';
       var tip = D.storageTip(original.name, C);
       // 남은 음식은 재료와 날수가 달라서 보여 주지 않아요.
@@ -6976,6 +7010,21 @@
     'add-item': function () { openItemSheet(null); },
     'open-item': function (el) { openItemSheet(el.dataset.id); },
     'use-one': function (el) { useOne(el.dataset.id); },
+    'part-open': function () {
+      var it = ui.sheet && findItem(ui.sheet.id), ps = it && C.partSteps(it.qty, it.unit);
+      if (!ps) return;
+      ui.sheet.part = ui.sheet.part ? null : ps.start;
+      renderSheet();
+      refocus('[data-action="part-open"]');
+    },
+    'part-step': function (el) {
+      var it = ui.sheet && findItem(ui.sheet.id), ps = it && C.partSteps(it.qty, it.unit);
+      if (!ps) return;
+      ui.sheet.part = Math.min(ps.max, Math.max(ps.step, Math.round((ui.sheet.part + Number(el.dataset.dir) * ps.step) * 100) / 100));
+      renderSheet();
+      refocus('[data-action="part-step"][data-dir="' + el.dataset.dir + '"]:not(:disabled)', '[data-action="part-step"]:not(:disabled)');
+    },
+    'part-do': function (el) { usePart(el.dataset.id, el.dataset.kind); },
     finish: function (el) { finishItem(el.dataset.id, el.dataset.kind); },
     'delete-item': function (el) {
       var item = findItem(el.dataset.id);

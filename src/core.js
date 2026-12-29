@@ -463,6 +463,23 @@
     return { item: next, finished: false };
   }
 
+  /**
+   * '일부만' 고를 때의 눈금: 여러 개면 하나씩, 하나뿐이면 4분의 1씩, 무게·부피는 알맞은 눈금으로.
+   * 반환: { step, start, max } — 나눌 게 없으면(4분의 1만 남음 등) null
+   */
+  function partSteps(qty, unit) {
+    var q = round2(Number(qty) || 0), step, start;
+    if (/^(g|ml)$/.test(unit)) { step = q >= 500 ? 100 : q >= 100 ? 50 : 10; start = Math.max(step, Math.round(q / 2 / step) * step); }
+    else if (/^(kg|L)$/.test(unit)) { step = 0.1; start = Math.max(0.1, Math.round(q * 5) / 10); }
+    else if (q <= 1) { step = 0.25; start = q > 0.5 ? 0.5 : 0.25; }
+    else if (q < 2) { step = 0.5; start = 0.5; }
+    else { step = 1; start = 1; }
+    var n = Math.ceil(round2(q / step)) - 1;
+    if (!(q > 0) || n < 1) return null;
+    var max = round2(n * step);
+    return { step: step, start: Math.min(round2(start), max), max: max };
+  }
+
   function formatQty(qty, unit) {
     var n = round2(Number(qty) || 0);
     // '0.5봉'보다 '반 봉'이 읽기 쉬워요. g·ml 같은 무게·부피는 숫자 그대로.
@@ -7804,6 +7821,7 @@
     spendingBy: spendingBy,
     monthGrid: monthGrid,
     expiredFor: expiredFor,
+    partSteps: partSteps,
     missingSay: missingSay,
     prepDone: function (made) { return { '삶은': '삶았어', '찐': '쪘어', '데친': '데쳤어', '구운': '구웠어', '볶은': '볶았어' }[String(made).split(' ')[0]] || '했어'; },
     trimMonths: trimMonths,

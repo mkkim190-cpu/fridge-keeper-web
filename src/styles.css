@@ -1863,3 +1863,11 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .shop-item { flex-wrap: wrap; }
 .shop-item .shop-name { flex: 1 1 5.5rem; }
 .shop-item .btn { margin-left: auto; }
+
+/* 재료 화면의 '일부만': 양을 고르고 먹음·버림 */
+.part-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border-radius: 16px; background: var(--surface); }
+.part-panel .part-step { justify-content: center; gap: 14px; }
+.part-panel .part-step output { min-width: 5em; font-family: inherit; font-size: 1.125rem; font-weight: 800; }
+.part-panel .part-do { display: flex; gap: 8px; }
+.part-panel .part-do .btn { flex: 1 1 0; min-width: 0; background: var(--surface-2); }
+.part-panel .step:disabled { opacity: .35; }
