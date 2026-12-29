@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍳', title: '요리 기한을 짧게', text: '계란후라이나 크림파스타에 재료의 긴 기한이 붙던 것을 고쳤어요. 예전에 넣은 요리도 목록 위 "기한을 다시 볼 재료"에서 고칠 수 있어요', view: 'fridge' },
     { emoji: '💡', title: '모든 재료에 보관 꿀팁', text: '재료를 누르면 어디에 두고 며칠쯤 가는지 보여요. 이름만 닮은 다른 재료의 팁이 나오던 것도 고쳤어요', view: 'fridge' },
     { emoji: '🧺', title: '보관법을 말로 물어보세요', text: '"배추 보관법", "감자 냉장고에 넣어도 돼", "딸기 얼려도 돼". 냉장고에 없는 재료도 알려 드려요', view: 'fridge' },
     { emoji: '🌿', title: '덜 흔한 재료도 똑같이', text: '"우엉 싫어", "비트로 뭐 해 먹지", "쥐포 얼려도 돼"처럼 덜 흔한 재료도 흔한 재료처럼 알아들어요', view: 'fridge' },
@@ -1395,14 +1396,16 @@
 
   // 이 기능이 처음 켜진 때. 그 뒤에 넣은 재료는 날수를 제대로 아니까 보지 않아요. '그대로 둘게요'를 누르면 0.
   var DATEFIX_KEY = 'fridge-keeper/datefix';
-  function dateFixBefore() {
+  // 요리에 재료의 긴 기한이 붙던 것은 나중에 고쳐서 때를 따로 적어요.
+  var DATEFIX_DISH_KEY = 'fridge-keeper/datefix-dish';
+  function dateFixBefore(key) {
     try {
-      var v = localStorage.getItem(DATEFIX_KEY);
-      if (v === null) { v = String(Date.now()); localStorage.setItem(DATEFIX_KEY, v); }
+      var v = localStorage.getItem(key);
+      if (v === null) { v = String(Date.now()); localStorage.setItem(key, v); }
       return Number(v) || 0;
     } catch (e) { return 0; }
   }
-  function wrongDates() { return C.wrongDates(fridgeItems(), D.PRESETS, dateFixBefore()); }
+  function wrongDates() { return C.wrongDates(fridgeItems(), D.PRESETS, dateFixBefore(DATEFIX_KEY), dateFixBefore(DATEFIX_DISH_KEY)); }
 
   function openDateFix() {
     ui.sheet = { type: 'datefix', returnFocus: document.activeElement };
@@ -1423,7 +1426,7 @@
       '<button class="btn btn-ghost" data-action="datefix-keep">그대로 두기</button><button class="btn btn-primary" data-action="datefix-apply">고른 것 고치기</button>');
   }
 
-  function stopDateFix() { try { localStorage.setItem(DATEFIX_KEY, '0'); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ } }
+  function stopDateFix() { try { localStorage.setItem(DATEFIX_KEY, '0'); localStorage.setItem(DATEFIX_DISH_KEY, '0'); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ } }
 
   /* ---------- 군말이 붙은 이름 고치기 ---------- */
 
@@ -4416,7 +4419,7 @@
           // '남은 피자 2조각'은 말한 만큼 적어요. 양을 말하지 않으면 한 그릇.
           var lq = /^(.+?)\s+(\d+(?:\.\d+)?)\s*([가-힣a-zA-Z]*)$/.exec(String(l).trim().replace(/\s(\d+)\s*([가-힣]*)\s반$/, ' $1.5$2').replace(/\s반\s*([가-힣]*)$/, ' 0.5$1'));
           var nm = lq ? lq[1] : String(l).trim();
-          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: (lq && Number(lq[2])) || 1, unit: (lq && lq[3]) || '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : 3) };
+          return { name: nm, emoji: C.dishEmoji(nm.replace(/^남은\s+/, '')) || '🍱', category: '반찬·김치', location: (cmd.location === 'freezer' ? 'freezer' : 'fridge'), qty: (lq && Number(lq[2])) || 1, unit: (lq && lq[3]) || '그릇', source: '남은 음식', expiresAt: C.addDays(today, cmd.location === 'freezer' ? 30 : (cookedDish[l] && (C.foodPreset(nm, D.PRESETS) || {}).days) || 3) };
         });
         addLines = addLines.filter(function (l) { return !isLeft(l); });
         // '회'·'치킨'·'꽃게'처럼 기본 재료에 없는 음식은 이름 그대로, 그 음식의 기한으로 넣어요.
@@ -4425,7 +4428,7 @@
         addLines = addLines.filter(function (l) { return ownFoods.indexOf(l) < 0; });
         var parsed = C.parseAnyText(addLines.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
         var res = C.buildImportCandidates(parsed.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, source: '', seen: [], fuzzy: false });
-        res.items.forEach(function (c) { var sq = C.spokenQty(c.title, c.unit); if (sq) { c.qty = sq.qty; c.unit = sq.unit; } });
+        res.items.forEach(function (c) { var sq = C.spokenQty(c.title, c.unit); if (sq) { c.qty = sq.qty; c.unit = sq.unit; } var said = foodOf(c.title || ''); if (C.soldDish(said)) c.name = said; });
         var list = (addLines.length ? res.items : []).filter(function (c) { return String(c.name || '').trim(); }).concat(leftovers);
         // 재료 목록에 없는 이름('마카롱 샀어'·'고기 500그램')도 버리지 않고 '기타'로 냉장 7일 넣어요. 나중에 눌러서 고칠 수 있어요.
         var unknownLines = (res.unmatched || []).slice();

@@ -302,14 +302,15 @@
    * 앱이 예전에 날수를 잘못 알고 적은 기한 찾기: 산 날부터 기한까지가 '그때 적던 날수'와 똑같은 재료만 골라요.
    * 직접 고친 날짜는 날수가 달라서 걸리지 않아요. before(밀리초) 뒤에 넣은 재료, 얼린 것, 뜯은 것, 남은 음식은 빼요.
    */
-  function wrongDates(items, presets, before) {
+  function wrongDates(items, presets, before, beforeDish) {
     return (items || []).filter(function (it) {
-      return it && isISODate(it.expiresAt) && it.location !== 'freezer' && !it.openedAt && it.source !== LEFTOVER && Number(it.addedAt) < before;
+      return it && isISODate(it.expiresAt) && it.location !== 'freezer' && !it.openedAt && it.source !== LEFTOVER && Number(it.addedAt) < (homeDish(it.name) ? beforeDish || 0 : before);
     }).map(function (it) {
       var p = foodPreset(it.name, presets, it);
-      if (!p || p.dish) return null;
+      if (!p || (p.dish && !homeDish(it.name))) return null;
       var from = isISODate(it.boughtAt) ? it.boughtAt : toISODate(new Date(Number(it.addedAt)));
       var span = daysBetween(from, it.expiresAt), base = findPreset(it.name, presets), olds = [];
+      if (p.dish && base && base.days > p.days) olds.push(base.days);
       if (p.more) { olds.push(7); if (base) olds.push(base.days); }
       if (OLD_DAYS[normalize(it.name)]) olds.push(OLD_DAYS[normalize(it.name)]);
       if (span === p.days || olds.indexOf(span) < 0) return null;
@@ -3689,13 +3690,29 @@
   // 만들었거나 남았다고 할 때만 조리한 음식으로 보는 것
   var COOKED_IF_MADE = /(돈까스|튀김|떡볶이|만두|국수|파스타|스파게티|샐러드|피자|짜장|짜장면|짬뽕|우동|라면|수프|스튜|밥|갈비)$/;
 
+  // 이름에 재료가 들어 있어서 재료의 긴 기한('계란후라이'에 계란 3주)이 붙던 요리와, 기한을 모르던 요리. 이름이 똑같을 때만 봐요.
+  var HOME_DISH = new RegExp('^(?:' +
+    '(?:계란|달걀)(?:후라이|프라이|말이밥|밥)|간장(?:계란|달걀)밥|(?:참치|오트밀(?:계란|달걀)?|계란|달걀|참치야채)죽|' +
+    '(?:토마토|크림|명란|명란크림|봉골레|오일|로제|해산물|새우|버섯|바질|바질페스토|미트|미트볼|베이컨|투움바|차돌|불고기|참치|김치|고추장|냉)(?:파스타|스파게티)|' +
+    '알리오올리오|까르보나라|리조또|버섯리조또|라자냐|오므라이스|두루치기|(?:돼지|김치|오징어)두루치기|(?:무|곤드레|콩나물|굴|가지|버섯|시래기)밥|꽃게탕|홍합탕|닭도리탕|닭한마리|(?:돼지고기|김치)?짜글이|' +
+    '가츠동|규동|오야코동|퀘사디아|부리또|밀푀유나베|팔보채|팟타이|나시고렝|멘보샤|오코노미야키|에그인헬|월남쌈|마파두부|가지나물|콘치즈|양배추쌈|' +
+    '(?:굴|밥|게맛살|맛살|참치|옥수수|햄|두부|동태|대구|새우|육)전|(?:과일|키위|딸기|바나나|블루베리)?요거트볼|(?:미역)?오이냉국|미역냉국|고구마라떼|수박화채|과일화채|' +
+    '(?:딸기|바나나|망고|블루베리|키위|과일|요거트)스무디)$');
+  // 같은 이름의 제품도 많아서, 샀다고 하면 제품으로 보는 것
+  var HOME_DISH_OR_BUY = /^(?:유부초밥|유부우동|볶음우동|라면볶이|라볶이|콩나물라면|(?:닭|해물|들깨|김치|바지락|장)칼국수|또띠아피자|하이라이스)$/;
+  // 3일도 긴 것
+  var SOON_DISH = /(?:초밥|스무디|화채|라떼)$/;
+  function homeDish(name) { return HOME_DISH.test(normalize(name)); }
+  /** 사 왔다고 해도 재료 이름으로 줄이지 않을 음식('유부초밥'을 유부로 적지 않게) */
+  function soldDish(name) { return HOME_DISH_OR_BUY.test(normalize(name)); }
+
   /** 넣을 음식 줄에서 '만들어서'·'남아서' 같은 말을 떼고, 조리한 음식(dish)인지 알려 줘요. 조리한 음식은 재료의 긴 기한을 쓰면 안 돼요. */
   function cookedLine(line, text) {
     var name = String(line || '').trim().replace(/\s+(?:(?:좀|많이|조금|잔뜩)\s+)?(?:만들어서|만들어|끓여서|끓여|볶아서|부쳐서|구워서|무쳐서|조려서|재워서|쪄서|삶아서|해서|남아서|남은\s*(?:거|것|걸)|먹다\s*남은\s*(?:거|것|걸)|서)(?:\s+(?:반은|반만|반|절반은|나머지는|나머지))?$/, '').trim();
     if (!name) return { name: String(line || '').trim(), dish: false };
     var n = normalize(name.replace(/\s+\d+(\.\d+)?\s*\S*$/, '')), t = String(text || '');
     var bought = /(샀|사\s*왔|사\s*옴|구매|주문|장\s*봤|배송|택배)/.test(t), made = MADE.test(t);
-    var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (/^(?:삶은|찐|데친) /.test(name) || COOKED.test(n) || (COOKED_IF_HOME.test(n) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
+    var dish = !/(가루|소스|믹스|재료|용)$/.test(n) && (/^(?:삶은|찐|데친) /.test(name) || COOKED.test(n) || HOME_DISH.test(n) || ((COOKED_IF_HOME.test(n) || HOME_DISH_OR_BUY.test(n)) && (made || !bought)) || (COOKED_IF_MADE.test(n) && made && !bought));
     return { name: name, dish: dish };
   }
 
@@ -3907,7 +3924,7 @@
     var own = more && ownFood(name, presets);
     if (own) return own;
     if (!left && !cookedLine(name, text).dish) return findPreset(name, presets) || (more ? moreFood(name, more) : null);
-    return { name: String(name).trim(), aliases: [], emoji: dishEmoji(name), category: '반찬·김치', location: 'fridge', days: 3, unit: '그릇', dish: true };
+    return { name: String(name).trim(), aliases: [], emoji: dishEmoji(name), category: '반찬·김치', location: 'fridge', days: SOON_DISH.test(normalize(name)) ? 1 : 3, unit: '그릇', dish: true };
   }
 
   /** '미역국 끓여 놨어'·'잡채 얼렸어' → 그 음식을 냉장고(얼렸으면 냉동실)에 넣기. 냉장고에 이미 있는 이름이면 null(원래 뜻대로). */
@@ -7439,6 +7456,7 @@
     pastDate: pastDate,
     foodPreset: foodPreset,
     wrongDates: wrongDates,
+    soldDish: soldDish,
     wrongNames: wrongNames,
     keepAnswer: keepAnswer,
     gluedDish: gluedDish,
