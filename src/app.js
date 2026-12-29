@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '✨', title: '이름만 쳐도 기한이 채워져요', text: '재료를 넣을 때 이름만 치면 위치·단위·유통기한을 알아서 채워요. 직접 고른 값은 바꾸지 않아요.' },
     { emoji: '🧾', title: '구매내역 확인이 한눈에', text: '가져온 재료가 한 줄씩 나와요. 틀린 줄만 눌러서 고치면 돼요.' },
     { emoji: '🏷️', title: '지금 값, 비싼 걸까?', text: '장보기에 지난번 값이 보여요. “두부 2500원인데 비싼 거야?”라고 물어도 돼요.', view: 'shopping' },
     { emoji: '💸', title: '지난번에 얼마였지?', text: '“당근 얼마였어”라고 물으면 언제 얼마에 샀는지 알려 줘요. 다 먹은 재료도 돼요.', action: 'voice-open' },
@@ -3399,9 +3400,40 @@
   function fillExpiryFromPreset(draft, preset) {
     var days = presetDays(preset, draft.location);
     draft.expiresAt = C.addDays(draft.boughtAt || today, days);
-    if (ui.sheet) { ui.sheet.preset = preset; ui.sheet.autoExpiry = true; }
-    return preset.name + C.josa(preset.name, '은', '는') + ' 보통 ' + D.locationLabel(draft.location) + ' ' + days + '일 정도 보관해요. 그 기준으로 유통기한을 채웠어요. 포장지에 적힌 날짜가 있으면 그걸로 고쳐 주세요.';
+    if (!ui.sheet) return '';
+    ui.sheet.preset = preset;
+    ui.sheet.autoExpiry = true;
+    ui.sheet.autoNote = preset.name + C.josa(preset.name, '은', '는') + ' 보통 ' + D.locationLabel(draft.location) + ' ' + days + '일 정도 보관해요. 그 기준으로 유통기한을 채웠어요. 포장지에 적힌 날짜가 있으면 그걸로 고쳐 주세요.';
+    return '';
   }
+
+  /**
+   * 추천을 누르지 않고 이름만 쳐도 위치·단위·유통기한을 채워요(비워 두면 '기한 없음'이 되어 알림이 안 와요).
+   * 직접 고른 칸(s.touched)은 건드리지 않고, 화면은 다시 그리지 않아서 치던 글자가 끊기지 않아요.
+   */
+  function fillByName(s) {
+    var d = s.draft, t = s.touched, name = String(d.name || '').trim(), base = s.base;
+    if (s.id || !base) return;
+    var p = name ? C.foodPreset(name, D.PRESETS, null, '샀어') : null;
+    if (!t.location) d.location = !p ? base.location : /냉동/.test(name) ? 'freezer' : p.location;
+    if (!t.unit) d.unit = p ? p.unit : base.unit;
+    if (!t.qty && !t.unit) d.qty = p && C.isBulkUnit(p.unit) ? (p.unit === 'g' ? 300 : p.unit === 'ml' ? 500 : 1) : base.qty;
+    if (!t.category) d.category = p ? p.category : base.category;
+    if (p && p.dish) d.source = '남은 음식'; else if (d.source === '남은 음식') d.source = '';
+    if (!t.expiresAt) {
+      if (p) fillExpiryFromPreset(d, p);
+      else { d.expiresAt = base.expiresAt; s.preset = null; s.autoExpiry = false; }
+    }
+    [['f-qty', d.qty], ['f-unit', d.unit], ['f-category', d.category], ['f-expires', d.expiresAt]].forEach(function (x) { var el = $(x[0]); if (el) el.value = x[1]; });
+    document.querySelectorAll('#item-form [data-action="draft-loc"]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.value === d.location)); });
+    showExpHint();
+  }
+
+  function expHintHtml(s) {
+    var h = esc(expiryHint(s.draft.expiresAt));
+    return h && s.autoExpiry && s.autoNote ? h + ' · ✨ 보통 기한' + infoTip(s.autoNote, '유통기한') : h;
+  }
+  function showExpHint() { var el = $('exp-hint'); if (el && ui.sheet && ui.sheet.draft) el.innerHTML = expHintHtml(ui.sheet); }
 
   function openItemSheet(id, opts) {
     opts = opts || {};
@@ -3417,7 +3449,7 @@
     } else {
       draft = blankDraft();
     }
-    ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, editOpen: !!opts.edit, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
+    ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, autoNote: '', touched: { location: !id && ui.location !== 'all' }, base: id ? null : Object.assign({}, draft), editOpen: !!opts.edit, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
     if (!id && opts.name) {
       // 장보기 줄 '라면 20개'·'대파 2단' → 이름과 양을 나눠 채워요.
       var qm = C.shopParts(opts.name);
@@ -3427,6 +3459,7 @@
       if (preset) ui.sheet.note = applyPreset(draft, preset);
       if (qm.qty !== null) {
         draft.qty = String(qm.qty);
+        ui.sheet.touched.qty = ui.sheet.touched.unit = true;
         if (qm.unit && (qm.unit !== '개' || qm.qty >= 10)) draft.unit = qm.unit;
       }
     }
@@ -3556,7 +3589,7 @@
     html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
       (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + usualP.days + '일, ' + esc(formatDate(usualTo)) + '까지">✨ 보통 ' + usualP.days + '일 · ' + esc(C.formatShortDate(usualTo)) + '</button>' : '') +
       quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
-      '</div><p class="hint" id="exp-hint">' + esc(expiryHint(d.expiresAt)) + '</p></div>';
+      '</div><p class="hint row-tip" id="exp-hint">' + expHintHtml(s) + '</p></div>';
 
     var moreOpen = s.moreOpen !== undefined ? s.moreOpen : !!(editing && (d.price || d.memo || d.lowAt));
     html += '<details class="more-fields"' + (moreOpen ? ' open' : '') + '><summary>더 적기 · 종류, 산 날, 가격, 메모, 알림</summary><div class="more-fields-body">' +
@@ -7027,6 +7060,8 @@
       var iso = C.findExpiryDate(text, today);
       if (iso) {
         s.draft.expiresAt = iso;
+        s.autoExpiry = false;
+        if (s.touched) s.touched.expiresAt = true;
         if (s.errors) delete s.errors.expiresAt;
         renderSheet();
         showToast('유통기한을 ' + formatDate(iso) + C.josa(formatDate(iso), '으로', '로') + ' 채웠어요. 맞는지 한 번 봐 주세요.');
@@ -7433,7 +7468,11 @@
     'draft-loc': function (el) {
       var s = ui.sheet;
       s.draft.location = el.dataset.value;
+      s.touched.location = true;
       if (s.preset && s.autoExpiry) s.note = fillExpiryFromPreset(s.draft, s.preset);
+      // 있던 재료를 냉동으로 옮기면 기한도 냉동 기한으로(말로 옮길 때와 같게). 이 화면에서 날짜를 직접 골랐으면 그대로 둬요.
+      var was = s.id && !s.touched.expiresAt ? findItem(s.id) : null;
+      if (was) s.draft.expiresAt = (was.location === s.draft.location ? was : moveChange(was, s.draft.location)).expiresAt || '';
       renderSheet();
     },
     'qty-step': function (el) {
@@ -7442,6 +7481,7 @@
       var step = unit === 'g' || unit === 'ml' ? 50 : unit === 'kg' || unit === 'L' ? 0.5 : 1;
       var next = Math.round(((Number(d.qty) || 0) + step * Number(el.dataset.dir)) * 100) / 100;
       d.qty = Math.max(next, step);
+      ui.sheet.touched.qty = true;
       var input = $('f-qty');
       if (input) input.value = d.qty;
     },
@@ -7454,9 +7494,10 @@
       else if (v === '3m') d.expiresAt = C.addMonths(today, 3);
       else d.expiresAt = C.addDays(today, Number(v));
       ui.sheet.autoExpiry = false;
+      ui.sheet.touched.expiresAt = true;
       var input = $('f-expires');
       if (input) input.value = d.expiresAt;
-      $('exp-hint').textContent = expiryHint(d.expiresAt);
+      showExpHint();
     },
     'open-settings': function () { openSettings(); },
     'voice-open': function () { openVoice(); },
@@ -8231,9 +8272,11 @@
         if (ui.sheet.errors.name) { ui.sheet.errors.name = ''; t.classList.remove('is-invalid'); }
         var sug = $('name-suggest');
         if (sug) sug.innerHTML = airy(suggestHtml(t.value));
-      }
+        fillByName(ui.sheet);
+      } else ui.sheet.touched[f] = true;
       if (f === 'category') d.emoji = '';
-      if (f === 'expiresAt') { ui.sheet.autoExpiry = false; $('exp-hint').textContent = expiryHint(t.value); }
+      if (f === 'expiresAt') { ui.sheet.autoExpiry = false; showExpHint(); }
+      if (f === 'boughtAt' && ui.sheet.autoExpiry && ui.sheet.preset && C.isISODate(t.value)) { fillExpiryFromPreset(d, ui.sheet.preset); $('f-expires').value = d.expiresAt; showExpHint(); }
     }
   });
 
