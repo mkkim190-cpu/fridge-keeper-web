@@ -5817,6 +5817,46 @@
     return r.intent === 'add' && (r.lines || []).length ? Object.assign({}, r, { at: at, text: String(text).trim() }) : null;
   }
 
+  var CLAUSE_ENDS = [
+    [/(?:냉동실에 넣고|냉동실에 넣었고|냉동실에 넣었는데)/, '얼렸어'],
+    [/(?:사서 넣고|사 ?오고|샀고|샀는데|사 ?왔고|사 ?왔는데)/, '샀어'], [/(?:넣고|넣었고|넣었는데)/, '넣었어'],
+    [/(?:다 먹고|다 먹었고|다 먹었는데)/, '다 먹었어'], [/(?:먹고|먹었고|먹었는데)/, '먹었어'],
+    [/(?:버리고|버렸고|버렸는데)/, '버렸어'], [/(?:얼리고|얼렸고|얼렸는데)/, '얼렸어'],
+    [/(?:뜯고|뜯었고|뜯었는데)/, '뜯었어'], [/(?:개봉하고|개봉했고|개봉했는데)/, '개봉했어'],
+    [/사야 ?(?:하고|되고|하는데|되는데)/, '사야 돼']
+  ];
+  var CLAUSE_DO = ['add', 'eat', 'waste', 'freeze', 'opened', 'shop-add'];
+
+  /** '우유 뜯고 계란은 버렸어' → ['우유 뜯었어', '계란은 버렸어']. 앞뒤가 저마다 재료 있는 한 가지 일일 때만 나눠요. */
+  function clauseSay(text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), best = null;
+    CLAUSE_ENDS.forEach(function (e) {
+      var m = new RegExp('^(.*[가-힣0-9]) ' + e[0].source + ',? ((?:그리고 )?[^ ]+.* .+)$').exec(t);
+      // 긴 말이 겹치면('다 먹고'와 '먹고') 먼저 적힌 쪽을 써요. 여러 번 나오면 맨 뒤에서 나누고 앞은 다시 나눠요.
+      if (m && (!best || m[2].length < best[3] || m[2].length === best[3] && m[1].length < best[0].length)) best = [m[1], e[1], m[2].replace(/^그리고 /, ''), m[2].length];
+    });
+    if (!best || /(?:^| )안 |못 |(?:아직|그대로|많이|조금) (?:있|남)/.test(best[2])) return null;
+    var left = best[0] + ' ' + best[1], right = best[2];
+    // 묻는 말은 '먹었는데 우유는 언제까지야'처럼 '…는데' 뒤에서만 따로 들어요('우유 넣고 카레 만들었어'는 요리 이야기).
+    var but = /는데,?$/.test(t.slice(0, t.length - best[3]).trim());
+    var asks = !but ? [] : ['search', 'item-ask', 'expiry-ask', 'price-ask', 'kitchen-ask', 'keep-how', 'cook-how', 'wash-how', 'recommend'];
+    var names = function (part, ask) {
+      var cs = splitVoice(part, ctx).map(function (x) { return x.intent ? x : parseVoiceCommand(x, ctx); });
+      return cs.length && cs.every(function (c) { return (CLAUSE_DO.indexOf(c.intent) >= 0 || ask && asks.indexOf(c.intent) >= 0) && (c.lines || c.names || []).length; })
+        ? cs.reduce(function (a, c) { return a.concat(c.lines || c.names); }, []) : null;
+    };
+    // 뒷말에 재료가 따로 있어야 해요('우유 샀는데 버렸어'는 한 재료 이야기).
+    if (!/(?:은|는|도|이랑|랑|하고|을|를)(?: |$)/.test(right) && !names(right, true)) return null;
+    var l = names(left), r = l && names(right, true);
+    if (!r || r.some(function (n) { return l.indexOf(n) >= 0 || /^(?:반|절반|나머지|남은|하나|둘|셋|넷|다섯|여섯|몇 ?개|일부|조금)(?:은|는|만|도|을|를|$)|^\d/.test(n); })) return null; // '반 먹고 반은 버렸어'
+    // '어제 우유 뜯고 계란은 버렸어' → 뒤의 일도 어제예요.
+    var day = /^(어제|그저께|그제|엊그제|\d+일 전에|(?:지난주 )?[월화수목금토일]요일에|\d+월 \d+일에) /.exec(left);
+    var rs = splitVoice(right, ctx);
+    if (day && !/^오늘 /.test(right) && ctx.today && !pastDate(right, ctx.today)) rs = rs.map(function (x) { return x.intent || parseVoiceCommand(x, ctx).intent === 'shop-add' ? x : day[1] + ' ' + x; });
+    return splitVoice(left, ctx).concat(rs);
+  }
+
   function splitVoice(text, ctx) {
     text = joinBuy(text);
     if (kitchenQuiz(text, ctx)) return [String(text).trim()];
@@ -5825,6 +5865,8 @@
     var bw = buyWhen(text, ctx) || boughtPut(plainAgo(text, ctx && ctx.today), ctx);
     if (bw) { bw.text = said; return [bw]; }
     text = plainAgo(text, ctx && ctx.today);
+    var cl = clauseSay(text, ctx);
+    if (cl) return cl;
     ctx = withRare(text, ctx);
     var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) return hom.intent ? [String(text).trim()] : hom;
