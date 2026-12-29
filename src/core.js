@@ -489,6 +489,28 @@
     return scaleStepText(a, factor || 1);
   }
 
+  /** 양을 읽기 쉽게: '약 0.25통' → '약 ¼통', '0.5컵' → '반 컵'. 보여 줄 때만 써요. */
+  function amountText(text) {
+    return String(text || '').replace(/(^|\s)0\.5\s*(?=컵|큰술|작은술|개|모|팩|통)/, '$1반 ').replace(/(^|\s)0\.25(?=\s*[가-힣])/, '$1¼').replace(/(^|\s)0\.75(?=\s*[가-힣])/, '$1¾');
+  }
+
+  /**
+   * 장보기에 적을 양: 이 재료가 모자란 요리들이 쓰는 양을 더해요. uses: [{recipe, ingredient}]
+   * 반 개·반 모씩은 팔지 않으니 개·모·팩은 올림해요. 단위가 섞여 더할 수 없거나 모르면 ''.
+   */
+  function shopAmount(name, uses, factor, data) {
+    var sum = 0, unit = null;
+    for (var i = 0; i < (uses || []).length; i++) {
+      // 밥은 쌀로 사요
+      var a = uses[i].ingredient === '밥' && name === '쌀' ? scaleStepText(data.AMOUNT_2['쌀'] || '', factor) : dishAmount(uses[i].recipe, uses[i].ingredient, factor, data);
+      var m = /^(\d+(?:\.\d+)?)\s*(\S+)$/.exec(a);
+      if (!m || (unit && unit !== m[2])) return '';
+      unit = m[2]; sum += Number(m[1]);
+    }
+    if (!unit) return '';
+    return (/^(개|모|팩)$/.test(unit) ? Math.ceil(sum - 0.01) : round2(sum)) + unit;
+  }
+
   /**
    * 레시피의 양('4장'·'400ml')을 냉장고에 적힌 단위로 바꿔요. 식빵 1봉에서 '4장' → 0.5봉, 삼겹살 1kg에서 '200g' → 0.2.
    * 묶음(봉·팩·단…)은 어림값이라 4분의 1씩 맞춰요. 모르면 null.
@@ -1256,11 +1278,12 @@
     simulatedDays.forEach(function (d) {
       if (!d.recipe) return;
       d.missing.forEach(function (ing) {
-        var key = canonical(ing, synonyms);
+        var key = canonical(ing, synonyms), said = ing;
         if (hasRice && key === '밥') return;
         // 쌀도 없으면 '밥' 대신 사야 할 '쌀'로 보여 줘요.
         if (key === '밥') { key = '쌀'; ing = '쌀'; }
-        if (!map[key]) { map[key] = { name: ing, dishes: [] }; order.push(key); }
+        if (!map[key]) { map[key] = { name: ing, dishes: [], uses: [] }; order.push(key); }
+        map[key].uses.push({ recipe: d.recipe, ingredient: said });
         if (map[key].dishes.indexOf(d.recipe.name) < 0) map[key].dishes.push(d.recipe.name);
       });
     });
@@ -8668,7 +8691,7 @@
     var lines = ['🛒 장보기 목록 · ' + formatShortDate(date)];
     var line = function (s) {
       var p = presets ? findPreset(s.name, presets) : null;
-      return '- ' + (p && p.emoji ? p.emoji + ' ' : '') + s.name + (s.qty ? ' (' + s.qty + ')' : '');
+      return '- ' + (p && p.emoji ? p.emoji + ' ' : '') + s.name + (s.qty ? ' (' + amountText(s.qty) + ')' : '');
     };
     // 3개 이상이면 마트 코너 순서로 묶어 보냅니다(받는 사람도 돌기 쉽게).
     if (group && presets && todo.length >= 3) {
@@ -8911,7 +8934,7 @@
     isBulkUnit: isBulkUnit, cookedUse: cookedUse,
     applyUse: applyUse,
     cookNeed: cookNeed,
-    dishAmount: dishAmount,
+    dishAmount: dishAmount, shopAmount: shopAmount, amountText: amountText,
     lowAlertHit: lowAlertHit,
     lowStockList: lowStockList,
     formatQty: formatQty,

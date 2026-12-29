@@ -1292,6 +1292,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⚖️', title: '식단과 장보기가 쓸 만큼만 세요', text: '대파 한 단이면 여러 끼에 나눠 쓰는 걸로 쳐요. 장보기에도 식단에서 쓸 양을 더해서 적어 드려요.', view: 'plan' },
     { emoji: '🍳', title: '요리하면 쓴 만큼만 줄어요', text: '프렌치토스트를 해 먹어도 식빵 한 봉이 다 없어지지 않아요. 레시피 양만큼 골라 두고, “조금 씀”도 고를 수 있어요.', view: 'recipes' },
     { emoji: '🛒', title: '여러 개를 한꺼번에 적어요', text: '장보기에도, 재료 넣기에도 “계란 한 판, 두부”처럼 이어 적거나 메모장 목록을 붙여 넣으면 하나씩 나눠 담아요.', view: 'shopping' },
     { emoji: '✨', title: '이름만 쳐도 기한이 채워져요', text: '재료를 넣을 때 이름만 치면 위치·단위·유통기한을 알아서 채워요. 직접 고른 값은 바꾸지 않아요.' },
@@ -2075,7 +2076,7 @@
     var em = preset ? '<span class="shop-emoji" aria-hidden="true">' + foodPic(preset.name, preset.emoji) + '</span>' : '';
     return '<li class="shop-item' + (s.done ? ' is-done' : '') + '">' +
       '<button class="check" role="checkbox" aria-checked="' + s.done + '" data-action="shop-toggle" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 샀어요">' + (s.done ? icon('check') : '') + '</button>' +
-      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(s.qty) + '</span>' : '') + '</span>' + paidTag(s) +
+      '<span class="shop-name" data-action="shop-toggle" data-id="' + esc(s.id) + '">' + em + esc(s.name) + (s.qty ? ' <span class="hint">' + esc(C.amountText(s.qty)) + '</span>' : '') + '</span>' + paidTag(s) +
       (!s.done && broadOf(s) ? '<button class="btn btn-sm broad-go" data-action="broad-open" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 무엇을 살지 고르기">고르기</button>' : '') +
       (s.done && !stockPlan([s]).goods.length ? '<button class="btn btn-sm" data-action="shop-stock" data-id="' + esc(s.id) + '">냉장고에 넣기</button>' : '') +
       '<button class="icon-btn" data-action="shop-delete" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 지우기">' + icon('close') + '</button>' +
@@ -3071,14 +3072,16 @@
     return n >= 1 && n <= 4 ? n : 2;
   }
   /** 레시피에서 장보기로 넣을 때 붙이는 대략의 양(고른 인분 기준) */
-  function shopQty(name) {
+  function shopQty(name, uses) {
+    var a = C.shopAmount(name, uses, servings() / 2, D);
+    if (a) return '약 ' + a;
     return D.AMOUNT_2[name] ? '약 ' + C.scaleStepText(D.AMOUNT_2[name], servings() / 2) : undefined;
   }
   function ingAmounts(r) {
     var f = servings() / 2;
     var amt = function (i) { return C.dishAmount(r, i, f, D); };
     var rows = r.ingredients.filter(function (i) { return amt(i); }).map(function (i) {
-      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(amt(i).replace(/^0\.5\s*(컵|큰술|작은술|개|모|팩|통)/, '반 $1')) + '</span></li>';
+      return '<li><span>' + esc(i) + '</span><span class="hint">약 ' + esc(C.amountText(amt(i))) + '</span></li>';
     });
     return rows.length ? '<ul class="ing-amounts" aria-label="재료 양">' + rows.join('') + '</ul>' : '';
   }
@@ -6471,13 +6474,17 @@
       case 'dish-shop': {
         var dn = (cmd.dishes || []).map(function (d) { return d.name; }), dName = dn.join(', ');
         if (cmd.mode === 'unknown') { voiceSay('answer', '🤔 ' + esc(dName) + ' 재료는 아직 몰라요. 살 것을 하나씩 말해 주세요.', { say: dName + ' 재료는 아직 몰라요.', next: ['양파랑 대파 사야 돼'] }); return true; }
-        var dAll = [], dMiss = [], dAvoid = (state.settings.avoid || []).map(function (a) { return C.canonical(a, D.SYNONYMS); });
+        var dAll = [], dMiss = [], dUses = {}, dAvoid = (state.settings.avoid || []).map(function (a) { return C.canonical(a, D.SYNONYMS); });
         (cmd.dishes || []).forEach(function (d) {
           var dr = d.id ? findRecipe(d.id) : { id: '', name: d.name, minutes: 0, seasonings: [], steps: [], ingredients: d.parts.filter(function (p) { return dAvoid.indexOf(C.canonical(p, D.SYNONYMS)) < 0; }) };
           if (!dr) return;
           var dm = C.matchRecipes([dr], state.items, today, soonDays(), D.SYNONYMS)[0];
           dr.ingredients.forEach(function (x) { if (dAll.indexOf(x) < 0) dAll.push(x); });
-          (dm ? dm.missing : dr.ingredients).forEach(function (x) { if (dMiss.indexOf(x) < 0) dMiss.push(x); });
+          (dm ? dm.missing : dr.ingredients).forEach(function (x) {
+            if (dMiss.indexOf(x) < 0) dMiss.push(x);
+            var bn = x === '밥' ? '쌀' : x;
+            if (dr.steps && dr.steps.length) (dUses[bn] = dUses[bn] || []).push({ recipe: dr, ingredient: x });
+          });
         });
         var dBuy = buyNames(dMiss).filter(function (x) { return !inShoppingList(x); });
         if (cmd.mode === 'bought') {
@@ -6494,7 +6501,7 @@
         }
         if (!dBuy.length) { voiceSay('answer', '🛒 ' + esc(dName) + ' 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: dName + ' 재료는 이미 다 있어요.' }); return true; }
         closeSheet(true);
-        commit(function () { dBuy.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() }); }); },
+        commit(function () { dBuy.slice().reverse().forEach(function (n) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now(), qty: dUses[n] ? shopQty(n, dUses[n]) : undefined }); }); },
           { msg: '🎙️ ' + dName + ' 재료 ' + dBuy.join(', ') + C.josa(dBuy[dBuy.length - 1], '을', '를') + ' 장보기에 담았어요.' });
         return true;
       }
@@ -7907,7 +7914,10 @@
       var names = buyNames(m ? m.missing : r.ingredients).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {
-        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n) }); });
+        names.forEach(function (n, i) {
+          var ing = n === '쌀' && r.ingredients.indexOf('쌀') < 0 ? '밥' : n;
+          state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n, [{ recipe: r, ingredient: ing }]) });
+        });
       }, { msg: r.name + ' 재료 ' + names.join(', ') + C.josa(names[names.length - 1], '을', '를') + ' 장보기 목록에 넣었어요.' });
     },
     'recipe-more': function () {
@@ -8090,11 +8100,11 @@
       var plan = activePlan();
       if (!plan) return;
       var sim = planSim(plan);
-      var names = C.planShopping(sim.days, D.SYNONYMS, state.items).map(function (x) { return x.name; }).filter(function (x) { return !inShoppingList(x); });
-      if (!names.length) return;
+      var need = C.planShopping(sim.days, D.SYNONYMS, state.items).filter(function (x) { return !inShoppingList(x.name); });
+      if (!need.length) return;
       commit(function () {
-        names.forEach(function (n, i) { state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n) }); });
-      }, { msg: '식단 재료 ' + names.length + '개를 장보기 목록에 넣었어요.' });
+        need.forEach(function (x, i) { state.shopping.unshift({ id: C.uid(), name: x.name, done: false, addedAt: Date.now() + i, qty: shopQty(x.name, x.uses) }); });
+      }, { msg: '식단 재료 ' + need.length + '개를 장보기 목록에 넣었어요.' });
     },
     'cook-save': function () { saveCook(); },
     'shop-group': function () {
