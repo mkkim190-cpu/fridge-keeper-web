@@ -5848,6 +5848,33 @@
         });
         return true;
       }
+      case 'log-fix': {
+        var lfN = names[0], lfK = C.canonical(lfN, D.SYNONYMS), lfSame = function (x) { return x.name === lfN || C.canonical(x.name, D.SYNONYMS) === lfK; };
+        var lfLast = function (list) { return list.filter(function (x) { return lfSame(x) && (!cmd.at || x.at === cmd.at); }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : (b.ts || 0) - (a.ts || 0); })[0]; };
+        var lfH = cmd.from === 'cooked' ? null : lfLast(state.history.filter(function (h) { return !cmd.from || h.action === cmd.from; }));
+        var lfC = lfH || (cmd.from && cmd.from !== 'cooked') ? null : lfLast(state.cooked);
+        if (!lfH && !lfC) {
+          var lfW = { wasted: '버린 ', consumed: '다 먹은 ', cooked: '해 먹은 ' }[cmd.from] || '';
+          voiceSay('answer', esc((cmd.at ? formatDate(cmd.at) + ' ' : '') + lfN + C.josa(lfN, '을', '를') + ' ' + (lfW ? lfW + '기록이 없어요.' : '먹거나 버린 기록이 없어요.')), { buttons: [['voice-nav', '📊 기록 보기', 'stats']] });
+          return true;
+        }
+        if (lfC || cmd.to === 'open') {
+          var lfOn = (lfH || lfC).at;
+          if (cmd.to === 'open') {
+            closeSheet(true); ui.month = lfOn.slice(0, 7); setView('stats');
+            ACTIONS[lfH ? 'log-open' : 'ate-open']({ dataset: { id: lfH ? lfH.id : '', value: lfC ? lfC.name : '' } });
+            return true;
+          }
+          closeSheet(true);
+          commit(function () { state.cooked = state.cooked.filter(function (c) { return c.id !== lfC.id; }); }, { msg: '🎙️ ' + formatDate(lfOn) + '에 ' + lfC.name + ' 해 먹은 기록을 뺐어요.' });
+          return true;
+        }
+        var lfNew = C.fixLog(lfH, cmd.to, lfH.at, today);
+        closeSheet(true);
+        commit(function () { state.history = state.history.map(function (x) { return x.id === lfH.id ? lfNew : x; }).filter(Boolean); },
+          { msg: '🎙️ ' + formatDate(lfH.at) + ' ' + lfH.name + ' 기록을 ' + (lfNew ? (cmd.to === 'wasted' ? '버린' : '먹은') + ' 것으로 고쳤어요.' : '뺐어요.') });
+        return true;
+      }
       case 'power-ask': {
         var pwCold = fridgeItems().filter(function (x) { return x.location === 'fridge' && /^(육류|해산물|유제품|달걀·두부|반찬·김치|간편식)$/.test(x.category || ''); }).map(function (x) { return x.name; });
         pwCold = pwCold.filter(function (n, i) { return pwCold.indexOf(n) === i; });
