@@ -6121,7 +6121,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -7534,6 +7534,28 @@
   }
 
   /**
+   * 깜빡했거나 그만둔 이야기: '우유 넣는 거 깜빡했어' → 넣을지 묻기(이미 있으면 확인), '우유 살 뻔했어' → 안 샀어요,
+   * '우유 주문 취소했어'·'마지막으로 언제 장 봤지'는 바로 답해요. 바꿀 말이 없으면 그대로 돌려줘요.
+   */
+  function lapseSay(text, ctx) {
+    var t = String(text || '').trim().replace(/[.!~\s]+$/, ''), m;
+    if (!t || t.length > 40 || !ctx || !ctx.presets) return text;
+    if (/^(?:내가 |우리 )?(?:(?:마지막으로|최근에|요즘) )?(?:언제 (?:마지막으로 )?장(?:을)? ?(?:봤|보)(?:지|더라|어|어요|나|니|었지)|장(?:을)? ?(?:본|봤던) ?(?:게|거|날|날이|건) ?(?:이|은)? ?언제(?:야|지|였지|였더라|예요|더라)?|장(?:을)? 언제 봤(?:지|더라|어|어요|나))\??$/.test(t)) return { intent: 'last-shop', text: text };
+    var nameOf = function (w) { var x = w.replace(/(?:은|는|을|를|이|가)$/, ''); return knownFood(w, ctx) ? w : knownFood(x, ctx) ? x : null; };
+    var has = function (n) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n); }); };
+    var N = '^(\\S+(?: \\S+)??) ', END = '(?:어|네|다|지|어요|네요|음)$', n;
+    if ((m = new RegExp(N + '(?:(?:주문|배송|배달|예약|결제|구매)(?:한 ?(?:거|것|걸))?(?:을|를|이|가)? ?취소 ?(?:했|됐|되었)|시킨 ?(?:거|것|걸)(?:를|을)? ?취소 ?(?:했|됐))' + END).exec(t)) && (n = nameOf(m[1]))) return { intent: 'order-cancel', names: [n], text: text };
+    var LOST = '(?:깜빡 ?(?:했|잊었)|까먹었|잊어 ?버렸|잊었|깜박 ?했)' + END;
+    if ((m = new RegExp(N + '(?:앱에 |냉장고에 )?(?:넣는|적는|등록하는|추가하는|기록하는) ?(?:거|것|걸|것을)(?:를|을)? ?' + LOST).exec(t)) && (n = nameOf(m[1]))) return has(n) ? n + ' 있나?' : { intent: 'forgot-put', names: [n], text: text };
+    if ((m = new RegExp(N + '(?:사 ?오는|사는) ?(?:거|것|걸|것을)(?:를|을)? ?' + LOST).exec(t)) && (n = nameOf(m[1]))) return n + ' 사야 돼';
+    if ((m = new RegExp(N + '살 ?뻔 ?했' + END).exec(t)) && (n = nameOf(m[1]))) return n + ' 안 샀어';
+    if ((m = new RegExp(N + '(?:넣으려다|넣으려다가|넣을까 하다가?|꺼내려다가?) ?(?:말았|안 ?넣었|안 ?꺼냈|그만뒀|관뒀)' + END).exec(t)) && (n = nameOf(m[1]))) return n + ' 있나?';
+    if ((m = new RegExp(N + '(?:집에서 |내가 )?직접 (?:만들었|만들어 ?(?:놨|뒀|왔)|담갔|담궜)' + END).exec(t)) && (n = nameOf(m[1])) &&
+      !(ctx.allRecipes || ctx.recipes || []).some(function (x) { return normalize(x.name) === normalize(n); })) return n + ' 넣어 줘';
+    return text;
+  }
+
+  /**
    * 먹은·버린 기록을 고치는 말: '우유 버린 게 아니라 먹은 거야', '우유 버린 기록 지워 줘', '김치찌개 해 먹은 거 취소해 줘'.
    * 지금 냉장고에 있는 재료를 버리거나 먹은 것으로 들으면 안 돼요.
    */
@@ -7542,7 +7564,7 @@
     if (!t || t.length > 45 || !ctx || !ctx.presets || !/기록|아니|다고|(?:걸|거|것으)로|날짜|취소|안 ?해 ?먹/.test(t)) return null;
     if ((m = /^(오늘|방금|아까|어제|그저께|그제) (.+)$/.exec(t))) { at = ctx.today ? addDays(ctx.today, { '어제': -1, '그저께': -2, '그제': -2 }[m[1]] || 0) : null; t = m[2]; }
     var known = function (w) {
-      return [w, w.replace(/(?:은|는|이|가|을|를)$/, '')].filter(function (x) {
+      return [w, w.replace(/(?:은|는|이|가|을|를)$/, ''), w.replace(/ /g, '')].filter(function (x) {
         return x && (ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || (ctx.more && moreFood(x, ctx.more, true)) ||
           (ctx.items || []).concat(ctx.allRecipes || ctx.recipes || []).some(function (it) { return normalize(it.name) === normalize(x); }));
       })[0];
@@ -7565,7 +7587,9 @@
       if (fixing) return [fixing];
       var care = careSay(text, ctx);
       if (care) return [care];
-      text = buyTalk(endedUp(eachPaid(text)));
+      var lapse = lapseSay(text, ctx);
+      if (lapse && lapse.intent) return [lapse];
+      text = buyTalk(endedUp(eachPaid(lapse)));
     }
     text = kindWords(plainWords(realPart(tidySay(dateFirst(yearWord(text, ctx), ctx))), ctx), ctx);
     // '두부 사는 걸 깜빡하고 우유 샀어': 두부는 장보기로, 우유는 산 것으로

@@ -5848,6 +5848,33 @@
         });
         return true;
       }
+      case 'forgot-put': {
+        var faN = names[0], faSay = faN + C.josa(faN, '은', '는') + ' 아직 냉장고에 없어요. 지금 넣을까요?';
+        voiceSay('answer', '🧊 ' + esc(faSay), { say: faSay, buttons: [['voice-try', '냉장고에 넣기', faN + ' 넣어 줘']] });
+        return true;
+      }
+      case 'last-shop': {
+        var lsAt = state.purchases.reduce(function (a, p) { return p.at > a && p.at <= today ? p.at : a; }, '');
+        if (!lsAt) { voiceSay('answer', '🛒 아직 장 본 기록이 없어요.'); return true; }
+        var lsRows = state.purchases.filter(function (p) { return p.at === lsAt; }), lsN = lsRows.map(function (p) { return p.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
+        var lsSum = lsRows.reduce(function (a, p) { return a + (p.price || 0); }, 0), lsAgo = C.daysBetween(lsAt, today);
+        var lsSay = (lsAgo === 0 ? '오늘' : lsAgo === 1 ? '어제' : lsAgo + '일 전(' + formatDate(lsAt) + ')') + '에 장을 봤어요. ' + lsN.slice(0, 4).join(', ') + (lsN.length > 4 ? ' 등 ' + lsN.length + '가지' : '') + '를 샀어요'.replace('를', C.josa(lsN.length > 4 ? '가지' : lsN[lsN.length - 1], '을', '를')) + (lsSum ? '(' + won(lsSum) + ').' : '.');
+        voiceSay('answer', '🛒 ' + esc(lsSay), { say: lsSay, buttons: [['voice-nav', '📊 기록 보기', 'stats']] });
+        return true;
+      }
+      case 'order-cancel': {
+        var ocN = names[0], ocK = C.canonical(ocN, D.SYNONYMS), ocHit = function (x) { return C.canonical(x.name, D.SYNONYMS) === ocK || C.canonical(shopBase(x.name), D.SYNONYMS) === ocK; };
+        var ocDone = state.shopping.filter(function (x) { return x.done && ocHit(x); });
+        if (ocDone.length) {
+          closeSheet(true);
+          commit(function () { ocDone.forEach(function (x) { x.done = false; }); }, { msg: '↩️ 주문을 취소했으니 ' + ocN + C.josa(ocN, '을', '를') + ' 장보기에 다시 두었어요.' });
+          return true;
+        }
+        var ocHas = itemsByName(ocN).length > 0;
+        var ocSay = ocHas ? '냉장고에 ' + ocN + C.josa(ocN, '이', '가') + ' 있어요. 취소한 것이 이거면 빼 주세요.' : ocN + C.josa(ocN, '은', '는') + ' 냉장고에 없으니 뺄 것이 없어요. 다시 살 거면 담아 둘까요?';
+        voiceSay('answer', '🚚 ' + esc(ocSay), { say: ocSay, buttons: [ocHas ? ['voice-try', '냉장고에서 빼기', ocN + ' 환불했어'] : ['voice-try', '🛒 장보기에 담기', ocN + ' 장보기에 담아 줘']] });
+        return true;
+      }
       case 'log-fix': {
         var lfN = names[0], lfK = C.canonical(lfN, D.SYNONYMS), lfSame = function (x) { return x.name === lfN || C.canonical(x.name, D.SYNONYMS) === lfK; };
         var lfLast = function (list) { return list.filter(function (x) { return lfSame(x) && (!cmd.at || x.at === cmd.at); }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : (b.ts || 0) - (a.ts || 0); })[0]; };

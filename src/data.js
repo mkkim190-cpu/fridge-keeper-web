@@ -905,7 +905,7 @@
     ['⚙️ 알림·설정', ['계란 3개 남으면 알려줘', '알림 저녁 8시로', '타이머 10분', '이름순으로 정렬', '글씨 크게 해줘', '다크 모드 켜줘', '말 천천히 해줘', '조용히 해', '쿠팡 주문 가져와', '냉장고 점검하자', '다시 말해줘', '취소']]
   ];
   // 눌러도 냉장고·장보기·가계부가 바뀌지 않는 말의 종류. 도움말에서 이 예시만 바로 하고, 나머지는 입력 칸에 채워요.
-  var VOICE_SAFE = ['power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  var VOICE_SAFE = ['last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.
