@@ -2406,7 +2406,45 @@
     return { intent: 'search', names: [name], gone: true, text: text };
   }
 
+  /**
+   * 냉장고에 없는 재료의 개수·기한·자리를 고치려 하면: 다른 재료를 바꾸거나 '배추 3개로 바꿔'를 새로 넣지 않고, 없다고 말하고 넣을지 물어요.
+   * 장보기에 있는 재료('우유 두 개로 바꿔 줘')는 장보기를 고치는 말이라 그대로 둬요.
+   */
+  function absentSay(text, ctx) {
+    if (!ctx.presets || !(ctx.items || []).length) return null;
+    var t = String(text || '').trim().replace(/[.!~?\s]+$/, ''), m = /^(\S+) (.+)$/.exec(t);
+    if (!m) return null;
+    var NUM = '(?:\\d+(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|하나|둘|셋|넷)(?: ?(?:개|모|봉지|봉|팩|병|통|마리|단|포기|장|캔|박스|상자|줄|판|kg|g|ml|l|리터|그램|킬로))?';
+    var END = '(?: ?(?:줘|주세요|줄래))?(?:요)?', rest = m[2], k, put = '', gone = false, mv = null;
+    var FIX = '(?:바꿔|고쳐|수정해|변경해)';
+    if ((k = new RegExp('^(' + NUM + ')(?:가|이)? ?(?:남았어|남았어요|있어|있어요|남았음)$').exec(rest)) || (k = new RegExp('^(?:개수|수량|양)?(?:을|를)? ?(' + NUM + ')(?:으로|로) ?' + FIX + END + '$').exec(rest))) put = ' ' + k[1];
+    else if ((k = /^(?:유통 ?|소비 ?)?기한(?:은|이|을)? ?(.+?)(?:까지)?(?:야|이야|이에요|예요|(?:으로|로) ?(?:바꿔|고쳐|수정해|변경해)(?: ?(?:줘|주세요))?(?:요)?)$/.exec(rest)) && !/언제|며칠|얼마|몇/.test(k[1])) put = '@' + k[1].replace(/까지$/, '');
+    else if (new RegExp('^(?:유통 ?|소비 ?)?기한(?:을|은)? ?(?:\\S+ ?)?(?:' + FIX + '|늘려|미뤄|당겨|줄여)' + END + '$').test(rest) || new RegExp('^이름(?:을|은)? .+(?:으로|로) ?' + FIX + END + '$').test(rest) || /^메모(?:는|를|에)? .+$/.test(rest)) put = '';
+    else if (/^(?:뜯었|개봉했|땄|열었)(?:어|어요|음)$/.test(rest)) put = ' ';
+    else if ((mv = /^(냉동실|냉동고|냉장실|냉장고|실온|상온|팬트리)(?:으로|로|에) ?옮(겼어|겼어요|겨 ?줘|겨 ?주세요|겨)$/.exec(rest))) put = '';
+    else if (new RegExp('^(?:지워|삭제해)' + END + '$').test(rest)) gone = true;
+    else return null;
+    var known = function (w) { return !!REAL_WORD[w] || ctx.presets.some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) || !!(ctx.more && moreFood(w, ctx.more, true)); };
+    var w = known(m[1]) ? m[1] : m[1].replace(/(?:은|는|이|가|을|를)$/, '');
+    if (!known(w)) return null;
+    var key = canonical(w, ctx.synonyms), has = function (x) { var n = typeof x === 'string' ? x : x.name; return canonical(n, ctx.synonyms) === key || itemMatches(n, w, ctx.synonyms) || itemMatches(w, n, ctx.synonyms); };
+    if ((ctx.shopping || []).some(has)) return null;
+    // '건새우'를 말하면 새우를 꺼내 주듯, 같은 것으로 듣는 재료가 있으면 원래대로 해요.
+    var as = parseVoiceTidy(w + ' 버렸어', ctx), own = (as && as.names || []).map(normalize);
+    if (ctx.items.some(function (it) { return own.indexOf(normalize(it.name)) >= 0 || canonical(it.name, ctx.synonyms) === key; })) return null;
+    var out = { intent: 'search', names: [w], text: text };
+    if (mv) return /^냉동/.test(mv[1]) ? { intent: 'freeze', names: [w], done: /^겼/.test(mv[2]), text: text } : { intent: 'move', names: [], missing: [w], to: /^냉장/.test(mv[1]) ? 'fridge' : 'pantry', thaw: false, text: text };
+    if (gone) out.gone = true;
+    else if (put.charAt(0) === '@') {
+      var add = parseVoiceTidy(w + ' ' + put.slice(1) + '까지인 거 냉장고에 넣어 줘', ctx);
+      out.put = add && add.intent === 'add' && add.expiresAt ? w + ' ' + put.slice(1) + '까지인 거' : w;
+    } else if (put) out.put = (w + put.replace(/^ (한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)(?= |$|개|모|봉|팩|병|통|마리|단|포기|장|캔|박스|상자|줄|판)/, function (x, n) { return ' ' + { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 }[n]; }).replace(/(\d) (?=\S)/, '$1')).trim();
+    return out;
+  }
+
   function parseVoiceCommand(text, ctx) {
+    var abs = absentSay(text, ctx || {});
+    if (abs) return abs;
     var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) { if (hom.intent) return hom; var hmr = parseVoiceCommand(hom[0], ctx); if (hmr) hmr.text = text; return hmr; }
     var opn = openSay(text, ctx || {});

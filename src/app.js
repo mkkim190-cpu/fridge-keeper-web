@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '📥', title: '없는 재료는 바로 넣을 수 있어요', text: '"배추 두 개 남았어"라고 했는데 냉장고에 없으면, 개수와 기한까지 넣는 버튼을 보여 드려요', view: 'fridge' },
     { emoji: '🍐', title: '배추를 옮겨도 배는 그대로', text: '이름이 겹치는 다른 재료를 헷갈리지 않아요. 배와 배추, 무와 무화과, 멸치와 멸치액젓', view: 'fridge' },
     { emoji: '👂', title: '비슷한 이름을 헷갈리지 않아요', text: '우엉을 우유로, 들기름을 참기름으로 잘못 적지 않아요. "월남쌈피 있어?"처럼 덜 흔한 재료도 답해 드려요', view: 'fridge' },
     { emoji: '👩‍🍳', title: '새 레시피 12가지', text: '제육덮밥·수육·닭갈비·감자채볶음·콩나물밥처럼 자주 해 먹는 요리에 만드는 법이 생겼어요', view: 'recipes' },
@@ -4781,7 +4782,7 @@
           var all = itemsToEdit(n);
           return all.filter(function (x) { return cmd.thaw ? x.location === 'freezer' : x.location !== cmd.to; })[0] || all[0];
         }).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
-        if (!mv.length) { var ms = cmd.missing && cmd.missing[0]; voiceSay('unknown', ms ? esc(ms) + C.josa(ms, '은', '는') + ' 냉장고 목록에 없어요. 새로 샀으면 “' + esc(ms) + ' 샀어”라고 말해 주세요.' : '옮길 재료를 찾지 못했어요.'); return false; }
+        if (!mv.length) { var ms = cmd.missing && cmd.missing[0]; voiceSay('unknown', ms ? esc(ms) + C.josa(ms, '은', '는') + ' 냉장고에 없어요. 지금 넣을까요?' : '옮길 재료를 찾지 못했어요.', ms ? { buttons: [['voice-try', '📥 넣기', ms + (cmd.to === 'pantry' ? ' 실온에' : ' 냉장고에') + ' 넣어 줘']], next: [] } : undefined); return false; }
         var toLabel = cmd.to === 'pantry' ? '실온' : '냉장';
         var stay = mv.filter(function (x) { return x.location === cmd.to; });
         mv = mv.filter(function (x) { return x.location !== cmd.to; });
@@ -4807,7 +4808,7 @@
           if (nf) { voiceSay('answer', '🧊 ' + esc(nf.name) + C.josa(nf.name, '은', '는') + ' 얼리지 않는 게 좋아요.' + (/탄산|맥주|콜라|사이다/.test(nf.name) ? ' 캔·병이 얼면 터질 수 있어요.' : ' 녹이면 맛과 식감이 많이 변해요.'), { buttons: [['voice-try', '🧊 이미 얼렸어요', names.map(function (n) { return n + partSay(cmd.parts ? cmd.parts[n] : cmd.part); }).join(', ') + ' 얼렸어']] }); return true; }
           var fzIn = names.map(function (n) { return itemsByName(n)[0]; }).filter(Boolean)[0];
           if (fzIn) { voiceSay('answer', esc(fzIn.name) + C.josa(fzIn.name, '은', '는') + ' 이미 냉동실에 있어요.'); return true; }
-          voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '얼릴 재료를 찾지 못했어요.'); return false;
+          voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '얼릴 재료를 찾지 못했어요.', names.length === 1 ? { buttons: [['voice-try', '🧊 냉동실에 넣기', names[0] + ' 냉동실에 넣어 줘']], next: [] } : undefined); return false;
         }
         var fm = planMoves(fz, cmd, '얼렸어');
         if (!fm) return false;
@@ -4840,7 +4841,8 @@
           var nm = names[0] || '';
           if (cmd.gone) { voiceSay('answer', esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 적혀 있지 않아서 지울 게 없어요.', { next: [] }); return true; }
           if (cmd.put) {
-            var putQ = (cmd.made ? esc(nm) + C.josa(nm, '을', '를') + ' 냉장고에 넣을까요?' : esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요. 지금 넣을까요?');
+            var putAs = cmd.put.replace(/까지인 거$/, '까지');  // 개수나 기한도 함께 넣는다는 걸 보여 줘요
+            var putQ = (cmd.made ? esc(nm) + C.josa(nm, '을', '를') + ' 냉장고에 넣을까요?' : esc(nm) + C.josa(nm, '은', '는') + ' 냉장고에 없어요. ' + (putAs === nm ? '지금' : '“' + esc(putAs) + '”' + C.josa(putAs, '으로', '로')) + ' 넣을까요?');
             voiceSay('answer', '🍱 ' + putQ, { say: putQ, buttons: [['voice-try', '📥 냉장고에 넣기', cmd.put + ' 냉장고에 넣어 줘'], ['voice-try', '🧊 냉동실에 넣기', cmd.put + ' 냉동실에 넣어 줘']], next: [] });
             return true;
           }
