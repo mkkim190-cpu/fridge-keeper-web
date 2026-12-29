@@ -505,17 +505,17 @@
       var a = uses[i].ingredient === '밥' && name === '쌀' ? scaleStepText(data.AMOUNT_2['쌀'] || '', factor) : dishAmount(uses[i].recipe, uses[i].ingredient, factor, data);
       var m = /^(\d+(?:\.\d+)?)\s*(\S+)$/.exec(a);
       if (!m || (unit && unit !== m[2])) return '';
-      unit = m[2]; sum += Number(m[1]);
+      unit = m[2]; sum += Number(m[1]) * (uses[i].part || 1);
     }
     if (!unit) return '';
-    return (/^(개|모|팩)$/.test(unit) ? Math.ceil(sum - 0.01) : round2(sum)) + unit;
+    return (/^(개|모|팩)$/.test(unit) ? Math.ceil(sum - 0.01) : /^(g|ml)$/.test(unit) ? Math.ceil(sum / 10 - 0.01) * 10 : round2(sum)) + unit;
   }
 
   /**
    * 레시피의 양('4장'·'400ml')을 냉장고에 적힌 단위로 바꿔요. 식빵 1봉에서 '4장' → 0.5봉, 삼겹살 1kg에서 '200g' → 0.2.
    * 묶음(봉·팩·단…)은 어림값이라 4분의 1씩 맞춰요. 모르면 null.
    */
-  function cookNeed(ingredient, need, item, packs) {
+  function cookNeed(ingredient, need, item, packs, full) {
     var m = /^(\d+(?:\.\d+)?)\s*(\S+)$/.exec(String(need || '').trim()), unit = item.unit, qty = Number(item.qty) || 0;
     if (!m || !(qty > 0)) return null;
     var n = Number(m[1]), same = function (u) { return u === '봉지' ? '봉' : u; }, v = { g: 1, kg: 1000, ml: 1, L: 1000, '컵': 200 }, w = { g: 'g', kg: 'g', ml: 'v', L: 'v', '컵': 'v' };
@@ -525,7 +525,7 @@
     else if (ingredient === '쌀' && m[2] === '컵' && w[unit] === 'g') out = Math.round(n * 160 / v[unit] * 100) / 100;
     else if (pk && (pk.unit === m[2] || (pk.unit === 'ml' && m[2] === '컵')) && /^(봉|봉지|팩|단|통|병|포기|송이|망|묶음|개)$/.test(unit)) out = Math.max(0.25, Math.round((pk.unit === m[2] ? n : n * 200) / pk.n * 4) / 4);
     if (out === null || !(out > 0)) return null;
-    return Math.min(out, qty);
+    return full ? out : Math.min(out, qty); // full: 냉장고에 있는 것보다 많아도 필요한 양 그대로
   }
 
   /**
@@ -640,9 +640,10 @@
   }
 
   /** 요리 한 번에 쓰는 양: 낱개는 1개, g·ml처럼 무게로 잰 재료는 두 번 쓰면 끝난 것으로 봅니다. */
-  /** useOf(요리, 재료 이름, 냉장고 재료)로 쓰는 양을 알면 그만큼, 모르면 한 단위씩 빼요. */
-  function consumePool(pool, have, recipe, useOf) {
-    var seen = {};
+  /** useOf(요리, 재료 이름, 냉장고 재료)로 쓰는 양을 알면 그만큼, 모르면 한 단위씩 빼요.
+   *  한 봉으로 모자라면 같은 재료의 다른 봉도 써요(when: 날짜와 비슷한말). 그래도 모자란 재료를 돌려줘요: [{ingredient, part(모자란 비율)}] */
+  function consumePool(pool, have, recipe, useOf, when) {
+    var seen = {}, short = [];
     have.forEach(function (h) {
       var id = h.item.id;
       if (seen[id]) return;
@@ -650,10 +651,24 @@
       for (var i = 0; i < pool.length; i++) {
         var p = pool[i];
         if (p.id !== id) continue;
-        var n = useOf && recipe ? useOf(recipe, h.ingredient, p) : null;
-        if (n > 0) {
-          p.qty = round2(Number(p.qty) - n);
-          if (p.qty <= 0) pool.splice(i, 1);
+        var full = useOf && recipe ? useOf(recipe, h.ingredient, p, true) : null;
+        if (full > 0) {
+          var rest = 1, take = function (x, want) {
+            var n = Math.min(want * rest, Number(x.qty));
+            rest -= n / want;
+            x.qty = round2(Number(x.qty) - n);
+            if (x.qty <= 0) pool.splice(pool.indexOf(x), 1);
+          };
+          take(p, full);
+          pool.slice().forEach(function (x) {
+            if (rest < 0.01 || !when || x === p || x.source === LEFTOVER || !itemMatches(x.name, h.ingredient, when.synonyms)) return;
+            var l = daysLeft(x, when.date);
+            if (l !== null && l < 0) return;
+            var w = useOf(recipe, h.ingredient, x, true);
+            if (w > 0) take(x, w); else rest = 0; // 양을 견줄 수 없으면 있는 걸로 쳐요
+          });
+          // 어림값이라 조금 모자란 건 넘어가고, 셋에 하나쯤은 모자랄 때만 알려요.
+          if (rest > 0.3) short.push({ ingredient: h.ingredient, part: rest });
           return;
         }
         p.planUses += 1;
@@ -663,6 +678,7 @@
         return;
       }
     });
+    return short;
   }
 
   /** 그날 기준으로 기한이 가까운 재료를 많이 쓰고, 모자란 재료가 적을수록 높은 점수 */
@@ -1174,7 +1190,7 @@
         if (rid) used.push(rid);
         if (match) {
           match.have.forEach(function (h) { usedItems[h.item.id] = true; });
-          consumePool(pool, match.have, match.recipe, opts.useOf);
+          consumePool(pool, match.have, match.recipe, opts.useOf, { date: date, synonyms: opts.synonyms });
         }
         out.push({ date: date, meal: meal, recipeId: rid });
       }
@@ -1204,7 +1220,7 @@
         if (!bought[key(n)] && !opts.listed(n)) spent += opts.priceOf(n);
         bought[key(n)] = true;
       });
-      if (m) consumePool(pool, m.have, r, opts.useOf);
+      if (m) consumePool(pool, m.have, r, opts.useOf, { date: d.date, synonyms: opts.synonyms });
     });
     opts.days.forEach(function (d, i) {
       if (d.recipeId || d.label || d.done || d.date < opts.today || (d.locked && opts.only !== i)) return; // 일부러 비운 끼니는 그대로
@@ -1222,7 +1238,7 @@
       used.push(best.m.recipe.id);
       best.fresh.forEach(function (n) { if (!bought[key(n)]) buy.push(key(n) === '쌀' ? '쌀' : n); bought[key(n)] = true; });
       cost += best.price;
-      consumePool(pool, best.m.have, best.m.recipe, opts.useOf);
+      consumePool(pool, best.m.have, best.m.recipe, opts.useOf, { date: d.date, synonyms: opts.synonyms });
       fills.push({ index: i, recipeId: best.m.recipe.id });
     });
     return { fills: fills, buy: buy, cost: cost, left: left };
@@ -1252,8 +1268,8 @@
       if (!r || day.done) return { date: day.date, recipe: r || null, have: [], missing: [], urgentCount: 0 };
       var m = matchRecipes([r], pool, day.date, soonDays, synonyms)[0] || { have: [], missing: r.ingredients.slice(), urgentCount: 0 };
       m.have.forEach(function (h) { usedItems[h.item.id] = true; });
-      consumePool(pool, m.have, r, useOf);
-      return { date: day.date, recipe: r, have: m.have, missing: m.missing, urgentCount: m.urgentCount };
+      var short = consumePool(pool, m.have, r, useOf, { date: day.date, synonyms: synonyms });
+      return { date: day.date, recipe: r, have: m.have, missing: m.missing, short: short, urgentCount: m.urgentCount };
     });
     return { days: out, usedItems: usedItems };
   }
@@ -1277,13 +1293,15 @@
     var hasRice = (items || []).some(function (it) { var c = canonical(it.name, synonyms); return (c === '쌀' || c === '즉석밥' || /즉석밥|햇반/.test(it.name)) && !(Number(it.qty) <= 0); });
     simulatedDays.forEach(function (d) {
       if (!d.recipe) return;
-      d.missing.forEach(function (ing) {
-        var key = canonical(ing, synonyms), said = ing;
+      // 아예 없는 재료, 그리고 있지만 양이 모자란 재료(part: 모자란 비율)
+      d.missing.map(function (n) { return { ingredient: n, part: 1 }; }).concat(d.short || []).forEach(function (w) {
+        var ing = w.ingredient, key = canonical(ing, synonyms), said = ing;
         if (hasRice && key === '밥') return;
         // 쌀도 없으면 '밥' 대신 사야 할 '쌀'로 보여 줘요.
         if (key === '밥') { key = '쌀'; ing = '쌀'; }
         if (!map[key]) { map[key] = { name: ing, dishes: [], uses: [] }; order.push(key); }
-        map[key].uses.push({ recipe: d.recipe, ingredient: said });
+        map[key].uses.push({ recipe: d.recipe, ingredient: said, part: w.part });
+        if (w.part === 1) map[key].none = true;
         if (map[key].dishes.indexOf(d.recipe.name) < 0) map[key].dishes.push(d.recipe.name);
       });
     });

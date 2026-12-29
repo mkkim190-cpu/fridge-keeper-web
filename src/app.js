@@ -991,8 +991,8 @@
     return C.simulatePlan(allRecipes().concat(extra), state.items, days, soonDays(), D.SYNONYMS, planUse);
   }
   /** 식단의 요리 하나가 이 재료를 얼마나 쓰나(냉장고 단위, 고른 인분만큼). 모르면 null */
-  function planUse(r, ingredient, it) {
-    return r.steps && r.steps.length ? C.cookNeed(ingredient, C.dishAmount(r, ingredient, servings() / 2, D), it, D.PACK_SIZE) : null;
+  function planUse(r, ingredient, it, full) {
+    return r.steps && r.steps.length ? C.cookNeed(ingredient, C.dishAmount(r, ingredient, servings() / 2, D), it, D.PACK_SIZE, full) : null;
   }
 
   // 그림문자를 제 칸보다 크게 그리는 기기(아이폰·맥)에서는 뒤 글자와의 틈을 더 넓혀요. 처음 한 번만 재요.
@@ -2297,12 +2297,14 @@
       var shopCost = shop.reduce(function (a, x) { var g = C.priceGuess(x.name, state.purchases, D.SYNONYMS); return a + (g === null ? 3000 : g); }, 0);
       var bn = budgetNow();
       html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개 <span class="hint">· 약 ' + won(shopCost) + '</span>' +
-        infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요. 냉장고에 있어도 앞 요리에서 다 쓰거나 그날 전에 기한이 끝나면 \'○○용\'으로 한 번 더 사도록 알려 줘요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
+        infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요. 냉장고에 있어도 앞 요리에서 다 쓰거나 그날 전에 기한이 끝나면 \'○○용\'으로 한 번 더 사도록 알려 줘요. 있어도 양이 모자라면 \'3개 더\'처럼 적어요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
         (bn ? '<p class="hint">이번 달 남은 식비 ' + (bn.over ? '<strong class="bad-txt">' + won(bn.left) + '</strong>' : won(bn.left)) + '</p>' : '') +
         '<ul class="ings">' + shop.map(function (x) {
           var inList = inShoppingList(x.name);
           // 냉장고에 있는데도 모자라면(앞 요리에서 다 쓰거나 그날 전에 기한이 끝나) 어느 요리용인지 알려 줘요.
-          var why = !inList && itemsByName(x.name).length ? ' · ' + x.dishes[x.dishes.length - 1] + '용' : '';
+          // 있지만 양만 모자라면 얼마나 더 필요한지 적어요.
+          var more = !inList && !x.none ? C.shopAmount(x.name, x.uses, servings() / 2, D) : '';
+          var why = more ? ' · ' + C.amountText(more) + ' 더' : !inList && itemsByName(x.name).length ? ' · ' + x.dishes[x.dishes.length - 1] + '용' : '';
           return '<li class="ing ' + (inList ? 'have' : 'miss') + '" title="' + esc(x.dishes.join(', ')) + '">' + esc(x.name) + (inList ? ' · 목록에 있음' : esc(why)) + '</li>';
         }).join('') + '</ul>' +
         (toBuy.length ? '<div><button class="btn btn-sm" data-action="plan-shop">' + toBuy.length + '개 장보기 목록에 넣기</button></div>' : '<p class="hint">모두 장보기 목록에 있어요.</p>') +
@@ -2377,7 +2379,7 @@
     var folds = !d.done && !past && !!s && i !== planNextIndex();
     if (folds) {
       var open = ui.planDayOpen === planDayKey(d) || ui.planMore === i;
-      var need = (s.missing || []).filter(function (x) { return !inShoppingList(x); });
+      var need = (s.missing || []).concat((s.short || []).map(function (x) { return x.ingredient; })).filter(function (x) { return !inShoppingList(x); });
       html = html.replace('class="' + cls + '"', 'class="' + cls + ' can-fold' + (open ? ' is-open' : '') + '"') +
         '<button class="day-fold" data-action="plan-day-open" data-value="' + esc(planDayKey(d)) + '" aria-expanded="' + open + '"><span class="day-fold-txt"><strong>' + esc(dish) + '</strong>' + (known ? ' <span class="meta">' + r.minutes + '분</span>' : '') + (d.locked ? ' <span title="다시 짜도 그대로 둬요">📌<span class="sr-only">고정</span></span>' : '') +
         (!open && need.length ? '<span class="day-need">🛒 ' + esc(need.slice(0, 2).join(', ')) + (need.length > 2 ? ' 외 ' + (need.length - 2) + '개' : '') + '</span>' : '') + '</span></button>';
@@ -2388,12 +2390,14 @@
     if (!d.done && !past && s) {
       var haveMap = {};
       s.have.forEach(function (h) { haveMap[h.ingredient] = h; });
+      var shortMap = {};
+      (s.short || []).forEach(function (x) { shortMap[x.ingredient] = C.amountText(C.shopAmount(x.ingredient, [{ recipe: r, ingredient: x.ingredient, part: x.part }], servings() / 2, D)); });
       html += '<ul class="ings">' + r.ingredients.map(function (ing) {
         var h = haveMap[ing];
         if (!h && s.missing && s.missing.indexOf(ing) < 0) return '<li class="ing have">' + esc(ing) + ' · 쌀로</li>';
         if (!h) return staleItem(ing) ? staleChip(ing) : '<li class="ing miss">' + esc(ing) + '</li>';
         var left = C.daysLeft(h.item, today);
-        return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
+        return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + (shortMap[ing] ? ' · ' + esc(shortMap[ing]) + ' 더' : '') + '</li>';
       }).join('') + '</ul>';
       html += '<div class="day-foot">';
       if (!known) html += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(dish) + '" target="_blank" rel="noopener" aria-label="만개의레시피에서 보기 (새 창)">만개의레시피 ↗</a>';
