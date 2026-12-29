@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛡️', title: '안전 답을 더 정확하게', text: '익히는 온도, 싹 난 감자, 곰팡이, 다시 얼리기 답을 공식 안내와 견주어 바로잡았어요', view: 'fridge' },
     { emoji: '🤔', title: '먹어도 되는지 물어보세요', text: '"감자 싹 났는데 먹어도 돼", "우유 상했는지 어떻게 알아", "돼지고기 해동 어떻게 해"처럼 물어보면 돼요', view: 'fridge' },
     { emoji: '🥚', title: '삶고 데치는 법도 물어보세요', text: '"계란 삶는 법", "시금치 데치는 법", "고구마 에어프라이어 몇 분". 답 아래 버튼으로 타이머도 바로 켜요', view: 'fridge' },
     { emoji: '🔪', title: '손질법도 물어보세요', text: '"고등어 손질법", "딸기 어떻게 씻어", "닭고기 씻어야 돼". 재료를 눌러 꿀팁을 펼쳐도 보여요', view: 'fridge' },
@@ -4625,7 +4626,7 @@
           ah = an + ' 상한 것 같으면 아깝더라도 버리는 게 안전해요. 곰팡이는 보이는 부분만 떼어 내도 속까지 퍼져 있을 수 있어요.';
           abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
         } else if (cmd.ask === 'sprout') {
-          ah = an === '감자' ? '싹이 나거나 초록색으로 변한 감자는 독성이 있어서 먹지 말고 버리는 게 안전해요.' : an + aj + ' 싹이 나면 맛과 영양이 줄어요. 무르거나 곰팡이가 없으면 싹을 떼고 빨리 드세요.';
+          ah = an === '감자' ? D.kitchenAnswer(an, 'sprout').say : an + aj + ' 싹이 나면 맛과 영양이 줄어요. 무르거나 곰팡이가 없으면 싹을 떼고 빨리 드세요.';
           abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
         } else if (cmd.ask === 'sour') {
           ah = '잘 익었거나 신 김치는 김치찌개나 김치볶음밥에 넣으면 맛있어요.';
@@ -5213,7 +5214,7 @@
         var kqN = names[0], kq = D.kitchenAnswer(kqN, cmd.kind), kqIt = itemsByName(kqN)[0], kqL = kqIt ? C.daysLeft(kqIt, today) : null;
         // 먹을 수 있다는 답이어도 기한이 지난 게 있으면 함께 알려요.
         var kqSay = kq.say + (!kq.bad && kqL !== null && kqL < 0 && /^(raw|peel|sprout)$/.test(cmd.kind) ? ' 다만 지금 있는 건 기한이 ' + (-kqL) + '일 지났어요.' : '');
-        voiceSay('answer', '<p class="voice-head">' + (kq.bad ? '⚠️ ' : '💬 ') + esc(kqN) + infoTip('집에서 흔히 쓰는 기준이에요. 보이지 않는 것은 앱이 알 수 없으니, 의심되면 드시지 마세요.', '먹어도 되는지 안내') + '</p><p>' + esc(kqSay) + '</p>', {
+        voiceSay('answer', '<p class="voice-head">' + (kq.bad ? '⚠️ ' : '💬 ') + esc(kqN) + infoTip('익히는 온도는 식약처 안내를 따랐고, 나머지는 집에서 흔히 쓰는 기준이에요. 보이지 않는 것은 앱이 알 수 없으니, 의심되면 드시지 마세요.', '먹어도 되는지 안내') + '</p><p>' + esc(kqSay) + '</p>', {
           say: kqN + '. ' + kqSay, next: cmd.kind === 'thaw' || cmd.kind === 'cut' ? [kqN + ' 보관법'] : [],
           buttons: kqIt && /^(mold|odd|sprout)$/.test(cmd.kind) && kq.bad ? [['voice-try', '🗑️ 버렸어요', kqN + ' 버렸어']] : []
         });
