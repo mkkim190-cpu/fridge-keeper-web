@@ -2565,12 +2565,13 @@
     }).join('');
     var missingToBuy = buyNames(m.missing).filter(function (x) { return !inShoppingList(x); });
     var key = esc(r.id);
+    var buyCost = missingToBuy.length ? '약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases)) + '원' : '';
     var actions = '';
     if (opts.ai) {
       actions += '<button class="btn btn-sm btn-primary" data-action="chef-save" data-key="' + key + '">내 레시피에 저장</button>';
     }
     if (m.have.length) actions += '<button class="btn btn-sm" data-action="cook-open" data-key="' + key + '">요리했어요</button>';
-    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '" aria-label="없는 재료 ' + missingToBuy.length + '개 장보기에 담기">🛒 ' + missingToBuy.length + '개 담기 <span class="hint">· 약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases)) + '원</span></button>';
+    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '" aria-label="없는 재료 ' + missingToBuy.length + '개 장보기에 담기, ' + buyCost + '">🛒 ' + missingToBuy.length + '개 담기</button>';
     var webLink = '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener" aria-label="만개의레시피에서 보기 (새 창)">만개의레시피 ↗</a>';
     var hasHow = r.steps.length || r.seasonings.length;
     if (!hasHow) actions += webLink;
@@ -2579,18 +2580,19 @@
     return '<article class="recipe' + (opts.ai ? ' is-ai' : '') + (r.photo ? ' has-photo' : '') + '" id="recipe-' + key + '">' +
       (r.photo && !opts.ai ? '<img class="recipe-photo" src="' + esc(r.photo) + '" alt="' + esc(r.name) + ' 사진" loading="lazy">' : '') +
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
-      '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + '</span>' +
+      '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + (buyCost ? ' · <span class="buy-cost" title="없는 재료를 살 때">🛒 ' + buyCost + '</span>' : '') + '</span>' +
       (opts.ai || /^dish:/.test(r.id) ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
       '<span class="match' + (m.missing.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? m.missing.length + '개 없음' : '다 있어요') + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
       // 양념은 '만드는 법' 안에 넣어 카드를 짧게 둬요.
-      (hasHow ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary>' +
+      // 접혀 있을 때는 버튼과 한 줄, 펼치면 버튼이 그 아래로 내려가요.
+      '<div class="recipe-bar">' + (hasHow ? '<details' + (opts.open ? ' open' : '') + '><summary>만드는 법</summary>' +
         (r.steps.length ? servingsRow() : '') +
         (r.steps.length ? ingAmounts(r) : '') +
         (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') +
         (r.steps.length ? '<ol>' + r.steps.map(function (s) { return '<li>' + stepWithTimers(C.scaleStepText(s, servings() / 2), r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) : '') + webLink + (opts.ai || r.custom ? '' : hideBtn(r)) + '</details>' : '') +
-      '<div class="recipe-actions">' + actions + '</div>' +
+      '<div class="recipe-actions">' + actions + '</div></div>' +
       '</article>';
   }
 

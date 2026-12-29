@@ -1897,3 +1897,18 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
   .status-actions .act-pair { flex-basis: 100%; }
   .sheet-foot .btn-ghost.btn-sm { padding-inline: 8px; font-size: .9375rem; }
 }
+
+/* 요리 카드: '만드는 법'과 버튼을 한 줄에. 펼치면 버튼이 아래로 내려가요 */
+.recipe-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 8px; }
+.recipe-bar > details { flex: 1 0 auto; min-width: 0; }
+.recipe-bar > details[open] { flex: 1 0 100%; max-width: 100%; }
+.recipe-bar > .recipe-actions:empty { display: none; }
+/* 아주 좁거나 글씨가 큰 화면: '1개 없음'을 둘째 줄로 내려 요리 이름이 쪼개지지 않게 */
+@container (max-width: 270px) {
+  .recipe-head { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dish title fav" "dish meta match"; }
+}
+@container (max-width: 300px) {
+  html.big-text .recipe-head { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dish title fav" "dish meta match"; }
+}
+.recipe-head .buy-cost { display: inline-block; white-space: nowrap; }
+@container (max-width: 300px) { .recipe-head .meta { white-space: normal; } }
