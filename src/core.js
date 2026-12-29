@@ -3481,7 +3481,7 @@
     return s === s0 ? text : s;
   }
 
-  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(wholeDish(gapSet(keepDa(parseVoiceRaw(text, ctx), text, ctx || {})), text, ctx || {}), ctx || {}); }
+  function parseVoiceTidy(text, ctx) { return avoidAsk(text, ctx || {}) || hideAsk(text, ctx || {}) || madeAsk(text, ctx || {}) || withoutAsk(text, ctx || {}) || purposeAsk(text, ctx || {}) || gentleAsk(text, ctx || {}) || fixAsk(text, ctx || {}) || dropVague(overlapName(notSame(wholeDish(gapSet(keepDa(parseVoiceRaw(text, ctx), text, ctx || {})), text, ctx || {}), text), text, ctx || {}), ctx || {}); }
 
   // 직접 만들었거나 먹다 남은 음식이라는 말('엄마가 라면 줬어'는 제품일 수 있어 빼요)
   var MADE = /(만들|끓[여였인]|볶[아은]|부[쳐친]|구[워운]|무[쳐친]|조[려린]|재[워운]|쪄|삶아|남[은아았긴겨]|먹다|해\s*(놨|놓|뒀|둔))/;
@@ -3724,6 +3724,51 @@
     var side = p && /^(반찬|밀키트)$/.test(p.name);
     if (!side && !COOKED.test(n) && !COOKED_IF_HOME.test(n) && !(ctx.recipes || []).some(function (q) { return normalize(q.name) === n; })) return null;
     return { intent: 'add', lines: [m[1]], location: m[3] || m[4] ? 'freezer' : 'fridge', text: raw };
+  }
+
+  // 이름은 겹치지만 다른 재료: 말한 이름 → 냉장고에 있어도 그걸로 듣지 않을 이름들
+  var NOT_SAME = {};
+  ('고추냉이:고추,냉이|초고추장:고추,고추장|건고추:고추|마른고추:고추|베트남고추:고추|고추:건고추,고추냉이,초고추장|수수:옥수수,옥수수수염차|옥수수:옥수수수염차|옥수수수염차:옥수수|' +
+    '아보카도오일:아보카도|배추:양배추|상추:양상추|버섯리조또:버섯|산딸기:딸기|포도:건포도|건포도:포도|천도복숭아:복숭아|건망고:망고|망고:건망고|건자두:자두|자두:건자두|' +
+    '햄버그스테이크:햄|함박스테이크:햄|돼지고기짜글이:돼지고기|소고기야채죽:소고기|바지락칼국수:바지락,국수|멸치액젓:멸치|까나리액젓:액젓|피시소스:소스|고등어캔:고등어|연어캔:연어|연어알:연어|연어:연어알|' +
+    '아몬드우유:우유|귀리우유:우유|아몬드:아몬드우유|간장계란밥:간장,계란|마파두부:두부|땅콩:땅콩버터|깨소금:소금|굴:굴소스|칼국수:국수|칼국수면:국수|쌀국수면:국수|쌀국수:국수|메밀국수:국수|닭칼국수:국수|' +
+    '시리얼바:시리얼|오트밀크:오트밀|치킨:치킨너겟,냉동치킨|치킨스톡:치킨|팬케이크:케이크|핫케이크:케이크|핫케이크가루:케이크|참치김밥:참치캔|수육:탕수육|탕수육:수육|곱창김:곱창|' +
+    '냉이:고추냉이|미더덕:더덕|꼬시래기:시래기|코코넛오일:코코넛|코코넛밀크:코코넛|짜장면사리:짜장면|비빔냉면:냉면|콩비지:콩|된장찌개:된장|김치찌개:김치|감자샐러드:감자,샐러드|딸기우유:딸기|바나나우유:바나나')
+    .split('|').forEach(function (row) { var c = row.split(':'); NOT_SAME[c[0]] = c[1].split(','); });
+  /** '멸치액젓 버렸어'에 멸치가, '땅콩 먹었어'에 땅콩버터가 지워지지 않게 말한 이름으로 되돌려요. */
+  function notSame(r, text) {
+    if (!r || !/^(?:eat|waste|search|freeze|move|expiry|qty-set|item-remove|opened|memo-set|extend)$/.test(r.intent) || !(r.names || []).length) return r;
+    var words = String(text).split(/[\s,]+/).map(function (w) { var b = w.replace(/[?.!~]+$/, ''); return NOT_SAME[b] ? b : b.replace(/(?:은|는|이|가|을|를|도|만|랑|이랑|하고|와|과)$/, ''); });
+    var names = r.names.map(function (n) {
+      var k = normalize(n);
+      if (words.indexOf(k) >= 0) return n;
+      var hit = words.filter(function (w) { return Object.prototype.hasOwnProperty.call(NOT_SAME, w) && NOT_SAME[w].indexOf(k) >= 0; })[0];
+      return hit || n;
+    }).filter(function (n, i, all) { return all.indexOf(n) === i; });
+    return names.join() === r.names.join() ? r : Object.assign({}, r, { names: names });
+  }
+
+  /**
+   * '배추 냉동실로 옮겼어'에 배가, '무화과 두 개 남았어'에 무가 바뀌지 않게: 말한 낱말이 이름만 겹치는 다른 음식이면 그 이름으로 되돌려요.
+   * 같은 음식인지('깐양파'와 양파)는 '○○ 버렸어'라고 했을 때와 똑같이 정해요.
+   */
+  function overlapName(r, text, ctx) {
+    if (!r || /^(?:eat|waste|cook|add|shop-add|recommend|chat|spend|plan-set)$/.test(r.intent) || !(r.names || []).length || !ctx.presets || !(ctx.items || []).length) return r;
+    var words = String(text).split(/[\s,]+/).map(function (w) { return w.replace(/[?.!~]+$/, ''); });
+    var bare = words.map(function (w) { return w.replace(/(?:은|는|이|가|을|를|도|만|랑|이랑|하고|와|과)$/, ''); });
+    var isFood = function (w) {
+      return !!NOT_SAME[w] || !!REAL_WORD[w] || ctx.presets.some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) ||
+        !!(ctx.more && moreFood(w, ctx.more, true)) || !!dishByName(w, ctx.dishes) || (ctx.recipes || []).some(function (q) { return normalize(q.name) === w; });
+    };
+    var names = r.names.map(function (n) {
+      var k = normalize(n);
+      if (!k || words.indexOf(k) >= 0 || bare.indexOf(k) >= 0 || !ctx.items.some(function (it) { return normalize(it.name) === k; })) return n;
+      var w = words.concat(bare).filter(function (x) { return x.length > k.length && x.indexOf(k) >= 0 && isFood(x); }).sort(function (a, b) { return b.length - a.length; })[0];
+      if (!w || w.indexOf(k) < 0) return n;
+      var as = parseVoiceTidy(w + ' 버렸어', ctx);
+      return (as && as.names || []).indexOf(n) >= 0 ? n : w;
+    }).filter(function (n, i, all) { return all.indexOf(n) === i; });
+    return names.join() === r.names.join() ? r : Object.assign({}, r, { names: names });
   }
 
   /** '다시다 떨어졌어'·'베이킹소다 다 떨어졌어'의 끝 글자 '다'를 '다 떨어졌어'의 '다'로 떼지 않아요. */
