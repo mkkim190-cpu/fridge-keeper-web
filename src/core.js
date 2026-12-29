@@ -6128,6 +6128,32 @@
   }
 
   /**
+   * '두부 싸면 사자'·'김치 담그게 배추 사야 돼'·'두부 말고 순두부 사자'에서 살 것만 남겨요.
+   * 떼어 낼 말이 없으면 null. 바꾼 말('배추 사야 돼')이나 명령을 돌려줘요
+   */
+  function buySay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
+    if (!ctx || !ctx.presets || t.length > 50) return null;
+    if (!(m = /^(.+?) (?:꼭 |좀 |미리 |또 )*(?:사야 ?(?:돼|해|지|겠다|겠어|하는데|되는데)|사자|사 ?(?:두자|놓자|놔야 ?(?:돼|해|지|겠다)|둬야 ?(?:돼|해|지|겠다))|주문해야 ?(?:돼|해|지|겠다)|주문하자|주문해 ?(?:줘|주세요)|시켜야 ?(?:돼|해|지|겠다))(?:요)?$/.exec(t))) return null;
+    var h = m[1], h0 = h, order = /주문해 ?(?:줘|주세요)(?:요)?$/.test(t);
+    var pet = /^(?:우리 )?((?:강아지|고양이|반려견|반려묘) (?:사료|간식|모래|패드|배변 ?패드|껌|장난감))$/.exec(h);
+    if (pet) return [{ intent: 'shop-add', names: [pet[1]], text: t }];
+    h = h.replace(/^(?:\S+ ){0,2}\S*(?:싸|담그|담구|끓이|만들|만들어 먹|해 ?먹|볶|굽|구워 먹|부치|무치|먹이|비비|말아 먹)게 (?=\S)/, '');
+    // 장보기에 적힌 것을 바꾸는 말('대파 말고 쪽파 사야 돼')과 양을 고치는 말('대파 하나 말고 두 개')은 다른 규칙이 맡아요
+    var alt = /^(.+?) 말고 (\S.*)$/.exec(h);
+    if (alt) {
+      if (!foodList(alt[2], ctx) || (ctx.shopping || []).some(function (x) { return normalize(x).indexOf(normalize(alt[1])) === 0; })) return null;
+      h = alt[2];
+    }
+    h = h.replace(/^(\S+?)(?:을|를)? (?:사는 김에|살 때) (\S+?)(?:도|까지)?$/, function (a, x, y) { return x + '랑 ' + y; });
+    h = h.replace(/^(\S+) 아니면 (\S+)$/, '$1랑 $2');
+    for (var k = 0; k < 3; k++) h = h.replace(/(\S)(?: (?:싸면|싸게|저렴하면|있으면|보이면|괜찮으면|할인하면|세일하면|다시|넉넉히|넉넉하게|조금만|조금|많이|듬뿍|미리|더|또|꼭|좀|지금|얼른|빨리|바로|없으니까|없으니|없어서|없는데|없네|모자라서|부족해서|(?:다 |거의 다 |거의 )?(?:떨어져서|떨어졌으니까|떨어져 가서|먹어서|먹었으니까|써서|썼으니까)))$/, '$1');
+    if (h !== h0) h = h.replace(/^(\S+[^\s])(?:이|가|은|는)$/, function (a, x) { return foodList(x, ctx) ? x : a; });
+    if (order) { if (!foodList(h, ctx)) return null; } else if (h === h0 && !/사 ?(?:두자|놓자)(?:요)?$/.test(t)) return null;
+    return [h + ' 사야 돼'];
+  }
+
+  /**
    * 아직 하지 않은 일: '두부 먹어야 돼'·'먹자'·'쓸 일이 없어'·'버리기 아까워' → 두부로 해 먹을 요리를 추천해요.
    * '버릴 뻔'·'먹었으면 치워'·'다 먹기 전에 알려 줘'를 먹거나 버린 걸로 적지 않아요. 바꾼 말들이나 null
    */
@@ -6322,7 +6348,7 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
-    var ro = restOf(text, ctx) || lackSay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
+    var ro = restOf(text, ctx) || lackSay(text, ctx) || buySay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];

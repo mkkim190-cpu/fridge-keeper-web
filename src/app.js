@@ -5085,6 +5085,13 @@
         return true;
       }
       case 'shop-add': {
+        // 냉장고에 넣을 때처럼, 이상한 이름은 장보기에도 담지 않아요
+        var oddShop = C.oddLines(names, voiceCtx());
+        if (oddShop) {
+          if (!oddShop.lines.length) { voiceSay('unknown', '무엇을 살지 못 알아들었어요.'); return false; }
+          names = oddShop.lines;
+          cmd = Object.assign({}, cmd, { names: names });
+        }
         // 이미 있는 줄에 양이 없고 이번에 양을 말했으면('당근 3개') 그 줄에 양만 적어 줘요.
         var fill = names.map(function (n) {
           n = String(n).trim(); var b = shopBase(n);
