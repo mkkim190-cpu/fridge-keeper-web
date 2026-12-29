@@ -8741,7 +8741,27 @@
         var rest = split(b);
         if (known(a) && rest.every(known)) return [a].concat(rest);
       }
-      return [t];
+      return bySpace(t) || [t];
+    };
+    // 띄어쓰기만으로 적은 목록: 낱말이 모두 아는 재료일 때만. '딸기 우유'·'돼지고기 앞다리살'처럼 둘뿐이면 한 가지 이름일 수 있어 그대로 두고,
+    // 양을 적었거나('두부 2모 계란 10개') 셋 이상이면 나눠요.
+    var AMT = /^(?:\d+(?:\.\d+)?[가-힣a-zA-Z]{0,3}|(?:한|두|세|네|반|다섯|여섯|열)(?:개|모|단|봉|봉지|팩|통|병|판|마리|캔|줄|장|망|박스|근|포기|송이)?)$/, UNIT = /^(?:개|모|단|봉|봉지|팩|통|병|판|마리|캔|줄|장|망|박스|근|포기|송이|kg|g|ml|L)$/i;
+    // '햄 치즈 샌드위치'·'사과 당근 주스': 앞말이 속재료일 수 있는 만든 음식
+    var MADE = /(?:밥|죽|면|국|탕|찌개|볶음|구이|찜|전|튀김|샌드위치|토스트|버거|피자|파스타|스파게티|소스|드레싱|수프|스프|스튜|카레|그라탕|샐러드|만두|빵|케이크|케익|머핀|쿠키|과자|칩|잼|주스|쥬스|스무디|라떼|음료|차|즙|식초|아이스크림|젤리)$/;
+    var bySpace = function (t) {
+      var ws = t.split(' '), segs = [], amounts = 0;
+      if (ws.length < 3) return null;
+      for (var i = 0; i < ws.length; i++) {
+        var last = segs[segs.length - 1];
+        if (last && (AMT.test(ws[i]) || (last.amt && UNIT.test(ws[i])))) { if (!last.amt) amounts++; last.amt = true; last.text += ' ' + ws[i]; continue; }
+        if (!known(ws[i]) || (last && !last.amt && MADE.test(ws[i]))) return null;
+        // '바나나 우유'처럼 붙이면 한 가지가 되는 이름은 하나로
+        if (last && !last.amt && known(last.text + ws[i])) { last.text += ' ' + ws[i]; continue; }
+        segs.push({ text: ws[i], amt: false });
+      }
+      // 마지막 것에만 양이 있으면('딸기 우유 2팩') 앞말이 꾸미는 말일 수 있어요
+      if (segs.length < 2 || (segs.length === 2 && !segs[0].amt)) return null;
+      return segs.map(function (x) { return x.text; });
     };
     String(text || '').split(/[\n\r,，、;]+|\s*·\s*/).forEach(function (raw) {
       var t = raw.replace(/^[^가-힣a-zA-Z0-9(]+/, '').replace(/^\d{1,2}[.)]\s+/, '').replace(/^\[[ xXvV]?\]\s*/, '').replace(/\s+/g, ' ').trim();
