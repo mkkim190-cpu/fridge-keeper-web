@@ -1994,3 +1994,11 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .cand-fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
 .cand-edit { flex: 1 0 100%; display: flex; flex-direction: column; gap: 8px; padding: 2px 0 6px; }
 .cand.is-off .cand-edit { opacity: 0.55; }
+
+/* 재료 넣기: 여러 개를 이어 적으면 나머지 칸 대신 넣을 목록만 보여요 */
+#item-form.is-many > *:not(:has(#f-name)) { display: none !important; }
+.many-list { list-style: none; margin: 8px 0 0; padding: 4px 14px; border-radius: 16px; background: var(--surface-2); }
+.many-list li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.many-list li + li { border-top: 1px solid var(--line); }
+.many-list strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.many-list .hint { white-space: nowrap; }
