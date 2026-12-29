@@ -6110,6 +6110,42 @@
   ];
   var CLAUSE_DO = ['add', 'eat', 'waste', 'freeze', 'opened', 'shop-add'];
 
+  /**
+   * 함께 먹은 말: '양파 넣고 계란 볶아 먹었어'·'시리얼 우유에 말아 먹었어'·'식빵 두 쪽에 치즈 한 장 올려 먹었어'
+   * → 둘 다 먹은 걸로 바꾼 말들. 아니면 null ('넣고'를 냉장고에 넣었다는 말로 듣지 않게 먼저 봐요)
+   */
+  function mixEat(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m, a, b;
+    if (!ctx || !ctx.presets || t.length > 50 || !/먹었(?:어|어요|다|음|습니다)$/.test(t)) return null;
+    t = t.replace(/^(?:(?:오늘|방금|아까) )?(?:(?:아침|점심|저녁|간식|야식)(?:에|으로|로)? )?/, '');
+    var V = '(?:볶아|부쳐|구워|끓여|삶아|비벼|말아|타|싸|찍어|얹어|올려|발라|뿌려|곁들여|넣어|섞어|쪄|데쳐|무쳐|갈아|지져|튀겨|버무려)서? ?';
+    var end = '먹었(?:어|어요|다|음|습니다)$', N = '(?: ((?:[0-9]+|한|두|세|네|다섯|반) ?(?:개|쪽|장|조각|줌|컵|공기|알|팩|봉|봉지|모|숟갈|스푼|줄|병|캔|통)))?';
+    var stock = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); }); };
+    var one = function (w) { var l = foodList(w, ctx); return l && l.length ? l : null; };
+    // 양을 말하지 않은 재료는 전부가 아니라 한 번 쓸 만큼만 빼요
+    var small = function (list) {
+      var each = {}, ns = list.map(function (w) { return (ctx.items || []).filter(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); })[0].name; });
+      if (ns.length === 1) return { intent: 'eat', names: ns, amount: 1, cooked: true, small: true, text: String(text).trim() };
+      ns.forEach(function (n) { each[n] = { cooked: true, small: true }; });
+      return { intent: 'eat', names: ns, each: each, cooked: true, text: String(text).trim() };
+    };
+    // '두부 넣고 김치찌개 끓여 먹었어': 요리한 걸로 적고, 넣은 재료를 냉장고에 새로 넣지 않아요
+    if (ctx.dishes && (m = /^(.+?)(?:을|를|도)? (?:조금 |좀 |많이 |듬뿍 )?넣고 (\S+?)(?:을|를)? (?:끓여|만들어|해|볶아|부쳐|비벼|구워|쪄|조려) ?먹었\S*$/.exec(t)) && !/에$/.test(m[1]) && one(m[1]) && !stock(m[2]) && dishFind(m[2], ctx)) return [m[2] + ' 해 먹었어'];
+    if ((m = new RegExp('^(\\S+?)(?:을|를|도)? 넣고 (\\S+?)(?:을|를)?' + N + ' ' + V + end).exec(t)) && m[3] && one(m[1]) && one(m[2]) && stock(m[2])) return (stock(m[1]) ? [small([m[1]])] : []).concat(m[2] + ' ' + m[3] + ' 먹었어');
+    // 양을 말했으면 따로따로 적어요
+    if ((m = new RegExp('^(\\S+)' + N + '에 (?:다가? )?(\\S+?)(?:을|를)?' + N + ' ' + V + end).exec(t)) && (m[2] || m[4]) && one(m[1]) && one(m[3]) && stock(m[1]) && stock(m[3]))
+      return [m[2] ? m[1] + ' ' + m[2] + ' 먹었어' : small([m[1]]), m[4] ? m[3] + ' ' + m[4] + ' 먹었어' : small([m[3]])];
+    if ((m = new RegExp('^(.+?)(?:을|를|도)? (?:조금 |좀 )?넣고 (\\S+?)(?:을|를)? ' + V + end).exec(t)) && !/에$/.test(m[1]) && !/에 /.test(m[1])) { a = m[2]; b = m[1]; }
+    else if ((m = new RegExp('^(\\S+?)에 (?:다가? )?(.+?)(?:을|를|도)? (?:조금 |좀 )?(?:넣고|올리고|얹고|뿌리고) ' + V + end).exec(t))) { a = m[1]; b = m[2]; }
+    else if ((m = new RegExp('^(\\S+?)(?:을|를|은|는)? (\\S+?)에(?:다가?)? ' + V + end).exec(t))) { a = m[2]; b = m[1]; }
+    else if ((m = new RegExp('^(\\S+?)에 (?:다가? )?(\\S+?)(?:이랑|랑|하고)? (?:같이 |함께 )?(?:' + V + ')?' + end).exec(t))) { a = m[1]; b = m[2]; }
+    else return null;
+    var la = one(a), lb = one(b);
+    if (!la || !lb || la.length > 1) return null;
+    var has = la.concat(lb).filter(stock);
+    return has.length ? [small(has)] : null;
+  }
+
   /** '우유 뜯고 계란은 버렸어' → ['우유 뜯었어', '계란은 버렸어']. 앞뒤가 저마다 재료 있는 한 가지 일일 때만 나눠요. */
   function clauseSay(text, ctx) {
     if (!ctx || !ctx.presets) return null;
@@ -6149,7 +6185,7 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
-    var ro = restOf(text, ctx);
+    var ro = restOf(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];

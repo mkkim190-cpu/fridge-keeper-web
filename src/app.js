@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥣', title: '함께 먹은 재료를 모두 알아들어요', text: '"시리얼 우유에 말아 먹었어", "양파 넣고 계란 볶아 먹었어"처럼 말하면 둘 다 적어요', action: 'voice-open' },
     { emoji: '🤔', title: '되물으면 기록을 찾아 줘요', text: '"우유 먹었다고 했지", "두부 버렸다고 했나"처럼 물으면 적어 둔 기록을 알려 줘요', action: 'voice-open' },
     { emoji: '🎙️', title: '가계부를 말로 고쳐요', text: '지출을 적은 뒤 "아니 3만원이야", "어제 쓴 거야"라고 말해 보세요', view: 'stats' },
     { emoji: '✏️', title: '가계부를 고칠 수 있어요', text: '지출 이름을 누르면 이름·금액·날짜를 고쳐요', view: 'stats' },
