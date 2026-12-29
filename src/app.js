@@ -5422,6 +5422,16 @@
         return true;
       }
       case 'budget': {
+        if (cmd.by) {
+          // '예산 5만원 올려': 지금 예산에서 더하거나 빼요
+          if (!budget()) { voiceSay('answer', '아직 정해 둔 예산이 없어요. 한 달 식비를 얼마로 할까요? 예: "식비 40만원으로 해줘"'); return true; }
+          var bNew = budget() + cmd.by * cmd.amount;
+          if (bNew < 10000) { voiceSay('answer', '지금 예산은 ' + won(budget()) + '이에요. 그만큼 줄이면 남는 예산이 없어서 그대로 뒀어요.'); return true; }
+          var bOld = budget();
+          closeSheet(true);
+          commit(function () { state.settings.budget = bNew; }, { msg: '🎙️ 한 달 식비를 ' + won(bOld) + '에서 ' + won(bNew) + '으로 바꿨어요.' });
+          return true;
+        }
         if (!(cmd.amount >= 10000)) { voiceSay('unknown', '한 달 식비를 금액으로 말해 주세요. 예: "식비 40만원으로 해줘"'); return false; }
         closeSheet(true);
         commit(function () { state.settings.budget = cmd.amount; }, { msg: '🎙️ 한 달 식비를 ' + won(cmd.amount) + '으로 정했어요.' });
