@@ -6111,6 +6111,38 @@
   var CLAUSE_DO = ['add', 'eat', 'waste', 'freeze', 'opened', 'shop-add'];
 
   /**
+   * 냉장고에 넣은 게 아닌 '넣다': '커피에 우유 넣었어'(마심)·'도시락에 계란 넣었어'(씀)·'김치찌개에 두부 넣을까'(물음)·'통에 김치 넣었어'(담음)
+   * → 바꾼 말들이나 명령. 아니면 null
+   */
+  function putSay(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[?？.!~]+$/, ''), m;
+    if (!ctx || !ctx.presets || t.length > 40 || !/넣|풀었|담았/.test(t)) return null;
+    var has = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); }); };
+    var dish = function (w) { return !has(w) && ctx.dishes && dishFind(w, ctx) || /^(?:찌개|국|탕|라면|카레|볶음밥|비빔밥|떡볶이|샐러드|파스타)$/.test(w); };
+    var DONE = '(?:어|어요|다|음|습니다)$';
+    // 요리에 넣을지 묻는 말 → 그 요리를 보여 줘요
+    if ((m = /^(\S+?)에(?:는|다가?)? (.+?)(?:을|를|도)? 넣(?:을까(?:요)?|어도 ?(?:돼|되나|될까)(?:요)?|으면 (?:맛있을까|맛있어|어때|안 ?돼)(?:요)?|어 ?(?:볼까)?(?:요)?|지|나(?:요)?|어야 ?(?:돼|해|하나|되나)(?:요)?)$/.exec(t)) && dish(m[1]) && (foodList(m[2], ctx) || /^(?:뭐|뭘|무엇|무엇을|뭐뭐|어떤 재료)$/.test(m[2]))) return [m[1] + ' 레시피'];
+    if ((m = new RegExp('^(\\S+?)에(?:는|다가?)? (.+?)(?:은|는|을|를)? 안 ?넣었' + DONE).exec(t)) && dish(m[1]) && foodList(m[2], ctx)) return [m[2] + ' 빼고 ' + m[1] + ' 해 먹었어'];
+    // '두부 넣어야 되는데' → 넣을지 물어요
+    if ((m = /^(.+?)(?:을|를|도)? 넣어야 ?(?:돼|해|하는데|되는데|겠다|겠어|지)(?:요)?$/.exec(t)) && foodList(m[1], ctx)) return [m[1] + ' 넣을까'];
+    if ((m = new RegExp('^(\\S+?)(?:을|를)? (\\S+?)에(?:다가?)? (?:다 )?풀었' + DONE).exec(t)) && has(m[1]) && dish(m[2])) return [m[2] + '에 ' + m[1] + ' 넣었어'];
+    var CUP = /^(?:커피|아메리카노|홍차|차|녹차|코코아|핫초코|물|탄산수|스무디|주스|도시락|김밥|샌드위치|토스트|이유식|죽)$/, BOX = /^(?:반찬|밀폐|플라스틱|유리)?(?:통|용기|그릇|비닐|비닐봉지|지퍼백|봉지|락앤락)$/;
+    if ((m = new RegExp('^(\\S+?)에(?:다가?)? (\\S+?)(?:을|를|도)?((?: (?:[0-9]+|한|두|세|네|반|조금|좀) ?\\S{0,2})?) (?:넣|담)(?:었|았)' + DONE).exec(t)) && (foodList(m[2], ctx) || dishFind(m[2], ctx))) {
+      if (CUP.test(m[1]) && has(m[2])) return [m[3] ? m[2] + m[3] + ' 먹었어' : smallEat([m[2]], ctx, t)];
+      if (BOX.test(m[1])) return [has(m[2]) ? { intent: 'keep-as-is', names: [m[2]], text: t } : m[2] + m[3] + ' 넣었어'];
+    }
+    return null;
+  }
+
+  /** 양을 말하지 않고 쓴 재료: 전부가 아니라 한 번 쓸 만큼만 빼는 명령 */
+  function smallEat(list, ctx, text) {
+    var each = {}, ns = list.map(function (w) { return (ctx.items || []).filter(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); })[0].name; });
+    if (ns.length === 1) return { intent: 'eat', names: ns, amount: 1, cooked: true, small: true, text: text };
+    ns.forEach(function (n) { each[n] = { cooked: true, small: true }; });
+    return { intent: 'eat', names: ns, each: each, cooked: true, text: text };
+  }
+
+  /**
    * 요리에 더 넣은 재료: '시금치 넣고 김치찌개 끓였어'·'김치찌개에 두부 넣고 끓여 먹었어'·'김치찌개 끓일 때 두부 넣었어'
    * → 그 요리 기록에 with: ['시금치']를 붙여요. 넣은 재료를 냉장고에 새로 넣지 않아요. 아니면 null
    */
@@ -6153,12 +6185,7 @@
     var stock = function (w) { return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); }); };
     var one = function (w) { var l = foodList(w, ctx); return l && l.length ? l : null; };
     // 양을 말하지 않은 재료는 전부가 아니라 한 번 쓸 만큼만 빼요
-    var small = function (list) {
-      var each = {}, ns = list.map(function (w) { return (ctx.items || []).filter(function (it) { return normalize(it.name) === normalize(w) || (ctx.synonyms && canonical(it.name, ctx.synonyms) === canonical(w, ctx.synonyms)); })[0].name; });
-      if (ns.length === 1) return { intent: 'eat', names: ns, amount: 1, cooked: true, small: true, text: String(text).trim() };
-      ns.forEach(function (n) { each[n] = { cooked: true, small: true }; });
-      return { intent: 'eat', names: ns, each: each, cooked: true, text: String(text).trim() };
-    };
+    var small = function (list) { return smallEat(list, ctx, String(text).trim()); };
     if ((m = new RegExp('^(\\S+?)(?:을|를|도)? 넣고 (\\S+?)(?:을|를)?' + N + ' ' + V + end).exec(t)) && m[3] && one(m[1]) && one(m[2]) && stock(m[2])) return (stock(m[1]) ? [small([m[1]])] : []).concat(m[2] + ' ' + m[3] + ' 먹었어');
     // 양을 말했으면 따로따로 적어요
     if ((m = new RegExp('^(\\S+)' + N + '에 (?:다가? )?(\\S+?)(?:을|를)?' + N + ' ' + V + end).exec(t)) && (m[2] || m[4]) && one(m[1]) && one(m[3]) && stock(m[1]) && stock(m[3]))
@@ -6213,7 +6240,7 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
-    var ro = restOf(text, ctx) || mixEat(text, ctx);
+    var ro = restOf(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
     var ks = keepSome(text, ctx);
     if (ks) return [ks];

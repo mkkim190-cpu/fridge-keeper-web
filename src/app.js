@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '☕', title: '"넣었어"를 더 똑똑하게 알아들어요', text: '"커피에 우유 넣었어"는 쓴 걸로 적고, "김치찌개에 두부 넣을까"는 레시피를 보여 줘요', action: 'voice-open' },
     { emoji: '🍲', title: '요리에 더 넣은 재료도 챙겨요', text: '"시금치 넣고 김치찌개 끓였어"라고 하면 쓴 재료 창에 시금치도 나와요', action: 'voice-open' },
     { emoji: '🥣', title: '함께 먹은 재료를 모두 알아들어요', text: '"시리얼 우유에 말아 먹었어", "양파 넣고 계란 볶아 먹었어"처럼 말하면 둘 다 적어요', action: 'voice-open' },
     { emoji: '🤔', title: '되물으면 기록을 찾아 줘요', text: '"우유 먹었다고 했지", "두부 버렸다고 했나"처럼 물으면 적어 둔 기록을 알려 줘요', action: 'voice-open' },
@@ -2738,14 +2739,16 @@
       });
     });
     // '시금치 넣고 김치찌개 끓였어': 레시피에 없던 재료도 함께 보여 줘요. 이미 있으면 '안 씀'만 풀어요.
+    var noStock = [];
     (add || []).forEach(function (n) {
+      if (!itemsByName(n).length) noStock.push(n);
       var it = itemsByName(n)[0], had = it && uses.filter(function (u) { return u.itemId === it.id; })[0];
       if (it && !had) uses.push({ itemId: it.id, mode: useMode(it) }); else if (had && had.mode === 'none') had.mode = useMode(it);
     });
     // 지난 날 식단을 '해 먹었어요'로 적으면 그날 기록이에요.
     var pday = String(planDate || '').slice(0, 10);
     if (!at && C.isISODate(pday) && pday < today) at = pday;
-    ui.sheet = { type: 'cook', at: at || null, keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, planDate: planDate || null, leftover: leftover || 'none', returnFocus: document.activeElement };
+    ui.sheet = { type: 'cook', at: at || null, keys: rs.map(function (r) { return r.id; }), names: rs.map(function (r) { return r.name; }), name: rs.map(function (r) { return r.name; }).join(', '), uses: uses, noStock: noStock, planDate: planDate || null, leftover: leftover || 'none', returnFocus: document.activeElement };
     renderSheet();
   }
 
@@ -2807,7 +2810,7 @@
       return '<button type="button" data-action="cook-day" data-value="' + d + '" aria-pressed="' + ((s.at || '') === d) + '">' + (d ? pastWord(d) : '오늘') + '</button>';
     }).join('') + '</div>';
     var body = dayRow + '<p class="hint row-tip">쓴 재료 빼기' + infoTip('쓴 만큼 냉장고에서 빼고, 기록 탭에 해 먹은 요리로 남겨요.') + '</p>' +
-      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">레시피 재료 중에 냉장고에 있는 게 없어요.</p>') + addRow +
+      (rows ? '<ul class="cook-list">' + rows + '</ul>' : '<p class="hint">레시피 재료 중에 냉장고에 있는 게 없어요.</p>') + ((s.noStock || []).length ? '<p class="hint">' + esc(s.noStock.join(', ')) + C.josa(s.noStock[s.noStock.length - 1], '은', '는') + ' 냉장고에 없어서 뺄 게 없어요.</p>' : '') + addRow +
       '<div class="leftover"><p class="hint row-tip">🍱 남은 음식' + infoTip('남은 음식을 냉장고 목록에 넣어 두면 기한이 다가올 때 알려 줘요. 냉장은 3일, 냉동은 30일로 잡아요.', '남은 음식') + '</p>' +
       '<div class="seg" role="group" aria-label="남은 음식">' + [['none', '없어요'], ['fridge', '냉장 3일'], ['freezer', '냉동 30일']].map(function (o) {
         return '<button type="button" data-action="cook-leftover" data-value="' + o[0] + '" aria-pressed="' + (s.leftover === o[0]) + '">' + o[1] + '</button>';
