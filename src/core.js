@@ -6657,6 +6657,36 @@
     }
     return null;
   }
+  /** 어디 있는 것인지 말했으면 그쪽 것을 먼저: '냉동실에 있는 만두 먹었어'. 말한 자리에 없으면 순서 그대로 */
+  function preferSide(list, text) {
+    var t = String(text || ''), side = /냉동실(?:에|에서)? |(?:^|\s)(?:얼린|언|냉동된) |얼려 ?(?:둔|놓은)/.test(t) ? 'freezer' : /냉장실(?:에|에서)? /.test(t) ? 'fridge' : /(?:실온|상온)(?:에|에서)? |밖에 (?:둔|있는) /.test(t) ? 'pantry' : '';
+    if (!side || list.length < 2) return list;
+    return list.filter(function (x) { return x.location === side; }).concat(list.filter(function (x) { return x.location !== side; }));
+  }
+  /** 뜻은 그대로 두고 헷갈리는 꾸밈말만 떼요. 묻는 말은 건드리지 않아요. */
+  function tidySay(text) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim(), m;
+    if (!t || t.length > 50 || /[?？]/.test(t)) return text;
+    // '밥 얼려 둔 거 먹었어'는 얼린 게 아니라 냉동실 밥을 먹은 것
+    var KEPT = '(?:얼려|냉동해|냉동시켜) ?(?:둔|놓은|뒀던|놨던|두었던)', DID = '(?=(?:\\S+ ){0,3}(?:(?:데워|녹여|구워|볶아|끓여|꺼내|해동해)(?:서)? ?)?(?:먹|마셨|마시|썼|쓰|언제|얼마|몇|며칠|있|남았|유통기한|기한))';
+    t = t.replace(new RegExp('^(\\S+) ' + KEPT + ' (?:거|것|걸)(?:를|을)? ' + DID), '냉동실에 있는 $1 ').replace(new RegExp('^' + KEPT + ' (?!거|것|걸)' + DID), '냉동실에 있는 ');
+    // '유통기한 지난 두부 먹었어'·'두부 유통기한 지났는데 먹었어' → 먹은 것
+    t = t.replace(/^(?:유통기한|소비기한|기한|날짜)(?:이|가)? (?:지난|넘은) (?!거|것|걸)(\S+) ((?:먹|마셨|썼)\S*)$/, '$1 $2')
+      .replace(/^(\S+) (?:유통기한|소비기한|기한|날짜)(?:이|가)? (?:지났|넘었)는데(?: 그냥)? ((?:먹었|마셨|썼)(?:어|어요|다|지))([.!~]*)$/, '$1 $2$3');
+    // '엄마한테 계란 사 오라고 했어' → 계란 (누구에게 시켰는지는 장보기 이름이 아니에요)
+    if ((m = /^\S+(?:한테|에게|보고|더러) (\S.*?) (?:좀 )?(?:사 ?오라고|사 ?와 ?달라고|사 ?다 ?달라고|사 ?달라고) (?:해|했어|했어요|할래|할게|부탁했어|말해 줘|전해 줘|문자해 줘)([.!~]*)$/.exec(t))) return m[1] + ' 사 오라고 했어' + m[2];
+    t = t.replace(/ (?:공짜로|덤으로|서비스로|무료로|거저) (?=(?:받|얻|샀|주|줬))/, ' ')
+      .replace(/(1 ?\+ ?1|2 ?\+ ?1|원 ?플러스 ?원|투 ?플러스 ?원)(?:이라서|이라|이길래|이어서|여서)? ?(?:행사|할인|세일)?(?:라서|이라서|해서|하길래|하기에|로|으로|이라|라|이길래)? (?=(?:\S+ ){0,2}(?:샀|사 ?왔|담았|구매))/, '$1 ')
+      // 몇 개인지 따로 말했으면 그 수가 맞아요: '1+1이라 두 개 샀어'
+      .replace(/ (?:1 ?\+ ?1|2 ?\+ ?1|원 ?플러스 ?원|투 ?플러스 ?원) (?=(?:\d+|한|두|세|네|다섯|여섯) ?(?:개|모|팩|봉|봉지|병|캔|통|판)(?:를|을)? (?:샀|사 ?왔))/, ' ');
+    // '삼겹살 반 먹고 반 얼렸어'의 두 번째 '반'은 남은 것 전부예요
+    t = t.replace(/^(\S+) (?:반|절반|반쪽)(?:은|만)? (먹고|마시고|쓰고) (?:나머지 )?(?:반|절반|반쪽)(?:은)? (\S.*)$/, '$1 반 $2 나머지 $3');
+    // 도로 돌려준 건 먹은 것도 버린 것도 아니에요
+    t = t.replace(/^(\S+?)(?:을|를|은|는)? (?:반품|환불|취소)(?:했|받았|시켰)(?:어|어요|다|지)[.!~]*$/, '$1 지워 줘')
+      .replace(/ 먹다가? (?:남겼|말았|남았)(?:어|어요|다|지)[.!~]*$/, ' 조금 먹었어');
+    return t;
+  }
+
   /**
    * 엉뚱하게 적히던 말. 아니면 null
    * '양파 넣고 계란 먹었어'(양파를 새로 넣지 않게), '두부나 콩나물 사야 해'(둘 중 무엇인지 묻기), '내일 저녁 외식이야'(식단에 외식)
@@ -6693,7 +6723,7 @@
   }
 
   function splitVoice(text, ctx) {
-    text = kindWords(plainWords(realPart(text), ctx), ctx);
+    text = kindWords(plainWords(realPart(tidySay(text)), ctx), ctx);
     // '두부 사는 걸 깜빡하고 우유 샀어': 두부는 장보기로, 우유는 산 것으로
     var fg = /^(\S+(?: \S+)?) (?:사는|살) (?:걸|거|것을|것) (?:깜빡하|깜박하|까먹|잊|잊어버리)고 (?:그냥 )?(\S+ .+)$/.exec(String(text || '').trim());
     if (fg && ctx) return splitVoice(fg[1] + ' 사는 걸 깜빡했어', ctx).concat(splitVoice(fg[2], ctx));
@@ -8639,7 +8669,7 @@
     normalizeItem: normalizeItem,
     normalizeState: normalizeState,
     parseBackup: parseBackup,
-    openedDays: openedDays,
+    openedDays: openedDays, preferSide: preferSide,
     splitOpened: splitOpened, openedCount: openedCount,
     josa: josa
   };

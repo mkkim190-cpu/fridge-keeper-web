@@ -4674,7 +4674,7 @@
       case 'eat': case 'waste': {
         var picked = [];
         var missing = [];
-        names.forEach(function (n) { var f = itemsByName(n)[0]; if (f && picked.indexOf(f) < 0) picked.push(f); else if (!f) missing.push(n); });
+        names.forEach(function (n) { var f = C.preferSide(itemsByName(n), cmd.text)[0]; if (f && picked.indexOf(f) < 0) picked.push(f); else if (!f) missing.push(n); });
         if (!picked.length) {
           voiceSay('unknown', names.length ? esc(names.join(', ')) + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.' : '어떤 재료인지 말해 주세요. 예: "두부 다 먹었어"');
           return false;
