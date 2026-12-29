@@ -2622,12 +2622,20 @@
     return '<li class="ing miss stale" title="' + esc(staleItem(ing).name + ' · ' + C.leftText(C.daysLeft(staleItem(ing), today))) + '">' + esc(ing) + ' · 기한 지남</li>';
   }
 
+  /** 있지만 양이 모자란 재료: [{ingredient, part, more: '3개'}] (한 끼를 지금 해 먹는다고 보고) */
+  function shortOf(r) {
+    return (C.simulatePlan([r], state.items, [{ date: today, recipeId: r.id }], soonDays(), D.SYNONYMS, planUse).days[0].short || []).map(function (x) {
+      return { ingredient: x.ingredient, part: x.part, more: C.amountText(C.shopAmount(x.ingredient, [{ recipe: r, ingredient: x.ingredient, part: x.part }], servings() / 2, D)) };
+    });
+  }
   function recipeCard(m, opts) {
     opts = opts || {};
     var r = m.recipe;
     var total = r.ingredients.length;
     var haveMap = {};
     m.have.forEach(function (h) { haveMap[h.ingredient] = h; });
+    var shorts = shortOf(r), moreMap = {};
+    shorts.forEach(function (x) { moreMap[x.ingredient] = x.more; });
     var chips = r.ingredients.map(function (ing) {
       var h = haveMap[ing];
       if (!h && m.missing.indexOf(ing) < 0) return '<li class="ing have" title="쌀로 지으면 돼요">' + esc(ing) + ' · 쌀로</li>';
@@ -2641,9 +2649,9 @@
       }
       var left = C.daysLeft(h.item, today);
       return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '" title="' + esc(h.item.name + ' · ' + C.leftText(left)) + '">' +
-        esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + '</li>';
+        esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + (moreMap[ing] ? ' · ' + esc(moreMap[ing]) + ' 더' : '') + '</li>';
     }).join('');
-    var missingToBuy = buyNames(m.missing).filter(function (x) { return !inShoppingList(x); });
+    var missingToBuy = buyNames(m.missing.concat(shorts.map(function (x) { return x.ingredient; }))).filter(function (x) { return !inShoppingList(x); });
     var key = esc(r.id);
     var buyCost = missingToBuy.length ? '약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases, D.SYNONYMS)) + '원' : '';
     var actions = '';
@@ -2651,7 +2659,7 @@
       actions += '<button class="btn btn-sm btn-primary" data-action="chef-save" data-key="' + key + '">내 레시피에 저장</button>';
     }
     if (m.have.length) actions += '<button class="btn btn-sm" data-action="cook-open" data-key="' + key + '">요리했어요</button>';
-    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '" aria-label="없는 재료 ' + missingToBuy.length + '개 장보기에 담기, ' + buyCost + '">🛒 ' + missingToBuy.length + '개 담기</button>';
+    if (missingToBuy.length) actions += '<button class="btn btn-sm" data-action="recipe-shop" data-key="' + key + '" aria-label="' + (shorts.length ? '모자란' : '없는') + ' 재료 ' + missingToBuy.length + '개 장보기에 담기, ' + buyCost + '">🛒 ' + missingToBuy.length + '개 담기</button>';
     var webLink = '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener" aria-label="만개의레시피에서 보기 (새 창)">만개의레시피 ↗</a>';
     var hasHow = r.steps.length || r.seasonings.length;
     if (!hasHow) actions += webLink;
@@ -2662,7 +2670,7 @@
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
       '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + (buyCost ? ' · <span class="buy-cost" title="없는 재료를 살 때">🛒 ' + buyCost + '</span>' : '') + '</span>' +
       (opts.ai || /^dish:/.test(r.id) ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
-      '<span class="match' + (m.missing.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? m.missing.length + '개 없음' : '다 있어요') + '</span></div>' +
+      '<span class="match' + (m.missing.length || shorts.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? m.missing.length + '개 없음' : shorts.length ? shorts.length + '개 부족' : '다 있어요') + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
       // 양념은 '만드는 법' 안에 넣어 카드를 짧게 둬요.
@@ -7915,12 +7923,14 @@
       var r = findRecipe(el.dataset.key);
       if (!r) return;
       var m = C.matchRecipes([r], state.items, today, soonDays(), D.SYNONYMS)[0];
-      var names = buyNames(m ? m.missing : r.ingredients).filter(function (x) { return !inShoppingList(x); });
+      var part = {};
+      shortOf(r).forEach(function (x) { part[x.ingredient] = x.part; });
+      var names = buyNames((m ? m.missing : r.ingredients).concat(m ? Object.keys(part) : [])).filter(function (x) { return !inShoppingList(x); });
       if (!names.length) return;
       commit(function () {
         names.forEach(function (n, i) {
           var ing = n === '쌀' && r.ingredients.indexOf('쌀') < 0 ? '밥' : n;
-          state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n, [{ recipe: r, ingredient: ing }]) });
+          state.shopping.unshift({ id: C.uid(), name: n, done: false, addedAt: Date.now() + i, qty: shopQty(n, [{ recipe: r, ingredient: ing, part: part[ing] }]) });
         });
       }, { msg: r.name + ' 재료 ' + names.join(', ') + C.josa(names[names.length - 1], '을', '를') + ' 장보기 목록에 넣었어요.' });
     },
