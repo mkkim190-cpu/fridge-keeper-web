@@ -9200,6 +9200,11 @@
   function mergeStates(a, b, base) {
     var at = function (x) { return Number(x.savedAt) || 0; };
     var bNewer = at(b) > at(a);
+    // 예시는 내 냉장고가 아니에요. 섞지 않고 진짜 쪽만 남겨요(둘 다 예시면 최근 것).
+    if (a.sample || b.sample) {
+      var keep = a.sample && b.sample ? (bNewer ? b : a) : a.sample ? b : a;
+      return Object.assign(normalizeState(JSON.parse(JSON.stringify(keep))), { savedAt: Math.max(at(a), at(b)) });
+    }
     if (base) { a = Object.assign(normalizeState(JSON.parse(JSON.stringify(a))), { savedAt: at(a) }); b = Object.assign(normalizeState(JSON.parse(JSON.stringify(b))), { savedAt: at(b) }); }
     var newer = bNewer ? b : a;
     var older = bNewer ? a : b;
@@ -9232,7 +9237,11 @@
   }
 
   function isBlankState(st) {
-    return !st || st.sample || (!(((st.settings || {}).avoid) || []).length && !(st.items || []).length && !(st.history || []).length && !(st.shopping || []).length && !(st.myRecipes || []).length);
+    if (!st || st.sample) return true;
+    // 재료가 없어도 가계부·해 먹은 요리·식단·예산이 있으면 빈 냉장고가 아니에요(비었다고 보면 덮어써서 사라져요).
+    var set = st.settings || {}, has = function (list) { return !!(list && list.length); };
+    return !MERGE_LISTS.some(function (key) { return has(st[key]); }) && !MERGE_NAMES.some(function (key) { return has(set[key]); }) &&
+      !st.plan && !(set.budget > 0) && !((st.fridges || []).length > 1);
   }
 
   /**
