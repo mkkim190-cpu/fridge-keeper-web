@@ -8609,6 +8609,8 @@
       var preset = brand || titleFood(plain, opts.presets) || productFood(plain, opts.presets) || matchProduct(plain, opts.presets, opts.nonFood) ||
         (row.ingredient ? matchProduct(String(row.ingredient), opts.presets, opts.nonFood) : null) ||
         (opts.fuzzy ? fuzzyPresetMatch(title, opts.presets) : null);
+      // '한우 사골곰탕'은 한우가 아니에요. 파는 국은 실온용·냉장용이 섞여서 직접 고르게 둬요.
+      if (!brand && preset && preset.category === '육류' && /[가-힣]?(?:곰탕|설렁탕|육개장|갈비탕|미역국|해장국)$/.test(productWords(plain).pop() || '')) preset = null;
       if (!preset) {
         if (unmatched.indexOf(title) < 0) unmatched.push(title);
         return;
@@ -8617,7 +8619,9 @@
       var count = Number(row.count) > 0 ? Math.round(Number(row.count)) : (q.count || 1);
       // 쿠팡 '두부, 300g, 2개' + '3,980원 · 1개': 이름 속 개수는 묶음 수라서 산 수량과 곱해요(같은 수면 같은 말을 두 번 적은 것).
       var bundle = /,\s*(\d{1,2})\s*(?:개|팩|봉|병|통)\s*$/.exec(title);
+      // '햇반 210g 12개'처럼 쉼표 없이 적힌 묶음도, 주문 수량이 1개일 땐 이름 속 개수로 봐요.
       if (bundle && Number(row.count) > 0 && Number(bundle[1]) > 1 && Number(bundle[1]) !== count) count *= Number(bundle[1]);
+      else if (!bundle && Number(row.count) === 1 && q.count > 1) count = q.count;
       // 아직 배송 중인 상품은 곧 받을 테니 오늘 산 것으로 봐요(주문일이 오래돼도 지난 재료로 꺼지지 않게).
       var date = !row.pending && isISODate(row.date) && row.date <= today ? row.date : today;
       var location = /냉동/.test(title) ? 'freezer' : preset.location;
