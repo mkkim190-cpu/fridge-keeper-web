@@ -5841,6 +5841,37 @@
     return (but ? r.intent !== 'unknown' : /^(?:opened|opened-ask|search)$/.test(r.intent)) && (r.names || []).length ? Object.assign({}, r, { text: String(text).trim() }) : null;
   }
 
+  // 혼자서는 재료 이름이 아닌 말: 언제나 앞말에 붙여요('마늘 장아찌').
+  var TAIL_ALWAYS = /^(?:말랭이|자반|볶음|조림|무침|장아찌|겉절이|무국|미역국|젓갈|차)$/;
+  // 혼자서도 재료인 말: 두 낱말만 말했을 때, 흔한 상품 이름이면 붙여요('딸기 우유'). 여럿을 늘어놓으면 따로예요('딸기 우유 두부').
+  var FRUIT = '딸기|바나나|블루베리|복숭아|포도|사과|망고|멜론|키위|체리|레몬|유자|오렌지';
+  var TAIL_PAIR = {
+    '돈까스': '치즈|고구마|생선|등심|안심|고기', '돈가스': '치즈|고구마|생선|등심|안심|고기', '우유': '딸기|초코|바나나|커피|멜론|흑임자', '요거트': FRUIT, '요구르트': FRUIT,
+    '쿠키': '버터|초코|아몬드|땅콩|계란', '과자': '두부|쌀|계란|새우|감자|고구마|양파|옥수수|김', '케이크': FRUIT + '|치즈|고구마|초코|당근|크림|쌀|녹차', '아이스크림': FRUIT + '|녹차|초코|우유|커피|옥수수|팥',
+    '소시지': '닭가슴살|치즈|마늘|김치', '햄': '마늘|닭가슴살', '참치': '고추|야채|김치', '스테이크': '연어|소고기|돼지고기|두부|닭가슴살|참치', '피클': '오이|무|고추|양파', '김치': '오이|파|갓|배추|열무|총각|부추|깻잎|고구마줄기',
+    '국수': '쌀|메밀|도토리|잔치', '떡': '쌀|꿀|콩|쑥|치즈', '녹차': '현미', '식빵': '버터|옥수수|밤|통밀|쌀', '소스': '굴|칠리|토마토|크림|마늘|간장|고추장|참깨', '호떡': '꿀|씨앗|치즈'
+  };
+
+  /** '치즈 돈까스 샀어' → '치즈돈까스 샀어'. 먹었다·버렸다는 그 이름의 재료가 냉장고에 있을 때만요. */
+  function gluePair(text, ctx) {
+    if (!ctx || !ctx.presets) return text;
+    var w = String(text || '').trim().split(/\s+/), J = /(?:이랑|랑|하고|은|는|이|가|을|를|도)$/;
+    var buy = /(?:샀|사 ?왔|사야|사 ?줘|사 ?와|담아|넣어|넣었|추가|적어|살 거|주문|시켰)[가-힣 ]*[.!~]*$/.test(text);
+    var known = function (x) { return !!foodPreset(x, ctx.presets) || (ctx.items || []).some(function (it) { return it.name === x; }); };
+    for (var i = 1; i < w.length; i++) {
+      var head = w[i], a = w[i - 1], bare = head;
+      if (!TAIL_ALWAYS.test(bare) && !TAIL_PAIR[bare]) bare = head.replace(J, '');
+      var always = TAIL_ALWAYS.test(bare) && /^[가-힣]{1,6}$/.test(a) && known(a), pair = TAIL_PAIR[bare] && new RegExp('^(?:' + TAIL_PAIR[bare] + ')$').test(a);
+      if (!always && !pair) continue;
+      if (!buy && !(ctx.items || []).some(function (it) { return String(it.name).replace(/\s/g, '') === a + bare; })) continue;
+      // 다른 재료를 같이 늘어놓은 말이면 둘로 두어요.
+      if (!always && w.some(function (x, k) { return k !== i && k !== i - 1 && known(x.replace(J, '')); }) && !J.test(w[i - 2] || '') && !(head !== bare)) continue;
+      w.splice(i - 1, 2, a + head); i--;
+    }
+    var out = w.join(' ');
+    return out.replace(/\s/g, '') === String(text).replace(/\s/g, '') ? out : text;
+  }
+
   var CLAUSE_ENDS = [
     [/(?:냉동실에 넣고|냉동실에 넣었고|냉동실에 넣었는데)/, '얼렸어'],
     [/(?:사서 넣고|사 ?오고|샀고|샀는데|사 ?왔고|사 ?왔는데)/, '샀어'], [/(?:넣고|넣었고|넣었는데)/, '넣었어'],
@@ -5884,6 +5915,7 @@
   function splitVoice(text, ctx) {
     text = joinBuy(text);
     if (kitchenQuiz(text, ctx)) return [String(text).trim()];
+    text = gluePair(String(text).replace(/([가-힣]) (?:만들어서|해서) (?=넣어|넣었|냉장|냉동)/, '$1 '), ctx); // '멸치볶음 만들어서 넣어 줘'
     var said = String(text).trim();
     var nd = notDone(text, ctx);
     if (nd) return [nd];
