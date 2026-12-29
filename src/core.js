@@ -5817,6 +5817,23 @@
     return r.intent === 'add' && (r.lines || []).length ? Object.assign({}, r, { at: at, text: String(text).trim() }) : null;
   }
 
+  /** 하지 않은 일·모르는 일: '누가 뜯었어'·'뜯었어야 했는데'·'못 얼렸어'를 한 일로 적지 않아요. */
+  function notDone(text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[.!~?？]+$/, '').trim();
+    var OPEN = '(?:뜯|땄|개봉했|따|개봉하)', m, as = '';
+    if ((m = new RegExp('^(.+?)(?:은|는|이|가)? (?:아직 )?(?:안 (?:뜯은|딴|개봉한) ?(?:거|것|상태)(?:야|예요|이야|이에요|임)?|(?:뜯은|딴|개봉한) ?(?:거|게|것) ?아니(?:야|에요|예요|거든)?|' + OPEN + '지 ?(?:않았|못했)(?:어|어요|다)|못 (?:뜯었|땄|개봉했)(?:어|어요|다)|새 ?거(?:야|예요)|새것(?:이야|이에요))$').exec(t))) as = '안 뜯었어';
+    else if ((m = /^(.+?)(?:은|는|을|를)? (?:누가 (?:뜯었|땄|개봉했)(?:어|어요|지|지요|대|을까|나)|(?:뜯었|땄|개봉했)는지 ?(?:모르겠|몰라|기억).*)$/.exec(t))) as = '언제 뜯었어';
+    else if ((m = /^(.+?)(?:은|는|을|를)? 못 (?:얼렸)(?:어|어요|다)$/.exec(t))) as = '안 얼렸어';
+    else if ((m = /^(.+?)(?:은|는|을|를)? (?:다 |미리 |빨리 |먼저 )?(?:뜯었|땄|개봉했|마셨|썼|얼렸|버렸|먹었)(?:으면 ?(?:좋겠|좋았|했)|어야 ?(?:했|됐|하는)).*$/.exec(t))) as = '있어?';
+    // '먹었어야 했는데 버렸어' → 정말 한 일은 뒷말이에요.
+    var but = as === '있어?' && /^(.+?)(?:은|는|을|를)? [^ ]+었어야 ?(?:했|됐|하)는데,? (.+)$/.exec(t);
+    if (but) as = but[2];
+    if (!as || !/^[^ ]+(?: [^ ]+)?$/.test(m[1])) return null;
+    var r = parseVoiceCommand(m[1] + ' ' + as, ctx);
+    return (but ? r.intent !== 'unknown' : /^(?:opened|opened-ask|search)$/.test(r.intent)) && (r.names || []).length ? Object.assign({}, r, { text: String(text).trim() }) : null;
+  }
+
   var CLAUSE_ENDS = [
     [/(?:냉동실에 넣고|냉동실에 넣었고|냉동실에 넣었는데)/, '얼렸어'],
     [/(?:사서 넣고|사 ?오고|샀고|샀는데|사 ?왔고|사 ?왔는데)/, '샀어'], [/(?:넣고|넣었고|넣었는데)/, '넣었어'],
@@ -5861,6 +5878,8 @@
     text = joinBuy(text);
     if (kitchenQuiz(text, ctx)) return [String(text).trim()];
     var said = String(text).trim();
+    var nd = notDone(text, ctx);
+    if (nd) return [nd];
     text = boughtAnd(text);
     var bw = buyWhen(text, ctx) || boughtPut(plainAgo(text, ctx && ctx.today), ctx);
     if (bw) { bw.text = said; return [bw]; }
