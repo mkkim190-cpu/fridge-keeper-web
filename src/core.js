@@ -6987,10 +6987,35 @@
    * 엉뚱하게 적히던 말. 아니면 null
    * '양파 넣고 계란 먹었어'(양파를 새로 넣지 않게), '두부나 콩나물 사야 해'(둘 중 무엇인지 묻기), '내일 저녁 외식이야'(식단에 외식)
    */
+  /**
+   * 쓴 양까지 말한 요리: '계란 세 개로 계란말이 했어'·'두부 반 모랑 감자 한 개 넣고 된장찌개 끓였어'
+   * → 요리 기록 창(cook)에 말한 양을 골라 둬요(used). 양을 하나도 안 말했거나 모르는 재료·요리면 null
+   */
+  function cookedWith(t, ctx) {
+    // '계란말이 계란 3개로 했어'는 요리를 먼저 말한 거예요
+    var f = /^(\S+?)(?:은|는|에)? (.+ .+?)(으로|로| 넣고| 넣어서) (했|만들었|끓였|볶았|부쳤)(어|어요|다|음|습니다)?$/.exec(t);
+    if (f && dishFind(f[1], ctx) && !ctx.presets.some(function (x) { return presetKeys(x).indexOf(normalize(f[1])) >= 0; })) t = f[2] + f[3] + ' ' + f[1] + ' ' + f[4] + (f[5] || '어');
+    t = t.replace(/(^| )(하나|둘|셋|넷)(?=(?:이랑|랑|하고|와|과|로|으로|를|을)?(?: |$))/g, function (a, b, c) { return b + { '하나': 1, '둘': 2, '셋': 3, '넷': 4 }[c] + '개'; });
+    var m = /^(.+?)(?:(?:을|를)? ?(?:넣고|넣어서|깨서|깨 넣고|풀어서|썰어서|썰어 넣고|다져서|갈아서|써서|가지고)|으로|로) (\S+(?: \S+)?) ?(?:했|만들었|끓였|볶았|부쳤|쪘|구웠|조렸|무쳤|비볐|말았|쌌|튀겼|삶았|(?:해|만들어|끓여|볶아|부쳐|싸|쪄|구워|조려|무쳐|비벼|말아|튀겨) ?먹었)(?:어|어요|다|음|습니다|지)?$/.exec(t);
+    var dish = m && (dishFind(m[2].replace(/(?:을|를|도)$/, ''), ctx) || dishFind(m[2], ctx)), used = [], add = [];
+    if (!dish) return null;
+    var ok = m[1].split(/(?:이랑|랑|하고|그리고|와|과|,) +|, */).filter(Boolean).every(function (w) {
+      var p = shopParts(w.trim());
+      if (!knownFood(p.name, ctx)) return false;
+      if (p.qty > 0 && p.unit) used.push({ name: p.name, qty: p.qty, unit: p.unit }); else if (p.qty === null) add.push(p.name); else return false;
+      return true;
+    });
+    if (!ok || !used.length) return null;
+    var out = { intent: 'cook', recipeId: dish.id || 'dish:' + dish.name, name: dish.name, read: false, used: used, text: t };
+    if (add.length) out.with = add;
+    return out;
+  }
+
   function mixSay(text, ctx) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, ''), m;
     if (!ctx || !ctx.presets || t.length > 40 || /[?？]/.test(t)) return null;
-    var known = function (w) { return knownFood(w, ctx); };
+    var known = function (w) { return knownFood(w, ctx); }, ago = pastLead(t, ctx), cooked = ctx.recipes && cookedWith((ago ? ago.rest : t).replace(/^(?:(?:오늘|방금|아까|저녁에?|점심에?|아침에?|집에서) )+/, ''), ctx);
+    if (cooked) return [ago ? Object.assign(cooked, { at: ago.at }) : cooked];
     // '두부 넣고 우유 먹었어'는 두부를 우유에 넣은 게 아니라 따로 한 일이에요
     var drinkish = function (w) { var p = findPreset(w, ctx.presets) || (ctx.more && moreFood(w, ctx.more, true)); return !!p && /음료|유제품|과일/.test(p.category || ''); };
     if ((m = /^(?:(오늘|내일|모레|글피|(?:(?:이번|다음) 주 )?[월화수목금토일]요일)(?:은|는|에)? ?)?(?:(아침|점심|저녁)(?:은|는|에|엔)? ?)?외식(?:이야|이에요|이다|할 거야|할 거예요|할게|할래|하자|하기로 했어|하기로 했어요|(?:으로) (?:바꿔|변경해|해)(?: ?(?:줘|주세요))?)$/.exec(t)) && (m[1] || m[2]))

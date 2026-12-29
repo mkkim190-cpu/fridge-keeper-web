@@ -2851,7 +2851,7 @@
 
   /* ---------- 시트: 요리했어요 ---------- */
 
-  function openCookSheet(key, planDate, skip, more, at, leftover, add) {
+  function openCookSheet(key, planDate, skip, more, at, leftover, add, used) {
     var rs = [key].concat(more || []).map(findRecipe).filter(Boolean);
     if (!rs.length) return;
     // 두 요리에 함께 쓴 재료는 양을 더해요.
@@ -2871,6 +2871,17 @@
       if (!itemsByName(n).length) noStock.push(n);
       var it = itemsByName(n)[0], had = it && uses.filter(function (u) { return u.itemId === it.id; })[0];
       if (it && !had) uses.push({ itemId: it.id, mode: useMode(it) }); else if (had && had.mode === 'none') had.mode = useMode(it);
+    });
+    // '계란 세 개로 계란말이 했어': 말한 양을 골라 둬요. 단위를 바꿀 수 없으면 어림한 양 그대로 둬요.
+    (used || []).forEach(function (w) {
+      var it = itemsByName(w.name)[0];
+      if (!it) { noStock.push(w.name); return; }
+      var u = uses.filter(function (x) { return itemsByName(w.name).indexOf(findItem(x.itemId)) >= 0; })[0];
+      if (!u) uses.push(u = { itemId: it.id, mode: useMode(it) });
+      it = findItem(u.itemId);
+      var n = C.fitAmount(it.qty, it.unit, w.qty, w.unit);
+      if (n === null || !(n > 0)) { if (u.mode === 'none') u.mode = useMode(it); return; }
+      if (n >= Number(it.qty)) u.mode = 'all'; else if (n === 1 && !C.isBulkUnit(it.unit)) u.mode = 'one'; else { u.mode = 'n'; u.n = n; }
     });
     // 지난 날 식단을 '해 먹었어요'로 적으면 그날 기록이에요.
     var pday = String(planDate || '').slice(0, 10);
@@ -6605,7 +6616,7 @@
         }
         if (cmd.read) { ui.cookStep = { id: cmd.recipeId, i: 0 }; voiceStep(); return true; }
         closeSheet(true);
-        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at, cmd.leftover, cmd.with);
+        if (cmd.intent === 'cook') openCookSheet(cmd.recipeId, undefined, cmd.skip, cmd.more, cmd.at, cmd.leftover, cmd.with, cmd.used);
         else ACTIONS['show-recipe']({ dataset: { key: cmd.recipeId } });
         return true;
       }
