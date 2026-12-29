@@ -1270,6 +1270,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '✏️', title: '가계부를 고칠 수 있어요', text: '지출 이름을 누르면 이름·금액·날짜를 고쳐요', view: 'stats' },
     { emoji: '🛒', title: '장 본 돈을 더 편하게 말해요', text: '"장 5만원 봤어", "지난주에 장 5만원 봤어"처럼 말하면 가계부에 적어요', view: 'stats' },
     { emoji: '🧩', title: '"나머지"를 알아들어요', text: '"두부 반 모 쓰고 남은 거 얼렸어", "나머지는 다 버렸어"처럼 말해도 돼요', view: 'fridge' },
     { emoji: '⚖️', title: '일부만 버리면 그만큼만 세요', text: '계란 8개 중 2개를 버리면 버린 비율에 4분의 1만 들어가요', view: 'stats' },
@@ -3035,6 +3036,32 @@
       }).join('') + '</div></div>';
   }
 
+  /** 지출 적기·고치기 칸. row가 있으면 그 지출을 고쳐요. */
+  function ledgerForm(row, day) {
+    return '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
+      '<div class="chips wrap ledger-kinds" role="group" aria-label="빠르게 고르기">' +
+      [['🛒', '마트 장보기'], ['🍱', '배달'], ['🍽️', '외식'], ['☕', '간식·카페']].map(function (k) {
+        return '<button type="button" class="chip" data-action="ledger-kind" data-value="' + esc(k[1]) + '"' + (row ? ' aria-pressed="' + (row.name === k[1]) + '"' : '') + '>' + k[0] + ' ' + esc(k[1]) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="row2"><div class="field"><label for="lg-name">무엇</label><input class="input" id="lg-name" maxlength="40" placeholder="예: 마트 장보기" value="' + esc(row ? row.name : '') + '"></div>' +
+      '<div class="field"><label for="lg-price">얼마</label><input class="input" id="lg-price" inputmode="numeric" placeholder="원" value="' + (row ? row.price : '') + '"></div></div>' +
+      '<div class="row2"><div class="field"><label for="lg-date">날짜</label><input class="input" type="date" id="lg-date" value="' + day + '" max="' + today + '"></div>' +
+      '<div class="field ledger-btns"><button class="btn" type="button" data-action="ledger-add-close">취소</button><button class="btn btn-primary" type="submit">' + (row ? '저장' : '적기') + '</button></div></div></form>';
+  }
+  /** 누르면 고칠 수 있는 지출 이름 */
+  function ledgerName(r) {
+    return '<button class="ledger-name" data-action="ledger-edit" data-id="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' ' + won(r.price) + ' 고치기"><span>' + esc(r.name) + '</span></button>';
+  }
+  /** 가계부에서 그 지출을 고치는 칸을 열어요. */
+  function openLedgerEdit(id) {
+    var row = state.purchases.filter(function (p) { return p.id === id; })[0];
+    if (!row) return;
+    ui.ledgerAdd = false; ui.ledgerEdit = id; ui.ledger = 'day';
+    if (ui.view !== 'stats') { ui.month = row.at.slice(0, 7); ui.ledgerDate = row.at; setView('stats'); }
+    else render();
+    window.setTimeout(function () { var f = $('ledger-form'); if (f) f.scrollIntoView({ block: 'center' }); }, 60);
+  }
+
   function renderLedger() {
     var period = ui.ledger || 'day';
     var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
@@ -3053,15 +3080,7 @@
       '<span class="row-wrap"><button class="btn btn-sm btn-ghost" data-action="ledger-export" aria-label="이달 가계부 표로 내보내기" title="엑셀·구글 시트에서 열 수 있는 표(CSV)로 내보내요">⬇ 표</button>' +
       '<button class="btn btn-sm" data-action="ledger-add-open">＋ 지출 적기</button></span></div>';
     if (ui.ledgerAdd) {
-      html += '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
-        '<div class="chips wrap ledger-kinds" role="group" aria-label="빠르게 고르기">' +
-        [['🛒', '마트 장보기'], ['🍱', '배달'], ['🍽️', '외식'], ['☕', '간식·카페']].map(function (k) {
-          return '<button type="button" class="chip" data-action="ledger-kind" data-value="' + esc(k[1]) + '">' + k[0] + ' ' + esc(k[1]) + '</button>';
-        }).join('') + '</div>' +
-        '<div class="row2"><div class="field"><label for="lg-name">무엇</label><input class="input" id="lg-name" maxlength="40" placeholder="예: 마트 장보기"></div>' +
-        '<div class="field"><label for="lg-price">얼마</label><input class="input" id="lg-price" inputmode="numeric" placeholder="원"></div></div>' +
-        '<div class="row2"><div class="field"><label for="lg-date">날짜</label><input class="input" type="date" id="lg-date" value="' + (period === 'day' && ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : today) + '" max="' + today + '"></div>' +
-        '<div class="field ledger-btns"><button class="btn" type="button" data-action="ledger-add-close">취소</button><button class="btn btn-primary" type="submit">적기</button></div></div></form>';
+      html += ledgerForm(null, period === 'day' && ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : today);
     }
     var rows = C.spendingBy(state.purchases, period, ui.month);
     if (period === 'month') rows = C.trimMonths(rows);
@@ -3075,10 +3094,13 @@
       if (picked && !shown.length) html += '<p class="hint ledger-empty">' + esc(C.formatDate(picked)) + '에는 쓴 돈이 없어요.</p>';
       html += '<ul class="ledger-days">' + shown.map(function (d) {
         var one = d.rows.length === 1 ? d.rows[0] : null;
-        return '<li><div class="ledger-day"><span>' + mmdd(d.date) + ' (' + C.weekday(d.date) + ')' + (one ? ' <span class="hint">' + esc(one.name) + '</span>' : '') + '</span><strong>' + won(d.total) + '</strong>' +
+        var fix = d.rows.filter(function (r) { return r.id === ui.ledgerEdit; })[0];
+        if (one && fix) return '<li class="is-edit">' + ledgerForm(fix, d.date) + '</li>';
+        return '<li><div class="ledger-day"><span>' + mmdd(d.date) + ' (' + C.weekday(d.date) + ')' + (one ? ' ' + ledgerName(one) : '') + '</span><strong>' + won(d.total) + '</strong>' +
           (one ? '<button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(one.id) + '" aria-label="' + esc(one.name) + ' 지출 지우기">✕</button>' : '') + '</div>' +
           (one ? '' : '<ul class="ledger-rows">' + d.rows.map(function (r) {
-            return '<li><span>' + esc(r.name) + '</span><span>' + won(r.price) + '</span><button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 지출 지우기">✕</button></li>';
+            if (r === fix) return '<li class="is-edit">' + ledgerForm(r, d.date) + '</li>';
+            return '<li>' + ledgerName(r) + '<span>' + won(r.price) + '</span><button class="icon-btn ledger-del" data-action="ledger-del" data-id="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 지출 지우기">✕</button></li>';
           }).join('') + '</ul>') + '</li>';
       }).join('') + '</ul>';
       if (picked) html += '<button class="btn btn-sm btn-ghost ledger-more" data-action="ledger-pick" data-value="' + picked + '">이달 전체 보기</button>';
@@ -5212,18 +5234,18 @@
         if (!cmd.amount) { voiceSay('unknown', '얼마인지 같이 말해 주세요. 예: "배달 18000원 썼어"'); return false; }
         closeSheet(true);
         // '우유 2900원에 샀어': 가계부에 적고, 냉장고에도 같이 넣어요(되돌리기 한 번으로 둘 다 취소).
-        var boughtList = [], spendDay = C.addDays(today, -(cmd.daysAgo || 0));
+        var boughtList = [], spendDay = C.addDays(today, -(cmd.daysAgo || 0)), spendId = C.uid();
         if (cmd.foods && cmd.foods.length) {
           var bp = C.parseAnyText(cmd.foods.join('\n'), { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today });
           boughtList = C.buildImportCandidates(bp.rows, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: spendDay, source: '', seen: [], fuzzy: false }).items.filter(function (c) { return String(c.name || '').trim(); });
         }
         commit(function () {
-          state.purchases.push({ id: C.uid(), name: cmd.name, price: cmd.amount, at: spendDay, source: '직접' });
+          state.purchases.push({ id: spendId, name: cmd.name, price: cmd.amount, at: spendDay, source: '직접' });
           boughtList.forEach(function (c) {
             state.items.push(C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: spendDay, expiresAt: c.expiresAt, memo: '', unitPrice: boughtList.length === 1 ? cmd.amount / (Number(c.qty) || 1) : null, fridgeId: targetFridge(), addedAt: Date.now() }));
           });
           if (boughtList.length) state.shopping = state.shopping.filter(function (sh) { return sh.done || !boughtList.some(function (c) { return C.canonical(c.name, D.SYNONYMS) === C.canonical(sh.name, D.SYNONYMS); }); });
-        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : cmd.daysAgo ? C.formatShortDate(spendDay) + ' ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (cmd.guess ? ' 날짜를 몰라서 이날로 적었어요.' : '') + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') });
+        }, { msg: '🎙️ ' + (cmd.daysAgo === 1 ? '어제 ' : cmd.daysAgo === 2 ? '그저께 ' : cmd.daysAgo ? C.formatShortDate(spendDay) + ' ' : '') + cmd.name + ' ' + won(cmd.amount) + '을 가계부에 적었어요.' + (cmd.guess ? ' 날짜를 몰라서 이날로 적었어요.' : '') + (boughtList.length ? ' 냉장고에도 ' + boughtList.map(function (c) { return c.name + ' ' + C.formatQty(c.qty, c.unit); }).join(', ') + C.josa(boughtList[boughtList.length - 1].unit, '을', '를') + ' 넣었어요.' : '') , extra: cmd.guess ? [{ label: '날짜 고치기', run: function () { openLedgerEdit(spendId); } }] : [] });
         return true;
       }
       case 'budget': {
@@ -7264,18 +7286,19 @@
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       showToast('🧾 ' + C.formatMonth(ui.month) + ' 가계부를 표로 내보냈어요.');
     },
-    'ledger-month': function (el) { ui.month = el.dataset.value; ui.ledger = 'day'; ui.ledgerDate = ''; ui.ledgerAll = false; render(); },
-    'ledger-pick': function (el) { ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
+    'ledger-month': function (el) { ui.ledgerEdit = ''; ui.month = el.dataset.value; ui.ledger = 'day'; ui.ledgerDate = ''; ui.ledgerAll = false; render(); },
+    'ledger-edit': function (el) { openLedgerEdit(el.dataset.id); },
+    'ledger-pick': function (el) { ui.ledgerEdit = ''; ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
     'ledger-all': function () { ui.ledgerAll = !ui.ledgerAll; render(); },
-    'ledger-period': function (el) { ui.ledger = el.dataset.value; render(); },
-    'ledger-add-open': function () { ui.ledgerAdd = true; render(); focusLater('lg-name'); },
+    'ledger-period': function (el) { ui.ledgerEdit = ''; ui.ledger = el.dataset.value; render(); },
+    'ledger-add-open': function () { ui.ledgerEdit = ''; ui.ledgerAdd = true; render(); focusLater('lg-name'); },
     'ledger-kind': function (el) {
       var inp = $('lg-name');
       if (inp) inp.value = el.dataset.value;
       [].forEach.call(document.querySelectorAll('[data-action="ledger-kind"]'), function (b) { b.setAttribute('aria-pressed', String(b === el)); });
       focusLater('lg-price');
     },
-    'ledger-add-close': function () { ui.ledgerAdd = false; render(); },
+    'ledger-add-close': function () { ui.ledgerAdd = false; ui.ledgerEdit = ''; render(); },
     'ledger-del': function (el) {
       var r = state.purchases.filter(function (p) { return p.id === el.dataset.id; })[0];
       if (!r) return;
@@ -7976,8 +7999,17 @@
       var ld = ($('lg-date') || {}).value;
       if (!(lp > 0)) { showToast('금액을 적어 주세요.'); focusLater('lg-price'); return; }
       if (!C.isISODate(ld) || ld > today) ld = today;
-      ui.ledgerAdd = false;
+      var le = ui.ledgerEdit && state.purchases.filter(function (p) { return p.id === ui.ledgerEdit; })[0];
+      ui.ledgerAdd = false; ui.ledgerEdit = '';
       ui.month = ld.slice(0, 7);
+      if (le) {
+        if (le.name === ln && le.price === lp && le.at === ld) { render(); return; }
+        if (le.at !== ld) ui.ledgerDate = ld; // 옮긴 날을 바로 보여 줘요
+        commit(function () {
+          state.purchases = state.purchases.map(function (p) { return p.id === le.id ? Object.assign({}, p, { name: ln.slice(0, 40), price: lp, at: ld }) : p; });
+        }, { msg: '🧾 ' + (le.at !== ld ? C.formatShortDate(ld) + ' ' : '') + ln + ' ' + won(lp) + '으로 고쳤어요.' });
+        return;
+      }
       commit(function () { state.purchases.push({ id: C.uid(), name: ln.slice(0, 40), price: lp, at: ld, source: '직접' }); }, { msg: '🧾 ' + ln + ' ' + won(lp) + '을 적었어요.' });
       return;
     }

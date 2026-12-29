@@ -1145,6 +1145,7 @@ h1, h2, h3, .view-title, .group-title, .sheet-head h2, .recipe-head h3, .month-n
 .stat.ok .num { color: var(--ok-text); }
 .stat.bad .num { color: var(--bad-text); }
 .panel .chip, .recipe .chip, .day .chip, .banner .chip { background: var(--surface-2); }
+.panel .chip[aria-pressed="true"], .recipe .chip[aria-pressed="true"], .day .chip[aria-pressed="true"], .banner .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .hero-face .mouth.fill { fill: #10302D; stroke: none; }
 .hero-face .brow { fill: none; stroke: #10302D; stroke-width: 2.4; stroke-linecap: round; }
 
@@ -1871,3 +1872,14 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .part-panel .part-do { display: flex; gap: 8px; }
 .part-panel .part-do .btn { flex: 1 1 0; min-width: 0; background: var(--surface-2); }
 .part-panel .step:disabled { opacity: .35; }
+
+/* 가계부 지출 이름: 누르면 고치기 */
+.ledger-name { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; min-height: 32px; margin: -4px 0; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--ink-soft, inherit); font: inherit; font-weight: 500; text-align: left; position: relative; }
+.ledger-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline dotted; text-underline-offset: 4px; }
+.ledger-name::after { content: ''; position: absolute; inset: -6px 0; }
+.ledger-rows .ledger-name { flex: 1 1 0; margin: 0 -4px; }
+.ledger-day > span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ledger-days .is-edit { display: block; }
+.ledger-days > li.is-edit { padding: 0; border: 0; background: none; }
+.ledger-days .is-edit .ledger-form { margin: 0; }
+.ledger-rows .is-edit .ledger-form { padding: 10px 0; box-shadow: none; }
