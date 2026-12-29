@@ -1333,10 +1333,13 @@
     }, { msg: '🧹 ' + [ate.length ? '먹은 것 ' + ate.length + '개' : '', threw.length ? '버린 것 ' + threw.length + '개' : ''].filter(Boolean).join(', ') + '로 정리했어요.' });
   }
 
-  function markOpened(op, on, count) {
+  // 채소·과일은 '뜯음'이 아니라 '자름'이에요(양파·애호박·수박)
+  function openWord(name) { return C.cutDays(name) ? '자름' : '뜯음'; }
+
+  function markOpened(op, on, count, cut) {
     on = on || today;
     // 얼려 둔 건 봉지를 뜯어도 얼어 있어서 기한을 당기지 않아요
-    var od = op.location === 'freezer' ? null : C.openedDays(op.name), oexp = od ? C.addDays(on, od) : null;
+    var od = op.location === 'freezer' ? null : cut ? C.cutDays(op.name) : C.openedDays(op.name), oexp = od ? C.addDays(on, od) : null;
     var pull = oexp && (!op.expiresAt || op.expiresAt > oexp);
     // 캔햄·두유처럼 실온에 두던 것도 뜯고 나면 냉장실로
     var chill = od && op.location === 'pantry';
@@ -1350,7 +1353,7 @@
         state.items.push(x);
       }
       x.openedAt = on; if (pull) x.expiresAt = oexp; if (chill) x.location = 'fridge';
-    }, { msg: '🫙 ' + op.name + (part ? ' ' + part.opened + op.unit : '') + ' 뜯은 날을 ' + (on === today ? '' : formatDate(on) + C.josa(formatDate(on), '으로', '로') + ' ') + '적었어요.' + (pull ? ' 뜯으면 ' + od + '일 안에 먹는 게 좋아서 ' + formatDate(oexp) + '까지로 당겼어요.' : '') + (chill ? ' 자리도 냉장실로 옮겼어요.' : '') + (part ? ' 나머지 ' + part.rest + op.unit + C.josa(op.unit, '은', '는') + ' 그대로예요.' : '') });
+    }, { msg: (cut ? '🔪 ' : '🫙 ') + op.name + (part ? ' ' + part.opened + op.unit : '') + (cut ? ' 자른' : ' 뜯은') + ' 날을 ' + (on === today ? '' : formatDate(on) + C.josa(formatDate(on), '으로', '로') + ' ') + '적었어요.' + (pull ? (cut ? ' 자르면 ' : ' 뜯으면 ') + od + '일 안에 먹는 게 좋아서 ' + formatDate(oexp) + '까지로 당겼어요.' : '') + (chill ? ' 자리도 냉장실로 옮겼어요.' : '') + (part ? ' 나머지 ' + part.rest + op.unit + C.josa(op.unit, '은', '는') + ' 그대로예요.' : '') });
   }
 
   /** 장보기에 있거나 이미 사 둔(산 것) 재료 — 추천에서 빼요. */
@@ -1424,6 +1427,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🔪', title: '자른 채소·과일도 챙겨요', text: '"수박 잘랐어"라고 말하거나 재료에서 "잘랐어요"를 누르면 기한을 알맞게 당겨요', view: 'fridge' },
     { emoji: '🍽️', title: '식단이 덜 물려요', text: '된장국 다음에 된장찌개처럼 비슷한 요리가 연달아 나오지 않게 짜요', view: 'plan' },
     { emoji: '📅', title: '예전에 적힌 기한도 살펴봐요', text: '농어·대구처럼 7일로 잘못 적힌 재료가 있으면 냉장고 탭에 기한 확인 버튼이 떠요', view: 'fridge' },
     { emoji: '🐟', title: '생선 기한을 짧게 잡아요', text: '대구·농어·전어·안심처럼 처음 보는 재료로 7일이 적히던 것을 알맞은 기한으로 고쳤어요', view: 'fridge' },
@@ -2106,7 +2110,7 @@
     return '<li class="item st-' + st + ' loc-' + it.location + '">' +
       '<button class="item-main" data-action="open-item" data-id="' + esc(it.id) + '">' +
       '<span class="item-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
-      '<span class="item-body"><span class="item-name">' + esc(it.name) + (function () { var lt = (state.lowAlerts || {})[C.canonical(it.name, D.SYNONYMS)]; return lt ? ' <span class="low-bell" title="' + esc(C.formatQty(lt, it.unit)) + ' 이하로 남으면 알려 드려요">🔔' + esc(String(lt)) + '</span>' : ''; })() + (it.openedAt ? ' <span class="opened-tag" title="' + esc(formatDate(it.openedAt)) + ' 뜯음">뜯음</span>' : '') + '</span><span class="item-meta">' + meta.map(function (m, i) { return '<span class="mp' + (m.length > 14 ? ' mp-long' : '') + '">' + esc(m) + (i < meta.length - 1 ? ',' : '') + '</span>'; }).join(' ') + '</span></span>' +
+      '<span class="item-body"><span class="item-name">' + esc(it.name) + (function () { var lt = (state.lowAlerts || {})[C.canonical(it.name, D.SYNONYMS)]; return lt ? ' <span class="low-bell" title="' + esc(C.formatQty(lt, it.unit)) + ' 이하로 남으면 알려 드려요">🔔' + esc(String(lt)) + '</span>' : ''; })() + (it.openedAt ? ' <span class="opened-tag" title="' + esc(formatDate(it.openedAt)) + ' ' + openWord(it.name) + '">' + openWord(it.name) + '</span>' : '') + '</span><span class="item-meta">' + meta.map(function (m, i) { return '<span class="mp' + (m.length > 14 ? ' mp-long' : '') + '">' + esc(m) + (i < meta.length - 1 ? ',' : '') + '</span>'; }).join(' ') + '</span></span>' +
       '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
       '</button>' +
       // 기한이 지난 재료는 '버림'이 먼저예요(먹었으면 눌러서 열고 '다 먹음').
@@ -3841,7 +3845,7 @@
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
         '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + itemPic(original) + '</span>' +
         '<div class="txt"><div class="sc-name">' + esc(original.name) + '</div>' +
-        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.formatShortDate(original.expiresAt).replace(/\(.\)$/, '') + '까지' : '') + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' 뜯음' : '')) + '</div></div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.formatShortDate(original.expiresAt).replace(/\(.\)$/, '') + '까지' : '') + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' ' + openWord(original.name) : '')) + '</div></div>' +
         '<span class="tape" title="' + esc(C.leftText(left)) + '">' + esc(C.dday(left)) + '</span></div>' +
         '<div class="status-actions">' +
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
@@ -3849,7 +3853,7 @@
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
         (left >= 0 && canFreeze(original) ? '<span class="act-pair"><button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
           (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') + '</span>' : '') +
-        (left >= 0 && !original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내') + '</span>' : '') +
+        (left >= 0 && !original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">' + (C.cutDays(original.name) ? '🔪 잘랐어요</button>' + infoTip('자른 날을 적어요. 자른 채소·과일은 빨리 상해서 유통기한을 알아서 당겨요. 여러 개면 하나만 떼어 적어요. "' + original.name + ' 잘랐어"라고 말해도 돼요.', '잘랐어요 안내') : '🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내')) + '</span>' : '') +
         (C.partSteps(original.qty, original.unit) ? '<button class="btn" data-action="part-open" aria-expanded="' + (s.part ? 'true' : 'false') + '">🍽️ 일부만</button>' : '') +
         '</div>' + partPanel(original, s.part) +
         (original.memo && !s.editOpen ? '<p class="sc-memo">📝 ' + esc(original.memo) + '</p>' : '') +
@@ -5687,7 +5691,7 @@
       case 'opened-list': {
         var ol = fridgeItems().filter(function (x) { return x.openedAt; }).sort(function (a, b) { return String(a.openedAt).localeCompare(String(b.openedAt)); });
         if (!ol.length) { voiceSay('answer', '뜯어 둔 재료가 없어요. 뜯으면 "우유 뜯었어"라고 말해 주세요.', { buttons: [['voice-try', '우유 뜯었어', '우유 뜯었어']] }); return true; }
-        var olTxt = ol.map(function (x) { var ago = -C.daysLeft({ expiresAt: x.openedAt }, today); return x.name + '(' + (ago <= 0 ? '오늘' : ago + '일 전') + ' 뜯음)'; }).join(', ');
+        var olTxt = ol.map(function (x) { var ago = -C.daysLeft({ expiresAt: x.openedAt }, today); return x.name + '(' + (ago <= 0 ? '오늘' : ago + '일 전') + ' ' + openWord(x.name) + ')'; }).join(', ');
         voiceSay('answer', '<p class="voice-head">🫙 뜯어 둔 재료 ' + ol.length + '가지</p><p>' + esc(olTxt) + '</p>', { say: '뜯어 둔 재료는 ' + olTxt + '예요.', buttons: ol.slice(0, 3).map(function (x) { return ['voice-try', '😋 ' + x.name + ' 다 먹음', x.name + ' 다 먹었어']; }) });
         return true;
       }
@@ -5739,7 +5743,7 @@
           return true;
         }
         closeSheet(true);
-        markOpened(op, cmd.date, C.openedCount(cmd.text, op.qty));
+        markOpened(op, cmd.date, cmd.cut ? cmd.count : C.openedCount(cmd.text, op.qty), !!cmd.cut);
         return true;
       }
       case 'bought-set': {
@@ -8694,7 +8698,7 @@
         { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에서 지웠어요.' });
     },
     freeze: function (el) { freezeItem(el.dataset.id); },
-    'mark-opened': function (el) { var it = findItem(el.dataset.id); if (!it) return; closeSheet(true); markOpened(it); },
+    'mark-opened': function (el) { var it = findItem(el.dataset.id); if (!it) return; closeSheet(true); markOpened(it, null, 1, !!C.cutDays(it.name)); },
     'open-import': function () { openImport(); },
     'open-shop': function () { openShop(); },
     'sign-in': function (el) { signIn(el.dataset.provider); },

@@ -1930,6 +1930,21 @@
     return null;
   }
 
+  // 통째로 두다가 잘라 쓰는 채소·과일: 자르고 나서 싸서 냉장하면 며칠 안에 먹는 게 좋은지(대략)
+  var CUT_DAYS = { '아보카도': 1, '복숭아': 1, '사과': 2, '배': 2, '토마토': 2, '가지': 2, '감자': 2, '고구마': 2, '연근': 2, '애호박': 3, '오이': 3, '브로콜리': 3, '양상추': 3, '수박': 3, '멜론': 3, '참외': 3, '망고': 3, '키위': 3, '오렌지': 3, '자몽': 3, '파인애플': 3, '파프리카': 4, '단호박': 4, '양파': 5, '당근': 5, '무': 5, '양배추': 5, '배추': 5, '레몬': 5 };
+  /** 잘라 쓰는 재료면 자른 뒤 두는 날수, 아니면 null(그런 재료는 '뜯었어요') */
+  function cutDays(name) {
+    var n = normalize(name).replace(/^(?:적|햇|청|백|홍|자색|미니|유기농|제주)(?=양파|양배추|감자|고구마|당근|오이|파프리카|단호박|무$)/, '').replace(/^주키니$/, '애호박').replace(/^알배추$/, '배추');
+    return Object.prototype.hasOwnProperty.call(CUT_DAYS, n) ? CUT_DAYS[n] : null;
+  }
+  /** '수박 잘랐어'·'애호박 반 잘라 놨어' → 자른 날 적기. 갖고 있는, 잘라 쓰는 재료일 때만. */
+  function cutSay(text, ctx) {
+    var t = String(text || '').trim().replace(/[.!~\s]+$/, '');
+    var m = /^(?:(?:오늘|방금|아까) )?(\S+?)(?:을|를|은|는)? (?:(?:(\d+|한|두|세|네) ?(?:개|통|포기)|하나|반|반만|반으로|조금)(?:을|를|만)? )?(?:잘랐|갈랐|잘라 ?(?:놨|놓았|뒀|두었))(?:어|어요|다|음|습니다)$/.exec(t);
+    var it = m && cutDays(m[1]) && (ctx.items || []).filter(function (x) { return normalize(x.name || x) === normalize(m[1]); })[0];
+    return it ? { intent: 'opened', cut: true, count: m[2] ? Number(m[2]) || KO_NUM[m[2]] || 1 : 1, names: [it.name || it], text: text } : null;
+  }
+
   /** 문장에 나온 이름들(긴 것 먼저, 겹치지 않게) */
   // '감자칩'의 감자, '딸기잼'의 딸기, '감자전분'의 감자전은 그 재료(요리)를 말한 게 아니에요.
   // 반찬·가공식품·요리도 같아요('사과즙'·'오이소박이'·'계란찜'). '찌개용'·'국거리'처럼 쓰임새를 말한 건 그 재료예요.
@@ -7966,6 +7981,8 @@
       text = sameSay(text, ctx);
       var bin = trashSay(text);
       if (bin) return [bin];
+      var cut = ctx && cutSay(text, ctx);
+      if (cut) return [cut];
       var told = tellSay(text);
       if (told && told.intent) return [told];
       if (told) text = told;
@@ -10076,6 +10093,7 @@
     pastDate: pastDate,
     foodPreset: foodPreset,
     itemPreset: itemPreset,
+    cutDays: cutDays,
     fabSpot: fabSpot,
     dishAlike: dishAlike,
     wrongDates: wrongDates,
