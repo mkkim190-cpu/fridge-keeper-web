@@ -1288,6 +1288,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧾', title: '구매내역 확인이 한눈에', text: '가져온 재료가 한 줄씩 나와요. 틀린 줄만 눌러서 고치면 돼요.' },
     { emoji: '🏷️', title: '지금 값, 비싼 걸까?', text: '장보기에 지난번 값이 보여요. “두부 2500원인데 비싼 거야?”라고 물어도 돼요.', view: 'shopping' },
     { emoji: '💸', title: '지난번에 얼마였지?', text: '“당근 얼마였어”라고 물으면 언제 얼마에 샀는지 알려 줘요. 다 먹은 재료도 돼요.', action: 'voice-open' },
     { emoji: '🍽️', title: '"내일 저녁 외식이야"라고 말해 보세요', text: '식단에 외식으로 적고 그날 재료는 장보기에서 빼요', action: 'voice-open' },
@@ -4007,6 +4008,8 @@
     return sheetFrame('구매내역·영수증 가져오기', html, foot);
   }
 
+  function candBrief(c) { return C.formatQty(c.qty, c.unit) + ' ' + D.locationLabel(c.location) + (c.price ? ' · ' + won(c.price) : ''); }
+
   function renderImportReview() {
     var s = ui.sheet;
     var r = s.result;
@@ -4015,7 +4018,7 @@
     var stale = r.items.filter(function (c) { return c.stale && !c.duplicate; }).length;
     var src = s.source || r.source;
     var html = '<p class="import-summary"><strong>식재료 ' + r.items.length + '개</strong>를 찾았어요' + (src ? ' · ' + esc(src) : '') +
-      '. 넣을 것만 고르고, 틀린 건 고쳐 주세요.</p>';
+      '.' + infoTip('넣지 않을 것은 체크를 끄세요. 이름·수량·기한이 틀리면 그 줄을 눌러 고칠 수 있어요.') + '</p>';
     var offNotes = [];
     if (dup) offNotes.push('이미 가져온 주문 ' + dup + '개는 선택을 꺼 뒀어요.');
     if (stale) offNotes.push('주문한 지 오래돼 기한이 지났을 것 같은 ' + stale + '개도 꺼 뒀어요.');
@@ -4027,21 +4030,29 @@
         var meta = [c.memo];
         if (c.price) meta.push(won(c.price));
         if (c.boughtAt) meta.push(C.formatShortDate(c.boughtAt) + ' 구매');
-        return '<li class="cand st-' + st + (c.selected ? '' : ' is-off') + '">' +
+        // 평소에는 한 줄만, 누르면 고치는 칸을 펼쳐요. 넣을 수 없는 값(이름·수량 없음)은 처음부터 펼쳐 둬요.
+        var open = s.candOpen === i || (c.selected && (!String(c.name || '').trim() || !(Number(c.qty) > 0)));
+        var brief = candBrief(c);
+        var tags = [c.duplicate ? '<strong>이미 가져옴</strong>' : '', c.pending ? '<span class="cand-pending" title="아직 배송 중이라 오늘 산 것으로 넣어요">🚚 배송 중</span>' : ''].filter(Boolean).join(' · ');
+        return '<li class="cand st-' + st + (c.selected ? '' : ' is-off') + (open ? ' is-open' : '') + '">' +
           '<button class="check" role="checkbox" aria-checked="' + c.selected + '" data-action="cand-toggle" data-index="' + i + '" aria-label="' + esc(c.name) + ' 넣기">' + (c.selected ? icon('check') : '') + '</button>' +
           '<div class="cand-body">' +
-          '<div class="cand-top"><span class="cand-emoji" aria-hidden="true">' + foodPic(c.name, c.emoji || D.categoryEmoji(c.category), c) + '</span>' +
+          '<button class="cand-fold" id="cand-fold-' + i + '" data-action="cand-open" data-index="' + i + '" aria-expanded="' + open + '" aria-label="' + esc(c.name + ' ' + brief + ', ' + C.dday(left)) + ' 고치기">' +
+          '<span class="cand-emoji" aria-hidden="true">' + foodPic(c.name, c.emoji || D.categoryEmoji(c.category), c) + '</span>' +
+          '<span class="cand-text"><strong>' + esc(c.name || '이름 없음') + '</strong><span class="cand-brief">' + esc(brief) + '</span></span>' +
+          '<span class="tape">' + esc(C.dday(left)) + '</span></button>' + (open ? '' : tags ? '<p class="cand-src">' + tags + '</p>' : '') + '</div>' +
+          (!open ? '' : '<div class="cand-edit">' +
+          '<div class="cand-top">' +
           '<label class="sr-only" for="cand-name-' + i + '">이름</label><input class="input input-sm" id="cand-name-' + i + '" data-cand="name" data-index="' + i + '" maxlength="40" value="' + esc(c.name) + '">' +
-          '<span class="tape" id="cand-tape-' + i + '">' + esc(C.dday(left)) + '</span></div>' +
-          '<div class="cand-fields">' +
+          '</div><div class="cand-fields">' +
           '<label class="sr-only" for="cand-qty-' + i + '">수량</label><input class="input input-sm qty-in" type="number" inputmode="decimal" min="0" step="any" id="cand-qty-' + i + '" data-cand="qty" data-index="' + i + '" value="' + esc(c.qty) + '">' +
           '<label class="sr-only" for="cand-unit-' + i + '">단위</label><select class="input input-sm" id="cand-unit-' + i + '" data-cand="unit" data-index="' + i + '">' + unitOptions(c.unit) + '</select>' +
           '<label class="sr-only" for="cand-loc-' + i + '">보관 위치</label><select class="input input-sm" id="cand-loc-' + i + '" data-cand="location" data-index="' + i + '">' +
           D.LOCATIONS.map(function (l) { return opt(l.key, l.label, c.location); }).join('') + '</select>' +
           '<label class="sr-only" for="cand-exp-' + i + '">유통기한</label><input class="input input-sm" type="date" id="cand-exp-' + i + '" data-cand="expiresAt" data-index="' + i + '" value="' + esc(c.expiresAt) + '">' +
           '</div>' +
-          '<p class="cand-src">' + esc(meta.join(' · ')) + (c.duplicate ? ' · <strong>이미 가져옴</strong>' : '') + (c.pending ? ' · <span class="cand-pending" title="아직 배송 중이라 오늘 산 것으로 넣어요">🚚 배송 중</span>' : '') + '</p>' +
-          '</div></li>';
+          '<p class="cand-src">' + esc(meta.join(' · ')) + (tags ? ' · ' + tags : '') + '</p>' +
+          '</div>') + '</li>';
       }).join('') + '</ul>';
     } else {
       html += '<div class="empty"><strong>식재료를 찾지 못했어요</strong><p>아래 목록에서 직접 넣거나, 주문목록을 다시 복사해 보세요.</p></div>';
@@ -4081,6 +4092,7 @@
     }
     s.result = res;
     s.step = 'review';
+    s.candOpen = null;
     s.error = '';
     renderSheet();
     var body = $('sheet-body');
@@ -8101,6 +8113,12 @@
       c.selected = !c.selected;
       renderSheet();
     },
+    'cand-open': function (el) {
+      var i = Number(el.dataset.index), s = ui.sheet;
+      s.candOpen = s.candOpen === i ? null : i;
+      renderSheet();
+      focusLater('cand-fold-' + i);
+    },
     'cand-add': function (el) {
       var r = ui.sheet.result;
       var i = Number(el.dataset.index);
@@ -8113,6 +8131,7 @@
         memo: C.cleanTitle(title), duplicate: false, stale: false, selected: true
       });
       r.unmatched.splice(i, 1);
+      ui.sheet.candOpen = r.items.length - 1;
       renderSheet();
       focusLater('cand-name-' + (r.items.length - 1));
     },
@@ -8180,10 +8199,21 @@
       var c = ui.sheet.result.items[Number(t.dataset.index)];
       if (!c) return;
       var f2 = t.dataset.cand;
+      if (f2 === 'expiresAt') c.dateSet = true;
+      // 냉동으로 바꾸면 기한도 냉동 기한으로, 되돌리면 원래 기한으로. 직접 고른 날짜는 건드리지 않아요.
+      if (f2 === 'location' && t.value !== c.location && !c.dateSet) {
+        c.first = c.first || { location: c.location, expiresAt: c.expiresAt };
+        var fp = C.foodPreset(c.name, D.PRESETS), from = C.isISODate(c.boughtAt) ? c.boughtAt : today;
+        c.expiresAt = t.value === 'freezer' && c.first.location !== 'freezer' ? C.addDays(from, fp ? C.presetShelfDays(fp, 'freezer') : 30) : c.first.expiresAt;
+        var dateBox = $('cand-exp-' + t.dataset.index);
+        if (dateBox) dateBox.value = c.expiresAt;
+      }
       c[f2] = f2 === 'qty' ? Number(t.value) : t.value;
-      if (f2 === 'expiresAt') {
-        var tape = $('cand-tape-' + t.dataset.index);
-        if (tape) tape.textContent = C.isISODate(t.value) ? C.dday(C.daysBetween(today, t.value)) : C.dday(null);
+      var fold = $('cand-fold-' + t.dataset.index);
+      if (fold) {
+        fold.querySelector('.tape').textContent = C.dday(C.isISODate(c.expiresAt) ? C.daysBetween(today, c.expiresAt) : null);
+        fold.querySelector('strong').textContent = c.name || '이름 없음';
+        fold.querySelector('.cand-brief').textContent = candBrief(c);
       }
       if (f2 === 'name') {
         var p = C.findPreset(t.value, D.PRESETS);

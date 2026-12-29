@@ -1980,3 +1980,17 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .day-fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
 .day-need { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
 .day.can-fold:not(.is-open) .day-date { justify-content: center; padding-top: 0; }
+
+/* 구매내역 확인: 한 줄로 접고, 누르면 고치는 칸을 펼쳐요 */
+.cand { flex-wrap: wrap; align-items: center; padding: 8px 12px; }
+.cand .check { margin-top: 0; }
+.cand-body { gap: 4px; }
+.cand-fold { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cand-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cand-text strong { overflow-wrap: anywhere; }
+.cand-brief { color: var(--muted); font-size: var(--fs-sm); }
+.cand-fold .tape { white-space: nowrap; }
+.cand-fold::after { content: ''; flex: none; width: 7px; height: 7px; margin-right: 4px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
+.cand-fold[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
+.cand-edit { flex: 1 0 100%; display: flex; flex-direction: column; gap: 8px; padding: 2px 0 6px; }
+.cand.is-off .cand-edit { opacity: 0.55; }
