@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '👂', title: '비슷한 이름을 헷갈리지 않아요', text: '우엉을 우유로, 들기름을 참기름으로 잘못 적지 않아요. "월남쌈피 있어?"처럼 덜 흔한 재료도 답해 드려요', view: 'fridge' },
     { emoji: '👩‍🍳', title: '새 레시피 12가지', text: '제육덮밥·수육·닭갈비·감자채볶음·콩나물밥처럼 자주 해 먹는 요리에 만드는 법이 생겼어요', view: 'recipes' },
     { emoji: '🍲', title: '적어 둔 메뉴도 재료 챙기기', text: '식단에 감자탕·찜닭을 적으면 없는 재료를 보여 주고 장보기에 함께 담아요', view: 'plan' },
     { emoji: '🔎', title: '파먹기에서 더 많은 요리 찾기', text: '찜닭·감자탕처럼 레시피가 없던 요리도 검색하면 재료와 없는 것을 보여 드려요', view: 'recipes' },
@@ -4098,7 +4099,7 @@
 
   function voiceCtx() {
     return {
-      presets: D.PRESETS, nonFood: D.NON_FOOD,
+      presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS,
       items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       hides: state.settings.hides,

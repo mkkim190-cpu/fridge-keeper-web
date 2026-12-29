@@ -1427,6 +1427,12 @@
 
   // 늘 쓰는 말은 재료 이름으로 고쳐 듣지 않아요('있어' → 연어, '없이' → 오이, '모두' → 만두, '말고' → 망고).
   var PLAIN_WORD = /^(?:(?:있|없|먹|넣|읽|열|얻|묻|왔|갔|샀|했|됐|썼|봤|남|담|이)(?:어|고|지|기|이|나|는|던|을)(?:도|요|서|야)?|(?:말|사|치|붙이|쓰|가|하|되|두|보|주|적|잡|떼)(?:고|지|기|자|면|는)|와야|만든|만드는|만들|만들고|조금|조금만|개수|글자|모두|전부|일부|국산|고쳐|고칠|양이|정리|한두|열두|서너|가장|아이|자리|자기|가족|비었나|실수|실수로|생선|마는|오일|포대|표기|명령|이동|대표|상대|계산|신선한|신선도|불고기|김가루|꽃가루|사이트|쿠쿠|[소양등떡꽃왕쪽생]갈비|야채.|수[요유율]|수육은)$/;
+  // 냉장고에 있는 다른 재료와 한 글자만 다른 진짜 먹을거리·물건. '우엉'을 우유로, '들기름'을 참기름으로 고쳐 듣지 않아요.
+  var REAL_WORD = {};
+  ('겨자 참나물 취나물 돌나물 건나물 비름나물 세발나물 방풍나물 샐러리 셀러리 사골 양고기 말고기 오리고기 염소고기 미원 연유 두유 다시다 참치회 참치액 꽁치캔 골뱅이캔 우엉 김장 기장 전복 들기름 콩기름 고추기름 사탕 소간 고수 ' +
+    '빵가루 쌀가루 콩가루 찹쌀가루 수수 냉동감자 냉동만두 냉동피자 케이퍼 케이블 케이스 서대 칼국수 쌀국수 콩국수 메밀국수 막국수 배즙 생강 생수 탄산수 식혜 조청 물엿 매실 매실청 유자청 레몬청 ' +
+    '소라 문어 대구 민어 병어 전어 장어 홍어 상어 북어 황태 명태 동태 생태 코다리 꼬막 가리비 홍시 곶감 단감 자두 앵두 살구 호두 녹두 대두 매생이 톳 근대 아욱 냉이 달래 두릅 쑥갓 비트 케일 바질 유과 약과 강정 젤리 쿠키 스콘 머핀')
+    .split(' ').forEach(function (w) { REAL_WORD[w] = 1; });
   /** 이름과 한 글자만 다른 낱말을 찾아 바로잡아요. 돌려주는 값: {names, text} */
   function fuzzyNames(text, names, known) {
     var t = text, found = [];
@@ -1436,7 +1442,7 @@
     // '고추가'처럼 조사를 떼면 아는 이름('고추')이 되는 낱말은 '고추장'으로 고쳐 듣지 않아요.
     t.split(/\s+/).forEach(function (w) { var st = w.replace(/(은|는|이|가|을|를|도|만|좀|랑|이랑|하고|으로|로)$/, ''); if (st !== w && knownSet[st]) knownSet[w] = 1; toks.push(w); if (st !== w) toks.push(st); });
     toks.forEach(function (w) {
-      if (w.length < 2 || found.length >= 3 || knownSet[w] || PLAIN_WORD.test(w)) return;
+      if (w.length < 2 || found.length >= 3 || knownSet[w] || REAL_WORD[w] || REAL_WORD[w.replace(/(은|는|이|가|을|를|도|만|랑|이랑|하고)$/, '')] || PLAIN_WORD.test(w)) return;
       // '감자탕'을 '감자전'으로, '배추전'을 '부추전'으로 고쳐 듣지 않아요.
       if (w.length >= 3 && (known || []).some(function (k) { return k.length >= 2 && w.indexOf(k) === 0 && DISH_TAIL.test(w.slice(k.length)); })) return;
       (names || []).forEach(function (n) {
@@ -3136,6 +3142,14 @@
     if (t.length > 40) return null;
     if ((m = /^(올해|올 ?한 ?해|한 ?해|이번 ?해|작년|지난 ?해|연말)(?:를|을|은|의)? ?(?:돌아 ?보기|돌아 ?보자|돌아 ?봐(?: ?줘)?|돌아볼래|결산|정리)(?:해 ?줘|해줘|하자| 해 ?줘| 보여 ?줘|을 보여 ?줘)?$/.exec(t))) return { intent: 'year-review', last: /작년|지난/.test(m[1]), text: raw };
     if ((m = /^(올해|작년)(?:에)? (?:몇 ?번(?:이나)?|얼마나) (?:요리|해 ?먹)\S*$/.exec(t))) return { intent: 'year-review', last: m[1] === '작년', text: raw };
+    // '월남쌈피 있어?'·'우엉 얼마나 남았어': 냉장고에 없는, 덜 흔한 재료를 물어도 없다고 답해요(돈 이야기로 새지 않게)
+    if (ctx.more && (m = /^(\S+?)(?:은|는|이|가)? ?(?:지금 |아직 |냉장고에 )?(?:있어|있나|있니|있어요|있나요|남았어|남았나|있지|(?:어디(?:에)? ?|어딨)(?:있어|있지|뒀지|어|지)|(?:얼마나|몇 ?\S{1,2}) ?(?:남았어|남았지|있어|있지)|(?:유통 ?|소비 ?)?기한(?:은|이)? ?(?:언제야|언제까지야|언제지|며칠 ?남았어)|언제까지야)$/.exec(t))) {
+      // '냉이 있어'의 '이'는 조사가 아니라 이름이에요
+      if (!REAL_WORD[m[1]] && !moreFood(m[1], ctx.more, true) && t.indexOf(m[1] + '이') === 0) m[1] += '이';
+      var aw = normalize(m[1]);
+      if ((REAL_WORD[m[1]] || moreFood(m[1], ctx.more, true)) && !(ctx.recipes || []).some(function (r) { return normalize(r.name) === aw; }) &&
+        !(ctx.items || []).some(function (it) { var n = normalize(it.name); return n.indexOf(aw) >= 0 || aw.indexOf(n) >= 0; })) return { intent: 'search', names: [m[1]], text: raw };
+    }
     var MK = { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }, MAKE = '(?:짜|만들어) ?(?:줘|주세요|줄래|봐|줘봐)$';
     if (new RegExp('^(?:하루 ?)?(?:세 ?끼|삼시 ?세 ?끼)(?:를|을)? ?(?:다|전부|모두)? ?(?:식단 ?)?' + MAKE).test(t)) return { intent: 'plan-only', meals: ['breakfast', 'lunch', 'dinner'], text: raw };
     if ((m = new RegExp('^((?:아침|점심|저녁)(?:(?:이랑|하고|랑|이하고|과|와|,)? ?(?:아침|점심|저녁)){0,2}) ?(?:식단|메뉴|끼니)?만 ?(?:식단 ?)?' + MAKE).exec(t))) {
@@ -3716,6 +3730,7 @@
   function keepDa(r, text, ctx) {
     if (!r || !(r.names || []).length || !ctx.presets) return r;
     var names = r.names.map(function (n) {
+      if (n === '다시마' && /(^|\s)다시다/.test(text) && !/다시마/.test(text)) return '다시다';
       var full = n + '다';
       return new RegExp('(^|\\s)' + full.replace(/[^가-힣a-zA-Z0-9 ]/g, '.') + '(?=[이가을를은는도]?(\\s|$))').test(text) && !foodPreset(n, ctx.presets) && foodPreset(full, ctx.presets) ? full : n;
     });
@@ -4580,7 +4595,7 @@
       if (/^(잘\s*자|굿\s*나잇|좋은\s*밤|잘\s*있어|바이|빠이)/.test(t) && t.length <= 10) return 'chat';
       if (/^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) && !/(샀|넣|버렸|원)/.test(t) && t.length <= 12) return 'chat';
       if (/^(잘했어|잘\s*했네|잘했다|최고야?|최고다|똑똑하네|대단해|좋아\s*좋아|짱이야?|굿\s*잡)/.test(t) && t.length <= 10) return 'chat';
-      if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이(?!볼)|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
+      if (/^(고마워|고맙|감사|땡큐|수고)|^(안녕|하이(?!볼|라)|헬로|반가워)|^(넌|너는|너)\s*(누구|뭐야|이름)/.test(t) && t.length <= 14) return 'chat';
       if (/(다크\s*모드|라이트\s*모드|어두운\s*(화면|모드)|밝은\s*(화면|모드)|야간\s*모드|화면\s*(어둡게|밝게)|^어둡게|^밝게|(검은|까만|블랙|하얀|흰|화이트)\s*(화면|모드|테마|색)|테마|^눈\s*(이\s*)?(부셔|부시|아파))/.test(t)) return 'theme';
       if (/(글씨|글자|폰트|화면)/.test(t) && /(크게|키워|확대|잘\s*안\s*보|작게|줄여|원래|보통)/.test(t)) return /(작게|줄여|원래|보통)/.test(t) ? 'text-normal' : 'text-big';
       if (/(소리|목소리|음성\s*대답|읽어\s*주는\s*거)/.test(t) && /(꺼|끄|켜|켜줘|내줘|해줘|그만)/.test(t)) return /(꺼|끄|그만)/.test(t) ? 'speak-off' : 'speak-on';
@@ -5045,7 +5060,7 @@
         case 'speak-on': case 'speak-off': case 'repeat': case 'text-big': case 'text-normal':
           return out(intent, extra);
         case 'chat':
-          return out('chat', Object.assign(extra, { kind: /^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) ? 'bored' : /^(안녕|하이(?!볼)|헬로|반가워)/.test(t) ? 'hello' : /^(넌|너)/.test(t) ? 'who' : /^(잘했|잘\s*했|최고|똑똑|대단|좋아|짱|굿\s*잡)/.test(t) ? 'praise' : /^(잘|굿|좋은|바이|빠이)/.test(t) ? 'bye' : 'thanks' }));
+          return out('chat', Object.assign(extra, { kind: /^(심심|지루|따분|할\s*(거|게|일)\s*없)/.test(t) ? 'bored' : /^(안녕|하이(?!볼|라)|헬로|반가워)/.test(t) ? 'hello' : /^(넌|너)/.test(t) ? 'who' : /^(잘했|잘\s*했|최고|똑똑|대단|좋아|짱|굿\s*잡)/.test(t) ? 'praise' : /^(잘|굿|좋은|바이|빠이)/.test(t) ? 'bye' : 'thanks' }));
         case 'rename': {
           var nn = (t.match(/이름\s*(을|를)?\s*(.+?)\s*(으로|로)\s*(바꿔|고쳐|수정|해|변경)/) || [])[2] || '';
           return out('rename', Object.assign(extra, { names: inItems.slice(0, 1), newName: nn.replace(/["'“”]/g, '').trim().slice(0, 30) }));
