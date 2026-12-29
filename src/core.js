@@ -2510,6 +2510,15 @@
    * '배추 보관법'·'감자 냉장고에 넣어도 돼'·'배추 얼려도 돼'·'배추 며칠 가': 냉장고에 없어도 어디에, 며칠쯤, 얼려도 되는지 답해요.
    * 냉장고에 있는 재료의 '얼려도 돼'·'실온에 둬도 돼'·'며칠 가'는 그 재료의 기한과 자리를 보고 답하는 원래 규칙을 써요.
    */
+  /** '삶는 법'·'어떻게 데쳐'·'몇 분 구워'·'에어프라이어 몇 분' → 조리 방법 이름. 아니면 '' */
+  function cookWay(q) {
+    var NAME = { '삶': '삶기', '데': '데치기', '찌': '찌기', '쪄': '찌기', '굽': '굽기', '구': '굽기', '짓': '밥 짓기', '지': '밥 짓기' }, END = '(?:요|야 ?돼|야 ?돼요|야 ?해|야 ?되나|지|면 ?돼)?$', m;
+    if (/^(?:에어 ?프라이어|에프)(?:에|로|에서)? ?(?:(?:몇 ?분|얼마나|어떻게) ?(?:돌려|구워|해|돌리면)?(?:야)? ?(?:돼|돼요|해)?|굽는 ?(?:법|방법|시간))$/.test(q)) return '에어프라이어';
+    m = /^(삶|데치|찌|굽|짓)는 ?(?:법|방법)(?:은|을|이)?(?: ?(?:좀 )?(?:알려 ?줘|알려 ?주세요|뭐야|뭐예요|궁금해|가르쳐 ?줘))?$/.exec(q) ||
+      new RegExp('^어떻게 ?(삶아|데쳐|쪄|구워|지어)' + END).exec(q) || new RegExp('^(?:몇 ?분(?:이나|동안)?|얼마나|얼마 ?동안) ?(데쳐|구워)' + END).exec(q) || /^(데치|굽)는 ?시간(?:은)?$/.exec(q);
+    return m ? NAME[m[1].charAt(0)] : '';
+  }
+
   function keepSay(text, ctx) {
     if (!ctx.presets) return null;
     var t = String(text || '').trim().replace(/[.!~?\s]+$/, ''), m = /^(\S+) (.+)$/.exec(t), q, ask = null, place = null, k;
@@ -2527,11 +2536,17 @@
       /^(?:껍질(?:은|을)? ?)?(?:어떻게|뭘로) ?(?:손질 ?해|세척 ?해|씻어|씻지|까|깎아|벗겨|다듬어)(?:요|야 ?돼|야 ?해|야 ?되나|지|면 ?돼)?$/.test(q) ||
       /^(?:손질|세척)(?:은|을)? ?(?:어떻게|뭘로) ?(?:해|해요|하지|하나|해야 ?돼|하면 ?돼)$/.test(q) ||
       /^씻어(?:야 ?(?:돼|돼요|되나|하나|해)|서 ?(?:넣어|보관해)야 ?(?:돼|돼요|되나|하나|해)|도 ?(?:돼|돼요|되나|될까))$/.test(q)) ask = 'wash';
+    else if ((k = cookWay(q))) ask = 'cook';
     else return null;
     var known = function (w) { return ctx.presets.some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) || !!(ctx.more && moreFood(w, ctx.more, true)); };
     var w = known(m[1]) ? m[1] : m[1].replace(/(?:은|는|이|가|을|를|도)$/, '');
     var mine = (ctx.items || []).filter(function (it) { return normalize(it.name) === normalize(w); })[0];
     if (!known(w) && !mine) return null;
+    if (ask === 'cook') {
+      // 레시피가 있는 요리('수육 삶는 법')는 레시피로, 이미 시간을 아는 말('계란 몇 분 삶아')은 예전 답 그대로
+      if ((ctx.recipes || []).some(function (r) { return normalize(r.name) === normalize(w); })) return null;
+      return { intent: 'cook-how', names: [w], how: k, text: text };
+    }
     if (ask === 'wash') return { intent: 'wash-how', names: [w], text: text };
     if (ownsFood(w, ctx) && ask !== 'how' && !(ask === 'place' && place === 'fridge')) return null;
     return { intent: 'keep-how', names: [w], ask: ask, place: place, text: text };
@@ -5490,7 +5505,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;

@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥚', title: '삶고 데치는 법도 물어보세요', text: '"계란 삶는 법", "시금치 데치는 법", "고구마 에어프라이어 몇 분". 답 아래 버튼으로 타이머도 바로 켜요', view: 'fridge' },
     { emoji: '🔪', title: '손질법도 물어보세요', text: '"고등어 손질법", "딸기 어떻게 씻어", "닭고기 씻어야 돼". 재료를 눌러 꿀팁을 펼쳐도 보여요', view: 'fridge' },
     { emoji: '🥗', title: '참치 김밥은 한 가지 음식', text: '"참치 김밥 샀어"를 참치와 김밥으로 나누지 않아요. 고추장불고기나 계란후라이를 요리 재료(고추장, 계란)로 세던 것도 고쳤어요', view: 'fridge' },
     { emoji: '🧾', title: '가져온 상품도 제 이름, 제 기한', text: '주문내역의 고추장불고기가 고추장으로, 딸기맛 웨하스가 딸기로 들어가던 것을 고쳤어요. 감자빵, 단팥빵도 이름 그대로 적어요', view: 'fridge' },
@@ -5205,6 +5206,17 @@
       case 'nonfood': {
         var nfN = names[0] || '그건', nfSay = nfN + C.josa(nfN, '은', '는') + ' 음식이 아니라서 냉장고에 넣지 않았어요.';
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
+        return true;
+      }
+      case 'cook-how': {
+        var chN = names[0], ch = D.cookTip(chN, cmd.how);
+        if (!ch) { voiceSay('answer', esc(chN) + ' ' + esc(cmd.how) + '는 아직 몰라요.', { next: [chN + '로 뭐 해 먹지'] }); return true; }
+        var chT = function (sec) { return sec < 60 ? sec + '초' : sec % 60 ? Math.floor(sec / 60) + '분 ' + (sec % 60) + '초' : sec / 60 + '분'; };
+        var chHead = (chN === '쌀' || chN === '밥' ? '' : chN + ' ') + ch.how, chNo = ch.other ? cmd.how + ' 대신 아는 방법이에요. ' : '';
+        voiceSay('answer', '<p class="voice-head">🍳 ' + esc(chHead) + infoTip('집에서 흔히 쓰는 시간이에요. 크기와 불 세기에 따라 달라지니 속까지 익었는지 확인해 주세요.', '조리 시간 안내') + '</p><p>' + esc(chNo + ch.text) + '</p>', {
+          say: chHead + '. ' + chNo + ch.text, next: [],
+          buttons: ch.times.map(function (x) { return ['voice-try', '⏰ ' + (x[0] ? x[0] + ' ' : '') + chT(x[1]), (x[0] || chN) + ' ' + chT(x[1]) + ' 타이머']; })
+        });
         return true;
       }
       case 'wash-how': {
