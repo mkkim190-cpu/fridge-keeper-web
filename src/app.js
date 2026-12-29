@@ -2517,7 +2517,7 @@
     if (isHidden(m.recipe.name) && !ui.recipeQuery && m.recipe.id !== ui.recipeFocus) return false;
     if (!m.have.length && key !== 'fav' && key !== 'mine' && !ui.recipeQuery && m.recipe.id !== ui.recipeFocus) return false;
     if (key === 'urgent') return m.urgentCount > 0;
-    if (key === 'ready') return !m.missing.length;
+    if (key === 'ready') return !m.missing.length && !shortOf(m.recipe).length;
     if (key === 'quick') return m.recipe.minutes <= 15;
     // 알뜰: 있는 재료로 되거나, 더 살 재료가 3,000원 안팎인 요리
     if (key === 'cheap') return m.have.length > 0 && C.missingCost(m, state.purchases, D.SYNONYMS) <= 3000;
@@ -2628,6 +2628,8 @@
       return { ingredient: x.ingredient, part: x.part, more: C.amountText(C.shopAmount(x.ingredient, [{ recipe: r, ingredient: x.ingredient, part: x.part }], servings() / 2, D)) };
     });
   }
+  /** '계란 1개, 돼지고기 100g 더 필요해요.' — 모자란 게 없으면 '' */
+  function shortSay(list) { return list.length ? list.map(function (x) { return x.ingredient + ' ' + x.more; }).join(', ') + ' 더 필요해요.' : ''; }
   function recipeCard(m, opts) {
     opts = opts || {};
     var r = m.recipe;
@@ -5881,10 +5883,12 @@
         if (!m) { closeSheet(true); setView('recipes'); return true; }
         ui.recSeen = seen.concat([m.recipe.id]);
         ui.dishTalk = { id: m.recipe.id, at: Date.now() };
-        var lackBuy = buyNames(m.missing).filter(function (x) { return !inShoppingList(x); });
+        var recShort = shortOf(m.recipe);
+        var lackBuy = buyNames(m.missing.concat(recShort.map(function (x) { return x.ingredient; }))).filter(function (x) { return !inShoppingList(x); });
         var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) { return h.item.name; });
         // 없는 재료와 기한이 지난 재료를 함께 말해 줘요. 같은 재료로 기한이 남은 게 있으면 지난 건 말하지 않아요.
         var lack = C.missingSay(m.missing, staleItem), oldSay = m.missing.some(staleItem);
+        if (recShort.length) lack += (lack ? ' ' : '') + shortSay(recShort);
         if (oldSay) lack += ' 냄새·색을 먼저 확인하고, 이상하면 쓰지 마세요.';
         voiceSay('answer', C.dishEmoji(m.recipe.name) + ' <strong>' + esc(m.recipe.name) + '</strong> 어때요?' +
           (lack ? '<p class="hint">' + (oldSay ? '⚠️ ' : '🛒 ') + esc(lack) + '</p>' : '') +
@@ -6554,14 +6558,16 @@
         if (!rc) { voiceSay('unknown', '어떤 요리인지 못 찾았어요.'); return false; }
         var mc = C.matchRecipes([rc], state.items, today, soonDays(), D.SYNONYMS)[0];
         var miss = mc ? mc.missing : rc.ingredients.slice();
-        var toBuy = buyNames(miss).filter(function (x) { return !inShoppingList(x); });
+        // 있어도 양이 모자란 재료까지 봐요('계란 1개 더 필요해요').
+        var rcShort = mc ? shortOf(rc) : [];
+        var toBuy = buyNames(miss.concat(rcShort.map(function (x) { return x.ingredient; }))).filter(function (x) { return !inShoppingList(x); });
         if (cmd.intent === 'recipe-shop') {
           if (!toBuy.length) { voiceSay('answer', '🛒 ' + esc(rc.name) + ' 재료는 이미 다 있거나 장보기 목록에 있어요.', { say: rc.name + ' 재료는 이미 다 있어요.' }); return true; }
           closeSheet(true); ACTIONS['recipe-shop']({ dataset: { key: rc.id } }); return true;
         }
         var have = rc.ingredients.length - miss.length;
-        var msg = !miss.length ? rc.name + C.josa(rc.name, '은', '는') + ' 지금 재료로 바로 만들 수 있어요!' :
-          rc.name + ' 재료 ' + rc.ingredients.length + '개 중 ' + have + '개 있어요. ' + C.missingSay(miss, staleItem);
+        var msg = !miss.length && rcShort.length ? rc.name + ' 재료는 다 있는데 양이 조금 모자라요. ' + shortSay(rcShort) : !miss.length ? rc.name + C.josa(rc.name, '은', '는') + ' 지금 재료로 바로 만들 수 있어요!' :
+          rc.name + ' 재료 ' + rc.ingredients.length + '개 중 ' + have + '개 있어요. ' + C.missingSay(miss, staleItem) + (rcShort.length ? ' ' + shortSay(rcShort) : '');
         var bt = [['voice-recipe', '레시피 보기', rc.id]];
         if (toBuy.length) bt.push(['voice-recipe-shop', '🛒 ' + toBuy.length + '개 담기', rc.id]);
         voiceSay('answer', C.dishEmoji(rc.name) + ' ' + esc(msg), { buttons: bt, say: msg });
