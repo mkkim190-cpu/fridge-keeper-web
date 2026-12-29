@@ -5839,6 +5839,28 @@
     return r.intent === 'add' && (r.lines || []).length ? Object.assign({}, r, { at: at, text: String(text).trim() }) : null;
   }
 
+  /**
+   * 한 재료에서 얼마를 빼고 한 일: '계란 세 개 빼고 다 버렸어' → 세 개 남음, '식빵 네 쪽 빼고 다 얼렸어' → 네 쪽만 두고 얼리기.
+   * '계란 빼고 다 있어'는 계란을 냉장고에서 빼라는 말이 아니고, '유통기한 지난 거 다 버렸어'는 지난 재료를 모두 버린 말이에요.
+   */
+  function keepSome(text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[.!~]+$/, '').trim(), m;
+    if (/[?？]/.test(t)) return null;
+    if (/^(?:(?:유통 ?기한|소비 ?기한|기한|날짜)(?:이|가)? ?(?:지난|넘은|지나버린)|상한|썩은|지난) ?(?:거|것|재료|음식)(?:들)?(?:은|는|을|를)? ?(?:(?:다|전부|모두|싹) )?(?:버렸|치웠|정리했|갖다 ?버렸|내다 ?버렸)(?:어|어요|다|음)$/.test(t)) return { intent: 'waste-expired', text: t };
+    if (/^\S+(?:이랑 \S+|랑 \S+|하고 \S+)*(?:만)? ?(?:빼고|말고|제외하고)(?:는)? (?:다|전부|모두) (?:있어|있어요|있음|남았어|남아 있어)$/.test(t)) return { intent: 'unknown', text: t };
+    m = /^(\S+(?: \S+)??)(?:은|는|이|가|을|를)? (반|(?:[0-9]+(?:\.[0-9]+)?|한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)(?: ?(?:개|알|모|팩|봉지|봉|병|캔|장|단|마리|통|조각|줄|송이|포기|판|토막|덩이|인분|쪽|뿌리|대|점|g|그램|kg|ml))?)(?:만|은|는)? ?(?:빼고|말고|제외하고|남기고|남겨 ?두고|놔두고)(?:는)? (?:(?:나머지(?:는|를)?|다|전부|모두|싹|몽땅) )+(.+)$/.exec(t);
+    if (!m) return null;
+    var it = (ctx.items || []).filter(function (x) { return x.name === m[1] || x.name === m[1].replace(/(은|는|이|가|을|를)$/, ''); })[0];
+    if (!it) return null;
+    var part = voicePart(' ' + m[2]);
+    if (!part) return null;
+    if (/^(?:얼렸|얼려|냉동했|냉동실(?:에|로|으로)? ?(?:넣|옮|보냈|뒀))/.test(m[3])) return { intent: 'freeze', done: /렸|했|었|겼|냈|뒀/.test(m[3]), part: part.half ? part : Object.assign({}, part, { keep: true }), names: [it.name], text: t };
+    if (!/^(?:먹었|먹음|마셨|썼|버렸|삶았|구웠|볶았|쪘|해치웠|나눠 ?줬|줬)/.test(m[3])) return null;
+    if (part.half) return { intent: /^버렸/.test(m[3]) ? 'waste' : 'eat', half: true, names: [it.name], text: t };
+    return { intent: 'qty-set', names: [it.name], qty: part.amount, unit: part.unit || null, text: t };
+  }
+
   /** 남은 양을 세는 말로: '식빵 네 쪽 남았어'·'네 쪽 남았어'(방금 말한 재료) → { intent: 'qty-set', names: ['식빵'], qty: 4, unit: '쪽' } */
   function leftQty(text, ctx) {
     if (!ctx || !ctx.items || !ctx.items.length) return null;
@@ -5980,6 +6002,8 @@
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
     var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
+    var ks = keepSome(text, ctx);
+    if (ks) return [ks];
     var lq = leftQty(text, ctx);
     if (lq) return [lq];
     var nd = notDone(text, ctx);
