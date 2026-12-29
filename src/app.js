@@ -1551,7 +1551,7 @@
   }
 
   function renderDateFixSheet() {
-    var day = function (d) { return (d.slice(0, 4) !== today.slice(0, 4) ? d.slice(0, 4) + '.' : '') + C.formatShortDate(d).replace(/\(.\)$/, ''); };
+    var day = function (d) { return (C.daysBetween(today, d) > 300 || C.daysBetween(today, d) < -60 ? d.slice(0, 4) + '.' : '') + C.formatShortDate(d).replace(/\(.\)$/, ''); };
     var rows = wrongDates().map(function (w) {
       var it = findItem(w.id), sooner = w.to < w.from;
       return '<li><label class="datefix-row"><input type="checkbox" class="datefix-pick" value="' + esc(w.id) + '" checked>' +
@@ -1560,7 +1560,7 @@
         '<span class="datefix-to"><s>' + esc(day(w.from)) + '</s><b class="' + (sooner ? 'is-sooner' : '') + '">' + esc(day(w.to)) + '</b></span></label></li>';
     });
     if (!rows.length) return sheetFrame('기한 다시 보기', '<p>다시 볼 재료가 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
-    return sheetFrame('기한 다시 보기', '<p class="datefix-lead">바꿀 재료만 골라 주세요.' + infoTip('포장에 적힌 날짜를 알면 그 날짜가 맞아요. 그런 재료는 체크를 풀어 주세요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
+    return sheetFrame('기한 다시 보기', '<p class="datefix-lead">바꿀 재료만 골라 주세요.' + infoTip('앱이 예전에 보관 날수를 잘못 알고 적은 재료예요. 직접 고친 날짜는 건드리지 않아요. 포장에 적힌 날짜를 알면 그 날짜가 맞아요. 그런 재료는 체크를 풀어 주세요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
       '<button class="btn btn-ghost" data-action="datefix-keep">그대로 두기</button><button class="btn btn-primary" data-action="datefix-apply">고른 것 고치기</button>');
   }
 
@@ -1586,7 +1586,7 @@
         '<span class="datefix-txt"><strong>' + esc(w.to) + '</strong><span class="hint"><s>' + esc(w.from) + '</s>' + (w.shop ? ' · 장보기' : '') + '</span></span></label></li>';
     });
     if (!rows.length) return sheetFrame('이름 정리', '<p>정리할 이름이 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
-    return sheetFrame('이름 정리', '<p class="datefix-lead">바꿀 재료만 골라 주세요.' + infoTip('이름만 바꾸고 개수와 기한은 그대로 둬요. 일부러 적은 이름이면 체크를 풀어 주세요. 다시 묻지 않을게요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
+    return sheetFrame('이름 정리', '<p class="datefix-lead">바꿀 재료만 골라 주세요.' + infoTip('말로 넣을 때 다른 말까지 이름에 들어간 재료예요. 이름만 바꾸고 개수와 기한은 그대로 둬요. 일부러 적은 이름이면 체크를 풀어 주세요. 다시 묻지 않을게요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
       '<button class="btn btn-ghost" data-action="namefix-keep">그대로 두기</button><button class="btn btn-primary" data-action="namefix-apply">고른 것 고치기</button>');
   }
 
@@ -1976,13 +1976,13 @@
     // 상태별로 나누지 않고 고른 정렬대로 한 목록으로 보여 줘요. 기한 상태는 오른쪽 D-day 색으로 보여요.
     // 기한 지난 재료가 2개 이상이면 한 번에 정리하는 칩을 목록 위에 보여 줘요(되돌리기 가능).
     var expiredN = items.filter(function (x) { return C.daysLeft(x, today) < 0; }).length;
-    var sweep = expiredN >= 2 ? '<div class="sweep-row"><button class="sweep-chip" data-action="sweep-expired">🧹 기한 지난 ' + expiredN + '개 한 번에 정리</button></div>' : '';
-    var wrongN = wrongDates().length;
-    if (wrongN) sweep += '<div class="sweep-row"><button class="sweep-chip is-date" data-action="datefix-open">📅 기한을 다시 볼 재료 ' + wrongN + '개</button>' +
-      infoTip('앱이 예전에 보관 날수를 잘못 알고 적은 재료예요. 눌러서 바뀔 날짜를 보고 고를 수 있어요. 직접 고친 날짜는 건드리지 않아요.', '기한 다시 보기 안내') + '</div>';
-    var nameN = wrongNames().length;
-    if (nameN) sweep += '<div class="sweep-row"><button class="sweep-chip is-date" data-action="namefix-open">🏷️ 이름을 정리할 재료 ' + nameN + '개</button>' +
-      infoTip('말로 넣을 때 "두부 식단에"처럼 다른 말까지 이름에 들어간 재료예요. 눌러서 바뀔 이름을 보고 고를 수 있어요.', '이름 정리 안내') + '</div>';
+    // 정리할 거리가 여럿이어도 목록을 밀어내지 않게 한 줄로 두고, 까닭은 열린 창의 ⓘ에 적어요.
+    var chip = function (act, label, cls) { return '<button class="sweep-chip' + (cls || '') + '" data-action="' + act + '">' + label + '</button>'; };
+    var wrongN = wrongDates().length, nameN = wrongNames().length, many = (expiredN >= 2) + (wrongN > 0) + (nameN > 0) > 1;
+    var sweep = (expiredN >= 2 ? chip('sweep-expired', '🧹 기한 지난 ' + expiredN + '개' + (many ? ' 정리' : ' 한 번에 정리')) : '') +
+      (wrongN ? chip('datefix-open', (many ? '📅 기한 확인 ' : '📅 기한을 다시 볼 재료 ') + wrongN + '개', ' is-date') : '') +
+      (nameN ? chip('namefix-open', (many ? '🏷️ 이름 정리 ' : '🏷️ 이름을 정리할 재료 ') + nameN + '개', ' is-date') : '');
+    if (sweep) sweep = '<div class="sweep-row' + (many ? ' is-many' : '') + '">' + sweep + '</div>';
     return sweep + '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
   }
 

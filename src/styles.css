@@ -2121,3 +2121,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .src-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
 .src-row label { flex: none; font-weight: 600; color: var(--muted); font-size: var(--fs-sm); }
 .src-row .select { flex: 1; min-width: 0; }
+/* 정리 버튼이 여럿이면 한 줄로 두고 옆으로 밀어 봐요 */
+.sweep-row.is-many { overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+.sweep-row.is-many::-webkit-scrollbar { display: none; }
+.sweep-row.is-many .sweep-chip { flex: none; padding-inline: 11px; }
