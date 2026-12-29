@@ -1080,7 +1080,7 @@
   function partWaste(item, use, action) {
     if (action !== 'wasted' || !(use > 0)) return;
     var e = historyEntry(Object.assign({}, item, { qty: use }), 'wasted');
-    e.amount = partLabel(use, item.unit);
+    e.amount = C.formatQty(use, item.unit);
     state.history.push(e);
   }
 
@@ -1268,6 +1268,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍰', title: '남은 양을 읽기 쉽게 보여 줘요', text: '"0.25봉" 대신 "4분의 1봉", "133.33g" 대신 "133g"으로 보여요', view: 'fridge' },
     { emoji: '🍽️', title: '일부만 먹거나 버릴 수 있어요', text: '재료를 누르고 "일부만"을 고르면 양을 정해서 먹음·버림으로 적어요', view: 'fridge' },
     { emoji: '🗑️', title: '일부만 버린 것도 기록해요', text: '"계란 세 개 버렸어"라고 하면 기록 탭에 버린 양이 남고, 산 값을 적어 뒀으면 그만큼 버린 값도 세요', view: 'stats' },
     { emoji: '🥚', title: '"빼고 다"를 알아들어요', text: '"계란 세 개 빼고 다 얼렸어"는 세 개만 두고 옮겨요. "유통기한 지난 거 다 버렸어"라고 하면 지난 재료를 한 번에 치워요', view: 'fridge' },
@@ -1575,16 +1576,13 @@
     commit(function () {
       state.items = state.items.map(function (x) { return x.id === id ? res.item : x; });
       partWaste(item, use, action);
-    }, { msg: item.name + ' ' + partLabel(use, item.unit) + (action === 'wasted' ? ' 버렸어요. ' : ' 먹었어요. ') + partLabel(res.item.qty, item.unit) + ' 남았어요.' + (low ? ' 🔔 정해 둔 ' + C.formatQty(low, item.unit) + ' 이하예요.' : ''),
+    }, { msg: item.name + ' ' + C.formatQty(use, item.unit) + (action === 'wasted' ? ' 버렸어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, item.unit) + ' 남았어요.' + (low ? ' 🔔 정해 둔 ' + C.formatQty(low, item.unit) + ' 이하예요.' : ''),
       extra: low ? addToShoppingAction(item.name) : [] });
   }
   /** 창을 다시 그린 뒤에도 누르던 버튼에 초점을 둬요(없으면 다음 것). */
   function refocus(sel, other) {
     var el = document.querySelector('.sheet ' + sel) || (other && document.querySelector('.sheet ' + other));
     if (el) el.focus({ preventScroll: true });
-  }
-  function partLabel(q, unit) {
-    return q === 0.25 ? '4분의 1' : q === 0.75 ? '4분의 3' : C.formatQty(q, unit);
   }
 
   function useOne(id) {
@@ -3337,7 +3335,7 @@
     if (!ps) return '';
     return '<div class="part-panel"><div class="stepper part-step">' +
       '<button class="step" data-action="part-step" data-dir="-1" aria-label="줄이기"' + (part <= ps.step ? ' disabled' : '') + '>−</button>' +
-      '<output aria-live="polite">' + esc(partLabel(part, item.unit)) + '</output>' +
+      '<output aria-live="polite">' + esc(C.formatQty(part, item.unit)) + '</output>' +
       '<button class="step" data-action="part-step" data-dir="1" aria-label="늘리기"' + (part >= ps.max ? ' disabled' : '') + '>+</button></div>' +
       '<div class="part-do"><button class="btn" data-action="part-do" data-kind="consumed" data-id="' + esc(item.id) + '">😋 먹었어요</button>' +
       '<button class="btn btn-danger" data-action="part-do" data-kind="wasted" data-id="' + esc(item.id) + '">🗑️ 버렸어요</button></div></div>';
@@ -4770,7 +4768,7 @@
           state.items = state.items.map(function (x) { return x.id === qi.id ? Object.assign({}, x, { qty: cmd.qty, unit: cmd.unit || x.unit }) : x; });
           // '계란 세 개 빼고 다 버렸어': 없어진 만큼 버린 기록을 남겨요(단위가 다르면 얼마인지 몰라서 적지 않아요).
           if (cmd.wasted && (!cmd.unit || cmd.unit === qi.unit)) partWaste(qi, Math.round((Number(qi.qty) - cmd.qty) * 100) / 100, 'wasted');
-        }, { msg: cmd.plus ? '🎙️ ' + qi.name + ' ' + cmd.plus + qi.unit + ' 더해서 ' + cmd.qty + qi.unit + C.josa(qi.unit, '이', '가') + ' 됐어요.' : '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + cmd.qty + (cmd.unit || qi.unit) + C.josa(cmd.unit || qi.unit, '으로', '로') + ' 고쳤어요.' });
+        }, { msg: cmd.plus ? '🎙️ ' + qi.name + ' ' + cmd.plus + qi.unit + ' 더해서 ' + cmd.qty + qi.unit + C.josa(qi.unit, '이', '가') + ' 됐어요.' : '🎙️ ' + qi.name + C.josa(qi.name, '을', '를') + ' ' + C.formatQty(cmd.qty, cmd.unit || qi.unit) + C.josa(C.formatQty(cmd.qty, cmd.unit || qi.unit), '으로', '로') + ' 고쳤어요.' });
         return true;
       }
       case 'eat-out':

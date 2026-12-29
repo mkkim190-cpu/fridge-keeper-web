@@ -486,6 +486,14 @@
     if (unit && !/^(g|kg|ml|l|L|그램|cc)$/.test(unit) && Math.round(n * 2) === n * 2 && n % 1 !== 0) {
       return n < 1 ? '반 ' + unit : Math.floor(n) + unit + ' 반';
     }
+    // '0.25봉' → '4분의 1봉', '0.67팩' → '3분의 2팩', 아주 조금 남으면 '조금'
+    if (unit && n > 0 && n < 1 && !/^(g|kg|ml|l|L|그램|cc)$/.test(unit)) {
+      var part = { 0.25: '4분의 1', 0.75: '4분의 3', 0.33: '3분의 1', 0.34: '3분의 1', 0.66: '3분의 2', 0.67: '3분의 2' }[n];
+      if (part) return part + unit;
+      if (n < 0.2) return '조금';
+    }
+    // '133.33g' → '133g'
+    if (n >= 10 && /^(g|ml)$/.test(unit || '')) n = Math.round(n);
     // '1500g'보다 '1.5kg'이 읽기 쉬워요. 딱 떨어지지 않는 양(1234g)은 그대로 둬요.
     if (n >= 1000 && n % 10 === 0 && /^(g|ml)$/.test(unit || '')) return round2(n / 1000) + (unit === 'g' ? 'kg' : 'L');
     return n + (unit || '');
