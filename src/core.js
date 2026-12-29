@@ -1002,7 +1002,21 @@
   function fitsMeal(recipe, meal) {
     var n = recipe.name || '';
     if (/화채|맛탕/.test(n)) return false;
+    if (meal === 'dinner' && /토스트|샌드위치|오트밀/.test(n)) return false;
     return meal === 'breakfast' || !/스무디|라떼|요거트|쉐이크/.test(n);
+  }
+  function isSnack(recipe) { return /화채|맛탕|스무디|라떼|요거트|쉐이크|토스트|샌드위치|떡볶이|콘치즈|단호박찜|옥수수전/.test(recipe.name || ''); }
+
+  /** '저녁 뭐 먹지'에서 끼니. 말하지 않았으면 지금 시각으로(3시부터 저녁, 11시부터 점심). 반환: 'breakfast'|'lunch'|'dinner'|'snack' */
+  function mealAsked(text, hour) {
+    var t = String(text || '');
+    return /간식|주전부리|입이 ?심심/.test(t) ? 'snack' : /아침|아점|브런치/.test(t) ? 'breakfast' : /점심/.test(t) ? 'lunch' : /저녁/.test(t) ? 'dinner' :
+      hour >= 15 || hour < 4 ? 'dinner' : hour >= 11 ? 'lunch' : 'breakfast';
+  }
+  /** 끼니에 맞는 요리만. 하나도 없으면 원래 목록 그대로 */
+  function forMeal(matches, meal) {
+    var ok = matches.filter(function (m) { return meal === 'snack' ? isSnack(m.recipe) : fitsMeal(m.recipe, meal); });
+    return ok.length ? ok : matches;
   }
 
   /** 그 시각에 이미 지난 끼니: 아침은 11시, 점심은 15시부터. 저녁은 늦게도 먹으니 지나지 않아요. */
@@ -8204,6 +8218,8 @@
     slotKey: slotKey, planPut: planPut, planExchange: planExchange, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
+    mealAsked: mealAsked,
+    forMeal: forMeal,
     passedMeals: passedMeals,
     recipeFromForm: recipeFromForm,
     isRecipePhoto: isRecipePhoto,

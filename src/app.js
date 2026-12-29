@@ -1814,7 +1814,7 @@
         '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + plan.days.indexOf(todayPlan) + '">요리했어요</button>' +
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
-    var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return x.urgentCount > 0; })[0];
+    var m = C.forMeal(C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return x.urgentCount > 0; }), C.mealAsked('', new Date().getHours()))[0];
     if (!m) return '';
     var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) {
       return h.item.name + '(' + C.dday(C.daysLeft(h.item, today)) + ')';
@@ -2214,8 +2214,7 @@
   /** 식단이 없을 때: 일주일치를 짜지 않고 오늘 한 끼만 바로 고르는 요리 셋 */
   function onePlanChips() {
     var meals = planMealsSetting(), meal = meals.indexOf('dinner') >= 0 || !meals.length ? 'dinner' : meals[meals.length - 1];
-    var top = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
-      .filter(function (m) { return meal === 'breakfast' || !/토스트|샌드위치|스무디|라떼|요거트|쉐이크|화채/.test(m.recipe.name); }) // 끼니로 먹는 요리만
+    var top = C.forMeal(C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS), meal)
       .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; }).slice(0, 3);
     if (!top.length) return '';
     return '<p class="empty-eg">오늘 ' + C.MEAL_LABEL[meal] + '만 고르기</p><div class="chips wrap empty-chips">' + top.map(function (m) {
@@ -5615,7 +5614,7 @@
         var tp = voicePlanIndex(0, null);
         var want = cmd.names || [];
         if (tp >= 0 && !cmd.another && !cmd.learned && !want.length && !cmd.maxMinutes && !cmd.taste && !cmd.without) return doVoice({ intent: 'plan-what', day: 0, meal: null });
-        var m = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
+        var recAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS)
           .filter(function (x) { return x.have.length; })
           .filter(function (x) { return seen.indexOf(x.recipe.id) < 0; })
           .filter(function (x) { return !cmd.maxMinutes || x.recipe.minutes <= cmd.maxMinutes; })
@@ -5628,7 +5627,10 @@
           .sort(function (a, b) {
             var fa = isFav(a.recipe.name) && a.missing.length <= 1 ? 1 : 0, fb = isFav(b.recipe.name) && b.missing.length <= 1 ? 1 : 0;
             return b.urgentCount - a.urgentCount || fb - fa || a.missing.length - b.missing.length;
-          })[0];
+          });
+        // '저녁 뭐 먹지'엔 끼니에 맞는 요리를. 재료나 맛을 말했으면 그걸 먼저 따라요.
+        var recMeal = /아침|점심|저녁|아점|브런치|간식/.test(cmd.text || '') || !want.length && !cmd.taste && !cmd.maxMinutes;
+        var m = (recMeal ? C.forMeal(recAll, C.mealAsked(cmd.text, new Date().getHours())) : recAll)[0];
         var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
         if (cmd.taste) ui.recipeTaste = cmd.taste; // '다른 요리'를 누르면 같은 맛으로 골라 둔 파먹기로 가요
         if (!m && cmd.taste) { voiceSay('answer', '지금 재료로 만들 ' + TASTE_WORD[cmd.taste] + ' 요리를 못 찾았어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']] }); return true; }
