@@ -962,7 +962,7 @@ select.input-sm { padding-right: 4px; }
 }
 @keyframes toast-in { from { transform: translate(-50%, 16px); opacity: 0.6; } to { transform: translate(-50%, 0); opacity: 1; } }
 .toast .msg { flex: 1; min-width: 0; padding-block: 6px; }
-.toast button { flex: none; padding: 8px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--accent-soft); font-weight: 600; font-size: var(--fs-sm); }
+.toast button { flex: none; padding: 8px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: #9BE7DF; font-weight: 600; font-size: var(--fs-sm); } /* 알림 바탕은 밝은 화면에서도 어두워요 */
 .toast button:hover { background: rgba(127, 127, 127, 0.2); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1795,7 +1795,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 /* 빈 냉장고: 집에 있는 재료 눌러 고르기 */
 .empty .empty-chips .chip { min-height: 40px; }
 .empty .empty-chips .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 2px var(--accent); }
-.starter-go { width: 100%; max-width: 320px; }
+.starter-go {
+  width: 100%; max-width: 320px; z-index: 2;
+  /* 고르면 화면 아래에 붙어 보여요. 목록 끝까지 내리면 제자리로 가요. */
+  position: sticky; bottom: calc(var(--tab-h) + 6px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 0 0 6px var(--surface);
+}
+.empty p { text-wrap: balance; word-break: keep-all; }
 
 /* 보관 꿀팁 화살표: 다른 접기 화살표와 같은 모양으로 줄 가운데에 */
 .keep-tip summary::after { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
