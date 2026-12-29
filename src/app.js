@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🛒', title: '산 것과 버린 것을 따로 들어요', text: '"어제 우유 사고 계란은 버렸어"를 제대로 알아들어요. "지난주에 우유 3000원에 샀어"도 언제쯤인지 물어봐요', view: 'fridge' },
     { emoji: '↩️', title: '되돌리기가 잘 보여요', text: '어두운 화면에서 알림의 되돌리기 글자를 밝게 바꿨어요. 빈 냉장고에서 재료를 고르면 넣기 버튼도 바로 보여요', view: 'fridge' },
     { emoji: '🗓️', title: '언제 샀는지 물어봐요', text: '"지난주에 우유 샀어"라고 하면 언제쯤인지 골라서 기한을 맞춰요. "2주 전에 쌀 샀어"도 알아들어요', view: 'fridge' },
     { emoji: '🫙', title: '뜯은 날도 말한 날짜로', text: '"3일 전에 우유 뜯었어"라고 하면 그날부터 기한을 세요. "지난주에"처럼 모를 때는 며칠인지 물어봐요', view: 'fridge' },
@@ -5227,7 +5228,7 @@
         var bwN = names.join(', ');
         voiceSay('answer', '🗓️ ' + esc(bwN) + ' 언제쯤 샀나요?' + infoTip('산 날부터 기한을 세서 날짜가 필요해요. "3일 전에 우유 샀어"처럼 말해도 돼요. 기억이 안 나면 오늘 산 것으로 넣어요.', '산 날 안내'), {
           say: bwN + ', 언제쯤 샀나요?',
-          buttons: (cmd.picks || []).map(function (p) { return ['voice-try', p[0], p[1]]; }).concat([['voice-try', '오늘로 넣기', cmd.plain]])
+          buttons: (cmd.picks || []).map(function (p) { return ['voice-try', p[0], p[1]]; }).concat(cmd.plain ? [['voice-try', '오늘로 넣기', cmd.plain]] : [])
         });
         return true;
       }
