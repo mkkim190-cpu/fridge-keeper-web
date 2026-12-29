@@ -270,7 +270,7 @@
   var PREP_ROWS = [
     '대파 쪽파 실파|뿌리를 자르고 시든 겉잎을 벗긴 뒤, 잎 사이의 흙을 흐르는 물에 씻어요.',
     '양파|위아래를 자르고 껍질을 벗겨 씻어요. 찬물에 잠깐 담가 두고 썰면 눈이 덜 매워요.',
-    '감자|흙을 씻고 껍질을 벗겨요. 싹과 초록색으로 변한 곳은 깊게 도려내고, 많이 퍼졌으면 드시지 마세요.',
+    '감자|흙을 씻고 껍질을 벗겨요. 싹이 나거나 초록색으로 변한 감자는 쓰지 말고 버리는 게 안전해요.',
     '고구마|흙을 문질러 씻고 양 끝을 잘라요. 껍질째 익혀도 돼요.',
     '당근 무|솔로 문질러 씻고 껍질을 얇게 벗겨요.',
     '애호박 주키니 가지 오이고추|겉을 문질러 씻고 꼭지를 잘라요.',
@@ -413,6 +413,58 @@
     var hit = mine.filter(function (c) { return c[1] === how; })[0], c = hit || mine[0];
     if (!c) return null;
     return { how: c[1], other: !hit, text: c[2], times: c[3] ? c[3].split(',').map(function (x) { var m = /^(.*?) ?(\d+)$/.exec(x); return [m[1], Number(m[2])]; }) : [] };
+  }
+
+  /**
+   * 먹어도 되는지, 상했는지, 어떻게 녹이는지 같은 질문의 답. 기한만 보고 "괜찮아요"라고 하면 안 되는 말들이에요.
+   * 반환: { say, bad(먹지 않는 게 나으면 true) }. 확실하지 않으면 모른다고 해요.
+   */
+  function kitchenAnswer(name, kind) {
+    var raw = String(name || '').trim(), has = function (list) { return (' ' + list + ' ').indexOf(' ' + key + ' ') >= 0; };
+    var p = PRESETS.filter(function (x) { return x.name === raw || (x.aliases || []).indexOf(raw) >= 0; })[0];
+    var row = p ? null : MORE_FOODS.map(function (r) { return r.split('|'); }).filter(function (c) { return c[0] === raw || c[6].split(' ').indexOf(raw) >= 0; })[0];
+    var key = p ? p.name : raw, cat = p ? p.category : row ? row[2] : '', egg = key === '계란' || key === '메추리알';
+    var A = function (say, bad) { return { say: say, bad: !!bad }; };
+    if (kind === 'raw') {
+      if (row && /^(회|육회)$/.test(row[0])) return A('날로 먹는 음식이에요. 산 날 바로 드시고, 냄새가 이상하면 드시지 마세요.');
+      if (cat === '육류') return A('날로 드시지 마세요. 식중독 위험이 있어서 속까지 완전히 익혀야 해요.', true);
+      if (cat === '해산물' && !has('김')) return A('횟감용으로 산 것이 아니면 날로 드시지 마세요. 속까지 익혀 드시는 게 안전해요.', true);
+      if (egg) return A('익혀 드시는 게 안전해요. 날계란은 식중독 위험이 있어요. 어린이, 어르신, 임산부는 특히 피하세요.', true);
+      if (has('감자 고사리 두릅 토란 죽순 완두콩 강낭콩 풋콩 껍질콩 줄기콩 그린빈 콩나물 숙주 버섯 양송이 밀가루 쌀 베이컨 가지 옥수수 단호박 늙은호박')) return A('날로 먹지 말고 익혀 드세요.', true);
+      if (has('배추 상추 깻잎 오이 당근 양파 대파 쪽파 무 양배추 파프리카 피망 고추 토마토 마늘 부추 미나리 양상추 샐러드 셀러리 고구마 케일 봄동 치커리 루꼴라') || (cat === '과일' && !has('매실'))) return A('깨끗이 씻으면 날로 먹을 수 있어요. 무르거나 냄새가 나면 드시지 마세요.');
+      return A('날로 먹어도 되는지는 확실히 몰라요. 익혀 드시는 게 안전해요.', true);
+    }
+    if (kind === 'sprout') return key === '감자' ? A('드시지 마세요. 싹이 나거나 초록색으로 변한 감자는 독성이 있고, 익혀도 없어지지 않아요. 버리는 게 안전해요.', true) :
+      has('고구마 양파 마늘 대파 당근 무') ? A('무르거나 곰팡이가 없으면 싹을 떼고 먹을 수 있어요. 맛이 떨어지니 빨리 드세요.') : A('싹이 난 것을 먹어도 되는지는 확실히 몰라요. 버리는 게 안전해요.', true);
+    if (kind === 'mold') return A('드시지 마세요. 곰팡이는 보이는 부분만 떼어 내도 속까지 퍼져 있을 수 있어요.', true);
+    if (kind === 'odd') return A('드시지 않는 게 안전해요. 냄새나 색, 촉감이 평소와 다르면 기한이 남았어도 상했을 수 있어요.', true);
+    if (kind === 'spoil') {
+      var end = ' 겉으로 멀쩡해도 상했을 수 있으니, 의심되면 드시지 마세요.';
+      if (egg) return A('깼을 때 냄새가 나거나 흰자와 노른자가 퍼지고 색이 이상하면 상한 거예요. 물에 둥둥 뜨면 오래된 계란이에요.' + end);
+      if (cat === '육류') return A('시큼하거나 구린 냄새가 나고, 표면이 끈적이거나 초록빛, 잿빛이 돌면 상한 거예요.' + end);
+      if (cat === '해산물') return A('비린내가 유난히 세거나 암모니아 냄새가 나고, 살이 물러 눌러도 돌아오지 않으면 상한 거예요.' + end);
+      if (cat === '유제품') return A('시큼한 냄새가 나거나 덩어리지고, 포장이 부풀었으면 상한 거예요.' + end);
+      if (cat === '달걀·두부') return A('시큼한 냄새가 나거나 표면이 미끈거리고, 담긴 물이 뿌옇게 변했으면 상한 거예요.' + end);
+      if (cat === '채소' || cat === '과일') return A('물러지고 진물이 나거나, 끈적이거나, 시큼한 냄새나 곰팡이가 있으면 상한 거예요.' + end);
+      return A('냄새나 색이 평소와 다르거나, 끈적이거나, 곰팡이가 보이거나, 포장이 부풀었으면 상한 거예요.' + end);
+    }
+    if (kind === 'thaw') {
+      if (cat === '육류' || cat === '해산물') return A('전날 냉장실로 옮겨 천천히 녹이는 게 가장 안전해요. 급하면 봉지째 찬물에 담가 30분마다 물을 갈아요. 상온에는 두지 말고, 녹이면 바로 익혀 드세요.');
+      if (cat === '채소') return A('녹이지 말고 얼린 채로 바로 볶거나 국에 넣으세요. 녹이면 물이 나와 물러져요.');
+      if (/빵|식빵|베이글|떡/.test(key)) return A('먹을 만큼만 꺼내 실온에 잠깐 두거나, 전자레인지에 짧게 데우세요.');
+      return A('냉장실로 옮겨 천천히 녹이는 게 안전해요. 냉동식품은 포장에 적힌 대로 바로 조리하는 것이 많아요.');
+    }
+    if (kind === 'refreeze') return A('한 번 녹인 것은 다시 얼리지 않는 게 좋아요. 녹는 동안 균이 늘고 맛도 떨어져요. 익힌 뒤에 얼리는 건 괜찮아요.', true);
+    if (kind === 'frozen') return cat === '육류' || cat === '해산물' ? A('얇은 것은 얼린 채로 약한 불에 익힐 수 있지만, 두꺼우면 속이 덜 익을 수 있어요. 냉장실에서 녹인 뒤 속까지 익혀 드세요.') : A('냉동 채소나 만두는 얼린 채로 바로 조리해도 돼요. 포장에 적힌 방법이 있으면 그대로 해 주세요.');
+    if (kind === 'peel') return key === '감자' ? A('싹이나 초록색으로 변한 곳이 없으면, 깨끗이 씻어 익혀서 껍질째 먹을 수 있어요.') :
+      has('사과 배 복숭아 포도 감 고구마 당근 오이 가지 토마토 단호박 애호박 무 자두 체리 블루베리 딸기 연근') ? A('깨끗이 문질러 씻으면 껍질째 먹을 수 있어요.') :
+      has('바나나 망고 양파 마늘 아보카도 파인애플 수박 참외 멜론 귤 오렌지 자몽 키위 옥수수') ? A('껍질은 벗기고 드세요.') : A('껍질째 먹어도 되는지는 확실히 몰라요. 벗기고 드시는 게 안전해요.');
+    if (kind === 'pet') return has('양파 대파 쪽파 실파 마늘 마늘쫑 부추 포도 거봉 건포도 초콜릿 아보카도 커피') ? A('강아지와 고양이에게 주면 안 돼요. 중독을 일으킬 수 있어요. 이미 먹었으면 바로 동물병원에 물어보세요.', true) : A('반려동물에게 줘도 되는지는 제가 확실히 몰라요. 수의사에게 물어보세요.', true);
+    if (kind === 'who') return key === '꿀' ? A('돌 전 아기에게는 꿀을 주면 안 돼요. 다른 경우는 의사에게 물어보세요.', true) : A('사람에 따라 달라서 제가 답하기 어려워요. 의사나 약사에게 물어보세요.', true);
+    if (kind === 'whole') return A('씻거나 썰지 않고 통째로 두는 편이 오래 가요. 너무 크면 나눠서 밀폐해 두세요.');
+    if (kind === 'cut') return A('썰거나 껍질을 깐 것은 빨리 상해요. 물기를 닦아 밀폐해서 냉장실에 두고, 2~3일 안에 드세요.');
+    if (kind === 'micro') return egg ? A('껍질째 돌리지 마세요. 터질 수 있어요. 깨서 그릇에 담고 노른자를 찔러 구멍을 낸 뒤 짧게 나눠 돌리세요.', true) : A('전자레인지용 그릇에 담아 뚜껑이나 랩을 살짝 덮고, 1~2분씩 나눠 돌리며 속까지 뜨거운지 확인하세요. 껍질이 있는 것은 포크로 구멍을 내요.');
+    return A('그건 아직 몰라요. 확실하지 않은 것은 답하지 않을게요.');
   }
 
   function storageTip(name, core) {
@@ -743,7 +795,7 @@
     ['⚙️ 알림·설정', ['계란 3개 남으면 알려줘', '알림 저녁 8시로', '타이머 10분', '이름순으로 정렬', '글씨 크게 해줘', '다크 모드 켜줘', '말 천천히 해줘', '조용히 해', '쿠팡 주문 가져와', '냉장고 점검하자', '다시 말해줘', '취소']]
   ];
   // 눌러도 냉장고·장보기·가계부가 바뀌지 않는 말의 종류. 도움말에서 이 예시만 바로 하고, 나머지는 입력 칸에 채워요.
-  var VOICE_SAFE = ['opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'cook-how', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  var VOICE_SAFE = ['opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'cook-how', 'kitchen-ask', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.
@@ -1514,6 +1566,7 @@
     storageTip: storageTip,
     prepTip: prepTip,
     cookTip: cookTip,
+    kitchenAnswer: kitchenAnswer,
     COOK_ROWS: COOK_ROWS,
     PREP: PREP,
     sampleState: sampleState

@@ -2510,6 +2510,41 @@
    * '배추 보관법'·'감자 냉장고에 넣어도 돼'·'배추 얼려도 돼'·'배추 며칠 가': 냉장고에 없어도 어디에, 며칠쯤, 얼려도 되는지 답해요.
    * 냉장고에 있는 재료의 '얼려도 돼'·'실온에 둬도 돼'·'며칠 가'는 그 재료의 기한과 자리를 보고 답하는 원래 규칙을 써요.
    */
+  /** 재료 뒤에 붙은 주방 질문의 종류. 기한만 보고 답하거나 냉장고를 바꾸면 안 되는 말들이에요. 아니면 '' */
+  function kitchenKind(q) {
+    var ok = /(?:먹어도|먹여도|줘도|괜찮|먹을 ?수|먹으면 ?(?:안|돼|되)|먹어 ?되)/.test(q) && !/먹었|줬/.test(q);
+    if (/(?:강아지|고양이|멍멍이|댕댕이|반려)/.test(q) && ok) return 'pet';
+    if (/(?:아기|애기|아이|애들|돌 ?(?:전|지난)|개월|임산부|임신|환자|당뇨|알레르기|수유)/.test(q) && ok) return 'who';
+    if (/^상(?:했는지|한지|한 ?(?:건지|거)|했나)(?:는|은|을)? ?(?:어떻게|뭘로|뭐로|좀|봐|확인|모르|알)|^신선한지 ?(?:어떻게|좀|봐|확인|모르)/.test(q)) return 'spoil';
+    if (/^상한 ?(?:것|거) ?(?:같아|같아요|같은데(?:요| ?괜찮아| ?어떡해)?)$/.test(q)) return 'odd';
+    if (/싹 ?(?:이|은|도)? ?(?:조금 |좀 |많이 )?(?:났|난|나)|(?:초록|녹)색(?:으로|이)? ?(?:변|됐|된)|파래졌|푸르스름/.test(q) && ok) return 'sprout';
+    if (/곰팡이/.test(q) && ok) return 'mold';
+    if (/(?:냄새|색|색깔|미끈|끈적|물컹|물러|무른|쉰|거품|갈변|진물)/.test(q) && ok) return 'odd';
+    if (/^(?:그냥 )?(?:생으로|날로|날것으로|생것으로|안 ?익히고|익히지 ?않고|덜 ?익은 ?거)/.test(q) && ok) return 'raw';
+    if (/^껍질(?:째|채|도|까지|은)?/.test(q) && ok) return 'peel';
+    if (/^(?:다시|또|녹은 ?거 다시|해동한 ?거(?: 다시)?) ?(?:얼려|냉동해)도/.test(q)) return 'refreeze';
+    if (/^(?:해동|녹이)(?:하는|는)? ?(?:법|방법)|^어떻게 ?(?:해동|녹)|^해동(?:은|을)? ?(?:어떻게|얼마나|몇)/.test(q)) return 'thaw';
+    if (/^(?:냉동(?:된|한)? ?거|언 ?거|얼린 ?거|언 ?채로|얼린 ?채로) ?(?:바로|그대로|그냥)? ?(?:구워|볶아|끓여|튀겨|쪄|조리해|넣어)도/.test(q)) return 'frozen';
+    if (/^(?:전자레인지|렌지)(?:에|로)? ?(?:돌려도|데워도|몇|얼마나|어떻게|넣어도)/.test(q)) return 'micro';
+    if (/^통째로 ?(?:넣어|보관해|둬|놔|냉장해) ?(?:도|야) ?(?:돼|돼요|되나|될까|해|하나)/.test(q)) return 'whole';
+    if (/^(?:요즘|지금|보통) ?얼마 ?(?:야|예요|해|지|나 ?해|쯤 ?해)?$/.test(q)) return 'price';
+    if (/^(?:썰어서?|잘라서?|다져서?|껍질 ?(?:까서?|벗겨서?|깎아서?)) ?(?:넣어|보관해|둬|놔|냉장해) ?(?:도|야) ?(?:돼|돼요|되나|될까|해|하나)/.test(q)) return 'cut';
+    if (/^(?:한|1) ?(?:개|알|모|포기|통|단|봉|마리)(?:에|가|는)? ?몇 ?(?:그램|g|kg|키로)|^몇 ?그램|^칼로리|^(?:얼마나|몇 ?(?:개|스푼|숟가락)|먼저|언제|나중에) ?넣(?:어|어요|어야 ?(?:돼|돼요|해|하나)|으면 ?돼|지)$|^(?:하루에|매일)/.test(q) && !/먹었|넣었/.test(q)) return 'other';
+    return '';
+  }
+
+  /** '감자 싹 났는데 먹어도 돼'·'감자 상했는지 어떻게 알아'·'돼지고기 해동 어떻게 해' */
+  function kitchenQuiz(text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var t = String(text || '').trim().replace(/[.!~?\s]+$/, ''), m = /^(\S+) (.+)$/.exec(t), kind = m && kitchenKind(m[2]);
+    if (!kind) return null;
+    var w = [m[1], m[1].replace(/(?:은|는|이|가|을|를|도)$/, '')].filter(function (x) {
+      return ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || (ctx.more && moreFood(x, ctx.more, true)) || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(x); });
+    })[0];
+    if (w && kind === 'price') return { intent: 'price-ask', names: [w], text: text };
+    return w ? { intent: 'kitchen-ask', names: [w], kind: kind, text: text } : null;
+  }
+
   /** '삶는 법'·'어떻게 데쳐'·'몇 분 구워'·'에어프라이어 몇 분' → 조리 방법 이름. 아니면 '' */
   function cookWay(q) {
     var NAME = { '삶': '삶기', '데': '데치기', '찌': '찌기', '쪄': '찌기', '굽': '굽기', '구': '굽기', '짓': '밥 짓기', '지': '밥 짓기' }, END = '(?:요|야 ?돼|야 ?돼요|야 ?해|야 ?되나|지|면 ?돼)?$', m;
@@ -2649,6 +2684,8 @@
   function parseVoiceCommand(text, ctx) {
     var glued = joinBuy(text);
     if (glued !== text) { var one = parseVoiceCommand(glued, ctx); if (one) one.text = text; return one; }
+    var kit = kitchenQuiz(text, ctx);
+    if (kit) return kit;
     ctx = withRare(text, ctx);
     var kpt = keepSay(text, ctx || {});
     if (kpt) return kpt;
@@ -5505,7 +5542,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -5676,6 +5713,7 @@
 
   function splitVoice(text, ctx) {
     text = joinBuy(text);
+    if (kitchenQuiz(text, ctx)) return [String(text).trim()];
     ctx = withRare(text, ctx);
     var hom = leftoverSay(text, ctx || {}) || tripSay(text, ctx || {}) || dishSay(text, ctx || {}) || homeSay(text, ctx || {});
     if (hom) return hom.intent ? [String(text).trim()] : hom;

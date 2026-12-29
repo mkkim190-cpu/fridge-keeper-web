@@ -1260,6 +1260,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🤔', title: '먹어도 되는지 물어보세요', text: '"감자 싹 났는데 먹어도 돼", "우유 상했는지 어떻게 알아", "돼지고기 해동 어떻게 해"처럼 물어보면 돼요', view: 'fridge' },
     { emoji: '🥚', title: '삶고 데치는 법도 물어보세요', text: '"계란 삶는 법", "시금치 데치는 법", "고구마 에어프라이어 몇 분". 답 아래 버튼으로 타이머도 바로 켜요', view: 'fridge' },
     { emoji: '🔪', title: '손질법도 물어보세요', text: '"고등어 손질법", "딸기 어떻게 씻어", "닭고기 씻어야 돼". 재료를 눌러 꿀팁을 펼쳐도 보여요', view: 'fridge' },
     { emoji: '🥗', title: '참치 김밥은 한 가지 음식', text: '"참치 김밥 샀어"를 참치와 김밥으로 나누지 않아요. 고추장불고기나 계란후라이를 요리 재료(고추장, 계란)로 세던 것도 고쳤어요', view: 'fridge' },
@@ -5206,6 +5207,16 @@
       case 'nonfood': {
         var nfN = names[0] || '그건', nfSay = nfN + C.josa(nfN, '은', '는') + ' 음식이 아니라서 냉장고에 넣지 않았어요.';
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
+        return true;
+      }
+      case 'kitchen-ask': {
+        var kqN = names[0], kq = D.kitchenAnswer(kqN, cmd.kind), kqIt = itemsByName(kqN)[0], kqL = kqIt ? C.daysLeft(kqIt, today) : null;
+        // 먹을 수 있다는 답이어도 기한이 지난 게 있으면 함께 알려요.
+        var kqSay = kq.say + (!kq.bad && kqL !== null && kqL < 0 && /^(raw|peel|sprout)$/.test(cmd.kind) ? ' 다만 지금 있는 건 기한이 ' + (-kqL) + '일 지났어요.' : '');
+        voiceSay('answer', '<p class="voice-head">' + (kq.bad ? '⚠️ ' : '💬 ') + esc(kqN) + infoTip('집에서 흔히 쓰는 기준이에요. 보이지 않는 것은 앱이 알 수 없으니, 의심되면 드시지 마세요.', '먹어도 되는지 안내') + '</p><p>' + esc(kqSay) + '</p>', {
+          say: kqN + '. ' + kqSay, next: cmd.kind === 'thaw' || cmd.kind === 'cut' ? [kqN + ' 보관법'] : [],
+          buttons: kqIt && /^(mold|odd|sprout)$/.test(cmd.kind) && kq.bad ? [['voice-try', '🗑️ 버렸어요', kqN + ' 버렸어']] : []
+        });
         return true;
       }
       case 'cook-how': {
