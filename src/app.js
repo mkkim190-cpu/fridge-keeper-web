@@ -6021,6 +6021,11 @@
         voiceSay('answer', '<p class="voice-head">🔪 ' + esc(whN) + ' 손질' + infoTip('집에서 흔히 하는 방법이에요. 포장에 손질법이나 "바로 조리"라고 적혀 있으면 그대로 따라 주세요.', '손질법 안내') + '</p><p>' + esc(wh) + '</p>', { say: whN + ' 손질법이에요. ' + wh, next: [whN + ' 보관법'] });
         return true;
       }
+      case 'tell-other': {
+        var toWho = cmd.to ? cmd.to + '한테 ' : '';
+        voiceSay('answer', '<p class="voice-head">💌 말을 대신 전하지는 못해요' + infoTip('냉장고에는 아무것도 바꾸지 않았어요. 내가 한 일이면 "우유 버렸어"처럼 말해 주세요. 가족과 냉장고를 같이 쓰면 바뀐 재료가 서로 보여요.', '전하는 말 안내') + '</p>', { say: toWho + '대신 전하지는 못해요. 냉장고는 그대로예요.', next: [] });
+        return true;
+      }
       case 'trash-how': {
         var trW = String(cmd.what || ''), trF = trW.replace(/^(?:상한|썩은|남은|오래된) /, ''), tr = D.trashAnswer(trW, !!(C.findPreset(trF, D.PRESETS) || itemsByName(trF)[0]));
         var trSay = tr ? tr.say : '버리는 법은 아직 몰라요. 구청 누리집에서 확인해 보세요.';
