@@ -8123,7 +8123,7 @@
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
     try {
-      var said = typeof text === 'string' ? selfFix(whenSay(text, ctx), ctx) : text;
+      var said = typeof text === 'string' ? (bothSay(text, ctx) || selfFix(whenSay(text, ctx), ctx)) : text;
       if (said && said.many) return said.many.reduce(function (out, x) { return out.concat(splitVoice(x, ctx)); }, []);
       // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
       var back = typeof said === 'string' && /^(\S+?)(?:을|를|은|는)? (?:환불|반품)(?:했어 그리고|하고|했고|해서) (.+)$/.exec(said);
@@ -8189,6 +8189,43 @@
     if (!m) return text;
     var on = ((ctx || {}).shopping || []).some(function (n) { return normalize(String(n).split(' ')[0]) === normalize(m[1]) || normalize(n) === normalize(m[1]); });
     return on ? '장보기 ' + m[1] + ' ' + m[2].replace(/^하나$/, '한 개').replace(/^둘$/, '두 개').replace(/^셋$/, '세 개').replace(/^넷$/, '네 개').replace(/^(다섯|여섯)$/, '$1 개') + '로 바꿔 줘' : text;
+  }
+  /** 한 재료에 한 두 가지 일: '두부 하나 먹었는데 나머지는 얼렸어' → ['두부 하나 먹었어', '두부 얼렸어']. 아니면 null */
+  function bothSay(text, ctx) {
+    var t = String(text).trim().replace(/[.!~]+$/, '').replace(/ +/g, ' ');
+    var CNT = '(?:하나|둘|셋|넷|다섯|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|[0-9]+) ?(?:개|병|팩|봉지|봉|모|통|캔|알|마리|장|줄|단|송이|묶음))';
+    var m = new RegExp('^((?:오늘|어제|그저께|아까|방금) )?(\\S+(?: \\S+)??)(?: (' + CNT + '|반|절반)(?:씩|만|은|는|을|를)?)? ((?:(?!' + CNT + ')\\S+(?:에|에서|한테|가|이|이랑|랑|하고) )?)(친구 |엄마 |이웃 |옆집 )?(먹|마시|마셨|먹었|버리|버렸|얼리|얼렸|쓰|썼|주|줬)(?:고|고서|는데|고요|는데요)? (?:(나머지|남은 ?(?:거|것|건|걸)|남은|반|절반)(?:은|는|를)? ?)?(' + CNT + ')?(?:은|는|만|을|를)? ?((?:(?!' + CNT + ')\\S+ )??)(다 |전부 )?(먹었|마셨|버렸|상했|썩었|샀|사 ?왔|얼렸|냉동했|얼려 ?놨|얼려 ?뒀|썼|줬|남겼|남았|남겨 ?놨|남겨 ?뒀|(?:냉장고|냉장실)에 (?:다시 |도로 )?(?:넣었|넣어 ?놨|넣어 ?뒀|있)|(?:냉동실|냉동고)에 (?:넣었|넣어 ?놨|넣어 ?뒀))(어|어요|다|음|네|네요)$').exec(t);
+    if (!m || !/(?:고|고서|고요|는데|는데요) (?:나머지|남은|반|절반|하나|둘|셋|넷|다섯|한|두|세|네|여섯|일곱|여덟|아홉|열|[0-9])/.test(t)) return null;
+    var food = foodPreset(m[2], ctx.presets) ? m[2] : (food = m[2].replace(/(?:을|를|은|는|이|가)$/, '')) && foodPreset(food, ctx.presets) ? food : '';
+    if (!food || (!m[7] && !m[8])) return null;
+    var V1 = { '먹': '먹었어', '먹었': '먹었어', '마시': '마셨어', '마셨': '마셨어', '버리': '버렸어', '버렸': '버렸어', '얼리': '얼렸어', '얼렸': '얼렸어', '쓰': '썼어', '썼': '썼어', '주': '줬어', '줬': '줬어' }[m[6]];
+    if (V1 === '줬어' && !m[5] && !/한테|엄마|아빠|친구/.test(m[4])) return null;
+    var day = m[1] || '', q1 = m[3] || '', rest = !m[8], v2 = m[11];
+    var keep = /^(?:남겼|남겨|냉장)/.test(v2) || (rest && v2 === '남았');
+    if (/^(?:샀|사 ?왔)/.test(v2)) return q1 && m[8] && !m[7] ? { many: [day + food + ' ' + q1 + ' ' + m[4] + (m[5] || '') + V1, day + food + ' ' + m[8] + ' 샀어'] } : null;
+    // 얼마나인지 말 안 했으면('두부 먹고 남은 건 …') 원래 듣던 대로, 다만 남겨 뒀다면 조금 먹은 거예요
+    if (!q1 && rest && /^(?:반|절반)$/.test(m[7])) q1 = '반'; // '두부 부쳐 먹고 반 남았어'
+    if (!q1) {
+      if (rest && keep) return /^(?:버렸어|얼렸어)$/.test(V1) ? null : { many: [day + food + ' 조금 ' + (V1 === '줬어' ? '먹었어' : V1)] };
+      if (!rest || v2 === '줬') return null;
+      var plain = day + food + ' ' + { '버렸어': '버리고', '얼렸어': '얼리고' }[V1] + ' 남은 건 ';
+      if (!/^(?:버렸어|얼렸어)$/.test(V1)) plain = day + food + ' 먹고 남은 건 ';
+      plain += /^(?:얼렸|냉동|얼려)/.test(v2) ? '얼렸어' : /^(?:상했|썩었|버렸)/.test(v2) ? '버렸어' : v2 + '어';
+      return plain === t ? null : { many: [plain] };
+    }
+    var first = day + food + ' ' + q1 + ' ' + m[4] + (m[5] || '') + V1;
+    if (keep) return { many: [first] };
+    var act = /^(?:얼렸|냉동|얼려)/.test(v2) ? '얼렸어' : /^(?:상했|썩었)/.test(v2) ? v2 + '어' : v2 + '어', why = m[9] || '';
+    if (act === '줬어' && !why) return null;
+    if (rest && V1 === '얼렸어' && act !== '얼렸어') {
+      // 먼저 얼리면 그다음 말이 얼린 것까지 건드려요: 얼리지 않은 것부터
+      var own = (ctx.items || []).filter(function (it) { return canonical(it.name, ctx.synonyms) === canonical(food, ctx.synonyms); });
+      var NUMS = { '하나': 1, '둘': 2, '셋': 3, '넷': 4, '다섯': 5, '한': 1, '두': 2, '세': 3, '네': 4, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+      if (/반$/.test(q1)) return { many: [day + food + ' 반 ' + why + act, food + ' 얼렸어'] };
+      var c = /^([0-9]+|\S+?) ?(개|병|팩|봉지|봉|모|통|캔|알|마리|장|줄|단|송이|묶음)?$/.exec(q1), n1 = c && (NUMS[c[1]] || Number(c[1])), left = own.length === 1 ? Number(own[0].qty) - n1 : 0;
+      if (own.length === 1 && left > 0 && left === Math.floor(left) && (!c[2] || c[2] === '개' || c[2] === own[0].unit) && !/^(?:g|kg|ml|L)$/.test(own[0].unit || '')) return { many: [day + food + ' ' + left + (own[0].unit || '개') + ' ' + why + act, food + ' ' + q1 + ' 얼렸어'] };
+    }
+    return { many: [first, (act === '얼렸어' ? '' : day) + food + ' ' + (m[8] ? m[8] + ' ' : '') + why + act] };
   }
   /** 기한과 옮기는 말을 앱이 아는 말로: '두부 날짜 모레로 고쳐 줘' → '두부 모레까지야', '두부 냉동고에 옮겼어' → '두부 냉동실로 옮겼어' */
   function whenSay(text, ctx) {
