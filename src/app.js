@@ -6159,6 +6159,7 @@
         return true;
       }
       case 'order-cancel': {
+        if (!names.length) { voiceSay('answer', '↩️ 무엇을 취소했어요? "우유 주문 취소했어"처럼 이름을 같이 말하면 장보기에 다시 둘게요.', { say: '무엇을 취소했어요?' }); return true; }
         var ocN = names[0], ocK = C.canonical(ocN, D.SYNONYMS), ocHit = function (x) { return C.canonical(x.name, D.SYNONYMS) === ocK || C.canonical(shopBase(x.name), D.SYNONYMS) === ocK; };
         var ocDone = state.shopping.filter(function (x) { return x.done && ocHit(x); });
         if (ocDone.length) {

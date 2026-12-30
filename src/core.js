@@ -8325,9 +8325,35 @@
    * 집에서 흔히 쓰는데 못 알아듣던 말: 나눠 주기, 데우기, 깨뜨리기, 까기, 손님상, 써는 법.
    * → 늘 쓰는 말(글자)이나 할 일({ intent }), 아니면 null. 집에 있는 재료일 때만 고쳐요(써는 법은 빼고).
    */
+  function roomSay(t, text, ctx) {
+    var m, w, k, foodWord = function (x) { return ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || ownsFood(x, ctx); };
+    // 조리 도구로 찾기. 오븐 요리는 에어프라이어 요리와 거의 같아요
+    if ((m = /^(오븐|에어프라이어|에프|전자레인지|레인지)(?:으로|로|에)? ?(?:(?:만들|할|해 ?먹을|돌릴) ?수 ?있는 ?(?:거|것|게|요리|음식)|돌리는 ?(?:거|요리)|요리|메뉴)(?: ?(?:뭐 ?있어|뭐야|알려 ?줘|추천(?:해 ?줘)?|보여 ?줘|있어))?$/.exec(t))) return { intent: 'recommend', names: [], taste: /레인지/.test(m[1]) ? 'micro' : 'air', text: text };
+    if (/^(?:남은 |식은 )?(?:찬밥|식은 ?밥|남은 ?밥) (?:처리|활용|요리)(?:법|하기|하려면|해야 ?(?:돼|해))?$/.test(t)) return '밥으로 뭐 해 먹지';
+    if (/^(?:냉장고|냉장실|냉동실)(?:가|이)? (?:너무 |거의 )?(?:꽉|가득) ?(?:찼어|찼네|차 ?있어|찬 ?것 ?같아)$/.test(t)) return '빨리 먹어야 하는 거 뭐 있어';
+    if (/^주문 ?(?:한 ?거 ?)?취소(?:했어|됐어|했네|함)?$/.test(t)) return { intent: 'order-cancel', names: [], text: text };
+    // '러스크 만드는 법' → 그 말로 끝나는 요리가 딱 하나면 그 요리로
+    if ((m = /^(\S{2,}) (?:만드는|하는) ?(?:법|방법)(?: ?(?:알려 ?줘|뭐야|보여 ?줘))?$/.exec(t)) && !foodWord(m[1])) {
+      var all = ctx.allRecipes || [], end = all.filter(function (r) { return r.name.slice(-m[1].length - 1) === ' ' + m[1]; });
+      if (end.length === 1 && !all.some(function (r) { return normalize(r.name) === normalize(m[1]); })) return end[0].name + ' 만드는 법';
+    }
+    if (!(m = /^(\S+) (.+)$/.exec(t))) return null;
+    w = foodWord(m[1]) ? m[1] : m[1].replace(/(?:은|는|이|가|을|를)$/, '');
+    if (!foodWord(w)) return null;
+    if (/^(?:[0-9.]+|한|두|세|네|다섯|여섯|반) ?[가-힣]{1,2}(?:이|가)?(?:나|이나)? 있네$/.test(m[2])) return w + ' ' + m[2].replace(/이?나 있네$/, ' 있네').replace(/있네$/, '있어');
+    if (!ownsFood(w, ctx)) return null;
+    if (/^(?:(?:좀|꽤|아직) )?(?:많아|많네|많이 남았어|남아 ?돌아|남아 ?도네|넘쳐|처치 ?곤란(?:이야)?)$/.test(m[2])) return w + ' 너무 많아';
+    if ((k = /^((?:오늘|내일|모레|이따|나중에|주말에)(?: ?(?:아침|점심|저녁)에?)? )?쓸 ?(?:거야|거예|거임|예정이야)$/.exec(m[2]))) return w + ' ' + (k[1] || '') + '먹을 거야';
+    if (/^(?:다 )?(?:갈았어|갈아 ?(?:놨|뒀)어)$/.test(m[2])) return { intent: 'keep-as-is', names: [w], text: text };
+    if (/^(?:(?:화분|마당|텃밭|밭|베란다|흙)에(?:다가?)? )?(?:심었어|심어 ?(?:놨|뒀)어)$/.test(m[2])) return { intent: 'item-remove', names: [w], text: text };
+    return null;
+  }
+
   function plainHome(text, ctx) {
     var t = String(text).trim().replace(/[.!~]+$/, '').replace(/요$/, ''), m, w;
     if (!ctx || !ctx.presets || /[?？]/.test(text) || t.length > 40) return null;
+    var daily = roomSay(t, text, ctx);
+    if (daily) return daily;
     if ((m = /^(\S+?)(?:은|는|을|를)? ?(?:어떻게 ?(?:썰어|썰지|썰면 ?돼|썰어야 ?(?:돼|해)|자르지|잘라야 ?(?:돼|해))|(?:써는|자르는|채 ?써는|썰기) ?(?:법|방법)?(?:은|이|을)?(?: ?(?:좀 )?(?:알려 ?줘|뭐야|가르쳐 ?줘))?)$/.exec(t)) && !/(?:안|못)$/.test(m[1]) &&
       ctx.presets.some(function (p) { return [m[1], t.split(' ')[0]].some(function (x) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }); })) {
       var whole = t.split(' ')[0];
