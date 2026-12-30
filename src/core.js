@@ -2477,7 +2477,7 @@
     if (new RegExp('^\\S+(?: \\S+)? ' + CAME).test(t) || /^\S+(?: \S+)?고 왔(?:어|어요|다|음)$/.test(t) && !/장 ?보고/.test(t) && !/(사|챙기|가지|받|담|들)고 왔/.test(t) || /^(?:집에|집|회사에?|학교에?|엄마|아빠|남편|아내|와이프|언니|누나|오빠|형|동생|친구|손님|아이|애들|아들|딸|할머니|할아버지|시어머니|장모님)(?:가|이|들)? 왔(?:어|어요|다|음)$/.test(t)) return { intent: 'unknown', text: text };
     if ((m = /^(.+) 사 ?(?:줘|주라|줄래|다오)(?:요)?$/.exec(t)) && food(m[1].split(' ')[0])) return m[1] + ' 사야 돼';
     // 싹·시듦·익음
-    if ((m = new RegExp('^(\\S+) (?:다 |좀 |너무 |벌써 |조금 )*(?:(싹)이? ?났|(시들|물러졌|물렀|무르|까매졌|멍들|말랐|쭈글쭈글해졌)었?|(익|시어졌|시었|셔졌)었?)' + end).exec(t) || /^(\S+) (?:다 |좀 |너무 |벌써 )*()()(셔|시어|익었어)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [food(m[1])], ask: m[2] ? 'sprout' : m[4] && food(m[1]) === '김치' ? 'sour' : 'tired', text: text };
+    if ((m = new RegExp('^(\\S+) (?:다 |좀 |너무 |벌써 |조금 )*(?:(싹)이? ?났|(시들|시들해졌|물러졌|물렁해졌|물컹해졌|물렀|무르|까매졌|멍들|말랐|쭈글쭈글해졌)었?|(익|시어졌|시었|셔졌)었?)' + end).exec(t) || /^(\S+) (?:다 |좀 |너무 |벌써 )*()()(셔|시어|익었어)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [/[가-힣]{2,}[이가]$/.test(m[1]) && food(m[1].slice(0, -1)) || food(m[1])], ask: m[2] ? 'sprout' : m[4] && food(m[1]) === '김치' ? 'sour' : 'tired', text: text };
     if ((m = /^(?:제일|가장) 오래된 (\S+) (버렸|버림).*$/.exec(t)) && food(m[1])) return food(m[1]) + ' 버렸어';
     if ((m = /^(\S+) (?:조금|요만큼|쪼끔|찔끔)밖에 (?:안 남았|없)(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 얼마 안 남았어';
     if ((m = /^(\S+?) ?(?:통|병|팩)?(?:이|가)? (?:텅 |다 )?비었(?:어|어요|네|다)$/.exec(t)) && food(m[1])) return food(m[1]) + ' 떨어졌어';
@@ -8123,7 +8123,11 @@
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
     try {
-      var parts = splitVoiceIn(typeof text === 'string' ? askPlain(dishAsk(shopOnly(text, ctx), ctx)) : text, ctx);
+      var said = typeof text === 'string' ? selfFix(text, ctx) : text;
+      // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
+      var back = typeof said === 'string' && /^(\S+?)(?:을|를|은|는)? (?:환불|반품)(?:했어 그리고|하고|했고|해서) (.+)$/.exec(said);
+      if (back) return splitVoice(back[2], ctx).concat(splitVoice(back[1] + ' 환불했어', ctx)); // 어떻게 뺄지 묻는 말이 마지막에 남게
+      var parts = splitVoiceIn(typeof said === 'string' ? askPlain(dishAsk(shopOnly(said, ctx), ctx)) : said, ctx);
       return splitDepth === 1 && Array.isArray(parts) ? parts.map(function (p) { return p && p.intent ? askSafe(p, text) : p; }) : parts;
     } finally { splitDepth -= 1; }
   }
@@ -8180,6 +8184,42 @@
     if (!m) return text;
     var on = ((ctx || {}).shopping || []).some(function (n) { return normalize(String(n).split(' ')[0]) === normalize(m[1]) || normalize(n) === normalize(m[1]); });
     return on ? '장보기 ' + m[1] + ' ' + m[2].replace(/^하나$/, '한 개').replace(/^둘$/, '두 개').replace(/^셋$/, '세 개').replace(/^넷$/, '네 개').replace(/^(다섯|여섯)$/, '$1 개') + '로 바꿔 줘' : text;
+  }
+  /**
+   * 말하다가 스스로 고치거나 뜸 들이는 말버릇을 정리해요.
+   * '우유 아니 두유 샀어' → '두유 샀어', '그 뭐더라 두부 샀어' → '두부 샀어', '사과 하나는 먹었어' → '사과 하나 먹었어'
+   */
+  function selfFix(text, ctx) {
+    var t = String(text || '').replace(/[,.…~]+(?=\s)/g, '').replace(/\s+/g, ' ').trim(), c = ctx || {}, m;
+    var DO = /(?:샀|사 ?왔|사야|담아|넣었|넣어|먹었|마셨|버렸|썼|얼렸|왔|받았|추가|바꿨|교환했|쌌|줬|드렸|상했|썩었|남았)/;
+    if (!DO.test(t)) return text;
+    var bare = function (w) { return w.replace(/(?:이랑|랑|하고|을|를|은|는|와|과)$/, ''); };
+    var food = function (w) {
+      return [w, bare(w)].some(function (x) { return x && (foodPreset(x, c.presets) || (c.items || []).concat((c.shopping || []).map(function (n) { return { name: n }; })).some(function (i) { return normalize(i.name) === normalize(x); })); });
+    };
+    var was = t;
+    // 뜸 들이는 말: 뒤에 재료가 바로 이어질 때만 지워요
+    var HUM = /(^|\s)(?:(?:그거|그|저|저거|에|아)? ?(?:뭐더라|뭐였더라|뭐지|뭐였지|뭐라 ?그러지|뭐라 ?하지|뭐라고 ?하지|있잖아)|에 또|아 참|그러니까|그니까|잠깐만?) (\S+)/;
+    for (var i = 0; i < 3 && (m = HUM.exec(t)) && food(m[2]); i++) t = (t.slice(0, m.index) + ' ' + m[2] + t.slice(m.index + m[0].length)).trim();
+    if ((m = /^(?:아니다|아니야|아니) (\S+)( .+)$/.exec(t)) && food(m[1])) t = m[1] + m[2];
+    // 고쳐 말하기: 뒤에 말한 것만 남겨요
+    var NO = '(?:아 )?(?:아니다|아니야|아니)(?: 아니)?', CNT = '(?:하나|둘|셋|넷|다섯|여섯|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|[0-9]+) ?(?:개|병|팩|봉지|봉|모|통|캔|알|마리|묶음|단|망|박스|판|근|장|송이|포기|줄|컵))';
+    t = t.replace(new RegExp(' ' + CNT + ' ' + NO + ' (' + CNT + ')(?= )'), ' $1')
+      .replace(new RegExp('(^| )(?:냉장실|냉동실|냉동고|냉장고|실온|팬트리|김치냉장고)(?:에)? ' + NO + ' (?=(?:냉장실|냉동실|냉동고|냉장고|실온|팬트리|김치냉장고))'), '$1')
+      .replace(new RegExp('(^| )(?:오늘|어제|그저께|그제|내일|모레|글피|[월화수목금토일]요일)(?:에)? ' + NO + ' (?=(?:오늘|어제|그저께|그제|내일|모레|글피|[월화수목금토일]요일))'), '$1')
+      .replace(new RegExp('(말고|아니고) ' + NO + ' '), '$1 ');
+    if ((m = new RegExp('^(.+?) ((?:사야 ?(?:돼|해)|샀어|사 ?왔어|먹었어|마셨어|버렸어|썼어|얼렸어|넣었어)요?) ' + NO + ' (?:(.+) )?((?:사야 ?(?:돼|해)|샀어|사 ?왔어|먹었어|마셨어|버렸어|썼어|얼렸어|넣었어)요?)$').exec(t))) {
+      // '우유 버렸어 아니 먹었어'는 한 일만, '우유 샀어 아니 두유 샀어'는 재료를 고친 말
+      if (!m[3]) t = m[1] + ' ' + m[4];
+      else if (!/ /.test(m[1]) && !/도$/.test(m[3].split(' ')[0]) && food(m[1]) && food(m[3].split(' ')[0])) t = m[3] + ' ' + m[4];
+    }
+    if ((m = new RegExp('^(?:(.+) )?(\\S+?)(?: ' + CNT + ')? ' + NO + ' (\\S+)( .+)$').exec(t)) && food(m[2]) && food(m[3]) && normalize(bare(m[2])) !== normalize(bare(m[3]))) t = (m[1] ? m[1] + ' ' : '') + m[3] + m[4];
+    // '사과 하나는 먹었어'의 하나. '하나는 먹고 하나는 버렸어'처럼 나눠 말한 건 따로 알아들어요
+    if ((m = /^(\S+) (하나|둘|셋|넷)(?:은|는) (\S.*)$/.exec(t)) && food(m[1]) && !/고 |둘은|하나는|나머지/.test(m[3])) t = m[1] + ' ' + m[2] + ' ' + m[3];
+    // 바꿔 온 것: 같은 것이면 그대로 두고, 다른 것으로 바꿨으면 하나를 빼고 하나를 넣어요
+    if ((m = /^(\S+?)(?:을|를)? (?:(?:새 ?(?:걸|거|것)|다른 ?(?:걸|거|것))(?:로|으로) )?(?:바꿔 ?왔|바꿨|교환해 ?왔|교환했|교환받았)(?:어|어요|다|음)$/.exec(t)) && food(m[1])) return m[1] + ((c.items || []).some(function (i) { return normalize(i.name) === normalize(m[1]); }) ? ' 그대로 있어' : ' 샀어');
+    if ((m = /^(\S+?)(?:을|를)? (\S+?)(?:으로|로) (?:바꿔 ?왔|교환해 ?왔|교환했)(?:어|어요|다|음)$/.exec(t)) && food(m[1]) && food(m[2])) return m[1] + ' 환불했어 그리고 ' + m[2] + ' 샀어';
+    return t === was ? text : t;
   }
   /** '떡국 뭐 넣어'·'된장찌개 뭐뭐 넣어': 넣은 게 아니라 무엇이 들어가는지 묻는 말이에요 */
   function dishAsk(text, ctx) {
