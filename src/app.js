@@ -1980,7 +1980,7 @@
     html += renderNewsBanner();
     html += renderLongExpiry();
     html += renderLowStock();
-    html += festiveCard() + todaysPick();
+    html += todaysPick();
 
     // 처음(재료 없음)에만 큰 카드로, 그 뒤엔 검색줄 옆 작은 버튼으로 둬요.
     if (!items.length) {
@@ -1990,7 +1990,7 @@
     }
 
     // 비어 있을 땐 고르고 찾을 게 없으니 탭과 검색줄을 숨겨요.
-    if (!items.length) return html + '<div id="fridge-results" class="group">' + renderFridgeResults() + '</div>';
+    if (!items.length) return html + festiveChip() + '<div id="fridge-results" class="group">' + renderFridgeResults() + '</div>';
 
     html += '<div class="seg" role="group" aria-label="보관 위치">' +
       segBtn('all', '전체', sum.total) +
@@ -2110,14 +2110,15 @@
     }).filter(function (r) { return r && !isHidden(r.name) && C.filterAvoided([r], state.settings.avoid, D.SYNONYMS).length; });
   }
   function festiveLeft(f) { return f.left === 0 ? '오늘은 ' + f.name + '!' : f.left === 1 ? '내일은 ' + f.name : f.name + '까지 ' + f.left + '일'; }
-  function festiveCard() {
+  /** 재료 목록을 밀어내지 않게 정리 단추 옆에 한 줄짜리 작은 단추로. slim: 옆에 다른 단추가 있을 때 */
+  function festiveChip(slim) {
     var f = C.festiveNext(today)[0];
     if (!f || f.left > f.early) return '';
     try { if (localStorage.getItem(FESTIVE_KEY) === f.date) return ''; } catch (e) { /* 무시 */ }
     var d = festiveDishes(f)[0];
     if (!d) return '';
-    return '<div class="festive"><button type="button" class="festive-main" data-action="festive-open" data-value="' + f.key + '"><span class="year-emoji" aria-hidden="true">' + f.emoji + '</span><span><strong>' + esc(festiveLeft(f)) + '</strong><span class="hint">' + esc(d.name) + ' 어때요?</span></span></button>' +
-      '<button type="button" class="icon-btn" data-action="festive-hide" data-value="' + f.date + '" aria-label="' + esc(f.name) + ' 안내 닫기">' + icon('close') + '</button></div>';
+    return '<div class="festive"><button type="button" class="festive-main" data-action="festive-open" data-value="' + f.key + '" aria-label="' + esc(festiveLeft(f) + ', ' + d.name + ' 어때요?') + '"><span aria-hidden="true">' + f.emoji + '</span> ' + esc(festiveLeft(f)) + (slim ? '' : ' <span class="hint">' + esc(d.name) + ' 어때요?</span>') + '</button>' +
+      '<button type="button" class="festive-x" data-action="festive-hide" data-value="' + f.date + '" aria-label="' + esc(f.name) + ' 안내 닫기">' + icon('close') + '</button></div>';
   }
   function openFestive(key) {
     ui.sheet = { type: 'festive', key: key, returnFocus: document.activeElement };
@@ -2163,11 +2164,12 @@
     var m = C.forMeal(C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return x.urgentCount > 0; }), C.mealAsked('', new Date().getHours()))[0];
     if (!m) return '';
     var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) {
-      return h.item.name + '(' + C.dday(C.daysLeft(h.item, today)) + ')';
-    });
+      return h.item;
+    }).sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); }).map(function (it) { return it.name; });
+    var lackN = m.recipe.ingredients.length - m.have.length;
     return '<section class="pick" aria-label="오늘의 추천 요리"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(m.recipe.name) + '</span><div class="pick-txt"><span class="pick-label">오늘 해 먹기 좋은 요리</span>' +
       '<strong>' + esc(m.recipe.name) + '</strong>' +
-      '<span class="hint">' + esc(urgent.join(', ')) + C.josa(urgent[urgent.length - 1].replace(/\(.*\)$/, ''), '을', '를') + ' 먼저 써요. 재료 ' + m.have.length + '/' + m.recipe.ingredients.length + '</span>' +
+      '<span class="hint">' + esc(urgent.slice(0, 2).join('·')) + (urgent.length > 2 ? ' 외 ' + (urgent.length - 2) : '') + ' 먼저 쓰기' + (lackN > 0 ? ', ' + lackN + '개 없어요' : '') + '</span>' +
       (m.missing.some(staleItem) ? '<span class="hint pick-old">⚠️ ' + esc(C.missingSay(m.missing.filter(staleItem), staleItem)) + '</span>' : '') + '</div>' +
       '<button class="btn btn-sm" data-action="show-recipe" data-key="' + esc(m.recipe.id) + '" aria-label="' + esc(m.recipe.name) + ' 레시피 보기">레시피</button></section>';
   }
@@ -2218,11 +2220,13 @@
     var expiredN = items.filter(function (x) { return C.daysLeft(x, today) < 0; }).length;
     // 정리할 거리가 여럿이어도 목록을 밀어내지 않게 한 줄로 두고, 까닭은 열린 창의 ⓘ에 적어요.
     var chip = function (act, label, cls) { return '<button class="sweep-chip' + (cls || '') + '" data-action="' + act + '">' + label + '</button>'; };
-    var wrongN = wrongDates().length, nameN = wrongNames().length, sameN = sameLots().length, many = (expiredN >= 2) + (wrongN > 0) + (nameN > 0) + (sameN > 0) > 1;
+    var wrongN = wrongDates().length, nameN = wrongNames().length, sameN = sameLots().length, tidyN = (expiredN >= 2) + (wrongN > 0) + (nameN > 0) + (sameN > 0);
+    // 찾거나 거르는 중에는 명절 안내를 쉬어요
+    var feast = ui.query || ui.status !== 'all' || ui.category !== 'all' || ui.location !== 'all' ? '' : festiveChip(tidyN > 0), many = tidyN + (feast ? 1 : 0) > 1;
     var sweep = (expiredN >= 2 ? chip('sweep-expired', '🧹 기한 지난 ' + expiredN + '개' + (many ? ' 정리' : ' 한 번에 정리')) : '') +
       (wrongN ? chip('datefix-open', (many ? '📅 기한 확인 ' : '📅 기한을 다시 볼 재료 ') + wrongN + '개', ' is-date') : '') +
       (nameN ? chip('namefix-open', (many ? '🏷️ 이름 정리 ' : '🏷️ 이름을 정리할 재료 ') + nameN + '개', ' is-date') : '') +
-      (sameN ? chip('samelot-open', (many ? '🧩 합치기 ' : '🧩 두 줄로 나뉜 재료 ') + sameN + '개', ' is-date') : '');
+      (sameN ? chip('samelot-open', (many ? '🧩 합치기 ' : '🧩 두 줄로 나뉜 재료 ') + sameN + '개', ' is-date') : '') + feast;
     if (sweep) sweep = '<div class="sweep-row' + (many ? ' is-many' : '') + '">' + sweep + '</div>';
     return sweep + '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
   }
