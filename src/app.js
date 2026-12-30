@@ -3814,13 +3814,11 @@
 
 
     if (st.topWasted.length) {
-      var max = st.topWasted[0].count;
-      // 누르면 그 재료를 오래 두는 법을 바로 알려 줘요
-      html += '<div class="panel"><h3>버린 재료' + infoTip('재료를 누르면 오래 두는 법을 알려 줘요. 자주 버리는 재료는 다음 장보기 때 양을 줄이거나 얼려 보세요.') + '</h3><div class="bars bars-bad bars-tap">' +
+      // 누르면 그 재료를 오래 두는 법을 바로 알려 줘요. 거의 1번씩이라 막대 대신 그림 칩으로, 여러 번 버린 것만 숫자를 붙여요.
+      html += '<div class="panel"><h3>버린 재료' + infoTip('재료를 누르면 오래 두는 법을 알려 줘요. 숫자가 붙은 건 여러 번 버린 재료예요. 다음 장보기 때 양을 줄이거나 얼려 보세요.', '버린 재료 안내') + '</h3><div class="chips wrap">' +
         st.topWasted.map(function (w) {
-          return '<button type="button" class="bar-row" data-action="keep-tip" data-value="' + esc(w.name) + '" aria-label="' + esc(w.name) + ' ' + w.count + '번 버림. 보관법 보기"><span class="name">' + (w.emoji ? '<span class="em" aria-hidden="true">' + foodPic(w.name, w.emoji) + '</span>' : '') + esc(w.name) + '</span>' +
-            '<span class="bar-track"><span class="bar-fill" style="width:' + Math.round((w.count / max) * 100) + '%; display:block"></span></span>' +
-            '<span class="n">' + w.count + '번</span></button>';
+          return '<button type="button" class="chip" data-action="keep-tip" data-value="' + esc(w.name) + '" aria-label="' + esc(w.name) + ' ' + w.count + '번 버림. 보관법 보기">' +
+            (w.emoji ? foodPic(w.name, w.emoji) + ' ' : '') + esc(w.name) + (w.count > 1 ? ' <span class="waste-n">' + w.count + '번</span>' : '') + '</button>';
         }).join('') + '</div></div>';
     }
 

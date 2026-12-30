@@ -2240,3 +2240,5 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .buy-txt strong { font-size: var(--fs-sm); }
 .buy-txt .hint { margin: 0; font-weight: 500; font-size: var(--fs-xs); }
 .bought-head .section-title { margin-right: auto; }
+/* 버린 재료 칩: 여러 번 버린 것만 빨간 숫자 */
+.waste-n { margin-left: 2px; color: var(--bad); font-weight: 700; }
