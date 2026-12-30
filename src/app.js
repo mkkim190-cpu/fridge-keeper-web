@@ -1777,7 +1777,7 @@
       var it = findItem(w.id), sooner = w.to < w.from;
       return '<li><label class="datefix-row"><input type="checkbox" class="datefix-pick" value="' + esc(w.id) + '" checked>' +
         '<span class="news-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
-        '<span class="datefix-txt"><strong>' + esc(w.name) + '</strong><span class="hint">보통 ' + w.days + '일 보관</span></span>' +
+        '<span class="datefix-txt"><strong>' + esc(w.name) + '</strong><span class="hint">보통 ' + C.keepText(w.days) + ' 보관</span></span>' +
         '<span class="datefix-to"><s>' + esc(day(w.from)) + '</s><b class="' + (sooner ? 'is-sooner' : '') + '">' + esc(day(w.to)) + '</b></span></label></li>';
     });
     if (!rows.length) return sheetFrame('기한 다시 보기', '<p>다시 볼 재료가 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
@@ -2142,7 +2142,7 @@
   function renderFestiveSheet() {
     var f = C.festiveNext(today, ui.sheet.key), dishes = f ? festiveDishes(f) : [];
     var day = f ? C.formatShortDate(f.date) : '';
-    var body = '<p class="hint row-tip">' + esc(day) + (f && f.left ? ', ' + f.left + '일 남았어요' : ', 오늘이에요') + infoTip('없는 재료를 장보기에 담거나, 그날 식단에 넣을 수 있어요. 양념은 빼고 보여 줘요.', '명절 음식 안내') + '</p><ul class="festive-list">' + dishes.map(function (r) {
+    var body = '<p class="hint row-tip">' + esc(day) + (f && f.left ? ', ' + C.daysText(f.left) + ' 남았어요' : ', 오늘이에요') + infoTip('없는 재료를 장보기에 담거나, 그날 식단에 넣을 수 있어요. 양념은 빼고 보여 줘요.', '명절 음식 안내') + '</p><ul class="festive-list">' + dishes.map(function (r) {
       var miss = festiveMiss(r), buy = miss.filter(function (n) { return !inShoppingList(n); });
       var planned = activePlan() && state.plan.days.some(function (d) { return d.date === f.date && (d.recipeId === r.id || d.label === r.name); });
       return '<li><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><div><strong>' + esc(r.name) + '</strong><p class="hint">' + (!miss.length ? '재료가 다 있어요' : esc(miss.join(', ')) + (buy.length ? ' 없어요' : ' 장보기에 있어요')) + '</p>' +
@@ -3902,7 +3902,7 @@
     if (!ui.sheet) return '';
     ui.sheet.preset = preset;
     ui.sheet.autoExpiry = true;
-    ui.sheet.autoNote = preset.name + C.josa(preset.name, '은', '는') + ' 보통 ' + D.locationLabel(draft.location) + ' ' + days + '일 정도 보관해요. 그 기준으로 유통기한을 채웠어요. 포장지에 적힌 날짜가 있으면 그걸로 고쳐 주세요.';
+    ui.sheet.autoNote = preset.name + C.josa(preset.name, '은', '는') + ' 보통 ' + D.locationLabel(draft.location) + ' ' + C.keepText(days) + ' 정도 보관해요. 그 기준으로 유통기한을 채웠어요. 포장지에 적힌 날짜가 있으면 그걸로 고쳐 주세요.';
     return '';
   }
 
@@ -4036,7 +4036,7 @@
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
         '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + itemPic(original) + '</span>' +
         '<div class="txt"><div class="sc-name">' + esc(original.name) + '</div>' +
-        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.formatShortDate(original.expiresAt).replace(/\(.\)$/, '') + '까지' : '') + (original.boughtAt ? ' · ' + C.formatShortDate(original.boughtAt).replace(/\(.\)$/, '') + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' ' + openWord(original.name) : '')) + '</div></div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.nearDate(original.expiresAt, today) + '까지' : '') + (original.boughtAt ? ' · ' + C.nearDate(original.boughtAt, today) + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' ' + openWord(original.name) : '')) + '</div></div>' +
         '<span class="tape" title="' + esc(C.leftText(left)) + '">' + esc(C.dday(left)) + '</span></div>' +
         '<div class="status-actions">' +
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
@@ -4110,7 +4110,7 @@
     var usualP = editing && !d.expiresAt ? C.itemPreset(d.name, D.PRESETS, d) : null;
     var usualTo = usualP && usualP.days ? C.addDays(C.isISODate(d.boughtAt) ? d.boughtAt : today, usualP.days) : '';
     html += '<div class="field"><div class="chips wrap exp-chips" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
-      (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + usualP.days + '일, ' + esc(formatDate(usualTo)) + '까지">✨ 보통 ' + usualP.days + '일 · ' + esc(C.formatShortDate(usualTo)) + '</button>' : '') +
+      (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + C.keepText(usualP.days) + ', ' + esc(formatDate(usualTo)) + '까지">✨ 보통 ' + C.keepText(usualP.days) + ' · ' + esc(C.nearDate(usualTo, today)) + '</button>' : '') +
       quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
       '</div><p class="hint row-tip" id="exp-hint">' + expHintHtml(s) + '</p></div>';
 
@@ -4177,7 +4177,7 @@
     return '<p class="suggest-title" style="margin-top:4px">' + title + '</p><div class="chips wrap' + (String(name || '').trim() ? '' : ' chips-popular') + '">' +
       list.map(function (p) {
         return '<button type="button" class="chip" data-action="pick-preset" data-name="' + esc(p.name) + '"' + (p.dish || p.more ? ' data-dish="1"' : '') + '>' +
-          foodPic(p.name, p.emoji) + ' ' + esc(p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + p.days + '일</span></button>';
+          foodPic(p.name, p.emoji) + ' ' + esc(p.name) + ' <span class="sub">' + esc(D.locationLabel(p.location)) + ' ' + C.keepText(p.days) + '</span></button>';
       }).join('') + '</div>';
   }
 
@@ -5442,7 +5442,7 @@
         var al = C.daysLeft(ai, today), an = ai.name, aj = C.josa(an, '은', '는');
         var ah, abtn = [];
         if (cmd.ask === 'expired') {
-          if (al !== null && al >= 0) ah = an + aj + ' 아직 ' + (al === 0 ? '오늘까지' : al + '일 남았어요') + (al === 0 ? '예요.' : '.') + ' (' + formatDate(ai.expiresAt) + ')';
+          if (al !== null && al >= 0) ah = an + aj + ' 아직 ' + (al === 0 ? '오늘까지' : C.daysText(al) + ' 남았어요') + (al === 0 ? '예요.' : '.') + ' (' + formatDate(ai.expiresAt) + ')';
           else {
             ah = an + aj + ' ' + (al === null ? '기한이 지났군요.' : '기한이 ' + (-al) + '일 지났어요.') + ' 우유·고기·두부처럼 쉽게 상하는 건 버리는 게 안전하고, 냄새·모양이 괜찮은 건 빨리 드세요.';
             abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
@@ -5483,7 +5483,7 @@
         } else if (al <= 1) {
           ah = an + aj + ' ' + (al === 0 ? '오늘' : '내일') + '까지예요. 오늘 먹는 게 좋아요.';
         } else {
-          ah = an + aj + ' 아직 ' + al + '일 남았어요. 괜찮아요.';
+          ah = an + aj + ' 아직 ' + C.daysText(al) + ' 남았어요. 괜찮아요.';
         }
         if (cmd.ask === 'keep' && al !== null && al <= 2) abtn.push(['voice-try', '🍳 ' + an + ' 요리', an + ' 요리']);
         if (cmd.ask === 'keep' && al !== null && al >= 0) abtn.push(['voice-try', '😋 다 먹었어요', an + ' 다 먹었어']);
@@ -5793,7 +5793,7 @@
         var say = rows.slice(0, 3).map(function (x) {
           var left = C.daysLeft(x, today);
           return x.name + C.josa(x.name, '은', '는') + ' ' + D.locationLabel(x.location) + '에 ' + C.formatQty(x.qty, x.unit) + ' 있어요' +
-            (left === null ? '.' : left < 0 ? ', 기한이 ' + (-left) + '일 지났어요.' : left === 0 ? ', 오늘까지예요.' : ', ' + left + '일 남았어요.');
+            (left === null ? '.' : left < 0 ? ', 기한이 ' + (-left) + '일 지났어요.' : left === 0 ? ', 오늘까지예요.' : ', ' + C.daysText(left) + ' 남았어요.');
         }).join(' ');
         // 한 줄 대답: 몇 개(같은 단위면 합계), 언제까지(가장 빠른 기한)
         var srcT = String(cmd.text || '');
@@ -5803,7 +5803,7 @@
         if (/(언제|기한|며칠|몇\s*일|까지)/.test(srcT) && withDate.length) {
           var e0 = withDate[0], l0 = C.daysLeft(e0, today);
           head = (rows.length > 1 ? '제일 빠른 ' + e0.name + C.josa(e0.name, '은', '는') : e0.name + C.josa(e0.name, '은', '는')) + ' ' +
-            (l0 < 0 ? formatDate(e0.expiresAt) + '까지였어요. ' + (-l0) + '일 지났어요.' : l0 === 0 ? '오늘까지예요.' : l0 === 1 ? '내일(' + formatDate(e0.expiresAt) + ')까지예요.' : formatDate(e0.expiresAt) + '까지예요. ' + l0 + '일 남았어요.');
+            (l0 < 0 ? formatDate(e0.expiresAt) + '까지였어요. ' + (-l0) + '일 지났어요.' : l0 === 0 ? '오늘까지예요.' : l0 === 1 ? '내일(' + formatDate(e0.expiresAt) + ')까지예요.' : formatDate(e0.expiresAt) + '까지예요. ' + C.daysText(l0) + ' 남았어요.');
         } else if (/(몇|얼마|많이)/.test(srcT) && sameUnit) {
           var tot = rows.reduce(function (sum, x) { return sum + (Number(x.qty) || 0); }, 0);
           head = nm0 + C.josa(nm0, '은', '는') + ' ' + (rows.length > 1 ? '모두 ' : '') + C.formatQty(tot, rows[0].unit) + ' 있어요.';
@@ -6668,7 +6668,7 @@
           if (!hs.length) return n + C.josa(n, '은', '는') + ' 집에 없어요.';
           bcHave.push(n);
           var first = hs.slice().sort(function (a, b) { return String(a.expiresAt || '9').localeCompare(String(b.expiresAt || '9')); })[0], left = C.daysLeft(first, today);
-          return n + C.josa(n, '은', '는') + ' 집에 ' + hs.map(function (h) { return C.formatQty(h.qty, h.unit); }).join(', ') + ' 있어요' + (left === null ? '' : left < 0 ? '(기한이 ' + -left + '일 지났어요)' : left === 0 ? '(기한이 오늘까지예요)' : left <= 7 ? '(기한이 ' + left + '일 남았어요)' : '') + '.';
+          return n + C.josa(n, '은', '는') + ' 집에 ' + hs.map(function (h) { return C.formatQty(h.qty, h.unit); }).join(', ') + ' 있어요' + (left === null ? '' : left < 0 ? '(기한이 ' + -left + '일 지났어요)' : left === 0 ? '(기한이 오늘까지예요)' : left <= 7 ? '(기한이 ' + C.daysText(left) + ' 남았어요)' : '') + '.';
         });
         var bcIn = names.filter(inShoppingList), bcAdd = names.filter(function (n) { return bcIn.indexOf(n) < 0; });
         var bcMsg = bcTxt.join(' ') + (bcIn.length ? ' ' + bcIn.join(', ') + C.josa(bcIn[bcIn.length - 1], '은', '는') + ' 장보기에 이미 있어요.' : '') + (bcAdd.length ? (bcHave.length ? ' 그래도 살까요?' : ' 장보기에 담을까요?') : '');
@@ -7070,7 +7070,7 @@
         var fvF = C.festiveNext(today, cmd.key);
         if (!fvF) { voiceSay('unknown', '그날은 아직 몰라요.'); return false; }
         if (cmd.when) {
-          var fvS = (cmd.key === 'bok' ? '가까운 복날은 ' + fvF.name + ', ' : fvF.name + C.josa(fvF.name, '은', '는') + ' ') + formatDate(fvF.date) + '이에요. ' + (fvF.left ? fvF.left + '일 남았어요.' : '바로 오늘이에요!');
+          var fvS = (cmd.key === 'bok' ? '가까운 복날은 ' + fvF.name + ', ' : fvF.name + C.josa(fvF.name, '은', '는') + ' ') + formatDate(fvF.date) + '이에요. ' + (fvF.left ? C.daysText(fvF.left) + ' 남았어요.' : '바로 오늘이에요!');
           voiceSay('answer', fvF.emoji + ' ' + esc(fvS), { say: fvS, buttons: [['festive-open', fvF.dishes[0] + ' 준비하기', fvF.key]] });
           return true;
         }
@@ -7323,7 +7323,7 @@
             if (x.expiresAt < today) { late += 1; return false; }
             return x.expiresAt <= ds.to && (!ds.from || x.expiresAt >= ds.from);
           }).sort(function (a, b) { return a.expiresAt < b.expiresAt ? -1 : a.expiresAt > b.expiresAt ? 1 : 0; });
-          var dWord = function (x) { var d = C.daysLeft(x, today); return x.name + '(' + (d === 0 ? '오늘' : d === 1 ? '내일' : d + '일 남음') + ')'; };
+          var dWord = function (x) { var d = C.daysLeft(x, today); return x.name + '(' + (d === 0 ? '오늘' : d === 1 ? '내일' : C.daysText(d) + ' 남음') + ')'; };
           var dText = due.slice(0, 6).map(dWord).join(', ') + (due.length > 6 ? ' 외 ' + (due.length - 6) + '개' : '');
           var dMsg = (due.length ? ds.label + ' 먹을 건 ' + due.length + '개예요. ' + dText + '.' : ds.label + ' 기한이 끝나는 재료는 없어요.') + (late ? ' 이미 지난 것도 ' + late + '개 있어요.' : '');
           voiceSay('answer', '⏰ ' + esc(dMsg), { buttons: [['voice-nav', '냉장고 보기', 'fridge']], say: dMsg, next: due.length ? ['이걸로 뭐 해먹지'] : ['냉장고에 뭐 있어'] });
@@ -7333,7 +7333,7 @@
         // 화면만 바꾸지 않고 급한 것 세 가지를 말로도 알려 줘요.
         var urg = fridgeItems().slice().sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); }).slice(0, 3);
         if (urg.length) {
-          var urgTxt = '제일 급한 건 ' + urg.map(function (x) { var d = C.daysLeft(x, today); return x.name + '(' + (d < 0 ? '기한 지남' : d === 0 ? '오늘까지' : d + '일 남음') + ')'; }).join(', ') + ' 순이에요.';
+          var urgTxt = '제일 급한 건 ' + urg.map(function (x) { var d = C.daysLeft(x, today); return x.name + '(' + (d < 0 ? '기한 지남' : d === 0 ? '오늘까지' : C.daysText(d) + ' 남음') + ')'; }).join(', ') + ' 순이에요.';
           showToast('⏰ ' + urgTxt); speakOut(urgTxt);
         }
         return true;

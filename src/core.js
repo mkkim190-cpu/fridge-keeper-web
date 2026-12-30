@@ -96,18 +96,39 @@
     return 'ok';
   }
 
+  /** 남은 날을 읽기 쉽게: 두 달까지는 '44일', 넘으면 '약 5개월', '약 1년 2개월' */
+  function daysText(n) {
+    if (!(n > 60)) return n + '일';
+    var m = Math.round(n / 30.44), y = Math.floor(m / 12);
+    if (m >= 24) return '약 ' + Math.round(n / 365) + '년';
+    return '약 ' + (y ? y + '년' + (m % 12 ? ' ' + (m % 12) + '개월' : '') : m + '개월');
+  }
+
+  /** 보통 보관하는 기간: 90일은 '3개월', 365일은 '1년'. 딱 떨어지지 않으면 daysText처럼 '약'을 붙여요. */
+  function keepText(n) {
+    if (n === 1000) return '3년쯤';
+    if (n >= 365 && n % 365 === 0) return n / 365 + '년';
+    return n >= 60 && n < 360 && n % 30 === 0 ? n / 30 + '개월' : daysText(n);
+  }
+
+  /** '12.30', 한 해 가까이 떨어진 날은 '2027.10.31'처럼 해를 붙여요 */
+  function nearDate(date, today) {
+    if (!isISODate(date)) return '';
+    return (Math.abs(daysBetween(today, date)) > 300 ? date.slice(0, 4) + '.' : '') + formatShortDate(date).replace(/\(.\)$/, '');
+  }
+
   /** 라벨테이프에 찍는 짧은 표기: D-3, D-DAY, 2일 지남('D+2'는 낯선 말이라 풀어 써요) */
   function dday(left) {
     if (left === null || left === undefined) return '기한 없음';
     if (left === 0) return 'D-DAY';
-    return left > 0 ? 'D-' + left : (-left) + '일 지남';
+    return left > 60 ? daysText(left) : left > 0 ? 'D-' + left : (-left) + '일 지남';
   }
 
   /** 문장으로 풀어 쓴 표기: 3일 남음, 오늘까지, 2일 지남 */
   function leftText(left) {
     if (left === null || left === undefined) return '유통기한 없음';
     if (left === 0) return '오늘까지';
-    return left > 0 ? left + '일 남음' : (-left) + '일 지남';
+    return left > 0 ? daysText(left) + ' 남음' : (-left) + '일 지남';
   }
 
   /* ---------- 이름 매칭 ---------- */
@@ -3248,6 +3269,9 @@
       else s = name + J + ' 얼려도 돼요. 얼리면 ' + aboutDays(Math.max(p.days, 30)) + ' 가요.' + (p.category === '채소' || p.category === '과일' ? ' 녹이면 물러지니 익히거나 갈아 드세요.' : '');
     } else if (ask === 'place') {
       s = place === p.location ? '네, ' + name + J + ' ' + base : name + J + ' ' + LOC[p.location] + '에 두는 게 좋아요. ' + about + ' 가요.' + (place === 'fridge' && p.location === 'freezer' && p.category === '해산물' ? ' 하루 이틀 안에 먹을 거면 냉장실도 괜찮아요.' : '');
+    } else if (ask === 'opened') {
+      var od = openedDays(name);
+      s = od ? name + J + ' 뜯거나 자르면 냉장실에서 ' + aboutDays(od) + ' 가요.' : name + J + ' 뜯은 뒤에 얼마나 가는지는 아직 몰라요. 안 뜯으면 ' + base;
     } else if (ask === 'days') s = name + J + ' ' + base;
     else s = name + J + ' ' + LOC[p.location] + '에 두세요. ' + about + ' 가요.';
     return { say: s, where: LOC[p.location] + '에서 ' + about + ' 가요', location: p.location, tip: ask === 'place' && place === 'freezer' ? null : o.tip || null, freeze: p.location !== 'freezer' && !no };
@@ -4261,6 +4285,22 @@
     if (clean.join() === c.names.join()) return r;
     var next = Object.assign({}, c, { names: clean });
     return c === r ? next : Object.assign({}, r, { cmd: next });
+  }
+
+  /** '두부 얼마나 가'·'밥 얼리면 며칠 가'·'우유 뜯으면 얼마나 가': 쓴 돈이 아니라 두고 먹을 수 있는 날을 묻는 말이에요. */
+  function shelfSay(text, ctx) {
+    if (typeof text !== 'string' || !ctx || !ctx.presets) return null;
+    var t = text.replace(/\s+/g, ' ').trim().replace(/[.!~?？ ]+$/, '');
+    var m = /^(\S+?(?: \S+?)??)(?:은|는|이|가|을|를|도)? (?:(얼리면|얼려 ?두면|얼려서|냉동하면|냉동실에(?:서| ?두면| ?넣으면| ?넣어 ?두면)?|냉동(?:은|으로)?)|(뜯으면|뜯고 ?나면|뜯은 ?뒤에?|개봉하면|개봉 ?후에?|따면|자르면|썰면)|(냉장고에(?:서| ?두면| ?넣으면)?|냉장하면|냉장실에서?|실온에(?:서| ?두면)?))? ?(?:얼마나?|며칠|몇 ?일|몇 ?달|(언제까지))(?:이나|동안|쯤|정도)? ?(?:오래 ?)?(가|가요|가나|갈까|버텨|(?:보관|저장) ?(?:돼|해|가능해|할 ?수 ?있어|해도 ?돼)|두고 ?먹어(?:도 ?돼)?|둬도 ?돼|놔둬도 ?돼|(먹을 ?수 ?있어|먹어도 ?돼|먹어))$/.exec(t);
+    var p = !m && /^(\S+(?: \S+)?) 냉동 ?(?:보관)? ?(?:기간|기한)$/.exec(t), frozen = !!(p || (m && m[2])), opened = !!(m && m[3]);
+    // '두부 언제까지 먹어'는 집에 있는 두부의 기한을 묻는 말이에요
+    if ((!m && !p) || (m && (m[5] || m[7]) && !frozen && !opened)) return null;
+    var w = (m || p)[1].trim(), isKnown = function (w) { return ctx.presets.some(function (x) { return x.name === w || (x.aliases || []).indexOf(w) >= 0; }) || !!(ctx.more && moreFood(w, ctx.more, true)) || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }); };
+    // '포도'의 '도'처럼 이름 끝이 토씨와 같은 글자면 도로 붙여 봐요
+    if (!isKnown(w)) w = [w.replace(/ /g, ''), t.split(' ').slice(0, 2).join(' '), t.split(' ')[0]].filter(isKnown)[0];
+    // 집에 있는 재료의 '계란 며칠 가'는 그 재료의 기한을 보여 줘요
+    if (w && !frozen && !opened && /(?:며칠|몇 ?일)[^ ]* ?(?:오래 ?)?가\S*$/.test(t) && ownsFood(w, ctx)) return null;
+    return w ? { intent: 'keep-how', names: [w], ask: opened ? 'opened' : frozen ? 'place' : 'days', place: frozen ? 'freezer' : null, text: text } : null;
   }
 
   /** '파 얼마나 있어'·'파 썰었어': 한 글자라 못 알아들으면 대파로 바꿔 다시 들어요. */
@@ -11227,6 +11267,9 @@
     freshness: freshness,
     dday: dday,
     leftText: leftText,
+    daysText: daysText,
+    keepText: keepText,
+    nearDate: nearDate,
     normalize: normalize,
     canonical: canonical,
     itemMatches: itemMatches,
@@ -11262,7 +11305,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return shelfSay(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
