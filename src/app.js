@@ -5934,6 +5934,18 @@
         markOpened(op, cmd.date, cmd.cut ? cmd.count : C.openedCount(cmd.text, op.qty), !!cmd.cut);
         return true;
       }
+      case 'swapped': {
+        // 바꿔 온 건 보통 기한이 지났거나 가장 가까운 것
+        var sw = itemsByName(names[0] || '')[0];
+        if (!sw) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        var swP = C.itemPreset(sw.name, D.PRESETS, sw), swRows = C.swapLot(sw, cmd.count, swP ? C.presetShelfDays(swP, sw.location, sw.name) : null, today, C.uid());
+        var swNew = swRows[swRows.length - 1], swN = swRows.length > 1 ? ' ' + cmd.count + sw.unit : '';
+        closeSheet(true);
+        commit(function () {
+          state.items = state.items.reduce(function (all, x) { return all.concat(x.id === sw.id ? swRows : [x]); }, []);
+        }, { msg: '🎙️ ' + sw.name + swN + C.josa(swN || sw.name, '을', '를') + ' 새것으로 바꿨어요.' + (swNew.expiresAt ? ' 기한은 ' + formatDate(swNew.expiresAt) + '쯤이에요.' : ' 기한을 말해 주세요.') });
+        return true;
+      }
       case 'bought-set': {
         var bs = names.map(function (n) { return itemsToEdit(n)[0]; }).filter(Boolean);
         if (!bs.length) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
