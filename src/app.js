@@ -5468,6 +5468,9 @@
         }
         if (cmd.ask === 'keep' && al !== null && al <= 2) abtn.push(['voice-try', '🍳 ' + an + ' 요리', an + ' 요리']);
         if (cmd.ask === 'keep' && al !== null && al >= 0) abtn.push(['voice-try', '😋 다 먹었어요', an + ' 다 먹었어']);
+        // '두부 내일까지 괜찮아': 적힌 기한보다 뒤면 그날로 바꾸는 버튼도 드려요
+        var until = cmd.ask === 'keep' && al !== null && al >= 0 && C.saidUntil(cmd.text), toU = until && C.parseVoiceCommand(an + ' 기한 ' + until + '까지로 바꿔 줘', voiceCtx());
+        if (toU && toU.intent === 'expiry' && toU.date > ai.expiresAt) abtn.unshift(['voice-try', '📅 ' + until + '까지로 바꾸기', an + ' 기한 ' + until + '까지로 바꿔 줘']);
         voiceSay('answer', '<p class="voice-head">' + esc(ah) + '</p>', { buttons: abtn, say: ah });
         return true;
       }
@@ -5806,11 +5809,23 @@
           head = (partsS.length ? partsS.join(', ') + ' 있어요.' : '') + (missS.length ? (partsS.length ? ' ' : '') + missS.join(', ') + C.josa(missS[missS.length - 1], '은', '는') + ' 없어요.' : '');
           say = head;
         }
+        // '두부 냉동실에 있어': 자리를 말했으면 맞는지부터 답하고, 다르면 옮겨 적는 버튼을 드려요
+        var inPl = askedNames.length === 1 && C.saidPlace(srcT), placeBtn = null;
+        if (inPl) {
+          var PLN = { freezer: '냉동실', fridge: '냉장실', pantry: '실온' }, atPl = rows.filter(function (x) { return x.location === inPl; });
+          if (atPl.length) { rows = atPl; head = '네, ' + nm0 + C.josa(nm0, '은', '는') + ' ' + PLN[inPl] + '에 있어요.'; }
+          else {
+            var pls = rows.map(function (x) { return PLN[x.location]; }).filter(function (p, i, arr) { return p && arr.indexOf(p) === i; });
+            head = nm0 + C.josa(nm0, '은', '는') + ' ' + PLN[inPl] + C.josa(PLN[inPl], '이', '가') + ' 아니라 ' + pls.join('·') + '에 적혀 있어요.';
+            if (rows.length === 1) placeBtn = [['voice-try', (inPl === 'freezer' ? '🧊 ' : inPl === 'fridge' ? '❄️ ' : '🧺 ') + PLN[inPl] + '에 있어요', rows[0].name + ' ' + PLN[inPl] + (inPl === 'pantry' ? '으로' : '로') + ' 옮겼어']];
+          }
+          say = head;
+        }
         voiceSay('answer', '<p class="voice-head">' + esc(head) + '</p><ul class="voice-items">' + rows.slice(0, 6).map(function (x) {
           var left = C.daysLeft(x, today);
           return '<li>' + itemPic(x) + ' ' + esc(x.name) + ' <span class="hint">' + esc(D.locationLabel(x.location) + ' · ' + C.formatQty(x.qty, x.unit)) + '</span>' +
             (left !== null ? ' <strong class="' + (left < 0 ? 'bad' : left <= 2 ? 'warn' : '') + '">' + esc(C.dday(left)) + '</strong>' : '') + '</li>';
-        }).join('') + '</ul>', { say: say });
+        }).join('') + '</ul>', placeBtn ? { say: say, buttons: placeBtn, next: [] } : { say: say });
         return true;
       }
       case 'shop-add': {

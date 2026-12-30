@@ -8383,6 +8383,17 @@
     return hit ? { lines: out, ask: ask, not: not } : null;
   }
 
+  /** '두부 냉동실에 있어'에서 말한 자리. 그냥 '냉장고에'는 어디든 될 수 있어서 자리로 보지 않아요. */
+  function saidPlace(text) {
+    var m = /(?:^| )(냉동실|냉동고|냉동칸|냉동|냉장실|냉장칸|냉장|실온|상온|찬장)에 ?(?:는 ?)?(?:있|들어 ?있|보관)/.exec(String(text || ''));
+    return !m ? null : /^냉동/.test(m[1]) ? 'freezer' : /^냉장/.test(m[1]) ? 'fridge' : 'pantry';
+  }
+  /** '두부 내일까지 괜찮아'처럼 알려 주는 말의 날. '괜찮을까'·'먹어도 돼'는 묻는 말이라 없어요. */
+  function saidUntil(text) {
+    var m = /(?:^| )((?:\d+월 ?)?\d+일|(?:이번|다음) ?(?:주말|주)|내일|모레|글피|[월화수목금토일]요일)까지(?:는|도)? ?(?:괜찮아|괜찮아요|괜찮대|괜찮다|먹을 ?수 ?있대|먹어도 ?된대)$/.exec(String(text || '').trim());
+    return m ? m[1] : null;
+  }
+
   function roomSay(t, text, ctx) {
     var bought = /^(?:(?:오늘|어제|방금|아까|마트에서|다이소에서|쿠팡에서) )*(.+?)(?:을|를|도)? (?:(?:새로|또|하나|한 ?개|두 ?개) )?(샀|사 ?왔|사 ?뒀|받았|도착했|사야|사 ?와야)(?:어|다|네|음|지| ?돼| ?해| ?겠다)?$/.exec(t);
     if (bought && wareName(bought[1], ctx)) return { intent: /사야|와야/.test(bought[2]) ? 'shop-add' : (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(bought[1]); }) ? 'shop-done' : 'nonfood', names: [bought[1]], text: text };
@@ -8411,6 +8422,7 @@
     if (group && !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(t.split(' ')[0]) && group !== '빵'; })) return { intent: 'list-ask', what: 'fridge', item: null, category: null, location: null, group: group, text: text };
     if (new RegExp(IN + '(?:소스|양념|조미료|장)(?:류)?(?:은|는)? ?(?:뭐 ?뭐|뭐|어떤 ?거) ?(?:있어|있나|있지)$').test(t)) return { intent: 'list-ask', what: 'fridge', item: null, category: '소스·양념', location: null, text: text };
     if (/^(?:돈|식비|생활비)(?:을|를)? ?(?:아끼|줄이)(?:려면|는 ?법|는 ?방법)(?: ?(?:어떻게 ?해|알려 ?줘))?$/.test(t)) return '식비 줄이는 법';
+    if (/^오늘 ?(?:저녁에? ?|점심에? ?|아침에? ?)?먹을 ?(?:거|것|게|음식)(?: ?(?:뭐 ?)?(?:있어|있지|있나|없어|없나))?$/.test(t)) return '오늘 뭐 먹지';
     if (/^국 ?끓일 ?(?:거|것|재료)(?: ?(?:뭐 ?)?있어)?$/.test(t)) return '국 뭐 끓이지';
     if (/^(?:남은 |식은 )?(?:찬밥|식은 ?밥|남은 ?밥) (?:처리|활용|요리)(?:법|하기|하려면|해야 ?(?:돼|해))?$/.test(t)) return '밥으로 뭐 해 먹지';
     if (/^(?:냉장고|냉장실|냉동실)(?:가|이)? (?:너무 |거의 )?(?:꽉|가득) ?(?:찼어|찼네|차 ?있어|찬 ?것 ?같아)$/.test(t)) return '빨리 먹어야 하는 거 뭐 있어';
@@ -11130,6 +11142,8 @@
     oddLines: oddLines,
     goodsLines: goodsLines,
     inGroup: inGroup,
+    saidPlace: saidPlace,
+    saidUntil: saidUntil,
     sameLots: sameLots,
     joinTrail: joinTrail,
     carryUndo: carryUndo,
