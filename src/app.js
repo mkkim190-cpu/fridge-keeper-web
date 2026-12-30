@@ -1464,6 +1464,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⚡', title: '전자레인지 요리', text: '파먹기에서 "전자레인지"를 누르면 가지찜·치즈감자·배추 고기찜처럼 전자레인지만으로 만드는 요리를 모아 보여 줘요', view: 'recipes' },
     { emoji: '⏩', title: '식단 하루 미루기', text: '갑자기 외식했을 때 식단 아래 "하루 미루기"를 누르거나 "식단 하루 미뤄 줘"라고 말하면 남은 메뉴를 통째로 옮겨요', view: 'plan' },
     { emoji: '🥒', title: '불 없이 만드는 요리', text: '파먹기에서 "불 없이"를 누르거나 "불 쓰기 싫어"라고 말하면 무침·덮밥·스무디만 모아 보여 줘요', view: 'recipes' },
     { emoji: '🍳', title: '재료만 말해도 식단에', text: '"내일 저녁에 두부 넣어 줘"라고 하면 두부 요리를 보여 줘요. 고르면 그 끼니에 들어가요.', action: 'voice-open' },
@@ -2817,8 +2818,8 @@
     return ms.concat(all.filter(function (r) { return !seen[r.id]; }).map(function (r) { return { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; }));
   }
 
-  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는' };
-  var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기'], ['nofire', '🥒', '불 없이']];
+  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는', micro: '전자레인지로 만드는' };
+  var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기'], ['nofire', '🥒', '불 없이'], ['micro', '⚡', '전자레인지']];
 
   function isFav(name) { return (state.settings.favs || []).indexOf(name) >= 0; }
   function setFav(name, on) {
@@ -7857,8 +7858,21 @@
       '<button class="btn btn-sm" data-action="save-again">다시 저장</button></div>';
   }
 
+  /** 옆으로 미는 버튼 줄: 다시 그려도 민 자리를 지키고, 처음 그릴 땐 고른 버튼이 보이게 해요. */
+  function chipRows() { return [].slice.call($('view').querySelectorAll('.chips[aria-label]:not(.wrap)')); }
+  function keepChipRows(was) {
+    chipRows().forEach(function (row) {
+      var key = row.getAttribute('aria-label'), on = row.querySelector('[aria-pressed="true"]');
+      if (was[key] !== undefined) { row.scrollLeft = was[key]; return; }
+      if (!on) return;
+      var a = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+      if (b.right > a.right || b.left < a.left) row.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+    });
+  }
   function render() {
     var view = $('view');
+    var rowsAt = {};
+    chipRows().forEach(function (row) { rowsAt[row.getAttribute('aria-label')] = row.scrollLeft; });
     var active = document.activeElement;
     var focusId = active && view.contains(active) ? active.id : null;
     var sel = null;
@@ -7866,6 +7880,7 @@
 
     $('today-label').innerHTML = esc(formatDate(today)) + '<span class="date-today"> · 오늘</span>';
     view.innerHTML = airy(saveBanner() + RENDERERS[ui.view]());
+    keepChipRows(rowsAt);
     $('fab').hidden = ui.view !== 'fridge' || !fridgeItems().length;
     renderTabs();
     updateBell();
