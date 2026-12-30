@@ -2333,6 +2333,8 @@
   }
 
   /** 산 것을 냉장고 재료로 바꿔 본 결과 */
+  /** 급한 순서: 기한이 없는 것은 맨 뒤 */
+  function byLeft(a, b) { var x = C.daysLeft(a, today), y = C.daysLeft(b, today); return (x === null ? 1e6 : x) - (y === null ? 1e6 : y); }
   function stockPlan(done) { return C.stockShopping(done, { presets: D.PRESETS, nonFood: D.NON_FOOD, today: today, base: shopBase }); }
   function stockItem(c) { return C.normalizeItem({ name: c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, boughtAt: today, expiresAt: c.expiresAt, memo: '', fridgeId: targetFridge(), addedAt: Date.now() }); }
   /** 코너별로 묶을지: 직접 고르지 않았으면 6개부터 묶어요. 장 보며 체크하는 동안 순서가 바뀌지 않게 산 것까지 세요. */
@@ -6572,12 +6574,14 @@
           listLine = '배지를 ' + bl.length + '개 중 ' + bg.length + '개 모았어요' + (bg.length ? ': ' + bg.map(function (b) { return b.name; }).join(', ') : '') + '.' + (nb ? ' ' + nb.name + '까지 ' + (nb.goal - nb.n) + '번 남았어요.' : '');
           listBtn = ['voice-nav', '배지 보기', 'stats'];
         } else {
-          var its = fridgeItems().filter(function (x) { return (!cmd.location || x.location === cmd.location) && (!cmd.category || x.category === cmd.category) && (!cmd.left || x.source === C.LEFTOVER || /^남은\s/.test(x.name)); })
-            .sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); });
-          var where = cmd.left ? '남은 음식은' : cmd.category ? cmd.category + C.josa(cmd.category, '은', '는') : cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
+          // '음료'에는 우유도, '간식'에는 과일과 과자도 넣어 답해요
+          var grp = cmd.group || (cmd.category === '음료' ? '마실 것' : cmd.category === '간편식' && /간식/.test(cmd.text || '') ? '간식' : '');
+          var its = fridgeItems().filter(function (x) { return (!cmd.location || x.location === cmd.location) && (grp ? C.inGroup(grp, x) || !cmd.group && x.category === cmd.category : !cmd.category || x.category === cmd.category) && (!cmd.left || x.source === C.LEFTOVER || /^남은\s/.test(x.name)); }).sort(byLeft);
+          var oldNames = its.filter(function (x) { var d = C.daysLeft(x, today); return d !== null && d < 0; }).map(function (x) { return x.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; });
+          var where = cmd.left ? '남은 음식은' : grp ? (grp === '단백질' ? '단백질이 많은 재료는' : grp + C.josa(grp, '은', '는')) : cmd.category ? cmd.category + C.josa(cmd.category, '은', '는') : cmd.location === 'freezer' ? '냉동실에' : cmd.location === 'pantry' ? '실온에' : cmd.location === 'fridge' ? '냉장실에' : '냉장고에';
           // 같은 재료가 여러 개면 이름은 한 번만
           var nm = its.map(function (x) { return x.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; });
-          listLine = nm.length ? where + ' ' + nm.length + '가지' + (its.length > nm.length ? '(' + its.length + '개)' : '') + ' 있어요. 급한 것부터 ' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외 ' + (nm.length - 6) + '가지' : '') + '.' : where + ' 아무것도 없어요.';
+          listLine = nm.length ? where + ' ' + nm.length + '가지' + (its.length > nm.length ? '(' + its.length + '개)' : '') + ' 있어요. 급한 것부터 ' + nm.slice(0, 6).join(', ') + (nm.length > 6 ? ' 외 ' + (nm.length - 6) + '가지' : '') + '.' + (oldNames.length ? ' ' + oldNames.slice(0, 3).join(', ') + (oldNames.length > 3 ? ' 외 ' + (oldNames.length - 3) + '가지' : '') + C.josa(oldNames.length > 3 ? '가지' : oldNames[oldNames.length - 1], '은', '는') + ' 기한이 지났으니 먼저 확인하세요.' : '') : where + ' 아무것도 없어요.';
           listBtn = ['voice-nav', '냉장고 보기', 'fridge'];
         }
         voiceSay('answer', esc(listLine), { buttons: [listBtn], say: listLine });

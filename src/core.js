@@ -8355,6 +8355,16 @@
     return isGoods(w, ctx.presets) || (KITCHEN_WARE.test(w) && (!foodFirst || / (?:나무|잔|초|받침대?)$/.test(w)));
   }
 
+  // 분류 하나로는 답이 안 되는 묶음: 우유는 유제품이지만 마실 것이기도 해요
+  var FOOD_GROUPS = {
+    '마실 것': function (n, c) { return c === '음료' || /(?:우유|두유|요구르트|야쿠르트|주스|즙|스무디|식혜|수정과|라떼|요거트 ?드링크)$/.test(n); },
+    '간식': function (n, c) { return c === '간식' || c === '과일' || /아이스크림|요거트|젤리|떡$|빵$|호떡|핫도그|아이스홍시|구운계란|고구마$/.test(n) && !/떡국떡|떡볶이떡|식빵|냉동밥/.test(n); },
+    '빵': function (n) { return /빵$|베이글|바게트|크루아상|머핀|케이크|카스테라|또띠아|스콘|도넛/.test(n); },
+    '바로 먹을 것': function (n, c) { return c === '간식' || c === '과일' || c === '반찬·김치' || /우유|두유|요거트|요구르트|치즈$|빵$|베이글|시리얼|콘푸로스트|방울토마토|오이$|샐러드|구운계란|훈제란|훈제연어|게맛살|김밥$|샌드위치|아이스크림|주스|김$/.test(n) && !/버터|크림치즈|찐빵|군만두/.test(n) || /^남은 /.test(n); },
+    '단백질': function (n, c) { return c === '육류' || c === '달걀·두부' || c === '해산물' && !/^(?:미역|다시마|김|구운김|매생이|도시락김|파래김)$/.test(n) || /치즈|두유|콩$|그릭|단백질|닭가슴살/.test(n) && !/고추$/.test(n); }
+  };
+  function inGroup(group, item) { return !!FOOD_GROUPS[group] && !/^(?:레몬|라임|매실|묵|도토리묵|곤약|사골)$/.test(String(item.name || '').trim()) && FOOD_GROUPS[group](String(item.name || '').trim(), item.category); }
+
   /** 살 수는 있어도 냉장고에 넣지 않는 것: '건전지 2개'·'꽃'·'국자'·'추석 선물' */
   function isThing(n, ctx) {
     var w = String(n).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯) ?(?:개|장|통|병|봉지|봉|팩|박스|상자|묶음|롤|켤레|권|송이|다발)?$/, '').trim();
@@ -8393,7 +8403,13 @@
       return { intent: 'dish-kind', kind: '간단한 요리', quick: NUM[m[1]] || Number(m[1]), day: null, meal: null, text: text };
     // 물음표 없이 짧게 묻는 말
     if (/^(?:오늘 |지금 |제일 |가장 |빨리 |얼른 )*(?:먼저 )?(?:먹을|먹어야 ?(?:할|하는|될|되는)|먹어 ?치(?:울|워야 ?(?:할|하는))|해치울) ?(?:거|것|음식|재료)(?: ?(?:뭐야|뭐 ?있어|알려 ?줘|보여 ?줘))?$/.test(t) && /먼저|빨리|얼른|제일|가장|치울|치워|해치/.test(t)) return '빨리 먹어야 하는 거 뭐 있어';
-    if (/^(?:냉장고에 |시원한 )?(?:마실|마시는) ?(?:거|것|게)(?: ?(?:뭐 ?)?(?:있어|있나|있지))?$/.test(t)) return '음료 뭐 있어';
+    var HAVE = '(?:은|는)? ?(?:(?:뭐 ?뭐|뭐|어떤 ?거) ?)?(?:있어|있나|있지|남았어|보여 ?줘|알려 ?줘)$', IN = '^(?:(?:지금|냉장고에|집에|우리 ?집에|애들|아이) )*', group = null;
+    if (new RegExp(IN + '(?:시원한 )?(?:마실|마시는) ?(?:거|것|게)(?:' + HAVE + '|$)').test(t) || /^(?:아 |너무 )?(?:목말라|목 ?마르다|목이 ?말라)$/.test(t)) group = '마실 것';
+    else if (new RegExp(IN + '(?:바로|그냥|안 ?익히고|조리 ?없이|요리 ?안 ?하고) ?먹을 ?(?:수 ?있는 ?)?(?:거|것|게|음식)(?:' + HAVE + '|$)').test(t) || /^안 ?(?:익혀도|데워도|조리해도) ?되는 ?(?:거|것|음식)(?: ?(?:뭐 ?)?있어)?$/.test(t)) group = '바로 먹을 것';
+    else if (new RegExp(IN + '단백질(?: ?(?:많은|있는) ?(?:거|것|음식|재료)|이| ?음식| ?재료)?' + HAVE).test(t)) group = '단백질';
+    else if (new RegExp(IN + '빵 ?(?:종류)?(?:은|는)? ?(?:뭐 ?뭐|뭐|어떤 ?거)? ?(?:있어|있나|있지)$').test(t)) group = '빵';
+    if (group && !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(t.split(' ')[0]) && group !== '빵'; })) return { intent: 'list-ask', what: 'fridge', item: null, category: null, location: null, group: group, text: text };
+    if (new RegExp(IN + '(?:소스|양념|조미료|장)(?:류)?(?:은|는)? ?(?:뭐 ?뭐|뭐|어떤 ?거) ?(?:있어|있나|있지)$').test(t)) return { intent: 'list-ask', what: 'fridge', item: null, category: '소스·양념', location: null, text: text };
     if (/^(?:돈|식비|생활비)(?:을|를)? ?(?:아끼|줄이)(?:려면|는 ?법|는 ?방법)(?: ?(?:어떻게 ?해|알려 ?줘))?$/.test(t)) return '식비 줄이는 법';
     if (/^국 ?끓일 ?(?:거|것|재료)(?: ?(?:뭐 ?)?있어)?$/.test(t)) return '국 뭐 끓이지';
     if (/^(?:남은 |식은 )?(?:찬밥|식은 ?밥|남은 ?밥) (?:처리|활용|요리)(?:법|하기|하려면|해야 ?(?:돼|해))?$/.test(t)) return '밥으로 뭐 해 먹지';
@@ -11113,6 +11129,7 @@
     ownFood: ownFood, cutFood: cutFood, countUnit: countUnit,
     oddLines: oddLines,
     goodsLines: goodsLines,
+    inGroup: inGroup,
     sameLots: sameLots,
     joinTrail: joinTrail,
     carryUndo: carryUndo,
