@@ -503,6 +503,10 @@
    * 곰팡이·해동·다시 얼리기는 미국 농무부 FSIS(원문은 막혀 있어 검색 요약으로 확인). 나머지는 일반 상식이에요.
    */
   function kitchenAnswer(name, kind) {
+    if (kind === 'season') {
+      var on = IN_SEASON[name] || IN_SEASON[SYNONYMS[String(name).replace(/\s+/g, '')]];
+      return { say: on ? '제철은 ' + on[0] + '월부터 ' + on[on.length - 1] + '월까지예요.' : '제철이 언제인지는 아직 몰라요.', bad: false };
+    }
     var raw = String(name || '').trim(), has = function (list) { return (' ' + list + ' ').indexOf(' ' + key + ' ') >= 0; };
     var p = PRESETS.filter(function (x) { return x.name === raw || (x.aliases || []).indexOf(raw) >= 0; })[0];
     var row = p ? null : MORE_FOODS.map(function (r) { return r.split('|'); }).filter(function (c) { return c[0] === raw || c[6].split(' ').indexOf(raw) >= 0; })[0];

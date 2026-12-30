@@ -4287,6 +4287,50 @@
     return c === r ? next : Object.assign({}, r, { cmd: next });
   }
 
+  /**
+   * 재료 하나를 두고 묻는 말. 묻기만 했는데 먹음·지우기·넣기로 듣거나 쓴 돈을 답하지 않게, 아는 말로 바꿔 다시 들어요.
+   * 값이 글이면 그 말로 바꾸고, 객체면 그대로 답해요.
+   */
+  var FOOD_ASKS = [
+    [/^(?:얼마|몇 ?원|얼마나) ?(?:줬어|주고 ?샀어|줬지|줬더라|들었어)$/, ' 얼마에 샀어'],
+    [/^(?:(?:원래|보통|요즘) ?)?(?:가격|값)(?:은|이)? ?(?:알려 ?줘|얼마야|어때|뭐야)$|^(?:원래|보통|요즘) ?얼마(?:야|지|였지|정도야)$/, ' 얼마야'],
+    [/^(?:상했을까|상했나|상한 ?걸까|버려야 ?(?:되나|할까|하나|될까)|버릴까)$/, ' 먹어도 돼'],
+    [/^(?:언제) ?(?:산|사 ?온) ?(?:거야|거지|건지|거더라)$/, ' 언제 샀어'],
+    [/^(?:넣은|넣어 ?둔|냉장고에 ?넣은|얼린|얼려 ?둔|냉동한) ?지 ?(?:얼마나?|며칠|몇 ?일|몇 ?달|오래) ?(?:됐어|됐지|됐나|됐더라|지났어)$/, ' 언제 샀어'],
+    [/^(?:얼마큼|얼만큼|얼마만큼|얼마 ?정도) ?(?:있어|있지|있나|남았어|남았지|남았나)$/, ' 얼마나 남았어'],
+    [/^(?:충분해|충분할까|모자라|모자랄까|모자라나|부족해|부족할까|없나)$/, ' 얼마나 남았어', true],
+    [/^(?:신선해|신선할까|싱싱해|싱싱할까|괜찮아|괜찮을까|아직 ?괜찮아|상태 ?어때|아직 ?먹을 ?만해)$/, ' 먹어도 돼', true],
+    [/^(?:언제) ?(?:다 )?(?:먹었어|마셨어|먹었지|먹었더라|먹었나)$/, { intent: 'record-ask', kind: 'eat', q: 'when' }],
+    [/^(?:한 ?달에|일주일에|한 ?주에|보통) ?(?:얼마나|몇 ?번|몇 ?개)(?:나)? ?(?:자주 ?)?(?:먹어|마셔|먹지|먹나)$/, { intent: 'record-ask', kind: 'eat', q: 'count' }],
+    [/^(?:자주 ?(?:먹어|마셔|먹나))$/, { intent: 'record-ask', kind: 'eat', q: 'count' }, true],
+    [/^(?:냉장|냉동|실온)(?:이야|인가|인지|이|보관)? ?(?:냉동|냉장|실온|상온)(?:이야|인가|인지|보관)?$/, ' 보관법'],
+    [/^(?:녹이는 ?데|해동하는 ?데|해동) ?(?:얼마나|몇 ?시간|오래) ?(?:걸려|걸리지|걸리나)$/, ' 해동 어떻게 해'],
+    [/^(?:(?:없는데|없을 ?때|없으면) ?)?(?:대신(?:에)? ?(?:뭐|뭘|무엇을?) ?(?:넣어|넣지|넣을까|써|쓰지|넣으면 ?돼|쓰면 ?돼)|뭐로 ?(?:바꿔|바꾸지|바꿀까|대신하지))$/, ' 없으면 뭐로 대신해'],
+    [/^(?:어떻게 ?(?:먹어|먹지|먹을까|먹으면 ?(?:돼|맛있어|좋아))|뭐에 ?(?:써|쓰지|넣어|넣지|넣을까)|어디에? ?(?:써|쓰지|넣어 ?먹어|넣어 ?먹지))$/, '로 뭐 해 먹지'],
+    [/^(?:꼭 ?)?익혀 ?(?:먹어)?야 ?(?:돼|하나|되나|해|할까)$/, ' 날로 먹어도 돼'],
+    [/^제철(?:은|이)? ?(?:언제야|언제|언제지|몇 ?월이야|이야|인가|맞아|알려 ?줘)?$/, { intent: 'kitchen-ask', kind: 'season' }],
+    [/^(?:많이 ?먹으면 ?(?:안 ?좋아|안 ?돼|어떻게 ?돼|탈 ?나)|몸에 ?좋아|건강에 ?좋아|영양소(?:가|는)? ?뭐야|영양 ?성분(?: ?알려 ?줘)?|(?:단백질|칼슘|비타민|나트륨|당|지방) ?(?:이 ?)?(?:많아|얼마야|있어|들어 ?있어)|무슨 ?맛이야|어떤 ?맛이야|영어로 ?(?:뭐야|뭐라고 ?해)|냄새(?:는|를)? ?(?:어떻게 ?(?:없애|빼|잡아)(?:지)?|없애는 ?(?:법|방법)|제거(?: ?방법)?)|비린내(?:는|를)? ?(?:어떻게 ?(?:없애|빼|잡아)(?:지)?|없애는 ?(?:법|방법)))$/, { intent: 'kitchen-ask', kind: 'other' }]
+  ];
+  function foodAsk(text, ctx) {
+    if (typeof text !== 'string' || !ctx || !ctx.presets) return null;
+    var raw = text.replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？ ]+$/, ''), asked = /[?？][.!~ ]*$/.test(raw), at = t.indexOf(' ');
+    if (at < 0 || t.length > 40) return null;
+    var known = function (w) { return ctx.presets.some(function (x) { return x.name === w || (x.aliases || []).indexOf(w) >= 0; }) || !!(ctx.more && moreFood(w, ctx.more, true)) || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }); };
+    for (var i = at; i > 0; i = t.indexOf(' ', i + 1)) {
+      var head = t.slice(0, i), tail = t.slice(i + 1), w = known(head) ? head : head.replace(/(?:은|는|이|가|을|를|도)$/, '');
+      if (!known(w)) continue;
+      for (var j = 0; j < FOOD_ASKS.length; j++) {
+        var row = FOOD_ASKS[j];
+        // '두부 부족해'처럼 물음표가 있어야만 묻는 말인 것도 있어요
+        if (!row[0].test(tail) || (row[2] && !asked && !/(?:까|나)$/.test(tail))) continue;
+        if (typeof row[1] !== 'string') return Object.assign({ name: w, names: [w], span: null }, row[1], { text: text });
+        var say = w + (row[1] === '로 뭐 해 먹지' ? josa(w, '으로', '로') + ' 뭐 해 먹지' : row[1]), k = shelfSay(say, ctx) || askSafe(parseVoiceCommand(say, ctx), say);
+        if (k && k.intent !== 'unknown') { k.text = text; return k; }
+      }
+    }
+    return null;
+  }
+
   /** '두부 얼마나 가'·'밥 얼리면 며칠 가'·'우유 뜯으면 얼마나 가': 쓴 돈이 아니라 두고 먹을 수 있는 날을 묻는 말이에요. */
   function shelfSay(text, ctx) {
     if (typeof text !== 'string' || !ctx || !ctx.presets) return null;
@@ -11305,7 +11349,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return shelfSay(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return shelfSay(text, ctx) || foodAsk(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
