@@ -8124,6 +8124,7 @@
     splitDepth += 1;
     try {
       var said = typeof text === 'string' ? selfFix(text, ctx) : text;
+      if (said && said.many) return said.many.reduce(function (out, x) { return out.concat(splitVoice(x, ctx)); }, []);
       // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
       var back = typeof said === 'string' && /^(\S+?)(?:을|를|은|는)? (?:환불|반품)(?:했어 그리고|하고|했고|해서) (.+)$/.exec(said);
       // '사과 두 개 없어졌어': 누가 먹었는지 모르니 그만큼 뺄지 물어봐요
@@ -8189,13 +8190,25 @@
     var on = ((ctx || {}).shopping || []).some(function (n) { return normalize(String(n).split(' ')[0]) === normalize(m[1]) || normalize(n) === normalize(m[1]); });
     return on ? '장보기 ' + m[1] + ' ' + m[2].replace(/^하나$/, '한 개').replace(/^둘$/, '두 개').replace(/^셋$/, '세 개').replace(/^넷$/, '네 개').replace(/^(다섯|여섯)$/, '$1 개') + '로 바꿔 줘' : text;
   }
+  /** '(어제) 사과 두 개랑 두부 한 모 샀어' → { day, list: [{ name, qty }], say }. 재료가 둘 이상 이어질 때만 */
+  function foodRun(t, food, QTY) {
+    var m = /^((?:오늘|어제|그저께|아까|방금) )?(.+)$/.exec(t), rest = m[2], list = [], q;
+    var one = new RegExp('^(\\S+)(?: 딱)?(?: (' + QTY + ')(?: ?쯤| ?정도|이?나|씩)?)?(이랑|랑|하고|을|를|은|는|만)?(,?) (그리고 |또 |하고 |랑 )?(.+)$');
+    if (/밀키트/.test(t)) return null;
+    while ((q = one.exec(rest)) && food(q[1]) && !/^(?:하나|둘|셋|넷|다섯|여섯)$|(?:에|에서|로|한테|에게)$/.test(q[1]) && (q[1] === '바나나' || !/나$/.test(q[1]))) {
+      // 양도 이음말도 없이 붙으면 '돼지고기 앞다리살'처럼 한 이름일 수 있어요
+      list.push({ name: food(q[1]), qty: q[2] || '', loose: !q[2] && !q[3] && !q[4] && !q[5] && !(food(q[1]) !== q[1] || (/(?:랑|하고)$/.test(q[1]) && food(q[1].replace(/(?:이랑|랑|하고)$/, '')))) }); rest = q[6];
+    }
+    if (list.length) list[list.length - 1].loose = false;
+    return list.length > 1 ? { day: m[1] || '', list: list, say: rest } : null;
+  }
   /**
    * 말하다가 스스로 고치거나 뜸 들이는 말버릇을 정리해요.
    * '우유 아니 두유 샀어' → '두유 샀어', '그 뭐더라 두부 샀어' → '두부 샀어', '사과 하나는 먹었어' → '사과 하나 먹었어'
    */
   function selfFix(text, ctx) {
     var t = String(text || '').replace(/[,.…~]+(?=\s)/g, '').replace(/\s+/g, ' ').trim(), c = ctx || {}, m;
-    var DO = /(?:샀|사 ?왔|사야|담아|넣었|넣어|먹었|마셨|버렸|썼|얼렸|왔|받았|추가|바꿨|교환했|쌌|줬|드렸|상했|썩었|남았|가져갔|먹음|마심|버림|사 ?와|사 ?줘|사다 ?줘|필요|생겼|사다 ?놨|사 ?뒀|사 ?놨|쟁여|시켜야|주문해야|사러|등록해|적어|보냈|사는 거|사고 ?싶)/;
+    var DO = /(?:샀|사 ?왔|사야|담아|넣었|넣어|먹었|마셨|버렸|썼|얼렸|왔|받았|추가|바꿨|교환했|쌌|줬|드렸|상했|썩었|남았|가져갔|먹음|마심|버림|사 ?와|사 ?줘|사다 ?줘|필요|생겼|얼려|냉동|안 사도|사다 ?놨|사 ?뒀|사 ?놨|쟁여|시켜야|주문해야|사러|등록해|적어|보냈|사는 거|사고 ?싶)/;
     if (!DO.test(t)) return text;
     var bare = function (w) { return w.replace(/(?:이랑|랑|하고|을|를|은|는|와|과)$/, ''); };
     // 알아본 재료 이름: '사과'의 '과'는 떼지 않게 말한 그대로를 먼저 봐요
@@ -8238,18 +8251,38 @@
     var WHO = '(?:엄마|아빠|이모|고모|삼촌|할머니|할아버지|시어머니|시아버지|장모님|장인어른|어머니|아버지|언니|누나|오빠|형|동생|친구|이웃|옆집|윗집|아랫집|친정|시댁|처가|회사|남편|아내|와이프|지인|선배|후배)', PAST = '(?:어|어요|네|음|다)$';
     var GIVE = new RegExp('^' + WHO + '(?:(?:가|이|께서|네서|네에서|에서|한테|한테서|에게|에게서)? (?:보내 ?줬|보내 ?주셨|보냈|보내셨|받았|받아 ?왔|얻었|얻어 ?왔)|(?:가|이|께서|네서|네에서|에서) (?:줬|주셨|주고 ?갔|나눠 ?줬|나눠 ?주셨))' + PAST);
     t = t.replace(new RegExp('^(\\S+ .*)? ' + WHO + '(?:한테|한테서|에게|에게서|네서|네에서) (받았|얻었|얻어 ?왔)'), function (a, x, v) { return x && food(x.split(' ')[0]) ? x + ' ' + v : a; });
-    if ((m = new RegExp('^((?:오늘|어제|그저께|아까|방금) )?(?:딱 )?(' + QTY + ')(?: ?쯤| ?정도|나|씩)? (\\S+)( .+)$').exec(t)) && food(m[3]) && !new RegExp(' ' + QTY).test(m[4])) t = (m[1] || '') + food(m[3]) + ' ' + m[2] + m[4];
-    if ((m = new RegExp('^((?:오늘|어제|그저께|아까|방금) )?(\\S+)(?: 딱)?(?: (' + QTY + ')(?: ?쯤| ?정도|이?나|씩)?(?:을|를|은|는|만)?)? (.+)$').exec(t)) && food(m[2]) && !new RegExp('(?:^| )' + QTY).test(m[4])) {
-      var say = m[4], day = m[1] || '';
+    var NOBUY = '안 사도 돼';
+    /** 재료 뒤의 말을 앱이 늘 아는 말로. [말, 날] */
+    var plainSay = function (say, day, qty) {
       if (/^(?:(?:주문한|시킨) ?거 (?:왔|도착했)|(?:담아|집어|주워|챙겨|얻어|들고) ?왔|생겼)(?:어|어요|네|음|다)$/.test(say)) say = '샀어';
       else if (GIVE.test(say)) say = '받았어';
       else if (/^(?:(?:목록에|냉장고에) )?등록(?:해|해 ?줘|해 ?주세요)$/.test(say)) say = '냉장고에 넣어 줘';
       else if (/^적어 ?(?:줘|주세요|놔)$/.test(say)) { say = '장보기에 넣어 줘'; day = ''; }
-      else if (/^(?:이제 |더 ?|별로 )?필요 ?없(?:어|어요|네|네요|겠다|을 ?듯)$/.test(say)) return food(m[2]) + ' 안 사도 돼';
+      else if (/^(?:이제 |더 ?|별로 )?필요 ?없(?:어|어요|네|네요|겠다|을 ?듯)$/.test(say)) say = NOBUY;
       else if (/^필요(?:하네|하네요|하다|하겠다|하겠네|할 ?듯)$/.test(say)) { say = '사야 돼'; day = ''; }
-      else if (/^(?:다음에|담에|장 ?볼 ?때|마트 ?갈 ?때|이따가?|나중에)?(?: ?꼭)? ?(?:사 ?와야겠(?:어|다|네)|사야 ?(?:돼|해|겠다|겠어|지)|사는 ?거 ?(?:잊지|까먹지) ?(?:마|말고|말자|말라고 ?해))$/.test(say) && (m[3] || day)) { say = '사야 돼'; day = ''; }
+      else if (/^(?:다음에|담에|장 ?볼 ?때|마트 ?갈 ?때|이따가?|나중에)?(?: ?꼭)? ?(?:사 ?와야겠(?:어|다|네)|사야 ?(?:돼|해|겠다|겠어|지)|사는 ?거 ?(?:잊지|까먹지) ?(?:마|말고|말자|말라고 ?해))$/.test(say) && (qty || day)) { say = '사야 돼'; day = ''; }
       else if (/^(?:사 ?줘|사다 ?줘|사 ?와)$/.test(say)) day = '';
+      return [say, day];
+    };
+    if ((m = new RegExp('^((?:오늘|어제|그저께|아까|방금) )?(?:딱 )?(' + QTY + ')(?: ?쯤| ?정도|나|씩)? (\\S+)( .+)$').exec(t)) && food(m[3]) && !new RegExp(' ' + QTY).test(m[4])) t = (m[1] || '') + food(m[3]) + ' ' + m[2] + m[4];
+    if ((m = new RegExp('^((?:오늘|어제|그저께|아까|방금) )?(\\S+)(?: 딱)?(?: (' + QTY + ')(?: ?쯤| ?정도|이?나|씩)?(?:을|를|은|는|만)?)? (.+)$').exec(t)) && food(m[2]) && !new RegExp('(?:^| )' + QTY).test(m[4])) {
+      var got = plainSay(m[4], m[1] || '', m[3]), say = got[0], day = got[1];
+      if (say === NOBUY && m[4] !== NOBUY) return food(m[2]) + ' ' + NOBUY;
       if (say !== m[4] || day !== (m[1] || '') || m[3]) t = day + (say === m[4] && !m[3] ? m[2] : food(m[2])) + (m[3] ? ' ' + m[3] : '') + ' ' + say;
+    }
+    // 재료 두 가지 이상: '사과 두 개랑 두부 한 모 집어 왔어' → '사과 두 개, 두부 한 모 샀어'
+    var many = foodRun(t, food, QTY);
+    if (many) {
+      var ms = plainSay(many.say, many.day, true), list = many.list.map(function (x) { return x.name + (x.qty ? ' ' + x.qty : ''); }), ONE = { '하나': '1개', '둘': '2개', '셋': '3개', '넷': '4개' };
+      var line = many.list.map(function (x, i) { return x.name + (x.qty ? ' ' + (ONE[x.qty] || x.qty) : '') + (i === many.list.length - 1 ? '' : x.loose ? ' ' : ', '); }).join('');
+      var mine = function (w) { return (ctx.items || []).some(function (it) { return it.name === w; }); };
+      // '… 샀어 삼겹살은 얼렸어': 산 것과 그다음 말을 나눠요
+      var after = /^((?:마트에서 |시장에서 |새로 )?(?:샀어|샀고|사 ?왔어|사 ?왔고|받았어|받았고)),? (?:그리고 )?(\S+ .+)$/.exec(many.say);
+      if (after && food(after[2].split(' ')[0])) return { many: [many.day + line + ' ' + after[1].replace(/고$/, '어'), after[2]] };
+      if (ms[0] === NOBUY) return many.list.map(function (x, i) { return x.name + (i === many.list.length - 1 ? '' : x.loose ? ' ' : ', '); }).join('') + ' 장보기에서 빼 줘';
+      // 얼린 양이 서로 다르면 하나씩 따로
+      if (/^(?:얼렸|얼려|냉동했|냉동해|냉동실(?:로|에) ?옮)/.test(ms[0]) && many.list.some(function (x) { return x.qty; }) && many.list.every(function (x, i) { return !x.loose || (mine(x.name) && many.list[i + 1] && mine(many.list[i + 1].name)); })) return { many: list.map(function (x) { return x + ' ' + ms[0]; }) };
+      if (ms[0] !== many.say || (many.list.some(function (x) { return /^(?:하나|둘|셋|넷)$/.test(x.qty); }) && !many.list.some(function (x) { return x.loose; }))) return ms[1] + line + ' ' + ms[0];
     }
     // 바꿔 온 것: 같은 것이면 그대로 두고, 다른 것으로 바꿨으면 하나를 빼고 하나를 넣어요
     if ((m = /^(\S+?)(?:을|를)? (?:(?:새 ?(?:걸|거|것)|다른 ?(?:걸|거|것))(?:로|으로) )?(?:바꿔 ?왔|바꿨|교환해 ?왔|교환했|교환받았)(?:어|어요|다|음)$/.exec(t)) && food(m[1])) return m[1] + ((c.items || []).some(function (i) { return normalize(i.name) === normalize(m[1]); }) ? ' 그대로 있어' : ' 샀어');
