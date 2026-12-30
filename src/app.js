@@ -690,9 +690,11 @@
     try { var b = JSON.parse(keyGet(SYNC_BASE_KEY) || 'null'); return b && b.key === syncKey() ? b.base : null; } catch (e) { return null; }
   }
 
-  function applyState(next) {
+  function applyState(next, fresh) {
+    // 받아 온 내용이 '되돌리기'로 지워지지 않게, 되돌릴 모습도 받아 온 것에 맞춰요. 처음 불러왔거나 예시였으면 비워요.
+    if (fresh || state.sample || next.sample) undoStack = [];
+    else undoStack.forEach(function (e) { e.before = JSON.stringify(C.carryUndo(JSON.parse(e.before), state, next)); });
     state = next;
-    undoStack = []; // 받아 온 내용이 '되돌리기'로 지워지지 않게
     storageSet(JSON.stringify(state));
     softDraw(true, !!ui.sheet && ui.sheet.type !== 'import');
   }
@@ -701,7 +703,7 @@
   function tellNews(before, after) {
     if (!cloud.household) return;
     var news = C.familyNews(before, after), others = cloud.members.filter(function (m) { return !m.me; });
-    if (news) showToast('💌 ' + (others.length === 1 ? others[0].nick : '식구') + ': ' + news);
+    if (news) newsToast('💌 ' + (others.length === 1 ? others[0].nick : '식구') + ': ' + news);
   }
 
   /** 켜 둔 화면: 저장 시각만 가볍게 보고, 다른 기기가 바꿨을 때만 받아 와요. */
@@ -746,11 +748,11 @@
       if (remote) cloud.remoteAt = remote.savedAt;
       if (d === 'pull' || (d === 'none' && remote)) saveBase(remote);
       var mine = state;
-      if (d === 'pull') { applyState(remote); if (first) showToast('저장된 냉장고를 불러왔어요.'); else tellNews(mine, remote); return null; }
+      if (d === 'pull') { applyState(remote, first); if (first) showToast('저장된 냉장고를 불러왔어요.'); else tellNews(mine, remote); return null; }
       if (d === 'merge') {
         var merged = C.mergeStates(state, remote, base);
         merged.savedAt = Date.now();
-        applyState(merged); saveBase(remote); // 올리다 끊겨도 먹은 만큼을 두 번 빼지 않게
+        applyState(merged, first); saveBase(remote); // 올리다 끊겨도 먹은 만큼을 두 번 빼지 않게
         if (first) showToast('이 기기와 저장된 냉장고를 합쳤어요.'); else tellNews(mine, merged);
         return pushState();
       }
@@ -1146,7 +1148,7 @@
     var e = entry && undoStack.indexOf(entry) >= 0 ? entry : undoStack[undoStack.length - 1];
     if (!e) { showToast('되돌릴 일이 없어요.'); return false; }
     undoStack = undoStack.slice(0, undoStack.indexOf(e));
-    var keepVoice = state.voice; state = JSON.parse(e.before); state.voice = keepVoice; persist(); render();
+    var keepVoice = state.voice, trail = C.joinTrail(state.trail, JSON.parse(e.before).trail); state = JSON.parse(e.before); state.voice = keepVoice; if (trail.length) state.trail = trail; persist(); render();
     var more = undoStack.length ? [{ label: '하나 더 되돌리기', run: function () { undoLast(); } }] : [];
     showToast('되돌렸어요' + (e.msg ? ': ' + e.msg.slice(0, 40) : '.'), more);
     return true;
@@ -7875,6 +7877,14 @@
 
   var toastTimer = null;
   var toastActions = [];
+
+  /** 식구 소식: '되돌리기' 같은 단추가 떠 있으면 가리지 않고 사라진 뒤에 보여 줘요. */
+  var newsTimer = 0;
+  function newsToast(msg) {
+    window.clearTimeout(newsTimer);
+    if (!$('toast').hidden && toastActions.length) newsTimer = window.setTimeout(function () { newsToast(msg); }, 700);
+    else showToast(msg);
+  }
 
   function showToast(msg, actions) {
     var el = $('toast');

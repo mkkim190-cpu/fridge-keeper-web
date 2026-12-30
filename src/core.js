@@ -10151,7 +10151,7 @@
    * 두 기기가 같은 줄을 다르게 고쳤을 때: 칸마다 바꾼 쪽을 쓰고, 둘 다 바꾼 칸은 최근 것을 써요.
    * 둘 다 양이 줄었으면 각자 먹은 만큼 모두 빼요. 남은 게 없으면 null
    */
-  function mergeRow(newer, older, was) {
+  function mergeRow(newer, older, was, sum) {
     var same = function (a, b) { return stableHash(a) === stableHash(b); }, out = {};
     var keys = Object.keys(Object.assign({}, was, older, newer));
     keys.forEach(function (k) {
@@ -10162,7 +10162,7 @@
     });
     var n = Number(newer.qty), o = Number(older.qty), w = Number(was.qty);
     if (newer.unit !== older.unit) out.qty = newer.unit !== was.unit ? newer.qty : older.qty;
-    else if (newer.unit === was.unit && typeof was.qty === 'number' && n < w && o < w) {
+    else if (newer.unit === was.unit && typeof was.qty === 'number' && ((n < w && o < w) || (sum && n !== w && o !== w))) {
       out.qty = Math.round((n + o - w) * 100) / 100;
       if (!(out.qty > 0)) return null;
     }
@@ -10174,7 +10174,7 @@
   }
 
   /** 한쪽에서만 바뀐 것은 그쪽을, 한쪽에서 지운 것은 지우고(다른 쪽이 고쳤으면 남겨요), 둘 다 바뀐 것은 최근 것을 써요. */
-  function mergeList(newer, older, was, rows) {
+  function mergeList(newer, older, was, rows, sum) {
     var byId = function (list) { var m = {}; (list || []).forEach(function (x) { if (x && x.id && !m[x.id]) m[x.id] = x; }); return m; };
     var n = byId(newer), o = byId(older), out = [];
     Object.keys(n).concat(Object.keys(o).filter(function (id) { return !n[id]; })).forEach(function (id) {
@@ -10182,7 +10182,7 @@
       var row = rows && rows[id], hn = n[id] && stableHash(n[id]), ho = o[id] && stableHash(o[id]);
       if (n[id] && o[id]) {
         // 양쪽이 똑같이 하나씩 먹은 것도 각자 먹은 것으로 봐요
-        var m = row && h && hn !== h && ho !== h && !(hn === ho && !(n[id].qty < row.qty)) ? mergeRow(n[id], o[id], row) : h && hn === h ? o[id] : n[id];
+        var m = row && h && hn !== h && ho !== h && !(hn === ho && !(n[id].qty < row.qty)) ? mergeRow(n[id], o[id], row, sum) : h && hn === h ? o[id] : n[id];
         if (m) out.push(m);
       } else if (!h || ((hn || ho) !== h && !onlyUsed(n[id] || o[id], row))) out.push(n[id] || o[id]);
     });
@@ -10377,7 +10377,7 @@
     var rows = (base && base.rows) || {}, lots = foldLots(newer.items, older.items, lists.items);
     // 합치며 이미 양을 맞춘 줄은 다시 빼지 않아요
     if (rows.items && lots[2]) rows = Object.assign({}, rows, { items: Object.keys(rows.items).reduce(function (all, id) { if (!lots[2][id]) all[id] = rows.items[id]; return all; }, {}) });
-    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(key === 'items' ? mergeList(lots[0], lots[1], lists.items, rows.items) : mergeList(newer[key], older[key], lists[key], rows[key]))); });
+    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(key === 'items' ? mergeList(lots[0], lots[1], lists.items, rows.items, base && base.sum) : mergeList(newer[key], older[key], lists[key], rows[key]))); });
     out.shopping = foldShopping(out.shopping, newer.shopping, older.shopping, lists.shopping);
     if (!base || base.plan !== undefined) out.plan = mergePlan(newer.plan, older.plan, base && base.plan, !!base);
     else if (base.rest && stableHash(newer.plan) === base.rest.plan) out.plan = older.plan || null; // 예전 판이 남긴 기준
@@ -10405,6 +10405,20 @@
     out.sample = false;
     out.savedAt = Math.max(Number(a.savedAt) || 0, Number(b.savedAt) || 0);
     return normalizeState(out);
+  }
+
+  /**
+   * 되돌릴 모습(before)을 받아 온 냉장고(next)에 맞게 고쳐요: 식구가 바꾼 것은 두고 내가 한 일(before → mine)만 되돌려요.
+   */
+  function carryUndo(before, mine, next) {
+    var copy = function (x, at) { return Object.assign(JSON.parse(JSON.stringify(x)), { savedAt: at }); };
+    var base = syncBase(mine), out;
+    base.sum = true; // 내가 2개 먹고 식구가 3개 먹었으면, 되돌릴 때 내 2개만 더해요
+    out = mergeStates(copy(next, 2), copy(before, 1), base);
+    // 되돌린 주문은 다시 가져올 수 있게 '가져온 주문'에서도 빼요
+    var had = before.imports || [], mineOnly = (mine.imports || []).filter(function (k) { return had.indexOf(k) < 0; });
+    out.imports = out.imports.filter(function (k) { return mineOnly.indexOf(k) < 0; });
+    return out;
   }
 
   /**
@@ -10744,6 +10758,7 @@
     oddLines: oddLines,
     sameLots: sameLots,
     joinTrail: joinTrail,
+    carryUndo: carryUndo,
     familyNews: familyNews,
     stableHash: stableHash,
     productFood: productFood,
