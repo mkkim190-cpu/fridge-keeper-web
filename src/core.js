@@ -4247,6 +4247,22 @@
     return null;
   }
 
+  /** '딸기 싹'·'딸기 1개 더'처럼 아는 재료 뒤에 꾸밈말이 남으면 떼요. 그 이름 그대로 적어 둔 재료가 있으면 두어요. */
+  var NAME_TAIL = /^(?:싹|반쯤|절|살짝|마지막(?: ?거| ?것)?|다|다 먹었대|꺼내|더|이제|또|한 ?(?:입|숟갈|숟가락|모금)|버릴 ?거야|버려야|음식물 ?쓰레기로|깨져서|\d+\S{1,3}(?: ?(?:꺼내|더|째|남기고|빼고))?)$/;
+  function trimNames(r, ctx) {
+    var c = r && r.intent === 'confirm' ? r.cmd : r;
+    if (!c || !/^(?:eat|waste|shop-add)$/.test(c.intent) || !Array.isArray(c.names) || !ctx || !ctx.presets) return r;
+    var clean = c.names.map(function (n) {
+      var at = String(n).indexOf(' ');
+      if (at < 0 || (c.intent === 'shop-add' && /\d/.test(n)) || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(n); })) return n;
+      var head = n.slice(0, at), tail = n.slice(at + 1).trim();
+      return NAME_TAIL.test(tail) && ctx.presets.some(function (p) { return presetKeys(p).indexOf(normalize(head)) >= 0; }) ? head : n;
+    });
+    if (clean.join() === c.names.join()) return r;
+    var next = Object.assign({}, c, { names: clean });
+    return c === r ? next : Object.assign({}, r, { cmd: next });
+  }
+
   /** '파 얼마나 있어'·'파 썰었어': 한 글자라 못 알아들으면 대파로 바꿔 다시 들어요. */
   function leekSay(r, text, ctx) {
     if (typeof text !== 'string' || !r || !/^(?:unknown|spend-ask|search)$/.test(r.intent) || !/^파(?:랑|하고|는|가|를|도)? (?!김치|전|절이|채|국|기름|무침|나물|스타)/.test(text)) return r;
@@ -8471,7 +8487,7 @@
    * 앞말이 모두 아는 재료나 물건일 때만 알아들어, '당장'·'별로' 같은 꾸밈말이 이름에 붙어 담기지 않아요.
    */
   var WANT_TAILS = [
-    ['shop-add', /^(.+?)(?:이|가|은|는|을|를|도)? ?(?:(?:지금|당장|빨리|급하게|꼭|좀|더|많이|조금|이제|벌써|아마|곧) )*(?:(?:별로|거의|얼마) ?(?:없어|없네|없다|없는데|안 ?남았어|안 ?남았네)|없는데|모자라|모자라네|모자랄 ?것 ?같아|모자라겠다|부족해|부족하네|부족한데|부족하다|부족하겠다|부족할 ?것 ?같아|필요해|필요하대|필요하다|필요한데|필요하네|필요하겠다|급해|급하다|부탁해|부탁|있어야 ?(?:돼|해|겠다|겠어|할 ?것 ?같아)|사는 ?(?:거|것|걸) ?(?:까먹었|깜빡했|깜박했|잊었|잊어버렸)(?:어|네|다))$/],
+    ['shop-add', /^(.+?)(?:이|가|은|는|을|를|도)? ?(?:(?:지금|당장|빨리|급하게|꼭|좀|더|많이|조금|이제|벌써|아마|곧) )*(?:(?:별로|거의|얼마|이제|이젠) ?(?:없어|없네|없다|없는데|안 ?남았어|안 ?남았네)|없는데|모자라|모자라네|모자랄 ?것 ?같아|모자라겠다|부족해|부족하네|부족한데|부족하다|부족하겠다|부족할 ?것 ?같아|필요해|필요하대|필요하다|필요한데|필요하네|필요하겠다|급해|급하다|부탁해|부탁|있어야 ?(?:돼|해|겠다|겠어|할 ?것 ?같아)|사는 ?(?:거|것|걸) ?(?:까먹었|깜빡했|깜박했|잊었|잊어버렸)(?:어|네|다))$/],
     ['shop-add', /^(.+?)(?:을|를|도)? ?(?:(?:이따|이따가|내일|모레|주말에|이번 ?주말에|저녁에|퇴근길에|가서|미리|꼭|좀|빨리) )*(?:사러 ?(?:갈게|가야지|가야 ?(?:돼|해|겠다)|가자|갈 ?거야)|사자|사 ?(?:둬|두자|놔|놓자|둬야 ?(?:돼|해|겠다|지)|놔야 ?(?:돼|해|겠다|지)))$/],
     ['shop-add', /^(.+?)(?:을|를|도)? ?(?:(?:장보기|쇼핑|장볼|살 ?거|구매) ?)?(?:리스트|목록)에(?:다|다가)? ?(?:추가|추가해|추가해 ?줘|넣어|넣어 ?줘|올려|올려 ?줘|적어|적어 ?줘)$/],
     ['shop-keep', /^(.+?)(?:은|는|이|가|을|를|도)? ?(?:다 )?(?:안 ?팔더라|없더라|품절(?:이래|이야|이네|이더라|됐어|됐대|이었어)|다 ?나갔더라|비싸서 ?(?:안 ?샀어|못 ?샀어|관뒀어)|(?:다음에|다음 ?주에|나중에) ?(?:사자|살래|살게|사지 ?뭐|사야겠다)|살 ?뻔(?:했어|했네|했다))$/]
@@ -8505,6 +8521,12 @@
     if (/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음) (?:샀|사 ?왔|받았|얻었)/.test(t)) return t.replace(/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음)(?= )/, '');
     var dish = /^(.+ 재료)(?:가|는|도|를)? ?(?:좀 )?(?:필요해|필요하대|부족해|모자라)$/.exec(t);
     if (dish) return dish[1] + ' 사야 돼';
+    // '두부 먹었는데 맛없었어'는 먹은 이야기예요
+    var ate = /^(.+? (?:먹었|마셨))는데 ?(?:너무 |좀 |진짜 |별로 |아주 |완전 |되게 |정말 )*(?:맛(?:이 ?)?(?:없|있|괜찮)|별로|짰|짜|싱거|달았|매웠|맛나|괜찮았|좋았)\S*$/.exec(t);
+    if (ate) return ate[1] + '어';
+    // 아직 끝나지 않은 일은 맞는지 먼저 물어요
+    var doing = /^(.+?)(?:을|를)? ?(먹는 ?중(?:이야|이에요)?|마시는 ?중(?:이야|이에요)?|버리려고(?: ?해)?)$/.exec(t);
+    if (doing && ownsFood(doing[1], ctx)) { var k = parseVoiceCommand(doing[1] + (/^버/.test(doing[2]) ? ' 버렸어' : ' 먹었어'), ctx); if (k && /^(?:eat|waste)$/.test(k.intent)) return { intent: 'confirm', cmd: k, text: text }; }
     var want = wantSay(t, text, ctx);
     if (want) return want;
     var bought = /^(?:(?:오늘|어제|방금|아까|마트에서|다이소에서|쿠팡에서) )*(.+?)(?:을|를|도)? (?:(?:새로|또|하나|한 ?개|두 ?개) )?(샀|사 ?왔|사 ?뒀|받았|도착했|사야|사 ?와야)(?:어|다|네|음|지| ?돼| ?해| ?겠다)?$/.exec(t);
@@ -11240,7 +11262,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return orBeyond(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
