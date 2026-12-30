@@ -369,7 +369,7 @@
   var WEB_BASE = 'https://mkkim190-cpu.github.io/fridge-keeper-web/';
   var CLOUD = { url: 'https://tmlkaoqfjgbjqswkxwdj.supabase.co', key: 'sb_publishable_hS42QXxBN1zzl1vJFGdUbw_iuyZlFpf' };
   var SYNC_USER_KEY = 'fridge-keeper/sync-user';
-  var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, pushTimer: null, providers: null, household: null, members: [], joinCode: '' };
+  var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, seenAt: null, pushTimer: null, providers: null, household: null, members: [], joinCode: '' };
 
   /** 카카오·구글 중 준비가 끝난 로그인만 버튼으로 보여 줍니다. */
   var LOGIN_KEY = 'fridge-keeper/login-ways';
@@ -649,6 +649,7 @@
     var t = remoteTable();
     return cloud.client.from(t.table).select('data,saved_at').eq(t.key, t.val).maybeSingle().then(function (r) {
       if (r.error) throw r.error;
+      cloud.seenAt = r.data ? Number(r.data.saved_at) || 0 : null;
       if (!r.data) return null;
       var st = C.normalizeState(r.data.data || {});
       st.savedAt = Number(r.data.saved_at) || 0;
@@ -656,20 +657,37 @@
     });
   }
 
-  function pushState() {
+  /** 내가 마지막으로 본 뒤 아무도 안 바꿨을 때만 올려요. 그새 누가 올렸으면 덮지 않고 합쳐서 다시 올려요. force: 내 냉장고를 지금 모습으로 바꿀 때 */
+  function pushState(force, tries) {
     var at = state.savedAt || Date.now();
     state.trail = C.joinTrail(state.trail, [at]);
     var body = JSON.parse(JSON.stringify(state));
     var row = { data: body, saved_at: at, updated_at: new Date().toISOString() };
     var q;
     noteSent(Object.assign({}, body, { savedAt: row.saved_at }));
-    if (cloud.household) q = cloud.client.from('households').update(row).eq('id', cloud.household.id);
-    else { row.user_id = cloud.user.id; q = cloud.client.from('fridge_state').upsert(row); }
+    var t = remoteTable(), seen = cloud.seenAt, put = cloud.client.from(t.table);
+    if (force && !cloud.household) { row.user_id = cloud.user.id; q = put.upsert(row); }
+    else if (seen === null && !cloud.household) { row.user_id = cloud.user.id; q = put.insert(row).select('saved_at'); }
+    else { q = put.update(row).eq(t.key, t.val); if (!force && seen !== null) q = q.eq('saved_at', seen); q = q.select('saved_at'); }
     return q.then(function (r) {
-      if (r.error) throw r.error;
+      var late = !force && (r.error ? r.error.code === '23505' || /duplicate key/.test(r.error.message || '') : !(r.data || []).length);
+      if (!late && r.error) throw r.error;
+      return late ? pushLate(row.saved_at, tries || 0) : false;
+    }).then(function (done) {
+      if (done) return;
+      cloud.seenAt = row.saved_at;
       cloud.remoteAt = row.saved_at;
       body.savedAt = row.saved_at; // 올리는 사이 또 바뀌었어도 '맞춘 모습'은 올린 그대로예요
       saveBase(body);
+    });
+  }
+
+  /** 올리려는 사이 누가 먼저 올렸어요: 받아서 합친 뒤 다시. 실은 내 것이 올라가 있었으면 false. */
+  function pushLate(at, tries) {
+    if (tries >= 5) return Promise.reject(new Error('자꾸 겹쳐서 올리지 못했어요'));
+    return remoteRow().then(function (remote) {
+      if (remote && remote.savedAt === at) return false;
+      return mergeUp(remote, tries + 1).then(function () { return true; });
     });
   }
 
@@ -731,7 +749,7 @@
       if (keyGet(LEFT_KEY) === uid && !state.sample) {
         state.savedAt = Date.now();
         storageSet(JSON.stringify(state));
-        return pushState().then(function () { keySet(LEFT_KEY, null); return false; });
+        return pushState(true).then(function () { keySet(LEFT_KEY, null); return false; });
       }
       keySet(LEFT_KEY, null);
       return remoteRow();
@@ -788,19 +806,23 @@
         if (keyGet(LEFT_KEY)) return syncNow();
         var at = r.data ? Number(r.data.saved_at) || 0 : 0;
         if (at && at !== cloud.remoteAt) return syncNowMerge();
+        cloud.seenAt = r.data ? at : null;
         return pushState().then(function () { cloud.lastSync = Date.now(); });
       }).catch(function () { cloud.error = '올리지 못했어요. 인터넷이 연결되면 다시 시도할게요.'; refreshAccount(); });
     }, 1500);
   }
 
   function syncNowMerge() {
-    return remoteRow().then(function (remote) {
-      if (!remote) return pushState();
-      var mine = state, merged = C.mergeStates(state, remote, loadBase(remote));
-      merged.savedAt = Date.now();
-      applyState(merged); saveBase(remote); tellNews(mine, merged);
-      return pushState();
-    }).then(function () { cloud.lastSync = Date.now(); refreshAccount(); });
+    return remoteRow().then(mergeUp).then(function () { cloud.lastSync = Date.now(); refreshAccount(); });
+  }
+
+  /** 받아 온 것과 합쳐서 올려요 */
+  function mergeUp(remote, tries) {
+    if (!remote) return pushState(false, tries);
+    var mine = state, merged = C.mergeStates(state, remote, loadBase(remote));
+    merged.savedAt = Date.now();
+    applyState(merged); saveBase(remote); tellNews(mine, merged);
+    return pushState(false, tries);
   }
 
   function refreshAccount() {
