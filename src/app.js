@@ -1727,7 +1727,11 @@
   function wrongNames() {
     var keep = keptNames();
     return C.wrongNames(fridgeItems(), D.PRESETS, D.MORE_FOODS, keep).concat(
-      C.wrongNames(state.shopping.filter(function (s) { return !s.done; }), D.PRESETS, D.MORE_FOODS, keep).map(function (w) { return Object.assign(w, { shop: true }); }));
+      C.wrongNames(state.shopping.filter(function (s) { return !s.done; }), D.PRESETS, D.MORE_FOODS, keep).map(function (w) {
+        // 장보기 이름에는 살 양도 적혀 있어요: '오이 3개 장 볼 때' → '오이 3개'
+        var q = / (\d+(?:\.\d+)? ?(?:개|모|팩|병|봉지|봉|통|마리|단|장|캔|망|박스|포기|송이|묶음|g|kg|L|ml))(?=나| |$)/.exec(w.from);
+        return Object.assign(w, { shop: true, to: w.to + (q ? ' ' + q[1] : '') });
+      }));
   }
 
   function renderNameFixSheet() {

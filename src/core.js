@@ -411,6 +411,8 @@
       var name = String(it && it.name || '').trim().replace(/\s+/g, ' ');
       if (!name || (keep || []).indexOf(name) >= 0 || known(name)) return null;
       var m = /^(\S+) (.+)$/.exec(name);
+      // 장보기에 남던 말: '오이 딱'·'오이 5개나 겠어'·'오이 3개 장 볼 때'
+      if (m && known(m[1]) && /^(?:딱(?: \d+ ?[가-힣]{1,2})?|\d+ ?[가-힣]{1,2}나(?: 겠어| 장 볼 때)?|\d+ ?[가-힣]{1,2} (?:겠어|장 볼 때)|하나씩(?: 겠어)?|겠어|장 볼 때|\d+ ?[가-힣]{1,2} ?(?:등록해|생겼어|집어|주문한))$/.test(m[2])) return { id: it.id, from: name, to: m[1] };
       if (m && known(m[1]) && JUNK_TAIL.test(m[2])) return { id: it.id, from: name, to: m[1] };
       // 낱말마다 재료인지 보고, 앞뒤가 모두 꾸밈말일 때만 골라요
       var ws = name.split(' '), hit = null;
@@ -6902,6 +6904,7 @@
    * '문 쪽에 우유'·'두부 썰어서' → 재료 이름만 남겨요(ask: false). '회사에 간식'처럼 뜻이 불확실하면 묻게 해요(ask: true).
    * 반환: { lines, ask } 또는 이상한 이름이 없으면 null
    */
+  var LEFT_WORD = /^(?:나머지|남은 ?(?:거|건|것|걸|게)|그거|이거|저거|반|절반|(?:나머지 )?(?:하나|둘|셋|넷|[0-9]+ ?(?:개|팩|병|모|봉|봉지|장|마리|단|통|캔)))(?:은|는|을|를|만|도)?(?: 또| 더)?$/;
   function oddLines(lines, ctx) {
     var ask = false, hit = false, knows = function (w) {
       w = String(w).replace(/[0-9.]+ ?\S*$/, '').trim();
@@ -6917,6 +6920,8 @@
       var ws = String(l).trim().split(/\s+/), at = -1;
       if (knows(l)) return l;
       var core = String(l).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯|여러) ?(?:개|권|명|켤레|벌|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)?(?: ?반)?$| 반 ?(?:개|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)$/, '').trim(), tail = core.split(' ').pop();
+      // '나머지는'·'남은 건'·'하나는'은 앞에서 말한 재료를 가리키는 말이지 이름이 아니에요
+      if (LEFT_WORD.test(String(l).trim())) return drop('');
       // 이름 없이 수만 있거나 꾸밈말뿐인 말
       if (!core || /^(?:빨리|제대로|얼른|천천히|꼭|많이|조금|좀|그대로|대충|잘|또|다시|같이|함께|따로|미리|먼저|나중에|방금|이미|뭐|뭔가|이것저것|아무거나|세트|선물 ?세트)$/.test(core)) return drop('');
       // 먹는 것이 아닌 것
