@@ -400,7 +400,7 @@
   /** 넣을 줄마다 재료 이름과 양만 남겨요: '유난히 초밥 2개' → '초밥 2개' */
   function plainLines(lines, ctx) {
     return (lines || []).map(function (l) {
-      var m = /^(.*?)((?: \d+(?:\.\d+)? ?[가-힣a-zA-Z]{0,4}(?: 반)?| 반)?)$/.exec(String(l).trim()), to = m && nameHint(m[1], ctx);
+      var m = /^(.*?)((?: \d+(?:\.\d+)? ?[가-힣a-zA-Z]{0,4}(?: 반)?| 반(?:의 ?반)?(?: ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|덩이|판|줄|근|컵))?)?)$/.exec(String(l).trim()), to = m && nameHint(m[1], ctx);
       return to ? to + m[2] : l;
     });
   }
@@ -3338,6 +3338,7 @@
     var t = String(line || '').trim(), m;
     if ((m = /\s반의\s*반\s*([가-힣]{1,3})?$/.exec(t))) return { qty: 0.25, unit: m[1] || unit };
     if ((m = /\s(\d+(?:\.\d+)?)\s*(kg|g)$/i.exec(t))) return /^(g|kg)$/.test(unit) ? null : { qty: Number(m[1]), unit: m[2].toLowerCase() };
+    if ((m = /\s(\d+\.\d+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|덩이)$/.exec(t))) return { qty: Number(m[1]), unit: m[2] === '봉지' ? '봉' : m[2] };
     if ((m = /\s(\d+)\s*포$/.exec(t)) && Number(m[1]) >= 5 && !isBulkUnit(unit)) return { qty: Number(m[1]), unit: '포' };
     if ((m = /\s(\d+)\s*(마리|묶음|장|줄|조각|쪽|토막|뿌리|대|알|톨|점|덩이|덩어리|꼬치|인분|되|말|자루|바구니|짝|팩|봉|병|캔|통|모|단|송이|포기|망|상자|박스)$/.exec(t)) && Number(m[1]) > 0) return { qty: Number(m[1]), unit: m[2] };
     return null;
@@ -8104,7 +8105,7 @@
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
     try {
-      var parts = splitVoiceIn(typeof text === 'string' ? askPlain(text) : text, ctx);
+      var parts = splitVoiceIn(typeof text === 'string' ? askPlain(shopOnly(text, ctx)) : text, ctx);
       return splitDepth === 1 && Array.isArray(parts) ? parts.map(function (p) { return p && p.intent ? askSafe(p, text) : p; }) : parts;
     } finally { splitDepth -= 1; }
   }
@@ -8117,6 +8118,7 @@
     if ((m = new RegExp('^(\\S+(?: \\S+){0,2}) 먹고 (?:나머지는? |남은 ?거 ?|다시 |도로 )*(?:냉장고에 |냉장실에 )?넣어 ?(?:뒀|놨|놓았|두었)' + END).exec(t))) return m[1] + ' 먹었어';
     if ((m = new RegExp('^(\\S+(?: (?:' + NUM + '|\\S+ 개))?) (?:까서|깎아서|썰어서|잘라서) (?:찬물에 |물에 |통에 )(?:담가|담아|넣어) ?(?:놨|뒀|놓았|두었)' + END).exec(t))) return m[1] + ' 잘랐어';
     if ((m = new RegExp('^(\\S+?)(?:은|는)? (?:반|절반)은 (?:얼리|얼려 ?두|냉동하)고 (?:반|절반|나머지)(?:은|는)? (?:\\S+ )?먹었' + END).exec(t))) return m[1] + ' 반은 먹고 반은 얼렸어';
+    if ((m = new RegExp('^(\\S+?)(?:을|를|은|는)? (' + NUM + ')만? ?(?:남기고|남겨 ?(?:두고|놓고)) (?:나머지(?:는|를)? ?)?(?:다|전부|모두|싹) ?(?:먹었|마셨|썼)' + END).exec(t))) return m[1] + ' ' + m[2] + ' 남았어';
     if ((m = new RegExp('^(\\S+) 남은 ?(?:거|것) (?:다|전부|싹|모두) (?:튀겼|부쳤|볶았|데쳤|쪘|지졌|비볐)' + END).exec(t))) return m[1] + ' 다 먹었어';
     if ((m = new RegExp('^(\\S+?)(?:으로|로) (라떼|라테|주스|스무디|쉐이크|셰이크|에이드|코코아|밀크티|볶음밥|비빔밥)(?:를|을)? (?:만들어|해|타|갈아) ?(?:마셨|먹었)' + END).exec(t)) ||
       (m = new RegExp('^(\\S+) 갈아서 (주스|스무디|쉐이크|셰이크)(?:를|을)? (?:만들었|해 ?먹었|해 ?마셨|마셨|먹었)' + END).exec(t))) return m[1] + josa(m[1], '으로', '로') + ' ' + m[2] + ' 만들었어';
@@ -8153,6 +8155,13 @@
     if (/^(?:손님상|잔칫상|집들이|손님)(?:에|한테|때)?(?: ?음식)? ?(?:은 |는 )?(?:뭐|뭘) ?(?:내지|낼까|내면 ?좋아|내놓지|대접하지|대접할까|차리지|차릴까)$/.test(t)) return '손님 오는데 뭐 하지';
     if ((m = /^(?:야채|채소|과일|고기|반찬)(?=(?:들)? ?(?:상태|형편)(?:는|가)? ?(?:어때|어떤지|괜찮아))/.exec(t))) return m[0].replace('야채', '채소') + ' 뭐 남았어';
     return text;
+  }
+  /** 장보기에 적어 둔 걸 '우유는 한 개만'이라고 고쳐 말하면, 산 게 아니라 살 개수를 바꾼 거예요 */
+  function shopOnly(text, ctx) {
+    var m = /^(\S+?)(?:은|는|을|를)? ((?:하나|둘|셋|넷|다섯|여섯|(?:[0-9]+|한|두|세|네|다섯|여섯) ?(?:개|팩|봉지|봉|병|통|단|모|판|캔|마리|포기|송이|묶음)))만(?: ?(?:사|사자|사면 ?돼|살래|살게|할게|하자|으로 ?(?:해|바꿔) ?줘|요))?$/.exec(text.trim().replace(/[.!~\s]+$/, ''));
+    if (!m) return text;
+    var on = ((ctx || {}).shopping || []).some(function (n) { return normalize(String(n).split(' ')[0]) === normalize(m[1]) || normalize(n) === normalize(m[1]); });
+    return on ? '장보기 ' + m[1] + ' ' + m[2].replace(/^하나$/, '한 개').replace(/^둘$/, '두 개').replace(/^셋$/, '세 개').replace(/^넷$/, '네 개').replace(/^(다섯|여섯)$/, '$1 개') + '로 바꿔 줘' : text;
   }
   function askPlain(text) {
     text = marketPlain(kitchenPlain(text));

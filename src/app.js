@@ -5857,7 +5857,7 @@
         if (!left.length) { voiceSay('answer', '🛒 장보기 목록에 남은 게 없어요.'); return true; }
         closeSheet(true); setView('shopping');
         commit(function () { state.shopping = state.shopping.map(function (x) { return isKept(x) ? x : Object.assign({}, x, { done: true }); }); },
-          { msg: '🎙️ 장보기 ' + left.length + '개를 샀어요로 표시했어요' + (keepN.length ? ' (' + cmd.except.join(', ') + C.josa(cmd.except[cmd.except.length - 1], '은', '는') + ' 남겨 뒀어요)' : '') + '. 산 것은 냉장고에 넣어 주세요.' });
+          { msg: '🎙️ 장보기 ' + left.length + '개를 샀어요로 표시했어요' + (keepN.length ? ' (' + cmd.except.join(', ') + C.josa(cmd.except[cmd.except.length - 1], '은', '는') + ' 남겨 뒀어요)' : '') + '.', extra: stockPlan(left).items.length ? [{ label: '냉장고에 넣기', run: function () { ACTIONS['shop-stock-all'](); } }] : [] });
         return true;
       }
       case 'recipe-new': closeSheet(true); setView('recipes'); ACTIONS['my-recipe-new'](); return true;
