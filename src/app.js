@@ -999,7 +999,7 @@
 
   function renderAvoidSetting() {
     var av = state.settings.avoid;
-    var sug = AVOID_SUGGEST.filter(function (a) { return av.indexOf(a) < 0; }).slice(0, 8);
+    var sug = AVOID_SUGGEST.filter(function (a) { return av.indexOf(a) < 0; });
     return '<div class="stack avoid"><h3>못 먹는 재료' + infoTip('알레르기가 있거나 싫어하는 재료를 넣으면, 그 재료가 들어간 요리는 레시피 추천·식단 짜기·AI 셰프에서 빠져요. 밀가루는 빵·면·간장, 우유는 버터·치즈처럼 그 재료로 만든 것도 함께 빼요. 냉장고 재료는 그대로 둬요. 가공식품은 제품마다 달라서, 알레르기가 있으면 포장의 표시를 꼭 확인해 주세요. "새우 알레르기 있어"처럼 말해도 돼요.') + '</h3>' +
       (av.length ? '<div class="chips wrap" aria-label="못 먹는 재료">' + av.map(function (a) {
         return '<button type="button" class="chip avoid-chip" data-action="avoid-remove" data-value="' + esc(a) + '" aria-label="' + esc(a) + ' 빼기">🚫 ' + esc(a) + ' <span aria-hidden="true">✕</span></button>';
@@ -1007,7 +1007,7 @@
       '<form class="row" id="avoid-form" autocomplete="off"><label class="sr-only" for="avoid-input">못 먹는 재료 추가</label>' +
       '<input class="input" id="avoid-input" maxlength="20" placeholder="예: 땅콩, 오이">' +
       '<button class="btn btn-sm" type="submit">추가</button></form>' +
-      (sug.length ? '<div class="chips wrap avoid-sug">' + sug.map(function (a) {
+      (sug.length ? '<div class="chips avoid-sug" role="group" aria-label="자주 고르는 재료">' + sug.map(function (a) {
         return '<button type="button" class="chip" data-action="avoid-add" data-value="' + esc(a) + '">＋ ' + esc(a) + '</button>';
       }).join('') + '</div>' : '') + '</div>';
   }
@@ -2609,7 +2609,7 @@
       '<div class="day-title"><span class="free">빈 끼니 ' + n + '개</span>' + (a.num === b.num ? '' : '<span class="meta">' + b.num + ' (' + b.dow + ')까지</span>') +
       infoTip('지금 냉장고 재료로는 채울 요리가 없는 끼니예요. 외식하거나 남은 음식을 먹는 날로 둬도 돼요. 장 봐서 채우기를 누르면 조금만 더 사면 되는 요리를 골라 넣어요.', '빈 끼니 안내') + '</div>';
     var g = withFill ? planGapFill() : null;
-    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' · 약 ' + won(g.cost) : '더 살 것 없이 채울 수 있어요') + '</p>';
+    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' · <span class="nowrap">약 ' + won(g.cost) + '</span>' : '더 살 것 없이 채울 수 있어요') + '</p>';
     return html + '<div class="day-actions">' + (g && g.fills.length ? '<button class="btn btn-sm btn-primary" data-action="plan-gap-fill">' + (g.buy.length ? '장 봐서 채우기' : '채우기') + '</button>' : '') +
       '<button class="btn btn-sm" data-action="plan-gap-open">하나씩 보기</button></div></div></li>';
   }
@@ -2717,7 +2717,7 @@
       html += '<section class="panel plan-shop"><h3>식단에 모자란 재료 ' + shop.length + '개 <span class="hint">약 ' + won(shopCost) + '</span>' +
         infoTip('내가 산 값(없으면 흔한 값)으로 짐작한 금액이에요. 냉장고에 있어도 앞 요리에서 다 쓰거나 그날 전에 기한이 끝나면 \'○○용\'으로 한 번 더 사도록 알려 줘요. 있어도 양이 모자라면 \'3개 더\'처럼 적어요.' + (bn ? ' 예산을 정해 두어서 더 살 게 적은 요리를 먼저 골랐어요.' : ''), '장볼 돈 안내') + '</h3>' +
         (bn ? '<p class="hint">이번 달 남은 식비 ' + (bn.over ? '<strong class="bad-txt">' + won(bn.left) + '</strong>' : won(bn.left)) + '</p>' : '') +
-        '<ul class="ings">' + shop.map(function (x) {
+        '<ul class="ings' + (shop.length > 4 ? ' is-row' : '') + '"' + (shop.length > 4 ? ' tabindex="0"' : '') + ' aria-label="모자란 재료">' + shop.map(function (x) {
           var inList = inShoppingList(x.name);
           // 냉장고에 있는데도 모자라면(앞 요리에서 다 쓰거나 그날 전에 기한이 끝나) 어느 요리용인지 알려 줘요.
           // 있지만 양만 모자라면 얼마나 더 필요한지 적어요.
@@ -8770,7 +8770,7 @@
         var fest = generatePlan(true, taste);
         var gaps = state.plan.days.filter(isGap).length, all = state.plan.days.filter(function (d) { return d.date >= today; }).length;
         pm.msg = wo + (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : gaps ? '있는 재료로 ' + (all - gaps) + '끼를 짰어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') +
-          (gaps ? ' 재료가 모자라 ' + gaps + '끼는 비어 있어요.' : '') + fest.slice(0, 1).map(function (f) { return ' ' + f.emoji + ' ' + f.name + '에는 ' + f.dish + C.josa(f.dish, '을', '를') + ' 넣었어요.'; }).join('');
+          (gaps ? ' ' + gaps + '끼는 재료가 모자라요.' : '') + fest.slice(0, 1).map(function (f) { return ' ' + f.emoji + ' ' + f.name + '엔 ' + f.dish + '!'; }).join('');
       }, pm);
     },
     'plan-swap': function (el) {
