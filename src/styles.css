@@ -2245,7 +2245,7 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 /* 요리 카드: 그냥 있는 재료는 옅은 글자로 모아요 */
 .recipe .ings { gap: 5px; }
 .recipe .ing { padding-inline: 8px; }
-.recipe .ing.rest { background: none; box-shadow: none; padding-inline: 3px; color: var(--ok-text); font-weight: 500; }
+.recipe .ing.rest, .day .ing.rest { background: none; box-shadow: none; padding-inline: 3px; color: var(--ok-text); font-weight: 500; }
 /* 재료 줄: 단추 너비를 맞춰 D-day가 한 줄로 서고, 짧은 메모는 쉼표 대신 꼬리표로 */
 .item-use { min-width: 66px; text-align: center; justify-content: center; }
 .memo-tag { display: inline-block; max-width: 100%; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: .7em; font-weight: 500; line-height: 1.4; vertical-align: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

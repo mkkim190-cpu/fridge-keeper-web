@@ -2615,7 +2615,7 @@
       '<div class="day-title"><span class="free">빈 끼니 ' + n + '개</span>' + (a.num === b.num ? '' : '<span class="meta">' + b.num + ' (' + b.dow + ')까지</span>') +
       infoTip('지금 냉장고 재료로는 채울 요리가 없는 끼니예요. 외식하거나 남은 음식을 먹는 날로 둬도 돼요. 장 봐서 채우기를 누르면 조금만 더 사면 되는 요리를 골라 넣어요.', '빈 끼니 안내') + '</div>';
     var g = withFill ? planGapFill() : null;
-    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' · <span class="nowrap">약 ' + won(g.cost) + '</span>' : '더 살 것 없이 채울 수 있어요') + '</p>';
+    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' <span class="nowrap">약 ' + won(g.cost) + '</span>' : '더 살 것 없이 채울 수 있어요') + '</p>';
     return html + '<div class="day-actions">' + (g && g.fills.length ? '<button class="btn btn-sm btn-primary" data-action="plan-gap-fill">' + (g.buy.length ? '장 봐서 채우기' : '채우기') + '</button>' : '') +
       '<button class="btn btn-sm" data-action="plan-gap-open">하나씩 보기</button></div></div></li>';
   }
@@ -2816,13 +2816,16 @@
       s.have.forEach(function (h) { haveMap[h.ingredient] = h; });
       var shortMap = {};
       (s.short || []).forEach(function (x) { shortMap[x.ingredient] = C.amountText(C.shopAmount(x.ingredient, [{ recipe: r, ingredient: x.ingredient, part: x.part }], servings() / 2, D)); });
+      // 파먹기 카드처럼: 급한 것·없는 것·모자란 것만 칩으로, 그냥 있는 재료는 한 덩이로
+      var plain = [];
       html += '<ul class="ings">' + r.ingredients.map(function (ing) {
         var h = haveMap[ing];
         if (!h && s.missing && s.missing.indexOf(ing) < 0) return '<li class="ing have">' + esc(ing) + ' · 쌀로</li>';
         if (!h) return staleItem(ing) ? staleChip(ing) : '<li class="ing miss">' + esc(ing) + '</li>';
         var left = C.daysLeft(h.item, today);
-        return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + (shortMap[ing] ? ' · ' + esc(shortMap[ing]) + ' 더' : '') + '</li>';
-      }).join('') + '</ul>';
+        if (!h.urgent && !shortMap[ing]) { plain.push(ing); return ''; }
+        return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '">' + esc(ing) + (h.urgent ? ' ' + esc(C.dday(left)) : '') + (shortMap[ing] ? ' · ' + esc(shortMap[ing]) + ' 더' : '') + '</li>';
+      }).join('') + (plain.length ? '<li class="ing rest" title="있어요"><span aria-hidden="true">✓ </span>' + esc(plain.join('·')) + '<span class="sr-only"> 있어요</span></li>' : '') + '</ul>';
       html += '<div class="day-foot">';
       if (!known) html += '<a class="btn btn-sm btn-ghost" href="https://www.10000recipe.com/recipe/list.html?q=' + encodeURIComponent(dish) + '" target="_blank" rel="noopener" aria-label="만개의레시피에서 보기 (새 창)">만개의레시피 ↗</a>';
       if (r.steps.length) html += '<details><summary>만드는 법</summary><ol>' + r.steps.map(function (x) { return '<li>' + stepWithTimers(x, r.name) + '</li>'; }).join('') + '</ol>' + stepStartBtn(r) + '</details>';
