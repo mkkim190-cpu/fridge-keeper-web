@@ -400,7 +400,7 @@
   /** 넣을 줄마다 재료 이름과 양만 남겨요: '유난히 초밥 2개' → '초밥 2개' */
   function plainLines(lines, ctx) {
     return (lines || []).map(function (l) {
-      var m = /^(.*?)((?: \d+(?:\.\d+)? ?[가-힣a-zA-Z]{0,4}(?: 반)?| 반(?:의 ?반)?(?: ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|덩이|판|줄|근|컵))?)?)$/.exec(String(l).trim()), to = m && nameHint(m[1], ctx);
+      var m = /^(.*?)((?: \d+(?:\.\d+)? ?[가-힣a-zA-Z]{0,4}(?: 반)?| 반(?:의 ?반)?(?: ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|덩이|판|줄|근|컵|박스|상자|망|대|알|장|쪽|kg|포대|묶음|조각))?)?)$/.exec(String(l).trim()), to = m && nameHint(m[1], ctx);
       return to ? to + m[2] : l;
     });
   }
@@ -3324,7 +3324,7 @@
       .replace(new RegExp('([0-9]+|한|두|세|네|다섯)\\s*' + KG + '\\s*반' + END, 'g'), function (m, a) { return n(a) * 1000 + 500 + 'g'; })
       .replace(new RegExp('([0-9]+\\.[0-9]+)\\s*' + KG + END, 'g'), function (m, a) { return big(a) + 'g'; })
       .replace(new RegExp('([0-9]+\\.[0-9]+)\\s*' + L + END, 'g'), function (m, a) { return big(a) + 'ml'; })
-      .replace(new RegExp('(^| )(\\S*김)\\s+' + N + '\\s*톳(?=\\s|$)'), function (m, s, f, x) { return s + f + ' ' + n(x) * 100 + '장'; })
+      .replace(new RegExp('(^| )(\\S*김)\\s+(반|' + N.slice(1) + '\\s*톳(\\s*반)?(?=\\s|$)'), function (m, s, f, x, h) { return s + f + ' ' + ((x === '반' ? 0.5 : n(x)) * 100 + (h ? 50 : 0)) + '장'; })
       .replace(new RegExp('((?:오징어|북어|황태|명태|코다리)\\S*)\\s+' + N + '\\s*(?:축|쾌|태)(?=\\s|$)'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
       .replace(new RegExp('((?:굴비|조기|부세|청어|과메기|비웃)\\S*)\\s+' + N + '\\s*두름(?=\\s|$)'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
       .replace(new RegExp('([가-힣]{2,})\\s+' + N + '\\s*(?:바가지|움큼|웅큼|주먹|소쿠리|무더기)(?=\\s|$)', 'g'), '$1');
@@ -3337,6 +3337,14 @@
   function spokenQty(line, unit) {
     var t = String(line || '').trim(), m;
     if ((m = /\s반의\s*반\s*([가-힣]{1,3})?$/.exec(t))) return { qty: 0.25, unit: m[1] || unit };
+    // '감자 1박스 반'·'양파 반 망'·'쌀 반 kg'·'계란 1판 반'(45개)
+    if ((m = /\s(?:(\d+)\s*(박스|상자|망|대|알|장|줄|쪽|캔|판|kg|포대|묶음|조각|봉지|봉|팩|병|통|단|송이|포기)\s*반|반\s*(박스|상자|망|대|알|장|줄|쪽|캔|판|kg|포대|묶음|조각|봉지|봉|팩|병|통|단|송이|포기))$/i.exec(t))) {
+      var hu = m[2] || m[3], hq = (Number(m[1]) || 0) + 0.5;
+      return hu === '판' && /^(?:계란|달걀|유정란|메추리알)/.test(t) ? { qty: hq * 30, unit: '개' } : { qty: hq, unit: hu === '봉지' ? '봉' : hu.toLowerCase() };
+    }
+    // '바나나 3개'는 세 송이가 아니라 낱개예요. 만두·소시지는 네 개부터 낱개로 봐요('만두 2개'는 두 봉지일 수 있어요)
+    if ((m = /^(\S+)\s(\d+)\s*개(\s*반)?$/.exec(t)) && !/^(?:개|알)$/.test(unit) && (/^(?:바나나|딸기|방울토마토|깐마늘|마늘|밤|대추)$/.test(m[1]) || Number(m[2]) >= 4 && /(?:만두|교자|소시지|비엔나|핫도그|너겟|새우|동그랑땡|떡갈비|완자|어묵|게맛살|맛살)$/.test(m[1]))) return { qty: Number(m[2]) + (m[3] ? 0.5 : 0), unit: '개' };
+    if (/^바나나 반 ?개$/.test(t)) return { qty: 0.5, unit: '개' };
     if ((m = /\s(\d+(?:\.\d+)?)\s*(kg|g)$/i.exec(t))) return /^(g|kg)$/.test(unit) ? null : { qty: Number(m[1]), unit: m[2].toLowerCase() };
     if ((m = /\s(\d+\.\d+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|덩이)$/.exec(t))) return { qty: Number(m[1]), unit: m[2] === '봉지' ? '봉' : m[2] };
     if ((m = /\s(\d+)\s*포$/.exec(t)) && Number(m[1]) >= 5 && !isBulkUnit(unit)) return { qty: Number(m[1]), unit: '포' };
@@ -3348,10 +3356,10 @@
   function buyCount(text) {
     var t = String(text || '');
     if (!/(샀|사\s*왔|사왔|받았|넣었|넣어|주문했|시켰)/.test(t)) return text;
-    var N = '([0-9]+|한|두|세|네|다섯)', n = function (x) { return Number(x) || KO_NUM[x]; };
+    var N = '([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)', n = function (x) { return Number(x) || KO_NUM[x]; };
     return t.replace(new RegExp(N + '\\s*근\\s*반(?=\\s|$)', 'g'), function (m, x) { return n(x) * 600 + 300 + 'g'; })
-      .replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손(?=\\s|$)', 'g'), function (m, f, x) { return f + ' ' + n(x) * 2 + '마리'; })
-      .replace(new RegExp('((?:마늘|곶감|오이|감)\\S*)\\s+(반|' + N.slice(1, -1) + ')\\s*접(?=\\s|$)', 'g'), function (m, f, x) { return f + ' ' + (x === '반' ? 50 : n(x) * 100) + (/^마늘/.test(f) ? '통' : '개'); })
+      .replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손(\\s*반)?(?=\\s|$)', 'g'), function (m, f, x, h) { return f + ' ' + (n(x) * 2 + (h ? 1 : 0)) + '마리'; })
+      .replace(new RegExp('((?:마늘|곶감|오이|감)\\S*)\\s+(반|' + N.slice(1, -1) + ')\\s*접(\\s*반)?(?=\\s|$)', 'g'), function (m, f, x, h) { return f + ' ' + ((x === '반' ? 50 : n(x) * 100) + (h ? 50 : 0)) + (/^마늘/.test(f) ? '통' : '개'); })
       .replace(/(\s)(원|투)\s*플러스\s*원/g, function (m, s, a) { return s + (a === '원' ? '1' : '2') + '+1'; })
       .replace(/(\s)([1-9])\s*(?:\+|플러스|더하기)\s*([1-3])(?:\s*(?:행사로|행사|으로|로))?(?=\s|$)/g, function (m, s, a, b) { return s + (Number(a) + Number(b)) + '개'; })
       .replace(/(\s)두어\s*(개|봉지|봉|팩|병|캔|모|단|통|마리|송이|포기)(?=\s|$|이랑|랑|하고)/g, '$12$2')
@@ -4237,9 +4245,9 @@
     if (!ctx.presets || t.length > 80 || !VERB.test(t)) return text;
     t = t.replace(/\s(\S+)\s*됫병(?=\s|$|을|를)/g, ' $1 병');
     var N = '([0-9]+|한|두|세|네|다섯|반)', n = function (x) { return x === '반' ? 0.5 : Number(x) || KO_NUM[x]; }, E = '(?=\\s|$|이랑|랑|하고|,|을|를|만)';
-    var out = t.replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 2 + '마리'; })
-      .replace(new RegExp('((?:마늘|곶감|오이|감)(?:은|는|을|를)?)\\s+' + N + '\\s*접' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 100 + (/^마늘/.test(f) ? '통' : '개'); })
-      .replace(new RegExp('(^|\\s)(김)\\s+' + N + '\\s*톳' + E, 'g'), function (m, s, f, x) { return s + f + ' ' + n(x) * 100 + '장'; })
+    var out = t.replace(new RegExp('((?:고등어|조기|굴비|자반|갈치)\\S*)\\s+' + N + '\\s*손(\\s*반)?' + E, 'g'), function (m, f, x, h) { return f + ' ' + (n(x) * 2 + (h ? 1 : 0)) + '마리'; })
+      .replace(new RegExp('((?:마늘|곶감|오이|감)(?:은|는|을|를)?)\\s+' + N + '\\s*접(\\s*반)?' + E, 'g'), function (m, f, x, h) { return f + ' ' + (n(x) * 100 + (h ? 50 : 0)) + (/^마늘/.test(f) ? '통' : '개'); })
+      .replace(new RegExp('(^|\\s)(김)\\s+' + N + '\\s*톳(\\s*반)?' + E, 'g'), function (m, s, f, x, h) { return s + f + ' ' + (n(x) * 100 + (h ? 50 : 0)) + '장'; })
       .replace(new RegExp('((?:오징어|북어|황태|명태|코다리)\\S*)\\s+' + N + '\\s*(?:축|쾌|태)' + E, 'g'), function (m, f, x) { return f + ' ' + n(x) * 20 + '마리'; })
       .replace(new RegExp('((?:쌀|찹쌀|현미|보리|콩|팥|깨|참깨|들깨|떡|가래떡|떡국떡|고춧가루|메주|잡곡|도토리)(?:은|는|을|를)?)\\s+([0-9]+|한|두|세|네|다섯)\\s*(말|되)' + E, 'g'), function (m, f, x, u) { return f + ' ' + n(x) + u; })
       .replace(/([가-힣]+)\s+([0-9]+|한|두|세|네|다섯)\s*(자루|바구니|짝)(?=\s|$|이랑|랑|하고|,|을|를|만)/g, function (m, f, x, u) { return foodList(f, ctx) ? f + ' ' + n(x) + u : m; });
@@ -6898,7 +6906,7 @@
     var out = (lines || []).map(function (l) {
       var ws = String(l).trim().split(/\s+/), at = -1;
       if (knows(l)) return l;
-      var core = String(l).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯|여러) ?(?:개|권|명|켤레|벌|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발)?$/, '').trim(), tail = core.split(' ').pop();
+      var core = String(l).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯|여러) ?(?:개|권|명|켤레|벌|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)?(?: ?반)?$| 반 ?(?:개|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)$/, '').trim(), tail = core.split(' ').pop();
       // 이름 없이 수만 있거나 꾸밈말뿐인 말
       if (!core || /^(?:빨리|제대로|얼른|천천히|꼭|많이|조금|좀|그대로|대충|잘|또|다시|같이|함께|따로|미리|먼저|나중에|방금|이미|뭐|뭔가|이것저것|아무거나|세트|선물 ?세트)$/.test(core)) return drop('');
       // 먹는 것이 아닌 것
