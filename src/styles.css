@@ -2231,3 +2231,12 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .ledger-sum .ledger-total strong { font-size: 1.25em; white-space: nowrap; }
 .ledger-sum .chip { flex: none; }
 .ledger-kinds .chip { flex: none; }
+/* 이것만 사면: 재료 그림이 있는 작은 카드를 한 줄로 밀어 봐요 */
+.buy-row { gap: 8px; margin-inline: -16px; padding: 2px 16px 6px; }
+.buy-row .buy-chip { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; border: 0; border-radius: 16px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.buy-row .buy-chip:active { transform: scale(.98); }
+.buy-pic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--surface-2); font-size: 20px; }
+.buy-txt { display: grid; gap: 1px; white-space: nowrap; }
+.buy-txt strong { font-size: var(--fs-sm); }
+.buy-txt .hint { margin: 0; font-weight: 500; font-size: var(--fs-xs); }
+.bought-head .section-title { margin-right: auto; }

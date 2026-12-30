@@ -8949,7 +8949,7 @@
       if (seen[key]) return;
       seen[key] = true;
       if (has(items, h.name)) return;
-      if (has(shopping.filter(function (s) { return !s.done; }), h.name)) return;
+      if (has(shopping, h.name)) return; // 산 걸로 체크하고 아직 냉장고에 안 넣은 것도 또 권하지 않아요
       out.push({ name: h.name, emoji: h.emoji || '' });
     });
     return out.slice(0, 8);

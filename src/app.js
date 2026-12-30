@@ -2267,10 +2267,11 @@
     var sum = buys.reduce(function (a, x) { return a + x.price; }, 0);
     return '<div class="best-buys"><p class="suggest-title row-tip"><span class="t-ic">🐷</span>이것만 사면 요리가 늘어요' +
       infoTip('냉장고 재료에 하나만 더하면 되는 요리를 많이 여는 재료를 값 대비로 골랐어요.' + (b ? ' 이번 주 쓸 돈(' + won(money) + ') 안에서 골라요.' : ' 기록 탭에서 한 달 식비를 정하면 예산 안에서 골라 드려요.') + ' 값은 내가 산 값, 없으면 흔한 값이에요.', '알뜰 장보기 안내') +
-      ' <span class="hint">모두 약 ' + won(sum) + '</span></p><div class="chips wrap">' +
+      ' <span class="hint">모두 약 ' + won(sum) + '</span></p><div class="chips buy-row">' +
       buys.map(function (x) {
-        return '<button class="chip buy-chip" data-action="shop-add-name" data-name="' + esc(x.name) + '" title="' + esc(x.dishes.join(', ')) + '">' + icon('plus') + esc(x.name) +
-          ' <span class="hint">' + (x.guessed ? '약 ' : '') + shortWon(x.price) + '원 · ' + esc(x.dishes[0]) + (x.dishes.length > 1 ? ' 외 ' + (x.dishes.length - 1) : '') + '</span></button>';
+        var pr = C.findPreset(x.name, D.PRESETS);
+        return '<button class="buy-chip" data-action="shop-add-name" data-name="' + esc(x.name) + '" title="' + esc(x.dishes.join(', ')) + '"><span class="buy-pic" aria-hidden="true">' + (pr && pr.emoji ? foodPic(pr.name, pr.emoji) : '🛒') + '</span>' +
+          '<span class="buy-txt"><strong>＋ ' + esc(x.name) + ' <span class="hint">' + (x.guessed ? '약 ' : '') + shortWon(x.price) + '원</span></strong> <span class="hint">' + esc(x.dishes[0]) + (x.dishes.length > 1 ? ' 외 ' + (x.dishes.length - 1) : '') + '</span></span></button>';
       }).join('') + '</div></div>';
   }
 
@@ -2321,8 +2322,8 @@
     if (done.length) {
       var canStock = stockPlan(done).items.length;
       html += '<div class="section-head bought-head"><h2 class="section-title row-tip">산 것 ' + done.length + infoTip('냉장고에 넣으면 이 목록에서 빠져요. 모두 넣기는 흔한 양과 보관 기한으로 넣으니, 넣은 뒤 냉장고에서 눌러 고칠 수 있어요. 휴지처럼 음식이 아닌 것은 목록에서만 빠져요.', '산 것 안내') + '</h2>' +
-        (canStock > 1 ? '<button class="btn btn-sm btn-primary" data-action="shop-stock-all">모두 냉장고에 넣기</button>' : '') + '</div><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>' +
-        '<div><button class="btn btn-ghost btn-sm" data-action="shop-clear-done">산 것 목록에서 지우기</button></div>';
+        '<button class="btn btn-ghost btn-sm" data-action="shop-clear-done" aria-label="산 것 목록에서 지우기">지우기</button>' +
+        (canStock > 1 ? '<button class="btn btn-sm btn-primary" data-action="shop-stock-all">모두 냉장고에 넣기</button>' : '') + '</div><ul class="shop-list">' + done.map(shopRow).join('') + '</ul>';
     }
     if (extras) html += '<div class="shop-extras">' + extras + '</div>';
     return html;
