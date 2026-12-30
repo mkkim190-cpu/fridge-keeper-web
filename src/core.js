@@ -8162,6 +8162,36 @@
   }
 
   /**
+   * 먹거나 버리고 '남은 것'을 말하면 다 없애지 않아요: '두부 반 모 먹고 남은 건 냉동실에 넣었어' → 반 모 먹었어 + 냉동했어.
+   * 집에 있는 재료일 때만. 늘 쓰는 말의 목록이거나 null.
+   */
+  function restSay(text, ctx) {
+    if (!ctx || !ctx.presets || typeof text !== 'string' || text.length > 45 || /[?？]/.test(text)) return null;
+    var t = text.trim().replace(/[.!~]+$/, '').replace(/요$/, '').replace(/\s+/g, ' '), m, w, k;
+    var DID = '((?:(?:다|좀|조금|반쯤|몇 ?개|일부만?|상한 ?(?:데|데만|것만|거만|부분만?)|썰어|구워|볶아|삶아|끓여|부쳐|무쳐|찌개에|국에|요리에) ?)*(?:먹고|먹다가?|쓰고|쓰다가?|마시고|마시다가?|넣고|요리하고|버리고))';
+    // '먹고 남은 두부 냉장고에 넣었어' → '두부 먹고 남은 건 …'
+    if ((m = new RegExp('^(?:(\\S+) )?(' + DID.slice(1, -1) + '|끓이고|만들고|하고) 남은 (\\S+?)(?:은|는|을|를)? (.+)$').exec(t)) && !/^(?:것?|거|건|게)$/.test(m[3]) && ownsFood(m[3], ctx) && !(m[1] && ownsFood(m[1], ctx))) t = m[3] + ' 먹고 남은 건 ' + m[4];
+    else if (m && !m[1] && !/^(?:것?|거|건|게)$/.test(m[3]) && !ownsFood(m[3], ctx) && /(?:넣었어|넣어 ?(?:놨어|뒀어)|담아 ?(?:놨어|뒀어)|얼렸어)$/.test(m[4])) return ['남은 ' + m[3] + ' ' + m[4]];
+    m = new RegExp('^(\\S+)(?: ((?:[0-9.]+|한|두|세|네|다섯|여섯|반) ?(?:개|팩|모|병|봉지|봉|캔|통|장|줄|단|마리|알|판|쪽|조각|컵|잔)))? ' + DID + ' (.+)$').exec(t);
+    if (!m) return null;
+    w = ownsFood(m[1], ctx) ? m[1] : m[1].replace(/(?:은|는|을|를)$/, '');
+    if (!ownsFood(w, ctx)) return null;
+    var did = /버리고$/.test(m[3]) ? '버렸어' : '먹었어', amt = m[2] ? m[2] + ' ' : '조금 ', tail = m[4];
+    if (/^(?:남은 ?(?:건|거|것|것은|게)|나머지(?:는|가)?) (?:하나도 |아무것도 )?없(?:어|네)$/.test(tail)) return [w + ' 다 ' + did];
+    // 몇 개 남았는지 말했으면 그만큼으로
+    if ((k = /^(?:(?:남은 ?(?:건|거|게|것은|양은)|나머지는?) )?((?:딱 )?(?:하나|둘|셋|넷|반|(?:[0-9.]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|반) ?(?:개|팩|모|병|봉지|봉|캔|통|장|줄|단|마리|알|판|쪽|조각))) ?(?:야|이야|남았어|남아 ?있어|있어|남겨 ?(?:놨어|뒀어))$/.exec(tail))) return [w + ' ' + k[1].replace(/^딱 /, '') + ' 남았어'];
+    if (/^(?:조금|좀|약간|쪼금|거의 안) (?:남았어|남아 ?있어)$/.test(tail)) return [w + ' 조금 남았어'];
+    if (/^(?:(?:조금|좀|약간|반쯤) )?(?:남았어|남겼어|남겨 ?(?:놨어|뒀어)|남아 ?있어)$/.test(tail)) return [w + ' ' + amt + did];
+    if ((k = /^(?:남은 ?(?:건|거|것|것은|걸|게)|나머지(?:는|를)?) (?:(?:다시|도로|잘|바로|다) )?(.+)$/.exec(tail))) {
+      var v = k[1], ice = /^(?:냉동실에 ?(?:다시 )?(?:넣었어|넣어 ?(?:놨어|뒀어)|보관했어|있어)|(?:얼렸어|얼려 ?(?:놨어|뒀어))|냉동(?:했어|해 ?(?:놨어|뒀어)))$/.test(v);
+      if (/^있어$/.test(v)) return null; // '우유 먹고 남은 거 있어'는 묻는 말
+      if (ice) return m[2] ? [w + ' ' + amt + did, w + ' 냉동했어'] : [w + ' 냉동했어']; // 얼마나 썼는지 모르면 줄이지 않아요
+      if (/^(?:(?:냉장고에|냉장실에|통에|그릇에|지퍼백에|랩에|김치통에|밀폐 ?용기에|접시에) ?)?(?:다시 |잘 )?(?:넣었어|넣어 ?(?:놨어|뒀어)|담았어|담아 ?(?:놨어|뒀어)|보관했어|보관해 ?(?:놨어|뒀어)|싸 ?(?:놨어|뒀어)|뒀어|놔뒀어|있어)$/.test(v)) return [w + ' ' + amt + did];
+    }
+    return null;
+  }
+
+  /**
    * 집에서 흔히 쓰는데 못 알아듣던 말: 나눠 주기, 데우기, 깨뜨리기, 까기, 손님상, 써는 법.
    * → 늘 쓰는 말(글자)이나 할 일({ intent }), 아니면 null. 집에 있는 재료일 때만 고쳐요(써는 법은 빼고).
    */
@@ -8234,6 +8264,7 @@
     try {
       var tidy = typeof text === 'string' && tidyAsk(text);
       if (tidy) return [tidy];
+      if (typeof text === 'string') { var rest = restSay(text, ctx); if (rest) return rest.reduce(function (all, x) { return all.concat(splitVoice(x, ctx)); }, []); }
       if (typeof text === 'string') { var home = plainHome(text, ctx); if (home && home.intent) return [home]; if (home) return splitVoice(home, ctx); }
       var said = typeof text === 'string' ? (bothSay(text, ctx) || selfFix(whenSay(text, ctx), ctx)) : text;
       if (said && said.many) return said.many.reduce(function (out, x) { return out.concat(splitVoice(x, ctx)); }, []);
