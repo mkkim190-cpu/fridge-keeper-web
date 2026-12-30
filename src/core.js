@@ -8120,7 +8120,7 @@
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
     try {
-      var parts = splitVoiceIn(typeof text === 'string' ? askPlain(shopOnly(text, ctx)) : text, ctx);
+      var parts = splitVoiceIn(typeof text === 'string' ? askPlain(dishAsk(shopOnly(text, ctx), ctx)) : text, ctx);
       return splitDepth === 1 && Array.isArray(parts) ? parts.map(function (p) { return p && p.intent ? askSafe(p, text) : p; }) : parts;
     } finally { splitDepth -= 1; }
   }
@@ -8177,6 +8177,18 @@
     if (!m) return text;
     var on = ((ctx || {}).shopping || []).some(function (n) { return normalize(String(n).split(' ')[0]) === normalize(m[1]) || normalize(n) === normalize(m[1]); });
     return on ? '장보기 ' + m[1] + ' ' + m[2].replace(/^하나$/, '한 개').replace(/^둘$/, '두 개').replace(/^셋$/, '세 개').replace(/^넷$/, '네 개').replace(/^(다섯|여섯)$/, '$1 개') + '로 바꿔 줘' : text;
+  }
+  /** '떡국 뭐 넣어'·'된장찌개 뭐뭐 넣어': 넣은 게 아니라 무엇이 들어가는지 묻는 말이에요 */
+  function dishAsk(text, ctx) {
+    var t = String(text || '').replace(/(^|\s)(?:뭐 ?뭐|무엇 ?무엇|무엇|뭣)(?=\s|$|야|가|를|을)/g, '$1뭐').replace(/(^|\s)뭘(?=\s)/g, '$1뭐');
+    if (!/(?:^|\s)(?:뭐|뭘|무엇|뭣)/.test(text)) return text;
+    // '오늘 뭐 사야 돼'는 쓴 돈이 아니라 장보기 목록을 묻는 말
+    if (/^(?:오늘|이따|이따가|지금|내일|이번 ?주|주말에|퇴근길에)(?:은|는|에)? ?뭐 ?(?:사야|사 ?와야|사 ?가야) ?(?:돼|해|하지|되지|하나|되나)(?:요)?[?.!~\s]*$/.test(t)) return '뭐 사야 돼';
+    var m = /^(.+?)(?:에|에는|엔)? (?:(?:만들려면|하려면|끓이려면|만들 때|할 때|끓일 때) )?(?:재료 )?뭐(?:를)? ?(넣어|넣지|넣나|넣니|넣죠|넣는데|넣는 ?거야|넣어야 ?(?:돼|해|하지|되지)|넣으면 ?(?:돼|맛있어|좋아)|넣고 ?(?:끓여|만들어|해)|들어가|들어가지|들어가나|들어가야 ?(?:돼|해)|필요해|필요하지|있어야 ?(?:돼|해)|사야 ?(?:돼|해)|야|지)(?:요)?$/.exec(t.trim().replace(/[?.!~\s]+$/, ''));
+    if (!m || /^(?:야|지)$/.test(m[2]) && !/재료 ?뭐|들어가는 ?(?:거|것) ?뭐/.test(t)) return m ? text : t;
+    var name = m[1].replace(/에 ?들어가는 ?(?:거|것)$/, ''), key = normalize(name), c = ctx || {};
+    if ((c.allRecipes || c.recipes || []).some(function (x) { return normalize(x.name) === key; })) return /^사야|^필요|^있어야/.test(m[2]) ? name + ' 하려면 뭐 있어야 해' : / /.test(name) ? name + ' 재료 뭐야' : name + '에 뭐 들어가';
+    return c.dishes && dishFind(name, c) ? name + ' 하려면 뭐 있어야 해' : t;
   }
   function askPlain(text) {
     text = marketPlain(kitchenPlain(text));
