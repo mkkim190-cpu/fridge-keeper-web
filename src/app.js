@@ -4997,6 +4997,10 @@
   }
 
   function doVoice(cmd) {
+    if (cmd.asked) { // 물어본 말인데 답을 모르면, 아무것도 바꾸지 않았다고 분명히 말해요
+      voiceSay('answer', '물어보신 거죠? 답을 찾지 못했어요. 냉장고와 장보기는 그대로예요.' + infoTip('재료 이름을 넣어 "우유 언제 샀어", "어제 뭐 샀어"처럼 물어보면 기록에서 찾아 드려요.', '이렇게 물어보세요'), { say: '답을 찾지 못했어요. 냉장고는 그대로예요.', buttons: [['voice-nav', '기록 보기', 'stats']], next: ['어제 뭐 샀어', '지난주에 뭐 먹었어'] });
+      return true;
+    }
     if (cmd.recipeId) ui.dishTalk = { id: cmd.recipeId, at: Date.now() }; // '없는 거 담아 줘'가 어느 요리인지
     if (cmd.intent !== 'spend' && cmd.intent !== 'spend-fix') ui.lastSpend = null; // 다른 이야기로 넘어갔어요
     var names = cmd.names || [];

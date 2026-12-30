@@ -8016,7 +8016,37 @@
   function splitVoice(text, ctx) {
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
-    try { return splitVoiceIn(text, ctx); } finally { splitDepth -= 1; }
+    try {
+      var parts = splitVoiceIn(typeof text === 'string' ? askPlain(text) : text, ctx);
+      return splitDepth === 1 && Array.isArray(parts) ? parts.map(function (p) { return p && p.intent ? askSafe(p, text) : p; }) : parts;
+    } finally { splitDepth -= 1; }
+  }
+  /** 묻는 말을 늘 쓰는 말로: '뭐 사 왔지' → '이번 주에 뭐 샀어', '우유 먹었는지 알려 줘' → '우유 먹었나' */
+  function askPlain(text) {
+    var t = text.trim().replace(/[.!?~\s]+$/, ''), m;
+    var ASK = '(?:어|지|더라|나|니|어요|는지 ?(?:좀 )?(?:봐|알려|보여|말해) ?(?:줘|주세요|줄래))';
+    if (new RegExp('^(?:장보기|장볼 ?거|살 ?거)(?: ?목록| ?리스트)?(?:에|에다)? (?:뭐|뭘|무엇을) ?(?:넣었|적었|담았|적어 ?놨|담아 ?놨|넣어 ?놨)' + ASK + '$').test(t)) return '장보기 뭐 있어';
+    m = new RegExp('^(?:(오늘|아까|방금|어제|그저께|그제|이번 ?주에?|지난 ?주에?|(?:지난 ?주 ?)?[월화수목금토일]요일에?|(?:[0-9]{1,2}월 ?)?[0-9]{1,2}일에?|[0-9]{1,2}월에|이번 ?달에?|지난 ?달에?) )?(?:(?:내가|우리|엄마가|아빠가|남편이|아내가|냉장고에|마트에서|시장에서) )*(?:뭐|뭘|무엇을|무얼|무슨 ?거|어떤 ?거) ?(샀|사 ?왔|사 ?놨|사다 ?놨|넣었|넣어 ?놨|채웠)' + ASK + '$').exec(t);
+    // '뭐 샀어'만은 무엇을 샀는지 되묻는 답이 따로 있어요
+    if (m && !(!m[1] && /^뭐 ?샀/.test(t))) return (/^(?:아까|방금)$/.test(m[1] || '') ? '오늘' : m[1] || '이번 주에') + ' 뭐 샀어';
+    m = /^(\S.*?)(?:을|를|은|는)? (?:다 )?(먹었|샀|버렸|넣었|얼렸|뜯었)(?:던가|었던가|었나|는지 ?(?:좀 )?(?:봐|알려|말해|확인해) ?(?:줘|주세요|줄래)|는지 ?알아)$/.exec(t);
+    if (m && !ASK_WORD.test(m[1])) return m[1] + ' ' + m[2] + '나';
+    return text;
+  }
+  // 재료 이름에 이런 낱말이 있으면 물어본 말이에요. '누가'·'뭐'라는 재료를 넣거나 먹은 것으로 적지 않아요.
+  var ASK_WORD = /(?:^|\s)(?:뭐|뭘|무엇을?|무얼|무슨|어떤|언제|누가|누구|왜|어디|어디서|어디에|얼마|얼마나|얼마에|몇)(?=\s|$)|(?:먹었|샀|버렸|넣었|얼렸|왔)(?:는지|던가|나|지|니)(?=\s|$)/;
+  // '우유 왜 버렸어'·'두부 언제 뜯었어': 묻는 낱말이 끝의 동사 바로 앞에 있으면 물어본 말이에요
+  var ASK_VERB = /(?:^|\s)(?:뭐|뭘|왜|언제|누가|어디서|어디에|무슨 ?거|어떤 ?거|몇 ?(?:개|번|병|봉|팩|모|통)) ?(?:다 |또 )?(?:샀|사 ?왔|먹었|버렸|얼렸|넣었|뜯었|뒀|열었)(?:어|어요|지|나|니|더라|는지.*)$/;
+  var ASK_CHANGES = /^(?:add|eat|waste|freeze|move|opened|shop-add|shop-remove|shop-done|shop-swap|qty-set|remove|spend)$/;
+  function askSafe(cmd, text) {
+    if (!cmd || typeof cmd !== 'object') return cmd;
+    var c = cmd.intent === 'confirm' && cmd.cmd ? cmd.cmd : cmd;
+    // '누가 먹었어'에 '누가는 냉장고에 없어요'라고 답하지 않아요
+    if (/^(?:search|record-ask|item-ask)$/.test(c.intent) && [].concat(c.names || []).some(function (n) { return /^(?:뭐|뭘|무엇|언제|누가|누구|왜|어디|어디서|얼마나?|몇|몇 (?:개|번)|(?:어제|아까|엄마가|우리) (?:누가|왜|언제))$/.test(String(n).trim()); })) return { intent: 'unknown', asked: true, text: c.text || text };
+    if (!ASK_CHANGES.test(c.intent)) return cmd;
+    var said = [].concat(c.names || [], c.lines || [], c.name || [], c.to && c.intent === 'shop-swap' ? c.to : []);
+    var whole = String(c.text || text || '').trim().replace(/[.!?~\s]+$/, '');
+    return said.some(function (n) { return ASK_WORD.test(String(n)); }) || ASK_VERB.test(whole) ? { intent: 'unknown', asked: true, text: c.text || text } : cmd;
   }
   /**
    * 냉장고에 적힌 이름과 다르게 부른 재료를 적힌 이름으로 바꿔 들어요: 계란이 있을 때 '달걀 지워 줘' → '계란 지워 줘'.
@@ -10075,7 +10105,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: parseVoiceCommand,
+    parseVoiceCommand: function (text, ctx) { return askSafe(parseVoiceCommand(text, ctx), text); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
