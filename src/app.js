@@ -5405,7 +5405,7 @@
             commit(function () {
               state.items = state.items.map(function (x) { return x.id === one.id ? res.item : x; });
               partWaste(one, use, action);
-            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.cooked ? ' 썼어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : '') + missNote, extra: lowHit ? addToShoppingAction(one.name) : [] });
+            }, { msg: '🎙️ ' + one.name + ' ' + (cmd.half ? '반' : C.formatQty(use, one.unit)) + (action === 'wasted' ? ' 버렸어요. ' : cmd.cooked ? ' 썼어요. ' : cmd.sold ? ' 팔았어요. ' : cmd.gave ? ' 나눠 줬어요. ' : cmd.took ? ' 꺼냈어요. ' : /마셨|마심/.test(cmd.text || '') ? ' 마셨어요. ' : ' 먹었어요. ') + C.formatQty(res.item.qty, one.unit) + ' 남았어요.' + (lowHit ? ' 🔔 정해 둔 ' + C.formatQty(lowTh, one.unit) + ' 이하예요.' : '') + missNote, extra: lowHit ? addToShoppingAction(one.name) : [] });
             return true;
           }
         }
@@ -5416,7 +5416,7 @@
           state.items = state.items.filter(function (x) { return ids.indexOf(x.id) < 0; });
           picked.forEach(function (x) { state.history.push(historyEntry(x, action)); });
         }, {
-          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + pQty + C.josa(pQty || picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.gave ? ' 나눠 줬어요.' : (pMore ? ' ' : ' 다 ') + (cmd.took ? '꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? '마셨어요.' : '먹었어요.')) + pMore + missNote,
+          msg: '🎙️ ' + picked.map(function (x) { return x.name; }).join(', ') + pQty + C.josa(pQty || picked[picked.length - 1].name, '을', '를') + (action === 'wasted' ? ' 버렸어요.' : cmd.sold ? ' 팔았어요.' : cmd.gave ? ' 나눠 줬어요.' : (pMore ? ' ' : ' 다 ') + (cmd.took ? '꺼냈어요.' : /마셨|마심/.test(cmd.text || '') ? '마셨어요.' : '먹었어요.')) + pMore + missNote,
           extra: picked.length === 1 && !pMore ? addToShoppingAction(picked[0].name) : []
         });
         return true;
@@ -5962,6 +5962,11 @@
             .filter(function (x) { return x[0] !== maAt; }).map(function (x) { return ['voice-try', x[1], maN + ' ' + x[2] + ' 옮겨 줘']; }),
           say: maN + C.josa(maN, '을', '를') + ' 어디로 옮길까요?'
         });
+        return true;
+      }
+      case 'not-come': {
+        var ncN = names[0], ncM = ncN ? '알겠어요. ' + ncN + C.josa(ncN, '은', '는') + ' 넣지 않을게요. 오면 말해 주세요.' : '알겠어요. 오면 무엇이 왔는지 말해 주세요.';
+        voiceSay('answer', '📦 ' + esc(ncM), { say: ncM, buttons: ncN ? [['voice-try', '✅ 지금 왔어요', ncN + ' 샀어'], ['voice-try', '🛒 장보기에 담기', ncN + ' 장보기에 넣어줘']] : [] });
         return true;
       }
       case 'frozen-ask': {
