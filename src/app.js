@@ -6830,6 +6830,11 @@
         if (cmd.kind === 'which') { voiceSay('answer', '🤔 어떤 재료인지 말해 주세요. 예: "' + esc(cmd.example) + '"', { say: '어떤 재료인지 말해 주세요.' }); return true; }
         if (cmd.kind === 'used') { voiceSay('answer', '🍳 사서 바로 쓴 건 냉장고를 바꾸지 않았어요. 남은 게 있으면 "' + esc(cmd.example) + '"처럼 말해 주세요.', { say: '사서 바로 쓴 건 냉장고를 바꾸지 않았어요. 남은 게 있으면 말해 주세요.' }); return true; }
         if (cmd.kind === 'outside') { voiceSay('answer', '🍽️ 밖에서 먹은 건 냉장고에서 빼지 않았어요. 집 냉장고 걸 먹었다면 "' + esc(cmd.example) + '"라고 말해 주세요.', { say: '밖에서 먹은 건 냉장고에서 빼지 않았어요.' }); return true; }
+        if (cmd.kind === 'others' || cmd.kind === 'past') {
+          var ohM = (cmd.kind === 'others' ? '다른 집 이야기라' : '예전 이야기라') + ' 우리 냉장고는 그대로 뒀어요.';
+          voiceSay('answer', '🏠 ' + ohM + ' 지금 우리 집 일이면 "' + esc(cmd.example) + '"라고 말해 주세요.', { say: ohM });
+          return true;
+        }
         if (cmd.kind === 'howto') { voiceSay('answer', '🧊 지우고 싶을 때 "' + esc(cmd.example) + '"라고 말하면 돼요. 지금은 아무것도 지우지 않았어요.', { say: cmd.example + '라고 말하면 돼요.' }); return true; }
         if (cmd.kind === 'nevermind') { voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' }); return true; }
         var GREET = { aside: ['🧊', '냉장고 얘기는 아닌 것 같아서 그대로 뒀어요.', ['오늘 뭐 먹지', '급한 거 뭐 있어']],  newyear: ['🌅', '새해 복 많이 받으세요! 올해도 냉장고는 제가 지킬게요.', ['떡국 만드는 법', '오늘 뭐 먹지']], xmas: ['🎄', '메리 크리스마스! 맛있는 거 드세요.', ['손님 초대 요리 추천해 줘', '오늘 뭐 먹지']], holiday: ['🌕', '즐거운 명절 보내세요! 남은 음식은 제가 챙길게요.', ['남은 음식 뭐 있어', '오늘 뭐 먹지']], home: ['🏠', '잘 다녀오셨어요! 저녁거리 골라 드릴까요?', ['오늘 뭐 먹지', '마트 다녀왔어']], away: ['👋', '잘 다녀오세요! 냉장고는 제가 지킬게요.', ['장보기 목록 보여 줘', '곧 끝나는 거 뭐야']] }[cmd.kind];

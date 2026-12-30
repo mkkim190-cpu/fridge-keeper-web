@@ -4341,6 +4341,33 @@
     return null;
   }
 
+  /** 남의 집 일('언니네는 두부 다 먹었대')·옛날 일('작년에 두부 많이 먹었어')·하지 않은 일은 우리 냉장고를 바꾸지 않아요. 글자나 뜻을 돌려주고, 아니면 null. */
+  function notHere(t, text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var m, exact = function (w) {
+      w = String(w || '').replace(/ (?:다|또|좀|많이|자주|매일|엄청|진짜|정말|거의|벌써)(?= |$)/g, '').trim();
+      var n = [w, w.replace(/(?:은|는|이|가|을|를|도)$/, '')].filter(function (x) {
+        var k = normalize(x);
+        return k && ((ctx.items || []).some(function (i) { return normalize(i.name) === k; }) || ctx.presets.some(function (p) { return presetKeys(p).indexOf(k) >= 0; }) || !!(ctx.more && moreFood(x, ctx.more, true)));
+      });
+      return n[0] || null;
+    };
+    var HOUSE = '(?:(?:우리 ?)?(?:언니|누나|오빠|형|동생|친구|이모|고모|삼촌|엄마|할머니|아들|딸|이웃|장모님|시어머니)(?:네|네 ?집| ?집| ?댁)|옆집|앞집|윗집|아랫집|이웃집|친정|시댁|본가|처가)';
+    var f;
+    if ((m = new RegExp('^' + HOUSE + '(?:에)?(?:서|서는| 갔다가| 가서| 놀러 ?가서) (.+?)(?:을|를)? ?(먹었어|먹고 ?왔어|마셨어|마시고 ?왔어)$').exec(t)) && (f = exact(m[1]))) return { intent: 'chat', kind: 'outside', example: f + ' ' + (/^마/.test(m[2]) ? '마셨어' : '먹었어'), text: text };
+    if ((m = new RegExp('^' + HOUSE + '(?:에)?서 (.+?)(?:을|를)? ?(?:가져 ?왔어|들고 ?왔어|챙겨 ?왔어)$').exec(t)) && (f = exact(m[1]))) return f + ' 받아 왔어';
+    if ((m = new RegExp('^' + HOUSE + '(?:에)?(?:은|는|에는|엔|도|이|가)? (.+?)(?:이|가|을|를|은|는|도)? ?(?:먹었|마셨|버렸|상했|쉬었|썩었|떨어졌|없|얼렸|샀)(?:대|대요|어|다|다더라|다던데|다네|더라)$').exec(t)) && (f = exact(m[1]))) return { intent: 'chat', kind: 'others', example: f + ' 먹었어', text: text };
+    if ((m = /^(?:작년|재작년|지난해|옛날|예전|어릴 ?때|어렸을 ?때|몇 ?년 ?전|결혼 ?전|학생 ?때)(?:에|에는|엔|에도|는|도)? (.+?)(?:을|를)? ?(먹었|마셨|샀|사 ?먹었|버렸|얼렸)(?:어|지|는데|었어|다)$/.exec(t)) && (f = exact(m[1]))) return { intent: 'chat', kind: 'past', example: f + ' ' + m[2] + '어', text: text };
+    if ((m = /^(?:옆집|앞집|윗집|아랫집|이웃집) ?(?:언니|누나|오빠|형|아주머니|아줌마|아저씨|할머니|할아버지|이모|분|사람|엄마)(?:이|가|께서) (.+?)(?:을|를)? ?(?:줬어|주셨어|나눠 ?줬어|나눠 ?주셨어|갖다 ?줬어|갖다 ?주셨어)$/.exec(t)) && (f = exact(m[1]))) return f + ' 받아 왔어';
+    if ((m = /^(.+?) 안 ?버리고 ?(?:그냥 |다 )?(먹었어|마셨어)$/.exec(t))) return m[1] + ' ' + m[2];
+    if ((m = /^(.+?) (?:오면|도착하면|배달 ?오면) ?(?:냉장고에 )?(?:넣어 ?줘|넣어 ?놔|넣을게|말할게|말해 ?줄게|적어 ?줘)$/.exec(t)) && (f = exact(m[1]))) return { intent: 'not-come', names: [f], text: text };
+    if ((m = /^(?:이따|이따가|좀 ?이따|좀 ?이따가|나중에|조금 ?있다가) (.+ (?:살게|사 ?올게|살 ?거야|사야지|사야겠다))$/.exec(t))) return m[1];
+    if ((m = /^(.+?)(?:이|가)? ?있었는데 ?(?:없어졌어|사라졌어|없네|안 ?보여)$/.exec(t)) && (f = exact(m[1]))) return f + ' 어디 갔지';
+    if ((m = /^(.+?) 먹을 ?사람(?:이|은|도)? ?(?:없어|없네|아무도 ?없어)$/.exec(t)) && (f = exact(m[1]))) return ownsFood(f, ctx) ? { intent: 'keep-as-is', names: [f], wrong: false, text: text } : { intent: 'unknown', text: text };
+    if ((m = /^(.+?)(?:은|는)? ?(?:안 ?사려고|안 ?살래|그만 ?사|그만 ?살래|그만 ?사자)$/.exec(t)) && (f = exact(m[1]))) return f + ' 안 살 거야';
+    return null;
+  }
+
   /**
    * 주고받는 말: '두부 안 왔어'는 넣지 않고, '딸기 나눔했어'·'팔았어'·'동생 싸 줬어'는 나간 것, '빌려 왔어'는 들어온 것이에요.
    */
@@ -8718,6 +8745,8 @@
   }
 
   function roomSay(t, text, ctx) {
+    var other = notHere(t, text, ctx);
+    if (other) return other;
     if (/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음) (?:샀|사 ?왔|받았|얻었)/.test(t)) return t.replace(/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음)(?= )/, '');
     var late = /^(.+?) (?:아직 )?(?:도착|배송|배달) ?(?:안|못) ?(?:했어|됐어)$/.exec(t);
     if (late) return late[1] + ' 안 왔어';
