@@ -2234,9 +2234,11 @@
   function itemRow(it) {
     var left = C.daysLeft(it, today);
     var st = C.freshness(left, soonDays());
-    // 남은 날은 오른쪽 D-day가 보여 주니, 아래 줄은 짧게: "냉장 1봉 · 메모"
+    // 남은 날은 오른쪽 D-day가 보여 주니, 아래 줄은 짧게: "냉장 1봉" + 메모 꼬리표
     var meta = [(currentFridge() === 'all' && fridgeById(it.fridgeId) ? fridgeById(it.fridgeId).name + ' · ' : '') + (ui.location === 'all' ? D.locationLabel(it.location) + ' ' : '') + C.formatQty(it.qty, it.unit)];
-    if (it.memo) meta.push(it.memo);
+    // 짧은 메모는 이름 옆 꼬리표로, 긴 메모는 아래 줄에
+    var tag = it.memo && it.memo.length <= 14 ? it.memo : '';
+    if (it.memo) { if (!tag) meta.push(it.memo); }
     // 같은 이름이 여러 개면(우유 3개) 산 날로 서로 구분해요.
     else if (C.isISODate(it.boughtAt) && state.items.some(function (o) { return o !== it && o.name === it.name; })) meta.push(C.formatShortDate(it.boughtAt).replace(/\(.\)$/, '') + ' 산');
     var finishes = C.isBulkUnit(it.unit) || Number(it.qty) <= 1;
@@ -2245,7 +2247,7 @@
     return '<li class="item st-' + st + ' loc-' + it.location + '">' +
       '<button class="item-main" data-action="open-item" data-id="' + esc(it.id) + '">' +
       '<span class="item-emoji" aria-hidden="true">' + itemPic(it) + '</span>' +
-      '<span class="item-body"><span class="item-name">' + esc(it.name) + (function () { var lt = (state.lowAlerts || {})[C.canonical(it.name, D.SYNONYMS)]; return lt ? ' <span class="low-bell" title="' + esc(C.formatQty(lt, it.unit)) + ' 이하로 남으면 알려 드려요">🔔' + esc(String(lt)) + '</span>' : ''; })() + (it.openedAt ? ' <span class="opened-tag" title="' + esc(formatDate(it.openedAt)) + ' ' + openWord(it.name) + '">' + openWord(it.name) + '</span>' : '') + '</span><span class="item-meta">' + meta.map(function (m, i) { return '<span class="mp' + (m.length > 14 ? ' mp-long' : '') + '">' + esc(m) + (i < meta.length - 1 ? ',' : '') + '</span>'; }).join(' ') + '</span></span>' +
+      '<span class="item-body"><span class="item-name">' + esc(it.name) + (function () { var lt = (state.lowAlerts || {})[C.canonical(it.name, D.SYNONYMS)]; return lt ? ' <span class="low-bell" title="' + esc(C.formatQty(lt, it.unit)) + ' 이하로 남으면 알려 드려요">🔔' + esc(String(lt)) + '</span>' : ''; })() + (it.openedAt ? ' <span class="opened-tag" title="' + esc(formatDate(it.openedAt)) + ' ' + openWord(it.name) + '">' + openWord(it.name) + '</span>' : '') + (tag ? ' <span class="memo-tag">' + esc(tag) + '</span>' : '') + '</span><span class="item-meta">' + meta.map(function (m) { return '<span class="mp' + (m.length > 14 ? ' mp-long' : '') + '">' + esc(m) + '</span>'; }).join(' ') + '</span></span>' +
       '<span class="tape" title="' + esc(C.leftText(left)) + '"><span class="sr-only">' + esc(C.leftText(left)) + '</span><span aria-hidden="true">' + esc(C.dday(left)) + '</span></span>' +
       '</button>' +
       // 기한이 지난 재료는 '버림'이 먼저예요(먹었으면 눌러서 열고 '다 먹음').
