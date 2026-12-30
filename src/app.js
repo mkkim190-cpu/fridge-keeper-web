@@ -5167,15 +5167,15 @@
           var plan = picked.map(function (x) {
             var e = eachKey(x), q = Number(x.qty) || 0;
             if (e.tiny) return { x: x, keep: true };
-            var uo = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : /^(키로|킬로)$/.test(u) ? 'kg' : u; };
-            var amt = e.amount, xu = uo(x.unit);
+            var amt = e.amount;
             var fit = amt ? C.fitAmount(q, x.unit, amt, e.unit) : null;
             // 몇 개인지 모르거나('여러 개') 단위가 달라 얼마인지 모르면('1봉'인데 '5개') 지우지 말고 물어봐요.
-            var ask = (e.vague && q > 1) || (amt && fit === null);
+            var hf = e.half ? C.halfAmount(q, x.unit, e.halfUnit) : null;
+            var ask = (e.vague && q > 1) || (amt && fit === null) || (e.half && hf === null);
             if (amt && fit !== null) amt = fit;
             if (e.little) { if (/^(g|kg|ml|L)$/.test(x.unit || '')) amt = Math.round(q / 4 * 100) / 100; else if (q > 1) amt = 1; else amt = q / 2; }
             if (e.cooked) amt = C.cookedUse(x, e.small);
-            var use = e.half ? (e.halfUnit && uo(e.halfUnit) === xu ? 0.5 : q / 2) : e.frac ? Math.round(q * e.frac * 100) / 100 : amt || null;
+            var use = e.half ? hf : e.frac ? Math.round(q * e.frac * 100) / 100 : amt || null;
             if (ask) return { x: x, ask: true };
             return { x: x, use: use, gone: e.all || use === null || use >= q };
           });
@@ -5220,19 +5220,21 @@
           if (cmd.little) { if (Number(one.qty) > 1) cmd.amount = 1; else cmd.half = true; }
           if (cmd.cooked) cmd.amount = C.cookedUse(one, cmd.small);
           // '만두 5개 먹었어'인데 냉장고엔 '1봉'으로 적혀 있으면 단위가 달라서 몇 봉인지 모르니 다 지우지 말고 물어봐요.
-          var unitOf = function (u) { u = String(u || ''); return u === '봉지' ? '봉' : u === '그램' ? 'g' : u; };
           // '1키로 먹었어'인데 g로 적혀 있으면 1000g, '300그램'인데 kg면 0.3kg
           // 1팩인데 '200ml'·'한 잔'이면 몇 팩인지 알 수 없어요.
           var fitOne = cmd.amount && !cmd.little && !cmd.cooked ? C.fitAmount(one.qty, one.unit, cmd.amount, cmd.amountUnit) : cmd.amount;
           if (fitOne && fitOne !== cmd.amount) { cmd.amount = fitOne; cmd.amountUnit = one.unit; }
-          if (!cmd.half && fitOne === null) {
-            voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요. 예: "' + (/^(쪽|조각|장|점|토막|알|톨|잎|뿌리|대)$/.test(cmd.amountUnit || '') ? '네 ' + cmd.amountUnit : /^(ml|L|컵|잔)$/.test(cmd.amountUnit || '') ? '300미리' : '두 개') + '"', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
+          // '치즈 반 장 먹었어'·'두부 반 모 먹었어': 남은 것의 반이 아니라 0.5장만 줄여요.
+          var halfOne = !cmd.half ? 1 : cmd.leftHalf ? C.halfAmount(one.qty, one.unit, cmd.leftHalf) : C.halfAmount(one.qty, one.unit, cmd.halfUnit);
+          if (halfOne === null) { cmd.amountUnit = cmd.halfUnit || cmd.leftHalf; fitOne = null; }
+          if (cmd.half ? halfOne === null : fitOne === null) {
+            voiceSay('answer', esc(one.name) + C.josa(one.name, '은', '는') + ' ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요. 얼마나 남았는지 알려 주세요. 예: "' + (/^(쪽|조각|장|점|토막|알|톨|잎|뿌리|대)$/.test(cmd.amountUnit || '') ? '네 ' + cmd.amountUnit : /^(ml|L|컵|잔)$/.test(cmd.amountUnit || '') ? '300미리' : /^(g|ml|kg|장|박스|상자|망|포대|단)$/.test(one.unit || '') ? { g: '300그램', ml: '300미리', kg: '2킬로' }[one.unit] || (Number(one.qty) > 2 ? '두 ' : '반 ') + one.unit : '두 개') + '"', { next: [one.name + ' 반 남았어', one.name + ' 다 먹었어', one.name + ' 조금 남았어'] });
             ui.askLeft = { name: one.name, at: Date.now() };
             return true;
           }
-          // '두부 반 모 먹었어'인데 두부가 '모'로 적혀 있으면 남은 것의 반이 아니라 0.5모만 줄여요.
-          if (cmd.half && cmd.halfUnit && unitOf(cmd.halfUnit) === unitOf(one.unit)) { cmd.half = false; cmd.amount = 0.5; cmd.amountUnit = one.unit; }
-          if (cmd.leftHalf && unitOf(cmd.leftHalf) === unitOf(one.unit) && Number(one.qty) > 0.5) { cmd.half = false; cmd.amount = Number(one.qty) - 0.5; cmd.amountUnit = one.unit; }
+          if (cmd.half && cmd.halfUnit && !cmd.leftHalf) { cmd.half = false; cmd.amount = halfOne; cmd.amountUnit = one.unit; }
+          if (cmd.leftHalf && Number(one.qty) === 0.5) { voiceSay('answer', '👌 ' + esc(one.name) + C.josa(one.name, '은', '는') + ' 벌써 ' + esc(C.formatQty(one.qty, one.unit)) + C.josa(C.formatQty(one.qty, one.unit), '으로', '로') + ' 적혀 있어요.'); return true; }
+          if (cmd.leftHalf && Number(one.qty) > 0.5) { cmd.half = false; cmd.amount = Number(one.qty) - 0.5; cmd.amountUnit = one.unit; }
           var use = cmd.half ? Number(one.qty) / 2 : cmd.frac ? Math.round(Number(one.qty) * cmd.frac * 100) / 100 : cmd.amount;
           if (Number(one.qty) > use) {
             var res = C.applyUse(one, use);

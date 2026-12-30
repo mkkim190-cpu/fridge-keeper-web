@@ -3385,7 +3385,7 @@
 
   /** 남은 양을 냉장고에 적힌 단위로: '한 개 반' → 1.5, '반' → 지금의 반, '삼분의 일' → 지금의 1/3. 모르면 null */
   function leftAmount(q, item) {
-    var KO = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5 }, U = '(개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|g|그램|kg|ml|L|리터|잔|컵)';
+    var KO = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5 }, U = '(개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|박스|상자|망|포대|g|그램|kg|ml|L|리터|잔|컵)';
     var qty = Number(item.qty) || 0, m, n = function (x) { return Number(x) || KO_NUM[x] || KO[x] || 0; }, r2 = function (x) { return Math.round(x * 100) / 100; };
     if (/^(반|절반)$/.test(q)) return { qty: r2(qty / 2), unit: null };
     if (q === '반쪽') q = '반 개';
@@ -3404,10 +3404,10 @@
    * 먹은 양으로 거꾸로 빼지 않게, 남은 양으로 바로 고쳐요. 늘 잘 알아듣던 말('계란 3개 남았어')은 그대로 둬요.
    */
   function leftAsk(text, ctx) {
-    var raw = String(text || ''), t = raw.replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').trim();
+    var raw = String(text || ''), t = raw.replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '').replace(VOICE_FILLER, '$1').replace(/(\d|한|두|세|네|다섯) ?(?:킬로|키로)(?![가-힣])/g, '$1kg').trim();
     var e = /^(.+?)(?:(밖에) (?:안 ?남았|없|안 ?남아 ?있)|(?:만|정도|쯤)? (?:남았|남아 ?있))(?:어|어요|네|네요|다|음|습니다|는데)$/.exec(t), items = ctx.items || [];
     if (!e || !items.length) return null;
-    var rest = e[1], got = [], AMT = /^((?:두어|[0-9.]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|그램|g|kg|ml|L|리터|잔|컵)(?: 반(?=$|이랑|하고|,|과| ))?|(?:[0-9]+|삼|사|오) ?분의 ?(?:[0-9]+|일|이|삼|사)|반쪽|반 ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기)|절반|반|하나|둘|셋|넷)(?:이랑|랑|하고|와|과|,)? ?/;
+    var rest = e[1], got = [], AMT = /^((?:두어|[0-9.]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|쪽|조각|줄|박스|상자|망|포대|그램|g|kg|ml|L|리터|잔|컵)(?: 반(?=$|이랑|하고|,|과| ))?|(?:[0-9]+|삼|사|오) ?분의 ?(?:[0-9]+|일|이|삼|사)|반쪽|반 ?(?:개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|장|줄|박스|상자|망|포대)|절반|반|하나|둘|셋|넷)(?:이랑|랑|하고|와|과|,)? ?/;
     while (rest) {
       var w = /^(\S+?)(?:이|가|은|는)? /.exec(rest), it = null, cut = 0;
       items.slice().sort(function (a, b) { return b.name.length - a.name.length; }).some(function (x) { if (rest.indexOf(x.name) === 0) { var p = /^(?:이|가|은|는)? /.exec(rest.slice(x.name.length)); if (p) { it = x; cut = x.name.length + p[0].length; return true; } } return false; });
@@ -3421,12 +3421,13 @@
       if (!a) return null;
       var v = leftAmount(a[1], it);
       if (!v || !(v.qty > 0)) return null;
-      got.push({ name: it.name, qty: v.qty, unit: v.unit, said: a[1] });
+      // '두부 반 모'·'우유 반 병'은 아래 말 해석기가 알아들어요. '대파 반 단'·'맥주 반 캔'은 여기서 고쳐요.
+      got.push({ name: it.name, qty: v.qty, unit: v.unit, said: a[1], half: /^반 ?(?!개|모|봉|팩|통|병|쪽)[가-힣]/.test(a[1]) });
       rest = rest.slice(a[0].length).trim();
     }
     if (!got.length) return null;
     // 하나만 말한 것 중 원래 잘 알아듣는 말은 그대로 둬요.
-    if (got.length === 1 && !/ 반$|^두어|^반쪽|[삼사오] ?분의|잔$|컵$/.test(got[0].said) && !(e[2] && /^(반|절반)/.test(got[0].said))) return null;
+    if (got.length === 1 && !/ 반$|^두어|^반쪽|(?:박스|상자|망|포대)$|[삼사오] ?분의|잔$|컵$/.test(got[0].said) && !(e[2] && /^(반|절반)/.test(got[0].said)) && !got[0].half && !(/kg$/.test(got[0].said) && /킬로|키로/.test(raw))) return null;
     return { intent: 'qty-set', names: got.map(function (g) { return g.name; }), each: got.map(function (g) { return { name: g.name, qty: g.qty, unit: g.unit }; }), text: raw };
   }
 
@@ -6020,9 +6021,9 @@
             var cm = geunM || kgM || tinyM || odd ? null : tq.match(/([0-9]+(?:\.[0-9]+)?|한두|두세|서너|너댓|네다섯|대여섯|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|공기|컵|잔|알|덩이|판|줄|조각|장|박스|망|g|그램|ml)/);
             // '두부 반 모'·'반 개'·'반 봉지' → 한 개의 반(0.5)이에요. 단위 없이 '반 먹었어'는 남은 것의 반.
             // '두부 반 모 남았어' → 0.5모만 남게(나머지를 먹은 것)
-            var leftU = tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)\s*(만|이|가)?\s*(남았|남음|남겨|남아)/);
+            var leftU = tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄|장|박스|상자|망|포대)\s*(만|이|가)?\s*(남았|남음|남겨|남아)/);
             if (leftU) extra.leftHalf = leftU[2];
-            var halfU = geunM || kgM || cm || tinyM || odd || /남았|남음|남겨/.test(tq) ? null : tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄)(\s|$)/);
+            var halfU = geunM || kgM || cm || tinyM || odd || /남았|남음|남겨/.test(tq) ? null : tq.match(/(^|\s)반\s*(개|모|봉지|봉|팩|병|캔|통|단|포기|송이|마리|덩이|조각|알|줄|장|박스|상자|망|포대)(\s|$)/);
             if (halfU) { extra.half = true; extra.halfUnit = halfU[2]; }
             else
             if (tinyM) { if (!/남았|남음|남겨|남아/.test(tq)) extra.tiny = true; }
@@ -6083,7 +6084,7 @@
             var eachE = {};
             posE.forEach(function (p, i) {
               var seg = voiceAmountText(t.slice(p.at + p.w.length, i + 1 < posE.length ? posE[i + 1].at : t.length)).replace(/^\s*(이랑|랑|하고|와|과)(?=\s)/, '');
-              var hE = seg.match(/^\s*(?:이|가|을|를|은|는|도)?\s*(?:반|절반)\s*(개|모|병|팩|봉지|봉|단|통|컵|공기|포기|송이|마리|조각|알|줄)?(?=\s|$|,|만|쯤|정도|씩|이랑|랑|하고|와|과)/);
+              var hE = seg.match(/^\s*(?:이|가|을|를|은|는|도)?\s*(?:반|절반)\s*(개|모|병|팩|봉지|봉|단|통|컵|공기|포기|송이|마리|조각|알|줄|장|박스|상자|망|포대)?(?=\s|$|,|만|쯤|정도|씩|이랑|랑|하고|와|과)/);
               if (hE) { eachE[p.n] = hE[1] ? { half: true, halfUnit: hE[1] } : { half: true }; return; }
               var fE = seg.match(/^\s*(\d+|두|세|네)\s*분의\s*(\d+|일|이|한|하나)/);
               if (fE) { var fv = ({ '일': 1, '한': 1, '하나': 1, '이': 2 }[fE[2]] || Number(fE[2])) / ({ '두': 2, '세': 3, '네': 4 }[fE[1]] || Number(fE[1])); if (fv > 0 && fv < 1) { eachE[p.n] = { frac: Math.round(fv * 100) / 100 }; return; } }
@@ -8283,7 +8284,7 @@
     text = gluePair(String(text).replace(/([가-힣]) (?:만들어서|해서) (?=넣어|넣었|냉장|냉동)/, '$1 '), ctx); // '멸치볶음 만들어서 넣어 줘'
     var said = String(text).trim();
     // '얼마나 남았는지 알려 주세요'에 '네 쪽'·'반'·'300미리'라고만 답해도 알아들어요.
-    var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|g|그램|봉지|봉|팩|통|모|단)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
+    var ans = ctx && ctx.askLeft && /^(?:이제 |한 )?((?:(?:반|절반)(?: ?(?:봉지|봉|팩|통|병|모|단|개|박스|상자|망|포대|장|송이|포기|캔))?|조금|(?:[0-9]+(?:\.[0-9]+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(?:쪽|토막|뿌리|가닥|대|덩어리|톨|점|포|꼬치|인분|잎|장|조각|개|알|잔|컵|ml|kg|킬로|키로|g|그램|봉지|봉|팩|통|모|단|박스|상자|망|포대|송이|포기|캔|병|마리)))(?: ?(?:정도|쯤|만))?(?: ?(?:요|이요|이야|이에요|예요))?[.!]*$/.exec(said);
     if (ans) text = said = ctx.askLeft + ' ' + ans[1] + ' 남았어';
     var ro = restOf(text, ctx) || dishTalk(text, ctx) || dateMeal(text, ctx) || madeSay(text, ctx) || lackSay(text, ctx) || buySay(text, ctx) || wishSay(text, ctx) || putSay(text, ctx) || mixEat(text, ctx);
     if (ro) return ro;
@@ -9328,10 +9329,22 @@
    * 말한 양을 냉장고에 적힌 단위로 바꿔요. 바꿀 수 없으면 null(지우지 말고 물어봐요).
    * 600g에서 '0.2kg' → 200 / 1L에서 '한 잔' → 0.2 / 1팩에서 '200ml'·'한 잔' → null
    */
+  /** '반'만큼 먹은 양: 단위가 없으면 남은 것의 반, '치즈 반 장'처럼 단위를 말하면 0.5장. 얼마인지 모르면 null */
+  function halfAmount(qty, unit, halfUnit) {
+    qty = Number(qty) || 0;
+    if (!halfUnit) return qty / 2;
+    var f = fitAmount(9e9, unit, 0.5, halfUnit);
+    return f === null ? null : Math.min(f, qty);
+  }
   function fitAmount(qty, unit, amount, amountUnit) {
     var fix = function (u) { u = String(u || '').trim(); return u === '봉지' ? '봉' : u === '그램' ? 'g' : /^(키로|킬로)$/.test(u) ? 'kg' : u === '리터' || u === 'l' ? 'L' : u; };
     var a = fix(amountUnit), x = fix(unit), G = { g: 1, kg: 1000 }, V = { ml: 1, L: 1000, '잔': 200, '컵': 200 };
+    var BIG = /^(박스|상자|망|포대)$/;
+    // '돼지고기 하나 먹었어'인데 600g, '감자 하나'인데 0.5박스: 얼마인지 알 수 없어요
+    if (!a && (/^(g|ml)$/.test(x) && amount < 10 || BIG.test(x) || /^(단|송이|판)$/.test(x) && Number(qty) <= amount)) return null;
     if (!a || !x || a === x) return amount;
+    // 낱개로 적힌 걸 묶음으로('김 50장'에서 한 봉지, '감자 10개'에서 한 박스), 묶음으로 적힌 걸 낱개로('양파 2망'에서 한 개) 말하면 물어봐요
+    if (/^(장|쪽|조각|알|톨)$/.test(x) && /^(봉|팩|통|병|캔|박스|상자|망|포대|묶음|단)$/.test(a) || BIG.test(a) && !BIG.test(x) || BIG.test(x) && !BIG.test(a)) return null;
     var T = G[a] && G[x] ? G : V[a] && V[x] ? V : null;
     if (T) return Math.round(amount * T[a] / T[x] * 100) / 100;
     if (G[a] || V[a] || G[x] || V[x]) return null;
@@ -10298,7 +10311,7 @@
     oddLines: oddLines,
     productFood: productFood,
     isGoods: isGoods,
-    fitAmount: fitAmount,
+    fitAmount: fitAmount, halfAmount: halfAmount,
     slotKey: slotKey, awaySpan: awaySpan,
     endsWhileAway: endsWhileAway,
     planPut: planPut, planExchange: planExchange, planShift: planShift, sortPlanDays: sortPlanDays,
