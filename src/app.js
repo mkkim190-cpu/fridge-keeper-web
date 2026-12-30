@@ -372,13 +372,19 @@
   var cloud = { client: null, loading: null, user: null, busy: false, error: '', lastSync: 0, remoteAt: 0, pushTimer: null, providers: null, household: null, members: [], joinCode: '' };
 
   /** 카카오·구글 중 준비가 끝난 로그인만 버튼으로 보여 줍니다. */
+  var LOGIN_KEY = 'fridge-keeper/login-ways';
+  /** 지난번에 확인한 로그인 방법. 설정을 열자마자 버튼이 보이게요(서버 답은 뒤에 와요). */
+  function savedProviders() {
+    try { var p = JSON.parse(localStorage.getItem(LOGIN_KEY)); return p && (p.kakao || p.google) ? { kakao: !!p.kakao, google: !!p.google } : null; } catch (e) { return null; }
+  }
   function loadProviders() {
     // 서버가 답하지 않으면 1분에 한 번만 다시 물어봐요(그릴 때마다 되풀이하지 않게).
     if (!cloudEnabled() || cloud.providers || !window.fetch || Date.now() - (cloud.downAt || 0) < 60000) return;
-    cloud.providers = {};
-    window.fetch(CLOUD.url + '/auth/v1/settings', { headers: { apikey: CLOUD.key } }).then(function (r) { return r.json(); }).then(function (d) {
+    cloud.providers = savedProviders() || { asking: true };
+    window.fetch(CLOUD.url + '/auth/v1/settings', { headers: { apikey: CLOUD.key } }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(function (d) {
       var ex = (d && d.external) || {};
       cloud.providers = { kakao: !!ex.kakao, google: !!ex.google };
+      try { localStorage.setItem(LOGIN_KEY, JSON.stringify(cloud.providers)); } catch (e) { /* 무시 */ }
       cloud.downAt = 0;
       refreshAccount();
     }).catch(function () { cloud.providers = null; cloud.downAt = Date.now(); refreshAccount(); });
@@ -760,6 +766,8 @@
         '<button class="btn btn-sm" data-action="sign-out">로그아웃</button></div>' + renderFamily();
     } else {
       var pv = cloud.providers || {};
+      // 처음 여는 휴대폰: 답이 오면 버튼이 들어올 자리를 미리 잡아 아래 칸이 밀리지 않게요
+      if (pv.asking) return '<div class="account" aria-busy="true"><h3>로그인하고 어디서든 같은 냉장고</h3><div class="login-btns"><span class="login-wait"></span><span class="login-wait"></span></div></div>';
       if (!pv.kakao && !pv.google) {
         return cloud.downAt ? '<div class="account"><h3>☁️ 지금은 로그인할 수 없어요' + infoTip('로그인 서버에 연결되지 않아요. 재료는 이 기기에 그대로 있고, 로그인과 기기 맞추기 말고는 모두 쓸 수 있어요. 잠시 뒤 설정을 다시 열어 보세요.', '로그인할 수 없는 까닭') + '</h3></div>' : '';
       }

@@ -2204,3 +2204,8 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .tip-pop { box-sizing: border-box; font-family: var(--font-body); letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
 html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .tip-pop.no-arrow::before { display: none; }
+
+/* 로그인 버튼이 들어올 자리 */
+.login-wait { display: block; height: 50px; border-radius: 14px; background: var(--line); opacity: .6; animation: login-wait 1.2s ease-in-out infinite alternate; }
+@keyframes login-wait { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .login-wait { animation: none; } }
