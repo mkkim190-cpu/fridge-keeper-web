@@ -4338,6 +4338,38 @@
     return null;
   }
 
+  /** 자리와 기한을 고치는 말을 이미 아는 말로 바꿔 들어요: '두부 냉동실 갔어'·'냉동실 아니고 냉장실이야'·'도로 넣었어'·'일주일 더 늘려 줘' */
+  function tidyPlace(text, ctx) {
+    if (typeof text !== 'string' || !ctx || !ctx.presets || text.length > 40 || /[?？]/.test(text)) return null;
+    var t = text.replace(/\s+/g, ' ').replace(/[.!~ ]+$/, '').trim(), m;
+    var P = '(냉장실|냉장고|냉동실|냉동고|실온|상온|찬장|팬트리|김치냉장고)';
+    var hear = function (head, say, fresh) {
+      var w = head.replace(/(?:은|는|이|가|을|를)$/, ''), name = ownsFood(head, ctx) ? head : ownsFood(w, ctx) ? w : null;
+      if (!name && fresh && foodPreset(w, ctx.presets)) { name = w; say = fresh; } // 집에 없던 재료면 새로 넣어요
+      if (!name || /^(?:다|전부|모두|이거|그거)$/.test(name)) return null;
+      var one = splitVoice(name + ' ' + say, ctx)[0], k = one && one.intent ? one : askSafe(parseVoiceCommand(typeof one === 'string' ? one : name + ' ' + say, ctx), name + ' ' + say);
+      if (!k || k.intent === 'unknown') return null;
+      k.text = text;
+      return k;
+    };
+    var way = function (w) { return w + (/[가-힣]/.test(w) && (w.charCodeAt(w.length - 1) - 0xAC00) % 28 % 8 ? '으로' : '로'); };
+    if ((m = new RegExp('^(.+?) ' + P + '(?:에|이|가)? ?(?:아니고|아니라|말고) ' + P + '(?:에|로|으로)?(?: ?(?:이야|야|이에요|예요|있어|뒀어|넣었어))?$').exec(t))) return hear(m[1], way(m[3]) + ' 옮겨 줘');
+    if ((m = new RegExp('^(.+?) ' + P + '(?:으로|로)? ?(?:갔어|들어갔어|보냈어|보내 ?줘|보낼게|직행)$').exec(t))) return hear(m[1], way(m[2]) + ' 옮겼어', m[2] + '에 넣었어');
+    if ((m = new RegExp('^(.+?) (?:찬장|팬트리)(?:으로|로)$').exec(t))) return hear(m[1], '실온으로 옮겨 줘');
+    if ((m = /^(.+?) (?:다시|도로) (장보기.*)$/.exec(t))) return hear(m[1], m[2]);
+    // 꺼냈다가 도로 넣은 것은 새로 산 것이 아니에요
+    if ((m = new RegExp('^(.+?) (?:(?:다시|도로) )?(?:' + P + '에 )?(?:(?:다시|도로) )?(?:넣었어|넣어 ?놨어|넣어 ?뒀어|넣어 ?놓았어)$').exec(t)) && /(?:^| )(?:다시|도로) /.test(t)) {
+      // 자리를 말하지 않으면 원래 있던 자리예요
+      var was = (ctx.items || []).filter(function (i) { return canonical(i.name, ctx.synonyms) === canonical(m[1], ctx.synonyms); })[0];
+      var spot = m[2] || { freezer: '냉동실', pantry: '실온' }[was && was.location] || '냉장실';
+      return hear(m[1], way(spot) + ' 옮겼어', spot + '에 넣었어');
+    }
+    if ((m = /^(.+?)(?: (?:유통기한|소비기한|기한))?(?:을|를)? (\d+ ?일|하루|이틀|사흘|나흘|일주일|열흘|보름|\d+ ?주|한 ?달) ?(더 )?(?:늘려|늘려 ?줘|늘릴래|연장|연장해|연장해 ?줘|미뤄|미뤄 ?줘)$/.exec(t))) return hear(m[1], '기한 ' + m[2] + ' 늘려 줘');
+    if ((m = /^(.+?) (?:위치|보관 ?장소)(?:를|을)? ?(?:바꿔|바꿔 ?줘|바꿀래|옮겨 ?줘|변경|변경해 ?줘)$/.exec(t))) return hear(m[1], '자리 바꿔 줘');
+    if ((m = /^(.+?) (?:(?:유통기한|소비기한|기한|날짜)(?:을|를)? ?다시 ?(?:정해 ?줘|정할래|적을래|적어 ?줘|넣을래|입력할래|쓸래)|(?:제조일|만든 ?날)(?:이|은|자)? .+)$/.exec(t))) return hear(m[1], '기한 고칠래');
+    return null;
+  }
+
   /** 요리 하나를 두고 하는 말('계란말이 너무 짜'·'떡볶이 맛있었어'·'파스타 어떻게 만들어')과 가계부·예산을 지우는 말. */
   function recipeWords(text, ctx) {
     if (typeof text !== 'string' || !ctx || !ctx.presets) return null;
@@ -11406,7 +11438,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return shelfSay(text, ctx) || foodAsk(text, ctx) || recipeWords(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return tidyPlace(text, ctx) || shelfSay(text, ctx) || foodAsk(text, ctx) || recipeWords(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
