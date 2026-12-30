@@ -1737,7 +1737,7 @@
       '<div class="check-btns">' +
       '<button class="btn btn-primary" data-action="check-answer" data-value="keep">👍 ' + (nowQ !== Number(it.qty) ? '이만큼 있어요' : '있어요') + '</button>' +
       '<button class="btn" data-action="check-answer" data-value="eat">😋 다 먹었어요</button>' +
-      '<button class="btn btn-ghost btn-danger" data-action="check-answer" data-value="waste">🗑️ 버렸어요</button></div>';
+      '<button class="btn btn-danger" data-action="check-answer" data-value="waste">🗑️ 버렸어요</button></div>';
     return sheetFrame('냉장고 점검', body2, '<button class="btn btn-ghost" data-action="check-finish">그만하기</button><span class="spacer"></span>' +
       (s.i > 0 ? '<button class="btn btn-ghost" data-action="check-back">이전</button>' : ''));
   }

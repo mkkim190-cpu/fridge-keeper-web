@@ -1325,8 +1325,9 @@ h3 .info, h2 + .info { vertical-align: 3px; }
 .check-big { font-size: 64px; line-height: 1; display: inline-block; animation: check-pop .35s ease-out; }
 @keyframes check-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .check-q { margin: 14px 0 4px; font-weight: 700; }
-.check-btns { display: grid; gap: 8px; margin-top: 8px; }
-.check-btns .btn { width: 100%; min-height: 48px; font-size: 16px; }
+.check-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.check-btns .btn-primary { grid-column: 1 / -1; }
+.check-btns .btn { width: 100%; min-height: 48px; font-size: 16px; padding-inline: 8px; }
 @media (prefers-reduced-motion: reduce) { .check-big { animation: none; } }
 .toolbar .check-btn { flex: none; white-space: nowrap; }
 
@@ -2091,6 +2092,13 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 :root[data-theme="dark"] .seg button[aria-pressed="true"] { background: #4A4A57; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg button[aria-pressed="true"] { background: #4A4A57; } }
 .check-card.is-still .check-big { animation: none; }
+/* 키가 작은 화면에서도 답 셋이 스크롤 없이 보이게 */
+@media (max-height: 700px) {
+  .check-card { padding: 4px 8px 0; }
+  .check-card .check-big { font-size: 48px; }
+  .check-q { margin: 8px 0 0; }
+  .check-qty { margin-top: 6px; }
+}
 .news-list li.sweep-item { flex-wrap: wrap; row-gap: 8px; }
 .sweep-name { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .sweep-name .hint b { color: var(--bad-text); font-weight: 600; }
