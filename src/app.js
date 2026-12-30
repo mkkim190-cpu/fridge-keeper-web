@@ -3733,6 +3733,13 @@
     return function (m) { return C.missingCost(m, state.purchases, D.SYNONYMS); };
   }
 
+  /** 달이 막 바뀌어 비어 있을 때: 기록이 있는 지난달로 바로 가는 버튼 */
+  function prevMonthBtn() {
+    var pm = C.shiftMonth(ui.month, -1), on = function (d) { return typeof d === 'string' && d.slice(0, 7) === pm; };
+    var has = state.history.some(function (h) { return on(h.at); }) || state.purchases.some(function (p) { return p && on(p.at); });
+    return has ? '<button class="btn btn-sm" data-action="month" data-step="-1">' + Number(pm.slice(5)) + '월 기록 보기</button>' : '';
+  }
+
   /* ---------- 한 해 돌아보기 ---------- */
 
   // 12월에는 올해, 1월에는 작년을 기록 탭 맨 위에 보여 줘요. 다른 달에는 '올해 돌아보기'라고 말하면 열려요.
@@ -3819,7 +3826,7 @@
     }
 
     if (!st.total) {
-      html += '<div class="empty"><strong>' + monthWord + '에는 기록이 없어요</strong><p class="row-tip">재료를 다 먹거나 버리면 여기에 쌓여요' + infoTip('무엇을 자주 버리는지 보고 다음 장보기 양을 줄여 보세요.') + '</p></div>';
+      html += '<div class="empty"><strong>' + monthWord + '에는 기록이 없어요</strong><p class="row-tip">재료를 다 먹거나 버리면 여기에 쌓여요' + infoTip('무엇을 자주 버리는지 보고 다음 장보기 양을 줄여 보세요.') + '</p>' + prevMonthBtn() + '</div>';
       return html;
     }
 
@@ -6376,6 +6383,9 @@
         else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
         else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
         var line = spent ? label + ' 식비로 ' + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
+        // 달이 막 바뀌어 비어 있으면 지난달 것도 함께 알려 줘요
+        var spentPrev = !spent && label === '이번 달' ? sumF(function (d) { return d.slice(0, 7) === prevMon; }) : 0;
+        if (spentPrev) line += ' 지난달엔 ' + won(spentPrev) + ' 썼어요.';
         if (cmd.period === 'month' && !cmd.month && budget()) {
           var bs = budgetNow();
           line += bs.over ? ' 예산을 ' + won(-bs.left) + ' 넘었어요.' : ' 남은 돈은 ' + won(bs.left) + ', 하루 ' + won(bs.perDay) + '씩 쓰면 돼요.';
@@ -6782,6 +6792,8 @@
         if (cmd.kind === 'outside') { voiceSay('answer', '🍽️ 밖에서 먹은 건 냉장고에서 빼지 않았어요. 집 냉장고 걸 먹었다면 "' + esc(cmd.example) + '"라고 말해 주세요.', { say: '밖에서 먹은 건 냉장고에서 빼지 않았어요.' }); return true; }
         if (cmd.kind === 'howto') { voiceSay('answer', '🧊 지우고 싶을 때 "' + esc(cmd.example) + '"라고 말하면 돼요. 지금은 아무것도 지우지 않았어요.', { say: cmd.example + '라고 말하면 돼요.' }); return true; }
         if (cmd.kind === 'nevermind') { voiceSay('answer', '🧊 알겠어요, 그대로 둘게요.', { say: '알겠어요, 그대로 둘게요.' }); return true; }
+        var GREET = { newyear: ['🌅', '새해 복 많이 받으세요! 올해도 냉장고는 제가 지킬게요.', ['떡국 만드는 법', '오늘 뭐 먹지']], xmas: ['🎄', '메리 크리스마스! 맛있는 거 드세요.', ['손님 초대 요리 추천해 줘', '오늘 뭐 먹지']], holiday: ['🌕', '즐거운 명절 보내세요! 남은 음식은 제가 챙길게요.', ['남은 음식 뭐 있어', '오늘 뭐 먹지']], home: ['🏠', '잘 다녀오셨어요! 저녁거리 골라 드릴까요?', ['오늘 뭐 먹지', '마트 다녀왔어']], away: ['👋', '잘 다녀오세요! 냉장고는 제가 지킬게요.', ['장보기 목록 보여 줘', '곧 끝나는 거 뭐야']] }[cmd.kind];
+        if (GREET) { voiceSay('answer', GREET[0] + ' ' + esc(GREET[1]), { say: GREET[1], next: GREET[2] }); return true; }
         var hi = cmd.kind === 'hello' ? '안녕하세요! 냉장고 지킴이예요. 무엇을 도와 드릴까요?' :
           cmd.kind === 'who' ? '저는 냉장고지기예요. 재료 기한을 챙기고, 있는 재료로 뭘 해 먹을지 같이 골라요.' :
           cmd.kind === 'bye' ? '푹 쉬세요! 내일도 냉장고는 제가 지킬게요.' :
