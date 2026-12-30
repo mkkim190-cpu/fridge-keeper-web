@@ -6169,7 +6169,12 @@
         return true;
       }
       case 'wash-how': {
-        var whN = names[0], wh = D.prepTip(whN);
+        var whN = names[0], wh = cmd.cut ? D.cutTip(whN) || D.cutTip((C.findPreset(whN, D.PRESETS) || {}).name) : D.prepTip(whN);
+        if (cmd.cut && wh) {
+          voiceSay('answer', '<p class="voice-head">🔪 ' + esc(whN) + ' 썰기' + infoTip('집에서 흔히 하는 방법이에요. 손가락 끝을 안으로 말아 재료를 잡으면 덜 위험해요.', '써는 법 안내') + '</p><p>' + esc(wh) + '</p>', { say: whN + ' 써는 법이에요. ' + wh, next: D.prepTip(whN) ? [whN + ' 손질법'] : [whN + ' 보관법'] });
+          return true;
+        }
+        if (cmd.cut) { voiceSay('answer', esc(whN) + ' 써는 법은 아직 몰라요.', { next: [whN + ' 보관법'] }); return true; }
         if (!wh) { voiceSay('answer', esc(whN) + ' 손질법은 아직 몰라요.', { next: [whN + ' 보관법'] }); return true; }
         voiceSay('answer', '<p class="voice-head">🔪 ' + esc(whN) + ' 손질' + infoTip('집에서 흔히 하는 방법이에요. 포장에 손질법이나 "바로 조리"라고 적혀 있으면 그대로 따라 주세요.', '손질법 안내') + '</p><p>' + esc(wh) + '</p>', { say: whN + ' 손질법이에요. ' + wh, next: [whN + ' 보관법'] });
         return true;

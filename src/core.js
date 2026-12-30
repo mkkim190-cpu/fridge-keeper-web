@@ -8161,6 +8161,38 @@
     return null;
   }
 
+  /**
+   * 집에서 흔히 쓰는데 못 알아듣던 말: 나눠 주기, 데우기, 깨뜨리기, 까기, 손님상, 써는 법.
+   * → 늘 쓰는 말(글자)이나 할 일({ intent }), 아니면 null. 집에 있는 재료일 때만 고쳐요(써는 법은 빼고).
+   */
+  function plainHome(text, ctx) {
+    var t = String(text).trim().replace(/[.!~]+$/, '').replace(/요$/, ''), m, w;
+    if (!ctx || !ctx.presets || /[?？]/.test(text) || t.length > 40) return null;
+    if ((m = /^(\S+?)(?:은|는|을|를)? ?(?:어떻게 ?(?:썰어|썰지|썰면 ?돼|썰어야 ?(?:돼|해)|자르지|잘라야 ?(?:돼|해))|(?:써는|자르는|채 ?써는|썰기) ?(?:법|방법)?(?:은|이|을)?(?: ?(?:좀 )?(?:알려 ?줘|뭐야|가르쳐 ?줘))?)$/.exec(t)) && !/(?:안|못)$/.test(m[1]) &&
+      (ctx.presets.some(function (p) { return p.name === m[1] || (p.aliases || []).indexOf(m[1]) >= 0; }))) return { intent: 'wash-how', cut: true, names: [m[1]], text: text };
+    t = t.replace(/^(손님(?:들)?(?:이|들이)? ?(?:와서|오셔서|왔길래)|손님상에|손님(?:들)?(?:한테|께)) (\S+) /, '$2 $1 ');
+    m = /^(\S+?)(?:은|는|을|를|이|가)? (.+)$/.exec(t);
+    if (!m || /(?:랑|하고)$/.test(m[1])) return null; // 재료를 둘 이상 말한 것은 원래대로
+    w = m[1]; var rest = m[2], AMT = '((?:하나|둘|셋|반|다|전부|[0-9.]+ ?[가-힣]{1,2}|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇|반) ?[가-힣]{1,2}) )?', k, own = function () { return ownsFood(w, ctx); };
+    var ask = function (intent, amount, unit) { var c = { intent: intent, names: [w], text: text }; if (amount) { c.amount = amount; c.amountUnit = unit; } return { intent: 'confirm', cmd: c, text: text }; };
+    var lot = function () { return (ctx.items || []).filter(function (it) { return normalize(it.name) === normalize(w); })[0]; };
+    // '사과 이웃 나눠 줬어' → '사과 이웃한테 나눠 줬어' ('이웃이 나눠 줬어'는 받은 것)
+    if ((k = new RegExp('^' + AMT + '([가-힣]+(?: [가-힣]+)?) ((?:나눠|갈라|갖다|가져다) ?(?:줬어|드렸어|주고 왔어|드리고 왔어))$').exec(rest)) &&
+      !/(?:이|가|께서|에서|한테|에게|께|에|도|만|랑|하고|나|저|우리|개|씩|반|좀|다|조금|전부|많이)$/.test(k[2]) &&
+      !k[2].split(' ').some(function (x) { return ownsFood(x, ctx) || ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }); }) && own()) return w + ' ' + (k[1] || '') + k[2] + '한테 ' + k[3];
+    if (/^(?:나|저|우리)(?:한테|에게)? (?:나눠|갖다|가져다) ?줬어$/.test(rest)) return w + ' 받았어';
+    if ((k = new RegExp('^' + AMT + '(?:손님 ?(?:이|들이)? ?(?:와서|오셔서|왔길래) ?|손님(?:상에|한테|께|들한테)? ?)' + AMT + '(?:냈어|내놨어|내놓았어|대접했어)$').exec(rest)) && own()) return w + ' ' + (k[1] || k[2] || '다 ') + '먹었어';
+    if (/^(?:다 )?(?:데웠어|데워 ?(?:버렸어|놨어|뒀어)|(?:전자)?레인지에 ?(?:돌렸어|데웠어))$/.test(rest) && own()) return ask('eat');
+    if (/^요리(?:를)? ?(?:다 )?(?:끝냈어|끝났어|했어|다 했어|완성했어)$/.test(rest) && own()) return ask('eat');
+    if ((k = new RegExp('^' + AMT + '(?:깨뜨렸어|깨트렸어|깨먹었어|깨졌어|금 ?갔어)$').exec(rest)) && own()) {
+      if (k[1] && !/^몇/.test(k[1])) return /깨졌어$/.test(rest) ? null : w + ' ' + k[1] + '깨졌어';
+      return /^(개|판|구|알|병|통)$/.test((lot() || {}).unit || '') ? ask('waste', 1, lot().unit === '판' || lot().unit === '구' ? '개' : lot().unit) : ask('waste');
+    }
+    if (/^(?:방금 |오늘 |어제 )?(?:깠어|까 ?놨어|까 ?뒀어)$/.test(rest) && /^(팩|병|캔|봉|봉지|통|갑|박스)$/.test((lot() || {}).unit || '') && !/^(?:채소|과일)$/.test(lot().category || '')) return w + ' ' + rest.replace(/까 ?놨어|까 ?뒀어|깠어/, '뜯었어');
+    if ((k = /^(?:유통 ?기한|소비 ?기한|기한|날짜)(?:을|를|은)? ?((?:다음|다다음|이번) ?주|다음 ?달)(?:로|까지로) ?(?:바꿔|고쳐|해|늘려|미뤄|수정해)(?: ?(?:줘|주세요|놔))?$/.exec(rest)) && own()) return w + ' 유통기한 ' + k[1] + '까지야';
+    return null;
+  }
+
   // 말을 고쳐 쓰는 규칙끼리 서로 되돌리면 끝없이 돌 수 있어요. 너무 깊어지면 들은 말 그대로 돌려줘요.
   var splitDepth = 0;
   function splitVoice(text, ctx) {
@@ -8169,6 +8201,7 @@
     try {
       var tidy = typeof text === 'string' && tidyAsk(text);
       if (tidy) return [tidy];
+      if (typeof text === 'string') { var home = plainHome(text, ctx); if (home && home.intent) return [home]; if (home) return splitVoice(home, ctx); }
       var said = typeof text === 'string' ? (bothSay(text, ctx) || selfFix(whenSay(text, ctx), ctx)) : text;
       if (said && said.many) return said.many.reduce(function (out, x) { return out.concat(splitVoice(x, ctx)); }, []);
       // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
