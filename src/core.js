@@ -3373,7 +3373,7 @@
   function shopParts(line) {
     var raw = String(line || '').trim(), none = { name: raw, qty: null, unit: '', say: '' };
     var t = buyCount(raw + ' 샀어').replace(/ 샀어$/, '').replace(/\s(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?=[가-힣]{1,3}(?:\s*반)?$)/, function (m, x) { return ' ' + KO_NUM[x]; });
-    var m = /^(.*\S)\s+(?:(\d+(?:\.\d+)?)|반(?=\s*[가-힣]))\s*([가-힣a-zA-Z]{0,3}?)(\s*반)?$/.exec(t);
+    var m = /^(.*\S)\s+(?:(\d+(?:\.\d+)?)|반(?=\s*(?:[가-힣]|kg)))\s*([가-힣a-zA-Z]{0,3}?)(\s*반)?$/.exec(t);
     if (!m || (!m[2] && !m[3])) return none;
     var qty = (m[2] ? Number(m[2]) : 0.5) + (m[4] ? 0.5 : 0), unit = m[3], name = m[1];
     // '생수 2리터 6병' → 생수·6병, '라면 5개입 2봉지' → 라면·10봉지
@@ -6254,7 +6254,7 @@
           if (inItems.length && /(곧\s*떨어|슬슬\s*떨어|거의\s*다\s*(먹|마셨|썼|떨어)|(조금|쪼금|얼마\s*안|거의\s*안|한\s*(?:잔|컵|접시|줌|모금|숟갈|숟가락|스푼|그릇)|몇\s*(개|알|봉|병)?\s*안|별로\s*안)\s*남았(어|다|네|음)?\s*$|거의\s*(없어|없네|없다|떨어졌))/.test(t)) return out('shop-add', Object.assign(extra, { names: inItems.slice(), low: true }));
           // '주말에 양파 살 거야'처럼 말 전체가 이름이 되면 알아들은 재료 이름만 써요
           if (inPresets.length && /(살\s*거|살래|사야지|사야겠|사야\s*(돼|해))/.test(t) && namesFor().some(function (l) { return /\s(살|사야)/.test(l); })) return out('shop-add', Object.assign(extra, { names: inPresets.slice() }));
-          return out('shop-add', Object.assign(extra, { names: shareEachAmount(namesFor(), raw).map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|공기|컵|덩이|조각|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean) }));
+          return out('shop-add', Object.assign(extra, { names: shareEachAmount(namesFor(), raw).map(function (l) { return l.replace(/(\d+(?:\.\d+)?)\s*(키로|킬로)(그램)?/, '$1kg').replace(/(\d+(?:\.\d+)?)\s*그램/, '$1g').replace(/\s+(하나|한\s*개|두\s*개|좀|조금)?\s*더$/, '').replace(/\s+1\s*개$/, '').replace(/\s+([0-9.]+)\s*(개|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|알|판|줄|공기|컵|덩이|조각|kg|g)?\s*(만|정도|쯤|넣어|담아|추가)?\S*$/, function (m, n, u) { return u ? ' ' + n + u : ''; }); }).filter(Boolean).map(function (l) { return shopSaid(l, raw); }) }));
         case 'shop-remove': case 'shop-done':
           return out(intent, Object.assign(extra, { names: inShop.length ? inShop : namesFor() }));
         case 'spend':
@@ -9427,15 +9427,42 @@
    * opts: { presets, nonFood, today, base(이름)=양을 뺀 이름 }
    * 반환: { items: [{shopId, name, emoji, category, location, qty, unit, expiresAt}], goods: [음식이 아닌 줄 id], unknown: [모르는 이름] }
    */
+  /** 장보기 줄의 양을 말한 그대로: '두부 1모'인데 '한 모 반'이라고 했으면 '두부 1모 반', '감자 두 박스' → '감자 2박스' */
+  function shopSaid(line, text) {
+    var N = '([0-9]+(?:\\.[0-9]+)?|하나|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)', num = function (x) { return Number(x) || KO_NUM[x] || (x === '하나' ? 1 : 0); };
+    var m = new RegExp('^(.*\\S) ' + N + ' ?(박스|상자|망|대|포대|장|줄|쪽|묶음|자루)( 반)?$').exec(line);
+    if (m && num(m[2])) line = m[1] + ' ' + num(m[2]) + m[3] + (m[4] || '');
+    if (/ 반$/.test(line)) return line;
+    var name = line.replace(/ \d+(?:\.\d+)?[가-힣a-z]*$/i, ''), at = String(text || '').indexOf(name);
+    if (at < 0) return line;
+    var a = new RegExp('^(?:을|를|은|는|도)? ?' + N + ' ?(개|알|모|단|봉지|봉|팩|병|캔|통|마리|송이|포기|판|박스|상자|망|대|포대|장|줄|쪽|묶음)( ?반)?(?=\\s|$|이랑|랑|하고|,|씩|만|을|를)').exec(text.slice(at + name.length));
+    if (!a || !num(a[1])) return line;
+    if (a[3]) return name + ' ' + num(a[1]) + a[2] + ' 반';
+    return line === name && /^(?:대|장|줄|쪽|묶음)$/.test(a[2]) ? name + ' ' + num(a[1]) + a[2] : line;
+  }
+
+  /** 묶어 세는 옛말을 낱개로: '돼지고기 한 근 반' → 900g, '고등어 두 손' → 4마리, '마늘 한 접' → 100통, '김 한 톳' → 100장 */
+  function oldCount(title) {
+    return title.replace(/^(.*\S) ([0-9]+|반|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열) ?(근|손|접|톳)( ?반)?$/, function (all, f, x, u, h) {
+      if (u === '손' && !/(?:고등어|조기|굴비|자반|갈치)/.test(f) || u === '톳' && !/김$/.test(f)) return all;
+      var n = (x === '반' ? 0.5 : Number(x) || KO_NUM[x]) + (h ? 0.5 : 0);
+      return f + ' ' + (u === '근' ? n * 600 + 'g' : u === '손' ? n * 2 + '마리' : u === '톳' ? n * 100 + '장' : n * 100 + (/마늘/.test(f) ? '통' : '개'));
+    });
+  }
+
   function stockShopping(list, opts) {
     var out = { items: [], goods: [], unknown: [] };
     (list || []).forEach(function (s) {
-      var title = String(s.name || '') + (s.qty && !/\d/.test(s.name) ? ' ' + s.qty : '');
+      var title = shopSaid(String(s.name || '') + (s.qty && !/\d/.test(s.name) ? ' ' + s.qty : ''), '');
+      title = oldCount(title);
       var r = buildImportCandidates([{ title: title }], { presets: opts.presets, nonFood: opts.nonFood, today: opts.today, source: '', seen: [], fuzzy: false }), c = r.items[0];
       if (r.skipped) { out.goods.push(s.id); return; }
       if (!c) { out.unknown.push(s.name); return; }
       // 적어 둔 이름('삼겹살')을 그대로 써요. 길게 적은 상품명이면 알아들은 이름으로 줄여요.
       var base = String(opts.base ? opts.base(s.name) : s.name).trim();
+      // '감자 2박스'·'당근 반 봉지'는 적힌 단위 그대로 넣어요(1개가 되지 않게)
+      var sq = spokenQty(title, c.unit);
+      if (sq) { c.qty = sq.qty; c.unit = sq.unit; }
       out.items.push({ shopId: s.id, name: base && base.length <= 8 && !/\d/.test(base) ? base : c.name, emoji: c.emoji, category: c.category, location: c.location, qty: c.qty, unit: c.unit, expiresAt: c.expiresAt });
     });
     return out;
