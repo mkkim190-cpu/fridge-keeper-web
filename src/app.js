@@ -4977,7 +4977,7 @@
     if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
     ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
     if (kind === 'answer') ui.lastVoiceAnswer = { html: html, extra: extra || {}, intent: ui.voiceIntent };
-    if (kind === 'answer' && !ui.sheet.result.next) ui.sheet.result.next = VOICE_NEXT[ui.voiceIntent] || null;
+    if (kind === 'answer' && !ui.sheet.result.next) ui.sheet.result.next = (VOICE_NEXT[ui.voiceIntent] || []).filter(function (x) { return C.normalize(x) !== C.normalize(String(ui.sheet.heard || '').replace(/에 /g, ' ')); }); // 방금 물은 말은 또 권하지 않아요
     renderSheet();
   }
 

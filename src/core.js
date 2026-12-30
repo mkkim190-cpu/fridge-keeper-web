@@ -7797,6 +7797,42 @@
     return names.every(Boolean) ? { intent: 'plan-pick', names: names, day: voiceDay(m[1] + ' ' + m[2] + '은', ctx.today), meal: { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }[m[2]], text: text } : null;
   }
 
+  /** '12월 28일에 장본 거 보여 줘'·'월요일에 뭐 샀어'·'28일에 뭐 먹었어': 지난 하루에 산(먹은) 것을 묻는 말. '월요일에 뭐'를 냉장고에 넣지 않아요. */
+  function pastDaySay(text, ctx) {
+    var today = ctx && ctx.today, t = String(text || '').trim().replace(/[.!?~\s]+$/, '');
+    if (!today) return null;
+    if (/^(?:마지막으로|마지막에|최근에?|저번에|지난번에) ?(?:장 ?)(?:을 )?(?:본|봤던) ?(?:거|것|재료)(?:들)?(?: ?(?:뭐야|뭐지|뭐였지|뭐였어|보여 ?(?:줘|주세요)|알려 ?(?:줘|주세요)))?$/.test(t)) return { intent: 'last-shop', text: text };
+    var m = /^(?:내가 |우리 )?(오늘|어제|그저께|그제|엊그제|(?:(?:이번|지난|저번) ?주 ?)?[월화수목금토일]요일|(?:작년 ?)?(?:[0-9]{1,2}월 ?)?[0-9]{1,2}일)(?:날)?(?:에|엔|에는)? (.+)$/.exec(t);
+    if (!m) return null;
+    var w = m[1], END = '(?: ?(?:이|은|을|좀))?(?: ?(?:뭐야|뭐지|뭐였지|뭐였어|뭐였더라|뭐 ?있어|뭐 ?있었지|보여 ?(?:줘|주세요|줄래)|알려 ?(?:줘|주세요|줄래)|말해 ?줘))?$', DID = '(?:어|지|더라|나|니|어요|는지 알려 ?줘|는지 보여 ?줘)$';
+    var bought = new RegExp('^(?:뭐|뭘|무엇을|무얼|어떤 거) ?(?:샀|사 ?왔|장 ?봤)' + DID).test(m[2]) || new RegExp('^장(?:을)? ?(?:뭐|뭘) ?봤' + DID).test(m[2]) ||
+      new RegExp('^(?:산|샀던|사 ?온|장(?:을)? ?(?:본|봤던|봐 ?온)) ?(?:거|것|재료|물건)(?:들)?' + END).test(m[2]);
+    var ate = !bought && !/^(?:오늘|어제|그저께|그제|엊그제)$/.test(w) && new RegExp('^(?:뭐|뭘|무엇을|무얼) ?(?:해 ?)?먹었' + DID).test(m[2]);
+    // '오늘 산 거 보여 줘'는 최근에 넣은 순서로 보여 주고, '어제 산 거 뭐야'는 전부터 따로 답해요
+    if (!bought && !ate || /^(?:오늘|어제)$/.test(w) && /^산 ?(?:거|것)/.test(m[2]) && !(w === '어제' && /보여/.test(m[2]))) return null;
+    var at, day = /([월화수목금토일])요일/.exec(w), dt = /(?:([0-9]{1,2})월 ?)?([0-9]{1,2})일/.exec(w);
+    if (day) {
+      var k = '월화수목금토일'.indexOf(day[1]), ws = weekStart(today);
+      at = addDays(ws, k + (/지난|저번/.test(w) ? -7 : 0));
+      if (!/주/.test(w) && at >= today) at = addDays(at, -7);
+    } else if (dt) {
+      // 가장 가까운 지난 날짜로: 1월에 '12월 28일'이면 작년이에요
+      var y = Number(today.slice(0, 4)), mo = Number(dt[1] || today.slice(5, 7)), two = function (n) { return (n < 10 ? '0' : '') + n; };
+      at = y + '-' + two(mo) + '-' + two(Number(dt[2]));
+      if (at > today || /작년/.test(w) && at.slice(0, 4) === today.slice(0, 4)) {
+        if (dt[1] || /작년/.test(w)) at = (y - 1) + at.slice(4);
+        else at = (mo === 1 ? (y - 1) + '-12-' : y + '-' + two(mo - 1) + '-') + two(Number(dt[2]));
+      }
+      // '31일'인데 지난달에 31일이 없으면 그 날짜가 있던 달까지 거슬러 가요
+      for (var back = 0; !dt[1] && back < 3 && !isISODate(at) && Number(dt[2]) >= 1 && Number(dt[2]) <= 31; back++) {
+        var pm = Number(at.slice(5, 7)) - 1;
+        at = (pm < 1 ? (Number(at.slice(0, 4)) - 1) + '-12-' : at.slice(0, 5) + two(pm) + '-') + two(Number(dt[2]));
+      }
+      if (!isISODate(at)) return null;
+    } else at = addDays(today, w === '오늘' ? 0 : w === '어제' ? -1 : -2);
+    return { intent: bought ? 'bought-ask' : 'cook-ask', span: { from: at, to: at, label: /^(?:오늘|어제|그저께|그제|엊그제)$/.test(w) ? w : Number(at.slice(5, 7)) + '월 ' + Number(at.slice(8)) + '일(' + weekday(at) + ')' }, text: text };
+  }
+
   function planInSay(text, ctx) {
     var t = String(text || '').trim().replace(/[.!~\s]+$/, ''), PUT = '(?:넣어|적어|올려|추가해|추가|써|잡아)(?: ?(?:줘|주세요|줄래|둬|놔))?';
     var DAY = '(오늘|내일|모레|글피|(?:이번 ?주 |다음 ?주 |담 ?주 )?[월화수목금토일]요일|주말|(?:[0-9]{1,2}월 ?)?[0-9]{1,2}일)', MEAL = '(아침|점심|저녁)';
@@ -8014,6 +8050,8 @@
       if (bin) return [bin];
       var cut = ctx && cutSay(text, ctx);
       if (cut) return [cut];
+      var dayAsk = ctx && pastDaySay(text, ctx);
+      if (dayAsk) return [dayAsk];
       var told = tellSay(text);
       if (told && told.intent) return [told];
       if (told) text = told;
