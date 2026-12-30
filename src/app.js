@@ -695,6 +695,8 @@
     if (fresh || state.sample || next.sample) undoStack = [];
     else undoStack.forEach(function (e) { e.before = JSON.stringify(C.carryUndo(JSON.parse(e.before), state, next)); });
     state = next;
+    // 보고 있던 재료를 식구가 다 먹었으면 그 창은 닫아요(고치는 중이면 그대로 두고 저장할 때 물어요)
+    if (ui.sheet && ui.sheet.type === 'item' && ui.sheet.id && !ui.sheet.editOpen && !findItem(ui.sheet.id)) closeSheet(true);
     storageSet(JSON.stringify(state));
     softDraw(true, !!ui.sheet && ui.sheet.type !== 'import');
   }
@@ -3904,7 +3906,7 @@
     } else {
       draft = blankDraft();
     }
-    ui.sheet = { type: 'item', id: id || null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, autoNote: '', touched: { location: !id && ui.location !== 'all' }, base: id ? null : Object.assign({}, draft), editOpen: !!opts.edit, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
+    ui.sheet = { type: 'item', id: id || null, opened: id ? C.normalizeItem(JSON.parse(JSON.stringify(item))) : null, draft: draft, errors: {}, note: '', preset: null, autoExpiry: false, autoNote: '', touched: { location: !id && ui.location !== 'all' }, base: id ? null : Object.assign({}, draft), editOpen: !!opts.edit, shoppingId: opts.shoppingId || null, returnFocus: document.activeElement };
     if (!id && opts.name) {
       // 장보기 줄 '라면 20개'·'대파 2단' → 이름과 양을 나눠 채워요.
       var qm = C.shopParts(opts.name);
@@ -4262,7 +4264,17 @@
     var lowVal = Number(d.lowAt), lowKey = C.canonical(record.name, D.SYNONYMS), lowWas = (state.lowAlerts || {})[lowKey];
     var lowChange = (lowVal > 0 && lowVal < 1000) ? lowVal : null;
     // 이름을 바꾸면 알림도 새 이름으로 옮겨요(옛 이름의 다른 재료가 남아 있으면 그대로 둬요).
-    var oldItem = editing ? findItem(s.id) : null, oldKey = oldItem ? C.canonical(oldItem.name, D.SYNONYMS) : null;
+    var oldItem = editing ? findItem(s.id) : null;
+    if (editing && !oldItem) {
+      // 창을 열어 둔 사이 식구가 다 먹었거나 지웠어요. '고쳤어요'라고 하지 않고 물어요.
+      closeSheet(true);
+      showToast(record.name + C.josa(record.name, '은', '는') + ' 그사이 냉장고에서 빠졌어요.', [{ label: '다시 넣기', run: function () {
+        commit(function () { state.items.push(Object.assign({}, record, { id: C.uid(), addedAt: Date.now() })); }, { msg: record.name + C.josa(record.name, '을', '를') + ' 다시 넣었어요.' });
+      } }]);
+      return;
+    }
+    if (editing && s.opened) record = C.normalizeItem(C.mergeEdit(record, C.normalizeItem(oldItem), s.opened));
+    var oldKey = oldItem ? C.canonical(oldItem.name, D.SYNONYMS) : null;
     var moveOld = oldKey && oldKey !== lowKey && (state.lowAlerts || {})[oldKey] && !state.items.some(function (x) { return x.id !== s.id && C.canonical(x.name, D.SYNONYMS) === oldKey; });
     // 양은 그대로 두고 값만 고쳤을 때만 가계부도 고쳐요
     var rowFix = oldItem && record.unitPrice && Number(oldItem.qty) === Number(record.qty) && String(d.price || '') !== String(d.pricePrefill || '') ? C.repriceRow(state.purchases, oldItem, unitPrice) : null;

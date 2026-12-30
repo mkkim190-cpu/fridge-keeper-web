@@ -10168,6 +10168,12 @@
     }
     return out;
   }
+  /** 고치는 창을 열어 둔 사이 그 재료가 바뀌었을 때: 내가 고친 칸만 바꾸고 나머지는 지금 모습(now)을 지켜요. 양을 고쳤으면 적은 그대로 */
+  function mergeEdit(edited, now, opened) {
+    var row = mergeRow(edited, now, opened) || Object.assign({}, now);
+    row.qty = Number(edited.qty) !== Number(opened.qty) || edited.unit !== opened.unit ? edited.qty : now.qty;
+    return row;
+  }
   /** 다른 기기에서 다 먹은 재료를 이쪽에서는 조금 덜어 먹기만 했는지 */
   function onlyUsed(x, was) {
     return !!was && Number(x.qty) < Number(was.qty) && stableHash(Object.assign({}, x, { qty: was.qty })) === stableHash(was);
@@ -10759,6 +10765,7 @@
     sameLots: sameLots,
     joinTrail: joinTrail,
     carryUndo: carryUndo,
+    mergeEdit: mergeEdit,
     familyNews: familyNews,
     stableHash: stableHash,
     productFood: productFood,
