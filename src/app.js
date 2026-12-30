@@ -5464,7 +5464,7 @@
         var qi = names.length ? itemsByName(names[0])[0] : null;
         if (!qi) { voiceSay('unknown', '어느 재료인지 못 찾았어요.'); return false; }
         if (cmd.each) {
-          var qs = cmd.each.map(function (e) { return { x: itemsByName(e.name)[0], qty: e.qty, unit: e.unit }; }).filter(function (e) { return e.x; });
+          var qs = cmd.each.map(function (e) { var ex = itemsByName(e.name)[0]; return { x: ex, qty: e.qty, unit: C.countUnit(ex, e.qty, e.unit, D.PACK_SIZE, cmd.text) }; }).filter(function (e) { return e.x; });
           closeSheet(true);
           commit(function () {
             state.items = state.items.map(function (x) { var e = qs.filter(function (k) { return k.x.id === x.id; })[0]; return e ? Object.assign({}, x, { qty: e.qty, unit: e.unit || x.unit }) : x; });
@@ -5482,6 +5482,7 @@
             { msg: '🎙️ ' + qi.name + ' ' + C.formatQty(by, qi.unit) + (cmd.sign < 0 ? ' 뺐어요. ' : ' 더했어요. ') + '이제 ' + C.formatQty(to, qi.unit) + ' 있어요.' });
           return true;
         }
+        cmd.unit = C.countUnit(qi, cmd.qty, cmd.unit, D.PACK_SIZE, cmd.text);
         if (cmd.plus) cmd.qty = (Number(qi.qty) || 0) + cmd.plus;
         // 같은 재료가 두 묶음이면 '하나 남았어'는 모두 합친 개수예요
         var lots = itemsByName(names[0]).filter(function (x) { return C.normalize(x.name) === C.normalize(qi.name); });

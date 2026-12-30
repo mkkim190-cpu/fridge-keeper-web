@@ -7532,6 +7532,18 @@
    * 같은 재료가 여러 묶음일 때 '두부 하나 남았어' → 모두 합쳐 그만큼만 남겨요. 먼저 먹을 것부터 없어진 걸로 봐요.
    * lots는 먼저 먹을 순서. 돌려주는 값은 [{ id, qty }](0이면 없어진 묶음), 단위나 자리가 달라 합칠 수 없으면 null
    */
+  /**
+   * '우유 두 개 있네'의 '개'는 팩·모·병을 세는 말이기도 해요. 그때는 적어 둔 단위를 그대로 써요.
+   * 계란·만두처럼 한 묶음에 여러 개가 든 재료(packs)나, 적어 둔 묶음 수보다 많이 '남았다'고 한 것은 낱개로 봐요.
+   */
+  function countUnit(item, qty, unit, packs, text) {
+    var iu = (item && item.unit) || '';
+    if (unit !== '개' || !/^(?:모|팩|병|봉지?|통|갑|캔|단|포기|송이|마리|박스|망)$/.test(iu)) return unit;
+    if (Object.keys(packs || {}).some(function (k) { return packs[k].unit === '개' && normalize(item.name).slice(-normalize(k).length) === normalize(k); })) return unit;
+    if (/남/.test(text || '') && /^(?:팩|봉지?|통|박스|망)$/.test(iu) && Number(qty) > Number(item.qty)) return unit;
+    return iu;
+  }
+
   function leftOver(lots, qty, unit) {
     if (!lots || lots.length < 2 || !(qty > 0)) return null;
     // '두부 두 개 남았어'의 '개'는 모·팩·병을 세는 말이기도 해요
@@ -11016,7 +11028,7 @@
     checkDue: checkDue,
     longExpiry: longExpiry,
     moreFood: moreFood,
-    ownFood: ownFood, cutFood: cutFood,
+    ownFood: ownFood, cutFood: cutFood, countUnit: countUnit,
     oddLines: oddLines,
     sameLots: sameLots,
     joinTrail: joinTrail,
