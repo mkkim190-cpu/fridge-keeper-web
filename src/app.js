@@ -3845,7 +3845,8 @@
     var original = editing ? findItem(s.id) : null;
     var html = '';
 
-    if (original) {
+    // 고칠 때는 고치는 칸만 보여요. 저장하지 않은 채 '버림'을 잘못 누르는 일도 없어요
+    if (original && !s.editOpen) {
       var left = C.daysLeft(original, today);
       var st = C.freshness(left, soonDays());
       var finishes = C.isBulkUnit(original.unit) || Number(original.qty) <= 1;
@@ -3863,7 +3864,7 @@
         (left >= 0 && !original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">' + (C.cutDays(original.name) ? '🔪 잘랐어요</button>' + infoTip('자른 날을 적어요. 자른 채소·과일은 빨리 상해서 유통기한을 알아서 당겨요. 여러 개면 하나만 떼어 적어요. "' + original.name + ' 잘랐어"라고 말해도 돼요.', '잘랐어요 안내') : '🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내')) + '</span>' : '') +
         (C.partSteps(original.qty, original.unit) ? '<button class="btn" data-action="part-open" aria-expanded="' + (s.part ? 'true' : 'false') + '">🍽️ 일부만</button>' : '') +
         '</div>' + partPanel(original, s.part) +
-        (original.memo && !s.editOpen ? '<p class="sc-memo">📝 ' + esc(original.memo) + '</p>' : '') +
+        (original.memo ? '<p class="sc-memo">📝 ' + esc(original.memo) + '</p>' : '') +
         '</div>';
       var tip = D.storageTip(original.name, C);
       // 남은 음식은 재료와 날수가 달라서 보여 주지 않아요.
@@ -3872,9 +3873,7 @@
       if (tip || keep) html += '<details class="keep-tip"><summary><span class="keep-tip-ic" aria-hidden="true">💡</span><strong>보관' + (prepT ? '·손질' : '') + ' 꿀팁</strong></summary>' + (keep ? '<p><b>' + esc(keep.where) + '</b></p>' : '') + (tip ? '<p>' + esc(tip) + '</p>' : '') + (prepT ? '<p><b>손질</b> ' + esc(prepT) + '</p>' : '') + '</details>';
       html += itemRecipeChips(original);
       // 누르는 까닭은 대개 '먹음·버림'이라, 고치는 칸은 버튼을 눌러야 펼쳐요
-      if (!s.editOpen) {
-        return sheetFrame('무엇을 할까요?', html, '<button class="btn foot-main" data-action="item-edit-open">✏️ 이름·수량·기한 고치기</button><span class="spacer"></span><button class="btn btn-ghost foot-close" data-action="close-sheet">닫기</button>');
-      }
+      return sheetFrame('무엇을 할까요?', html, '<button class="btn foot-main" data-action="item-edit-open">✏️ 이름·수량·기한 고치기</button><span class="spacer"></span><button class="btn btn-ghost foot-close" data-action="close-sheet">닫기</button>');
     }
 
     if (!editing && !s.shoppingId) {
@@ -3965,7 +3964,8 @@
     if (!exp) return '';
     if (!C.isISODate(exp)) return '';
     var left = C.daysBetween(today, exp);
-    return C.dday(left) + ' · ' + formatDate(exp) + ' · ' + C.leftText(left);
+    // 'D-3 · … · 3일 남음'은 같은 말을 두 번 하는 셈이라 한 번만 써요
+    return formatDate(exp) + ' · ' + C.leftText(left);
   }
 
   function suggestHtml(name) {
@@ -7888,8 +7888,8 @@
       if (!ui.sheet || ui.sheet.type !== 'item') return;
       ui.sheet.editOpen = true;
       renderSheet();
-      var f = $('item-form');
-      if (f && f.scrollIntoView) f.scrollIntoView({ block: 'start' });
+      var body = document.querySelector('.sheet-body');
+      if (body) body.scrollTop = 0;
     },
     'open-item': function (el) { openItemSheet(el.dataset.id); },
     'use-one': function (el) { useOne(el.dataset.id); },
