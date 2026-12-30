@@ -4303,7 +4303,8 @@
     [/^(?:(?:원래|보통|요즘) ?)?(?:가격|값)(?:은|이)? ?(?:알려 ?줘|얼마야|어때|뭐야)$|^(?:원래|보통|요즘) ?얼마(?:야|지|였지|정도야)$/, ' 얼마야'],
     [/^(?:상했을까|상했나|상한 ?걸까|버려야 ?(?:되나|할까|하나|될까)|버릴까)$/, ' 먹어도 돼'],
     [/^(?:언제) ?(?:산|사 ?온) ?(?:거야|거지|건지|거더라)$/, ' 언제 샀어'],
-    [/^(?:넣은|넣어 ?둔|냉장고에 ?넣은|얼린|얼려 ?둔|냉동한) ?지 ?(?:얼마나?|며칠|몇 ?일|몇 ?달|오래) ?(?:됐어|됐지|됐나|됐더라|지났어)$/, ' 언제 샀어'],
+    [/^(?:넣은|넣어 ?둔|냉장고에 ?넣은) ?지 ?(?:얼마나?|며칠|몇 ?일|몇 ?달|오래) ?(?:됐어|됐지|됐나|됐더라|지났어)$/, ' 언제 샀어'],
+    [/^(?:(?:얼린|얼려 ?둔|냉동한) ?지 ?(?:얼마나?|며칠|몇 ?일|몇 ?달|오래) ?(?:됐어|됐지|됐나|됐더라|지났어)|언제 ?(?:얼렸어|얼렸지|얼렸더라|얼렸나|냉동했어|얼린 ?(?:거야|거지|건지)))$/, { intent: 'frozen-ask' }],
     [/^(?:얼마큼|얼만큼|얼마만큼|얼마 ?정도) ?(?:있어|있지|있나|남았어|남았지|남았나)$/, ' 얼마나 남았어'],
     [/^(?:충분해|충분할까|모자라|모자랄까|모자라나|부족해|부족할까|없나)$/, ' 얼마나 남았어', true],
     [/^(?:신선해|신선할까|싱싱해|싱싱할까|괜찮아|괜찮을까|아직 ?괜찮아|상태 ?어때|아직 ?먹을 ?만해)$/, ' 먹어도 돼', true],
@@ -6682,7 +6683,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(beyond|swapped|same-lots|name-tidy|plan-shift|taste-fix|plan-pick|thaw-later|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(beyond|frozen-ask|swapped|same-lots|name-tidy|plan-shift|taste-fix|plan-pick|thaw-later|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -10568,6 +10569,11 @@
       addedAt: addedTime(it.addedAt, it.boughtAt)
     };
     if (isISODate(it.openedAt)) out.openedAt = it.openedAt; // 뜯은 날
+    // 얼린 날과 얼리기 전 기한: 냉동실에 있는 동안만
+    if (out.location === 'freezer' && isISODate(it.frozenAt)) {
+      out.frozenAt = it.frozenAt;
+      if (isISODate(it.thawTo)) out.thawTo = it.thawTo;
+    }
     // 두 줄을 합친 재료만: 합칠 때의 양(다른 기기와 맞출 때 써요)
     var from = lotSteps(it.from, out.id);
     if (from.length) out.from = from;
@@ -10847,7 +10853,7 @@
   }
 
   // 함께 바뀌는 칸: 이름을 바꾸면 그림과 종류도, 단위를 바꾸면 값도 그쪽을 따라요
-  var ROW_SETS = [['name', 'emoji', 'category'], ['unit', 'unitPrice']];
+  var ROW_SETS = [['name', 'emoji', 'category'], ['unit', 'unitPrice'], ['location', 'frozenAt', 'thawTo']];
   /**
    * 두 기기가 같은 줄을 다르게 고쳤을 때: 칸마다 바꾼 쪽을 쓰고, 둘 다 바꾼 칸은 최근 것을 써요.
    * 둘 다 양이 줄었으면 각자 먹은 만큼 모두 빼요. 남은 게 없으면 null

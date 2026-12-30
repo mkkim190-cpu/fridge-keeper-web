@@ -1235,12 +1235,17 @@
   /** 자리를 옮기면 바뀌는 것(자리와 기한) */
   function moveChange(x, to) {
     var ex = x.expiresAt;
-    if (to === 'freezer') { var pz = C.itemPreset(x.name, D.PRESETS, x), fx = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx }; }
+    // 기한이 이미 지난 것은 얼려도 기한을 늘리지 않아요(먹기 전에 확인하도록).
+    if (to === 'freezer' && ex && ex < today) return { location: to, expiresAt: ex, frozenAt: today, thawTo: ex };
+    if (to === 'freezer') { var pz = C.itemPreset(x.name, D.PRESETS, x), fx = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx, frozenAt: today, thawTo: ex || undefined }; }
+    // 오늘 얼렸다가 바로 꺼낸 것은 얼린 게 아니니 원래 기한으로 돌려요.
+    var undone = x.location === 'freezer' && x.frozenAt === today && !!x.thawTo;
+    if (undone) ex = x.thawTo;
     // 얼린 걸 냉장으로 꺼내면(해동) 이틀 안에 먹도록 기한을 당겨요.
-    if (x.location === 'freezer' && to === 'fridge') { var lim = C.addDays(today, 2); if (!ex || ex > lim) ex = lim; }
+    if (!undone && x.location === 'freezer' && to === 'fridge') { var lim = C.addDays(today, 2); if (!ex || ex > lim) ex = lim; }
     // 냉장 보관해야 하는 걸 실온에 두면 오늘 안에 먹도록 기한을 당겨요.
     if (to === 'pantry' && mustChill(x) && (!ex || ex > today)) ex = today;
-    return { location: to, expiresAt: ex };
+    return { location: to, expiresAt: ex, frozenAt: undefined, thawTo: undefined }; // 빈 글자로 두면 다른 기기와 맞출 때 고친 것으로 보여요
   }
 
   function canFreeze(item) {
@@ -1310,20 +1315,18 @@
     var mv = { x: item, use: part && part < Number(item.qty) ? part : 0, change: moveChange(item, 'fridge') }, d = mv.change.expiresAt;
     closeSheet(true);
     commit(function () { state.items = movedItems([mv]); },
-      { msg: '❄️ ' + movedNames([mv]) + C.josa(movedNames([mv]), '을', '를') + ' 냉장실로 옮겼어요. ' + formatDate(d) + '까지 드세요.' });
+      { msg: '❄️ ' + movedNames([mv]) + C.josa(movedNames([mv]), '을', '를') + ' 냉장실로 옮겼어요. ' + (!d ? '' : d < today ? '이미 지난 기한이라 먹기 전에 꼭 확인하세요.' : formatDate(d) + '까지 드세요.') });
   }
 
   function freezeItem(id, extra) {
     var item = findItem(id);
     if (!item) return;
-    var preset = C.itemPreset(item.name, D.PRESETS, item);
-    var exp = C.addDays(today, preset ? C.presetShelfDays(preset, 'freezer') : 30);
-    var later = !item.expiresAt || item.expiresAt < exp;
-    if (item.expiresAt && item.expiresAt > exp) exp = item.expiresAt;
+    var to = moveChange(item, 'freezer'), exp = to.expiresAt, past = exp < today;
+    var later = !past && (!item.expiresAt || item.expiresAt < exp);
     closeSheet(true);
     commit(function () {
-      state.items = state.items.map(function (x) { return x.id === id ? Object.assign({}, x, { location: 'freezer', expiresAt: exp }) : x; });
-    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + formatDate(exp) + C.josa(formatDate(exp), '으로', '로') + ' 늦췄어요.' : ''), extra: extra });
+      state.items = state.items.map(function (x) { return x.id === id ? Object.assign({}, x, to) : x; });
+    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + formatDate(exp) + C.josa(formatDate(exp), '으로', '로') + ' 늦췄어요.' : '') + (past ? ' 이미 지난 기한이라 그대로 뒀어요. 먹기 전에 꼭 확인하세요.' : ''), extra: extra });
   }
 
   // 장볼 이름: '밥'은 그대로 살 수 없으니 '쌀'로 바꿔요(쌀·즉석밥이 있으면 요리에서 이미 '있음'이에요).
@@ -4041,7 +4044,7 @@
       html += '<div class="status-card st-' + st + ' loc-' + original.location + '">' +
         '<div class="status-top"><span class="item-emoji" aria-hidden="true">' + itemPic(original) + '</span>' +
         '<div class="txt"><div class="sc-name">' + esc(original.name) + '</div>' +
-        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.nearDate(original.expiresAt, today) + '까지' : '') + (original.boughtAt ? ' · ' + C.nearDate(original.boughtAt, today) + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' ' + openWord(original.name) : '')) + '</div></div>' +
+        '<div class="hint">' + esc(D.locationLabel(original.location) + ' · ' + C.formatQty(original.qty, original.unit) + (original.expiresAt ? ' · ' + C.nearDate(original.expiresAt, today) + '까지' : '') + (original.boughtAt ? ' · ' + C.nearDate(original.boughtAt, today) + '\u00a0산' : '') + (original.openedAt ? ' · ' + formatDate(original.openedAt) + ' ' + openWord(original.name) : '') + (original.frozenAt ? ' · ' + C.nearDate(original.frozenAt, today) + '\u00a0얼림' : '')) + '</div></div>' +
         '<span class="tape" title="' + esc(C.leftText(left)) + '">' + esc(C.dday(left)) + '</span></div>' +
         '<div class="status-actions">' +
         (finishes ? '' : '<button class="btn" data-action="use-one" data-id="' + esc(original.id) + '">1' + esc(original.unit) + ' 먹음</button>') +
@@ -5714,7 +5717,7 @@
             m.change = moveChange(m.x, cmd.to);
           });
           state.items = movedItems(mm);
-        }, { msg: '🎙️ ' + movedNames(mm) + C.josa(movedNames(mm), '을', '를') + ' ' + toLabel + '으로 옮겼어요.' + (cmd.to === 'pantry' && mv.some(function (x) { return mustChill(x) && (!x.expiresAt || x.expiresAt > today); }) ? ' 실온에서는 금방 상해서 기한을 오늘로 당겼어요.' : '') + (mv.some(function (x) { return x.location === 'freezer'; }) && cmd.to === 'fridge' ? ' 해동한 건 이틀 안에 드세요.' : '') });
+        }, { msg: '🎙️ ' + movedNames(mm) + C.josa(movedNames(mm), '을', '를') + ' ' + toLabel + '으로 옮겼어요.' + (cmd.to === 'pantry' && mv.some(function (x) { return mustChill(x) && (!x.expiresAt || x.expiresAt > today); }) ? ' 실온에서는 금방 상해서 기한을 오늘로 당겼어요.' : '') + (mv.some(function (x) { return x.location === 'freezer' && x.frozenAt === today && x.thawTo; }) ? ' 기한도 얼리기 전으로 돌렸어요.' : mv.some(function (x) { return x.location === 'freezer'; }) && cmd.to === 'fridge' ? ' 해동한 건 이틀 안에 드세요.' : '') });
         return true;
       }
       case 'freeze': {
@@ -5742,7 +5745,7 @@
         });
         var fNames = movedNames(fm), fRest = fm.filter(function (m) { return m.use; });
         closeSheet(true);
-        commit(function () { state.items = movedItems(fm); }, { msg: '🎙️ ' + fNames + C.josa(fNames, '을', '를') + ' 냉동실로 옮겼어요.' + (fRest.length ? ' ' + fRest.map(function (m) { return m.x.name + ' ' + C.formatQty(C.applyUse(m.x, m.use).item.qty, m.x.unit); }).join(', ') + C.josa(fRest[fRest.length - 1].x.unit || '개', '은', '는') + ' 그대로 뒀어요.' : ' 유통기한도 늦췄어요.') });
+        commit(function () { state.items = movedItems(fm); }, { msg: '🎙️ ' + fNames + C.josa(fNames, '을', '를') + ' 냉동실로 옮겼어요.' + (fRest.length ? ' ' + fRest.map(function (m) { return m.x.name + ' ' + C.formatQty(C.applyUse(m.x, m.use).item.qty, m.x.unit); }).join(', ') + C.josa(fRest[fRest.length - 1].x.unit || '개', '은', '는') + ' 그대로 뒀어요.' : ' 유통기한도 늦췄어요.') + (fm.some(function (m) { return m.change.expiresAt < today; }) ? ' 이미 지난 기한은 그대로예요. 먹기 전에 꼭 확인하세요.' : '') });
         return true;
       }
       case 'price-check': {
@@ -5959,6 +5962,14 @@
             .filter(function (x) { return x[0] !== maAt; }).map(function (x) { return ['voice-try', x[1], maN + ' ' + x[2] + ' 옮겨 줘']; }),
           say: maN + C.josa(maN, '을', '를') + ' 어디로 옮길까요?'
         });
+        return true;
+      }
+      case 'frozen-ask': {
+        var iceN = names[0], ice = itemsByName(iceN).filter(function (x) { return x.location === 'freezer' && x.frozenAt; }).sort(function (a, b) { return a.frozenAt.localeCompare(b.frozenAt); })[0];
+        // 얼린 날을 모르면(냉동실에 바로 넣었거나 예전에 얼린 것) 산 날로 답해요
+        if (!ice) return doVoice({ intent: 'record-ask', kind: 'buy', q: 'when', name: iceN, names: [iceN], span: null, text: cmd.text });
+        var iceD = C.daysBetween(ice.frozenAt, today), iceM = ice.name + C.josa(ice.name, '은', '는') + ' ' + C.nearDate(ice.frozenAt, today) + '에 얼렸어요. ' + (iceD <= 0 ? '오늘이에요.' : iceD + '일 됐어요.');
+        voiceSay('answer', '🧊 ' + esc(iceM), { say: iceM });
         return true;
       }
       case 'opened-ask': {
@@ -8359,7 +8370,11 @@
       if (s.preset && s.autoExpiry) s.note = fillExpiryFromPreset(s.draft, s.preset);
       // 있던 재료를 냉동으로 옮기면 기한도 냉동 기한으로(말로 옮길 때와 같게). 이 화면에서 날짜를 직접 골랐으면 그대로 둬요.
       var was = s.id && !s.touched.expiresAt ? findItem(s.id) : null;
-      if (was) s.draft.expiresAt = (was.location === s.draft.location ? was : moveChange(was, s.draft.location)).expiresAt || '';
+      if (was) {
+        var mvd = was.location === s.draft.location ? was : moveChange(was, s.draft.location);
+        s.draft.expiresAt = mvd.expiresAt || '';
+        s.draft.frozenAt = mvd.frozenAt; s.draft.thawTo = mvd.thawTo;
+      }
       renderSheet();
     },
     'qty-step': function (el) {
