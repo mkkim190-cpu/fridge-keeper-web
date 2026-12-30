@@ -1521,6 +1521,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🍺', title: '자리에 맞는 요리 고르기', text: '"안주 뭐 만들지", "손님상 메뉴", "한 그릇 요리", "재료 두 개로 되는 요리", "10분 요리"처럼 말하면 맞는 요리를 골라 줘요', view: 'fridge' },
     { emoji: '🧩', title: '두 줄로 나뉜 같은 재료를 합쳐요', text: '같은 자리에 기한도 비슷한 재료가 겹치면 냉장고 목록 위에 알려 줘요. "같은 재료 합쳐 줘"라고 말해도 돼요', view: 'fridge' },
     { emoji: '🍟', title: '에어프라이어 요리', text: '파먹기에서 "에어프라이어"를 누르거나 "에어프라이어로 뭐 해 먹지"라고 말하면 닭봉구이·감자튀김·군고구마를 모아 보여 줘요', view: 'recipes' },
     { emoji: '⚡', title: '전자레인지 요리', text: '파먹기에서 "전자레인지"를 누르면 가지찜·치즈감자·배추 고기찜처럼 전자레인지만으로 만드는 요리를 모아 보여 줘요', view: 'recipes' },
@@ -6533,16 +6534,17 @@
         return true;
       }
       case 'dish-kind': {
-        var dkFits = function (r) { return cmd.quick ? r.minutes <= cmd.quick && !/라떼|스무디|화채/.test(r.name) : C.isDishKind(cmd.kind, r.name); };
+        var dkFits = function (r) { return cmd.few ? r.ingredients.length <= cmd.few : cmd.quick ? r.minutes <= cmd.quick && !/라떼|스무디|화채/.test(r.name) : C.isDishKind(cmd.kind, r.name); };
         var dkAll = C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS).filter(function (x) { return dkFits(x.recipe); })
           .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
         // 가진 재료가 하나도 없는 요리는 뒤에 붙여요.
         okRecipes().forEach(function (r) { if (dkFits(r) && !dkAll.some(function (x) { return x.recipe.id === r.id; })) dkAll.push({ recipe: r, have: [], missing: r.ingredients, urgentCount: 0 }); });
-        var dkWord = cmd.quick ? cmd.quick + '분이면 되는 요리' : cmd.kind === '도시락' ? '도시락 싸기 좋은 요리' : cmd.kind === '면' ? '면 요리' : cmd.kind, dkOwn = cmd.quick || cmd.kind === '도시락';
+        var DK_OWN = { '도시락': ['🍱', '도시락 싸기 좋은 요리'], '안주': ['🍺', '안주로 좋은 요리'], '상차림': ['🎉', '상 차리기 좋은 요리'], '한 그릇': ['🍚', '한 그릇이면 되는 요리'] }[cmd.kind];
+        var dkWord = cmd.few ? '재료 ' + cmd.few + '개면 되는 요리' : cmd.quick ? cmd.quick + '분이면 되는 요리' : DK_OWN ? DK_OWN[1] : cmd.kind === '면' ? '면 요리' : cmd.kind, dkOwn = cmd.few || cmd.quick || DK_OWN;
         if (!dkAll.length) { voiceSay('answer', esc(dkWord) + ' 레시피는 아직 없어요.', { buttons: [['voice-nav', '요리 둘러보기', 'recipes']], say: dkWord + ' 레시피는 아직 없어요.' }); return true; }
         var dkTop = dkAll.slice(0, dkOwn ? 6 : 4), dkPlan = cmd.day || cmd.meal ? (cmd.day || '오늘') + ' ' + (cmd.meal || '저녁') : '';
         var dkSay = dkWord + C.josa(dkWord, '은', '는') + ' ' + dkAll.length + '가지 있어요.' + (dkPlan ? ' 고르면 ' + dkPlan + ' 식단에 넣어요.' : '');
-        voiceSay('answer', (cmd.quick ? '⚡' : dkOwn ? '🍱' : C.dishEmoji(dkTop[0].recipe.name)) + ' ' + esc(dkSay) + '<ul class="kind-list">' + dkTop.map(function (x) {
+        voiceSay('answer', (cmd.few ? '🥕' : cmd.quick ? '⚡' : DK_OWN ? DK_OWN[0] : C.dishEmoji(dkTop[0].recipe.name)) + ' ' + esc(dkSay) + '<ul class="kind-list">' + dkTop.map(function (x) {
           var n = x.recipe.name, go = dkPlan ? ['voice-try', dkPlan + '은 ' + n + C.josa(n, '으로', '로') + ' 해줘'] : ['voice-recipe', x.recipe.id];
           return '<li><button data-action="' + go[0] + '" data-value="' + esc(go[1]) + '"><strong>' + esc(n) + '</strong> <span class="hint">' + (x.missing.length ? esc(x.missing.slice(0, 3).join(', ')) + (x.missing.length > 3 ? ' 외 ' + (x.missing.length - 3) + '개' : '') + ' 없음' : '재료 다 있음') + '</span></button></li>';
         }).join('') + '</ul>', {

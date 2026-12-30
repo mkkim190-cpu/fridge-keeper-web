@@ -3837,7 +3837,13 @@
   };
   // 싸 가기 좋은 요리(국물 없고 식어도 괜찮은 것)
   var LUNCHBOX = /김밥|유부초밥|주먹밥|볶음밥$|계란말이$|샌드위치|토스트$|소시지야채볶음|멸치볶음|어묵볶음|제육볶음|불고기$|감자조림|두부조림|연근조림|애호박전/;
-  function isDishKind(kind, name) { if (kind === '도시락') return LUNCHBOX.test(String(name || '').replace(/\s+/g, '')); return !!DISH_KINDS[kind] && DISH_KINDS[kind].test(String(name || '').replace(/\s+/g, '')); }
+  // 이름을 하나씩 보고 고른 묶음: 안주, 상 차리기(손님상·생일상), 한 그릇으로 끝나는 요리(설거지도 적어요)
+  var MOOD_DISHES = {
+    '안주': /^(?:계란말이|명란계란말이|해물파전|부추전|김치전|감자전|배추전|옥수수전|깻잎참치전|어묵탕|홍합탕|감바스|콘치즈|치즈감자|감자튀김|닭봉구이|통삼겹구이|소시지야채볶음|숙주베이컨볶음|오징어볶음|낙지볶음|쭈꾸미볶음|두루치기|버섯버터찜|도토리묵무침|훈제오리부추무침|수육|떡볶이|또띠아피자|부대찌개)$/,
+    '상차림': /^(?:잡채|불고기|소고기미역국|찜닭|닭갈비|닭볶음탕|수육|해물파전|갈치조림|스테이크|감바스|봉골레파스타|통삼겹구이|훈제오리부추무침|배추고기찜|김치찜|닭가슴살샐러드|도토리묵무침|애호박전|깻잎참치전)$/,
+    '한 그릇': /(?:덮밥|비빔밥|볶음밥|라이스|파스타|국수|냉면|라면|우동|수제비|떡국|만둣국|죽|콩나물밥|계란밥|까르보나라|알리오올리오)$/
+  };
+  function isDishKind(kind, name) { if (MOOD_DISHES[kind]) return MOOD_DISHES[kind].test(String(name || '').replace(/\s+/g, '')); if (kind === '도시락') return LUNCHBOX.test(String(name || '').replace(/\s+/g, '')); return !!DISH_KINDS[kind] && DISH_KINDS[kind].test(String(name || '').replace(/\s+/g, '')); }
   function kindSay(text, ctx) {
     var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~?？]+$/, '');
     if (ctx.noHome || !ctx.presets || t.length > 40) return null;
@@ -8342,6 +8348,18 @@
     var m, w, k, foodWord = function (x) { return ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || ownsFood(x, ctx); };
     // 조리 도구로 찾기. 오븐 요리는 에어프라이어 요리와 거의 같아요
     if ((m = /^(오븐|에어프라이어|에프|전자레인지|레인지)(?:으로|로|에)? ?(?:(?:만들|할|해 ?먹을|돌릴) ?수 ?있는 ?(?:거|것|게|요리|음식)|돌리는 ?(?:거|요리)|요리|메뉴)(?: ?(?:뭐 ?있어|뭐야|알려 ?줘|추천(?:해 ?줘)?|보여 ?줘|있어))?$/.exec(t))) return { intent: 'recommend', names: [], taste: /레인지/.test(m[1]) ? 'micro' : 'air', text: text };
+    // 어떤 자리에 낼지, 얼마나 간단한지로 고르기
+    var MORE = '(?:은|는|을|를)? ?(?:뭐 ?(?:있어|있지|하지|할까|만들지|만들까|차리지|차릴까|해 ?먹지|좋아|가 ?좋아)|뭐야|알려 ?줘|추천(?:해 ?줘)?|보여 ?줘|골라 ?줘|있어)?$', DISH = '(?:요리|메뉴|음식|거|것|레시피)', NUM = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '오': 5, '십': 10, '십오': 15, '이십': 20, '삼십': 30 };
+    var moodAsk = function (head, need) { return new RegExp('^(?:오늘(?:은|의)? )?(?:' + head + ')' + (need ? '' : '(?: ?' + DISH + ')?') + MORE).exec(t); };
+    var mood = moodAsk('(?:(?:술|맥주|소주|와인|막걸리) ?)?안주(?:거리)?(?:로)?') && !(ctx.items || []).some(function (it) { return /안주/.test(it.name); }) ? '안주' :
+      moodAsk('(?:손님|집들이|생일|잔치)(?: ?(?:초대|접대))? ?(?:상(?:에|차림)?)? ?' + DISH, true) || moodAsk('(?:손님|생일|집들이|잔칫) ?상(?:차림)?', true) ? '상차림' :
+      moodAsk('(?:한 ?그릇|일품) ?' + DISH, true) || moodAsk('설거지 ?(?:거리)?(?:가|이)? ?(?:적은|적게 ?(?:나오는|나는)|별로 ?없는|안 ?나오는) ?' + DISH, true) ? '한 그릇' :
+      moodAsk('도시락 ?(?:메뉴|반찬)', true) ? '도시락' : null;
+    if (mood) return { intent: 'dish-kind', kind: mood, day: null, meal: null, text: text };
+    if ((m = moodAsk('재료(?:가|를|는)? ?(?:(?:적게|조금|별로 ?안|많이 ?안) ?(?:드는|들어가는|필요한|쓰는)|적은|얼마 ?안 ?(?:드는|들어가는)|(\\d+|한|두|세|네|하나|둘|셋) ?(?:개|가지)?(?:만|로|으로|면|만으로)? ?(?:있으면 ?)?(?:되는|만드는|드는|들어가는|쓰는|필요한|할 ?수 ?있는)) ?' + DISH, true)))
+      return { intent: 'dish-kind', kind: '재료 적은 요리', few: m[1] ? NUM[m[1]] || Number(m[1]) : 2, day: null, meal: null, text: text };
+    if ((m = moodAsk('(\\d{1,2}|오|십|십오|이십|삼십) ?분(?:이면|에|만에|안에| ?컷)? ?(?:(?:되는|만드는|끝나는|할 ?수 ?있는) ?)?' + DISH, true)) && (NUM[m[1]] || Number(m[1])) >= 5)
+      return { intent: 'dish-kind', kind: '간단한 요리', quick: NUM[m[1]] || Number(m[1]), day: null, meal: null, text: text };
     if (/^(?:남은 |식은 )?(?:찬밥|식은 ?밥|남은 ?밥) (?:처리|활용|요리)(?:법|하기|하려면|해야 ?(?:돼|해))?$/.test(t)) return '밥으로 뭐 해 먹지';
     if (/^(?:냉장고|냉장실|냉동실)(?:가|이)? (?:너무 |거의 )?(?:꽉|가득) ?(?:찼어|찼네|차 ?있어|찬 ?것 ?같아)$/.test(t)) return '빨리 먹어야 하는 거 뭐 있어';
     if (/^주문 ?(?:한 ?거 ?)?취소(?:했어|됐어|했네|함)?$/.test(t)) return { intent: 'order-cancel', names: [], text: text };
