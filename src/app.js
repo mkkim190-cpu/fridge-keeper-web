@@ -5896,6 +5896,7 @@
       case 'shop-remove': case 'shop-done': {
         var keys = names.map(function (n) { return C.canonical(n, D.SYNONYMS); });
         var hit = state.shopping.filter(function (sh) { return !sh.done && (keys.indexOf(C.canonical(sh.name, D.SYNONYMS)) >= 0 || keys.indexOf(C.canonical(shopBase(sh.name), D.SYNONYMS)) >= 0); });
+        if (!hit.length && cmd.intent === 'shop-remove' && names.length) { var nl = names.join(', '); voiceSay('answer', '🛒 ' + esc(nl) + C.josa(nl, '은', '는') + ' 장보기 목록에 없어요.', { say: nl + C.josa(nl, '은', '는') + ' 장보기 목록에 없어요.', next: ['장보기 목록 보여 줘'] }); return true; }
         if (!hit.length) { voiceSay('unknown', '장보기 목록에서 찾지 못했어요.'); return false; }
         closeSheet(true);
         commit(function () {

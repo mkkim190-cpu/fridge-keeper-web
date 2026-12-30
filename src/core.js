@@ -4247,6 +4247,16 @@
     return null;
   }
 
+  /** '파 얼마나 있어'·'파 썰었어': 한 글자라 못 알아들으면 대파로 바꿔 다시 들어요. */
+  function leekSay(r, text, ctx) {
+    if (typeof text !== 'string' || !r || !/^(?:unknown|spend-ask|search)$/.test(r.intent) || !/^파(?:랑|하고|는|가|를|도)? (?!김치|전|절이|채|국|기름|무침|나물|스타)/.test(text)) return r;
+    if (r.intent === 'search' && !/^파(?:랑|하고) /.test(text)) return r;
+    var k = askSafe(parseVoiceCommand('대' + text, ctx), text);
+    if (!k || k.intent === 'unknown') return r;
+    k.text = text;
+    return k;
+  }
+
   /** 먼저 평소처럼 알아듣고, 모르거나 화면만 여는 말일 때만 못 하는 부탁인지 봐요. */
   function orBeyond(r, text, ctx) {
     if (typeof text !== 'string' || !r || !/^(?:unknown|nav|today|settings|search)$/.test(r.intent) || r.hour != null) return r;
@@ -7464,7 +7474,7 @@
       .replace(/^(\S+) 뜯었(?:어|지|니)\?$/, '$1 뜯었나')
       // '두부 꺼내도 돼'·'우유 뜯어도 될까' → 아직 먹어도 되는지
       .replace(/^((?:이 |그 )?\S+?)(?:은|는|을|를)? (?:지금 |이제 )?(?:꺼내도|뜯어도|따도|해 먹어도) (돼|돼요|되나|되나요|될까|될까요|괜찮아|괜찮을까|되겠지)$/, '$1 먹어도 $2');
-    t = t.replace(/(노|파)랑 (?=파프리카|호박|고추|피망|양파)/g, function (m, c) { return c === '노' ? '노란 ' : '파란 '; });
+    t = t.replace(/(^| )노랑 (?=파프리카|호박|고추|피망|양파)/g, '$1노란 '); // '파랑 양파'·'대파랑 양파'는 색이 아니라 파와 양파예요
     // '오이소박이랑'은 '오이소박'이 아니라 '오이소박이'
     t = t.replace(/([가-힣]*(?:소박|볶|말랭|계란말|달걀말|[어미치선장]구))이랑 /g, '$1이하고 ');
     // 돈 이야기: 실제로 낸 금액만 남겨요
@@ -8459,6 +8469,7 @@
   function roomSay(t, text, ctx) {
     var bought = /^(?:(?:오늘|어제|방금|아까|마트에서|다이소에서|쿠팡에서) )*(.+?)(?:을|를|도)? (?:(?:새로|또|하나|한 ?개|두 ?개) )?(샀|사 ?왔|사 ?뒀|받았|도착했|사야|사 ?와야)(?:어|다|네|음|지| ?돼| ?해| ?겠다)?$/.exec(t);
     if (bought && wareName(bought[1], ctx)) return { intent: /사야|와야/.test(bought[2]) ? 'shop-add' : (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(bought[1]); }) ? 'shop-done' : 'nonfood', names: [bought[1]], text: text };
+    var onList = function (x) { return (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(x); }); };
     var m, w, k, foodWord = function (x) { return ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || ownsFood(x, ctx); };
     // 조리 도구로 찾기. 오븐 요리는 에어프라이어 요리와 거의 같아요
     if ((m = /^(오븐|에어프라이어|에프|전자레인지|레인지)(?:으로|로|에)? ?(?:(?:만들|할|해 ?먹을|돌릴) ?수 ?있는 ?(?:거|것|게|요리|음식)|돌리는 ?(?:거|요리)|요리|메뉴)(?: ?(?:뭐 ?있어|뭐야|알려 ?줘|추천(?:해 ?줘)?|보여 ?줘|있어))?$/.exec(t))) return { intent: 'recommend', names: [], taste: /레인지/.test(m[1]) ? 'micro' : 'air', text: text };
@@ -8484,6 +8495,10 @@
     if (group && !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(t.split(' ')[0]) && group !== '빵'; })) return { intent: 'list-ask', what: 'fridge', item: null, category: null, location: null, group: group, text: text };
     if (new RegExp(IN + '(?:소스|양념|조미료|장)(?:류)?(?:은|는)? ?(?:뭐 ?뭐|뭐|어떤 ?거) ?(?:있어|있나|있지)$').test(t)) return { intent: 'list-ask', what: 'fridge', item: null, category: '소스·양념', location: null, text: text };
     if (/^(?:돈|식비|생활비)(?:을|를)? ?(?:아끼|줄이)(?:려면|는 ?법|는 ?방법)(?: ?(?:어떻게 ?해|알려 ?줘))?$/.test(t)) return '식비 줄이는 법';
+    // '바나나 안 필요해'·'세제 필요 없어'·'(장보기에 있는) 바나나는 됐어': 담지 않고 빼요
+    if ((m = /^(.+?)(?:은|는|이|가|도)? ?(?:이제 ?|이젠 ?|더 ?|더는 ?)?(?:안 ?필요해|필요 ?없(?:어|어졌어|대|네|겠다|을 ?것 ?같아))(?:요)?$/.exec(t)) && !/^(?:이제|이젠|더|더는|그거|이거|그건|이건)$/.test(m[1]) && !ASIDE.test(m[1]) && !/ \S*(?:먹|버릴|살|쓸|얼릴|넣|담|씻|살려)\S*$/.test(m[1]) && (foodWord(m[1]) || wareName(m[1], ctx) || (ctx.nonFood || []).indexOf(m[1]) >= 0 || onList(m[1]))) return onList(m[1]) || ownsFood(m[1], ctx) ? m[1] + ' 안 사도 돼' : { intent: 'shop-remove', names: [m[1]], text: text };
+    if ((m = /^(.+?)(?:은|는|이|가|도)? ?(?:(?:집에 ?)?있더라|집에 ?있었어|됐어)(?:요)?$/.exec(t)) && onList(m[1])) return m[1] + ' 안 사도 돼';
+    if (/^(?:이제 ?)?(?:쓸 ?일이? ?없어|필요 ?없어)(?:요)?$/.test(t)) return { intent: 'chat', kind: 'which', example: '두부 쓸 일이 없어', text: text };
     if (asideSay(t, ctx)) return { intent: 'chat', kind: 'aside', text: text };
     // '휴지가 없어': 조사까지 이름으로 담지 않게
     if ((m = /^(물|.+?)(?:이|가) (없어|떨어졌어)(?:요)?$/.exec(t)) && !foodWord(m[1] + '이') && !foodWord(m[1] + '가') && (m[1] === '물' || (ctx.nonFood || []).indexOf(m[1]) >= 0 || wareName(m[1], ctx))) return m[1] + ' ' + m[2];
@@ -11185,7 +11200,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return orBeyond(askSafe(parseVoiceCommand(text, ctx), text), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return orBeyond(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
