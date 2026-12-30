@@ -7769,11 +7769,15 @@
     var focusId = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.id : null;
     var opening = layer.hidden;
     var t = ui.sheet.type;
+    // 같은 창을 다시 그릴 때만(말하기 창은 답이 바뀔 때마다 새로 시작해요)
+    var boxesAt = !opening && drawnSheet === ui.sheet && t !== 'voice' ? openedIn(layer) : {};
+    drawnSheet = ui.sheet;
     layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'log' ? renderLogSheet() : t === 'ate' ? renderAteSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
     var nb = $('sheet-body');
+    reopenIn(layer, boxesAt);
     if (nb) nb.scrollTop = scroll;
     if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true });
     else if (!layer.contains(document.activeElement)) {
@@ -7869,10 +7873,13 @@
       if (b.right > a.right || b.left < a.left) row.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
     });
   }
+  var drawnView = null, drawnSheet = null;
   function render() {
     var view = $('view');
     var rowsAt = {};
     chipRows().forEach(function (row) { rowsAt[row.getAttribute('aria-label')] = row.scrollLeft; });
+    var boxesAt = drawnView === ui.view ? openedIn(view) : {};
+    drawnView = ui.view;
     var active = document.activeElement;
     var focusId = active && view.contains(active) ? active.id : null;
     var sel = null;
@@ -7881,6 +7888,7 @@
     $('today-label').innerHTML = esc(formatDate(today)) + '<span class="date-today"> · 오늘</span>';
     view.innerHTML = airy(saveBanner() + RENDERERS[ui.view]());
     keepChipRows(rowsAt);
+    reopenIn(view, boxesAt);
     $('fab').hidden = ui.view !== 'fridge' || !fridgeItems().length;
     renderTabs();
     updateBell();
@@ -7905,7 +7913,20 @@
   }
   function fieldKey(el) { return el.id || el.tagName + JSON.stringify(el.dataset) + (el.name || ''); }
   function openBoxes() { return [].slice.call(document.querySelectorAll('#view details, #sheet-layer details')); }
-  function boxKey(d) { var h = d.querySelector('summary'); return d.id || (h ? h.textContent.replace(/[0-9]+/g, '') : ''); }
+  /** 접는 칸의 이름. '만드는 법'은 요리마다 있으니 어느 카드의 것인지도 함께 봐요. */
+  function boxKey(d) {
+    var h = d.querySelector('summary'), card = d.closest && d.closest('.recipe[id], li.day'), dish = card && !card.id && card.querySelector('strong');
+    return d.id || (card ? (card.id || (dish ? dish.textContent : '')) + '/' : '') + (h ? h.textContent.replace(/[0-9]+/g, '') : '');
+  }
+  /** 다시 그려도 펼쳐 둔 칸은 펼친 채로 둬요 */
+  function openedIn(root) {
+    var out = {};
+    [].forEach.call(root ? root.querySelectorAll('details') : [], function (d) { if (d.open) out[boxKey(d)] = true; });
+    return out;
+  }
+  function reopenIn(root, was) {
+    [].forEach.call(root.querySelectorAll('details'), function (d) { if (was[boxKey(d)]) d.open = true; });
+  }
   function keepTyped(draw) {
     var typed = {}, open = {}, now = document.activeElement, at = null, key = null;
     typedFields().forEach(function (el) {
@@ -8531,8 +8552,9 @@
     'recipe-more': function () {
       var from = ui.recipeShown || RECIPE_PAGE;
       ui.recipeShown = from + RECIPE_PAGE;
-      var box = $('recipe-results');
+      var box = $('recipe-results'), boxesAt = openedIn(box);
       box.innerHTML = airy(renderRecipeResults());
+      reopenIn(box, boxesAt);
       // 새로 나온 첫 요리로 초점을 옮겨 이어서 볼 수 있게(화면은 움직이지 않아요)
       var next = box.querySelectorAll('.recipe')[from];
       if (next) { next.setAttribute('tabindex', '-1'); next.focus({ preventScroll: true }); }
