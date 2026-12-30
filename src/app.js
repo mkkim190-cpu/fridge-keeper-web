@@ -3060,7 +3060,10 @@
     m.have.forEach(function (h) { haveMap[h.ingredient] = h; });
     var shorts = shortOf(r), moreMap = {};
     shorts.forEach(function (x) { moreMap[x.ingredient] = x.more; });
+    // 급하지 않게 그냥 있는 재료는 칩 대신 '✓ 감자·양파' 한 덩이로 모아요. 급한 것과 없는 것이 먼저 보이게.
+    var plain = r.ingredients.filter(function (ing) { var h = haveMap[ing]; return h && !h.urgent && !moreMap[ing]; });
     var chips = r.ingredients.map(function (ing) {
+      if (plain.indexOf(ing) >= 0) return '';
       var h = haveMap[ing];
       if (!h && m.missing.indexOf(ing) < 0) return '<li class="ing have" title="쌀로 지으면 돼요">' + esc(ing) + ' · 쌀로</li>';
       if (!h) {
@@ -3073,8 +3076,8 @@
       }
       var left = C.daysLeft(h.item, today);
       return '<li class="ing have' + (h.urgent ? ' urgent' : '') + '" title="' + esc(h.item.name + ' · ' + C.leftText(left)) + '">' +
-        esc(ing) + (h.urgent ? ' · ' + esc(C.dday(left)) : '') + (moreMap[ing] ? ' · ' + esc(moreMap[ing]) + ' 더' : '') + '</li>';
-    }).join('');
+        esc(ing) + (h.urgent ? ' ' + esc(C.dday(left)) : '') + (moreMap[ing] ? ' · ' + esc(moreMap[ing]) + ' 더' : '') + '</li>';
+    }).join('') + (plain.length ? '<li class="ing rest" title="있어요"><span aria-hidden="true">✓ </span>' + esc(plain.join('·')) + '<span class="sr-only"> 있어요</span></li>' : '');
     var missingToBuy = buyNames(m.missing.concat(shorts.map(function (x) { return x.ingredient; }))).filter(function (x) { return !inShoppingList(x); });
     var key = esc(r.id);
     var buyCost = missingToBuy.length ? '약 ' + shortWon(C.missingCost({ missing: missingToBuy }, state.purchases, D.SYNONYMS)) + '원' : '';
