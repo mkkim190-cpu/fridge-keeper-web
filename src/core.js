@@ -10081,6 +10081,9 @@
       .map(function (a) { return a.trim().slice(0, 40); })
       .filter(function (a, i, arr) { return arr.indexOf(a) === i; }).slice(0, 100);
     s.savedAt = Number(raw.savedAt) > 0 ? Math.round(Number(raw.savedAt)) : 0;
+    // 이 냉장고가 이어받은 저장 시각들(최근 40번): 올린 것이 서버에 닿았는지 나중에 알아봐요
+    var trail = joinTrail(raw.trail);
+    if (trail.length) s.trail = trail;
     // '계란 3개 남으면 알려줘'로 정한 재료별 알림 개수 { 재료 이름: 개수 }
     s.lowAlerts = {};
     if (raw.lowAlerts && typeof raw.lowAlerts === 'object') Object.keys(raw.lowAlerts).slice(0, 200).forEach(function (k) { var v = Number(raw.lowAlerts[k]); if (k && v > 0 && v < 1000) s.lowAlerts[String(k).slice(0, 40)] = v; });
@@ -10102,7 +10105,9 @@
   /** 마지막으로 서버와 맞춘 모습(이름표만). 다음에 무엇이 어느 쪽에서 바뀌었는지 가려요. */
   function syncBase(st) {
     var n = normalizeState(JSON.parse(JSON.stringify(st)));
-    var base = { at: Number(st.savedAt) || 0, lists: {}, rest: {} };
+    var base = { at: Number(st.savedAt) || 0, lists: {}, rest: {}, rows: {} };
+    // 재료와 장보기는 한 줄 안에서도 칸마다 견주게 그대로 적어 둬요
+    ['items', 'shopping'].forEach(function (key) { base.rows[key] = {}; (n[key] || []).forEach(function (x) { if (x && x.id) base.rows[key][x.id] = x; }); });
     MERGE_LISTS.concat('fridges').forEach(function (key) {
       base.lists[key] = {};
       (n[key] || []).forEach(function (x) { if (x && x.id) base.lists[key][x.id] = stableHash(x); });
@@ -10117,7 +10122,7 @@
     return base;
   }
   // 따로 합치거나 합칠 필요가 없는 칸
-  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version', 'settings', 'lowAlerts'];
+  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version', 'settings', 'lowAlerts', 'trail'];
   var MERGE_NAMES = ['avoid', 'favs', 'hides'];
 
   /** 이름 목록: 어느 쪽에서든 넣은 것은 남기고, 맞춘 뒤 한쪽에서 뺀 것만 빼요. 기준이 없으면 모두 남겨요(알레르기가 사라지지 않게). */
@@ -10139,14 +10144,46 @@
     return out;
   }
 
+  // 함께 바뀌는 칸: 이름을 바꾸면 그림과 종류도, 단위를 바꾸면 값도 그쪽을 따라요
+  var ROW_SETS = [['name', 'emoji', 'category'], ['unit', 'unitPrice']];
+  /**
+   * 두 기기가 같은 줄을 다르게 고쳤을 때: 칸마다 바꾼 쪽을 쓰고, 둘 다 바꾼 칸은 최근 것을 써요.
+   * 둘 다 양이 줄었으면 각자 먹은 만큼 모두 빼요. 남은 게 없으면 null
+   */
+  function mergeRow(newer, older, was) {
+    var same = function (a, b) { return stableHash(a) === stableHash(b); }, out = {};
+    var keys = Object.keys(Object.assign({}, was, older, newer));
+    keys.forEach(function (k) {
+      var set = ROW_SETS.filter(function (g) { return g.indexOf(k) >= 0; })[0] || [k];
+      var kept = set.every(function (f) { return same(newer[f], was[f]); });
+      var v = kept ? older[k] : newer[k];
+      if (v !== undefined) out[k] = v;
+    });
+    var n = Number(newer.qty), o = Number(older.qty), w = Number(was.qty);
+    if (newer.unit !== older.unit) out.qty = newer.unit !== was.unit ? newer.qty : older.qty;
+    else if (newer.unit === was.unit && typeof was.qty === 'number' && n < w && o < w) {
+      out.qty = Math.round((n + o - w) * 100) / 100;
+      if (!(out.qty > 0)) return null;
+    }
+    return out;
+  }
+  /** 다른 기기에서 다 먹은 재료를 이쪽에서는 조금 덜어 먹기만 했는지 */
+  function onlyUsed(x, was) {
+    return !!was && Number(x.qty) < Number(was.qty) && stableHash(Object.assign({}, x, { qty: was.qty })) === stableHash(was);
+  }
+
   /** 한쪽에서만 바뀐 것은 그쪽을, 한쪽에서 지운 것은 지우고(다른 쪽이 고쳤으면 남겨요), 둘 다 바뀐 것은 최근 것을 써요. */
-  function mergeList(newer, older, was) {
+  function mergeList(newer, older, was, rows) {
     var byId = function (list) { var m = {}; (list || []).forEach(function (x) { if (x && x.id && !m[x.id]) m[x.id] = x; }); return m; };
     var n = byId(newer), o = byId(older), out = [];
     Object.keys(n).concat(Object.keys(o).filter(function (id) { return !n[id]; })).forEach(function (id) {
       var h = was && was[id];
-      if (n[id] && o[id]) out.push(h && stableHash(n[id]) === h ? o[id] : n[id]);
-      else if (!h || stableHash(n[id] || o[id]) !== h) out.push(n[id] || o[id]);
+      var row = rows && rows[id], hn = n[id] && stableHash(n[id]), ho = o[id] && stableHash(o[id]);
+      if (n[id] && o[id]) {
+        // 양쪽이 똑같이 하나씩 먹은 것도 각자 먹은 것으로 봐요
+        var m = row && h && hn !== h && ho !== h && !(hn === ho && !(n[id].qty < row.qty)) ? mergeRow(n[id], o[id], row) : h && hn === h ? o[id] : n[id];
+        if (m) out.push(m);
+      } else if (!h || ((hn || ho) !== h && !onlyUsed(n[id] || o[id], row))) out.push(n[id] || o[id]);
     });
     return out;
   }
@@ -10242,7 +10279,13 @@
         lists[0] = lists[0].filter(gone).concat(done); lists[1] = lists[1].filter(gone).concat(done);
       });
     });
-    return lists;
+    return lists.concat(seen);
+  }
+
+  /** 저장 시각 목록을 겹치지 않게 이어 최근 40개만 */
+  function joinTrail(a, b) {
+    return (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).map(Number).filter(function (n, i, arr) { return n > 0 && arr.indexOf(n) === i; })
+      .sort(function (x, y) { return x - y; }).slice(-40);
   }
 
   function mergeStates(a, b, base) {
@@ -10258,8 +10301,10 @@
     var older = bNewer ? a : b;
     var out = JSON.parse(JSON.stringify(newer));
     var lists = (base && base.lists) || {};
-    var lots = foldLots(newer.items, older.items, lists.items);
-    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(key === 'items' ? mergeList(lots[0], lots[1], lists.items) : mergeList(newer[key], older[key], lists[key]))); });
+    var rows = (base && base.rows) || {}, lots = foldLots(newer.items, older.items, lists.items);
+    // 합치며 이미 양을 맞춘 줄은 다시 빼지 않아요
+    if (rows.items && lots[2]) rows = Object.assign({}, rows, { items: Object.keys(rows.items).reduce(function (all, id) { if (!lots[2][id]) all[id] = rows.items[id]; return all; }, {}) });
+    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(key === 'items' ? mergeList(lots[0], lots[1], lists.items, rows.items) : mergeList(newer[key], older[key], lists[key], rows[key]))); });
     out.fridges = mergeList(newer.fridges, older.fridges, lists.fridges);
     // 설정·식단처럼 통째로 쓰는 칸: 최근 쪽에서 안 바꿨고 다른 쪽만 바꿨으면 바꾼 쪽을 써요.
     Object.keys((base && base.rest) || {}).forEach(function (key) {
@@ -10276,6 +10321,7 @@
     var lowWas = base && base.low;
     out.lowAlerts = mergeFields(newer.lowAlerts, older.lowAlerts, lowWas, function (v, k) { return v === lowWas[k]; });
     out = JSON.parse(JSON.stringify(out));
+    out.trail = joinTrail(a.trail, b.trail);
     var imp = {};
     out.imports = (newer.imports || []).concat(older.imports || []).filter(function (k) { return imp[k] ? false : (imp[k] = 1); });
     out.barcodes = Object.assign({}, older.barcodes || {}, newer.barcodes || {});
@@ -10621,6 +10667,7 @@
     ownFood: ownFood,
     oddLines: oddLines,
     sameLots: sameLots,
+    joinTrail: joinTrail,
     productFood: productFood,
     isGoods: isGoods,
     fitAmount: fitAmount, halfAmount: halfAmount,

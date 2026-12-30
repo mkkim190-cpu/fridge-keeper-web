@@ -657,9 +657,12 @@
   }
 
   function pushState() {
+    var at = state.savedAt || Date.now();
+    state.trail = C.joinTrail(state.trail, [at]);
     var body = JSON.parse(JSON.stringify(state));
-    var row = { data: body, saved_at: state.savedAt || Date.now(), updated_at: new Date().toISOString() };
+    var row = { data: body, saved_at: at, updated_at: new Date().toISOString() };
     var q;
+    noteSent(Object.assign({}, body, { savedAt: row.saved_at }));
     if (cloud.household) q = cloud.client.from('households').update(row).eq('id', cloud.household.id);
     else { row.user_id = cloud.user.id; q = cloud.client.from('fridge_state').upsert(row); }
     return q.then(function (r) {
@@ -673,8 +676,17 @@
   // 마지막으로 서버와 맞춘 모습. 끊긴 동안 두 기기가 다 바뀌었을 때 덮어쓰지 않고 합치는 데 써요.
   var SYNC_BASE_KEY = 'fridge-keeper/sync-base';
   var LEFT_KEY = 'fridge-keeper/left-family'; // 가족 냉장고에서 막 나와, 지금 모습을 내 냉장고로 올려야 하는 사람
-  function saveBase(st) { keySet(SYNC_BASE_KEY, JSON.stringify({ key: syncKey(), base: C.syncBase(st) })); }
-  function loadBase() {
+  // 올렸는데 답을 못 받고 끊겼을 때, 서버에 있는 것이 내가 올린 것인지 알아보려고 올리기 직전 모습을 둘까지 적어 둬요.
+  var SENT_KEY = 'fridge-keeper/sync-sent';
+  function sentBases() {
+    try { var s = JSON.parse(keyGet(SENT_KEY) || 'null'); return s && s.key === syncKey() && Array.isArray(s.list) ? s.list : []; } catch (e) { return []; }
+  }
+  function noteSent(st) { keySet(SENT_KEY, JSON.stringify({ key: syncKey(), list: sentBases().concat([C.syncBase(st)]).slice(-2) })); }
+  function saveBase(st) { keySet(SENT_KEY, null); /* 서버 모습을 새로 알았으니 옛 '올린 기록'은 필요 없어요 */ keySet(SYNC_BASE_KEY, null); /* 자리가 모자라 못 적어도 옛 기준이 남지 않게 */ keySet(SYNC_BASE_KEY, JSON.stringify({ key: syncKey(), base: C.syncBase(st) })); }
+  function loadBase(remote) {
+    // 서버의 냉장고가 내가 올린 것이거나, 다른 사람이 그것을 받아 이어 고친 것인지
+    var mine = remote && sentBases().filter(function (b) { return b && (b.at === remote.savedAt || (remote.trail || []).indexOf(b.at) >= 0); }).pop();
+    if (mine) return mine;
     try { var b = JSON.parse(keyGet(SYNC_BASE_KEY) || 'null'); return b && b.key === syncKey() ? b.base : null; } catch (e) { return null; }
   }
 
@@ -703,7 +715,7 @@
       return remoteRow();
     }).then(function (remote) {
       if (remote === false) return null;
-      var first = keyGet(SYNC_USER_KEY) !== uid, base = loadBase();
+      var first = keyGet(SYNC_USER_KEY) !== uid, base = loadBase(remote);
       // 예시를 보다가 로그인했으면, 직접 넣은 것만 골라 저장된 냉장고와 합쳐요.
       if (state.sample) {
         var own = dropSample();
@@ -719,7 +731,7 @@
       if (d === 'merge') {
         var merged = C.mergeStates(state, remote, base);
         merged.savedAt = Date.now();
-        applyState(merged);
+        applyState(merged); saveBase(remote); // 올리다 끊겨도 먹은 만큼을 두 번 빼지 않게
         showToast('이 기기와 저장된 냉장고를 합쳤어요.');
         return pushState();
       }
@@ -761,9 +773,9 @@
   function syncNowMerge() {
     return remoteRow().then(function (remote) {
       if (!remote) return pushState();
-      var merged = C.mergeStates(state, remote, loadBase());
+      var merged = C.mergeStates(state, remote, loadBase(remote));
       merged.savedAt = Date.now();
-      applyState(merged);
+      applyState(merged); saveBase(remote);
       return pushState();
     }).then(function () { cloud.lastSync = Date.now(); refreshAccount(); });
   }
