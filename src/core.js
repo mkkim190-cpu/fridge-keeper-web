@@ -8230,6 +8230,32 @@
   }
 
   /**
+   * 재료 둘을 함께 말한 것: 하나일 때 알아듣는 말이면 둘일 때도 되게 해요. '사과랑 감자 데웠어' → 둘 다 먹었는지 한 번에 묻기
+   * '얼마 없어'는 돈이 아니라 재료가 조금 남았다는 말. 시킬 말의 목록이거나 null.
+   */
+  function pairSay(text, ctx) {
+    if (!ctx || !ctx.presets || text.length > 40 || /[?？]/.test(text)) return null;
+    var t = text.trim().replace(/[.!~]+$/, '').replace(/요$/, '').replace(/\s+/g, ' '), m;
+    var kin = /^(\S+?)(이|가|은|는|도)? (?:이제 |거의 )?얼마 ?없어$/.exec(t) || /^(\S+(?:이랑|랑|하고) \S+?)(이|가|은|는|도)? (?:이제 |거의 )?얼마 ?없어$/.exec(t);
+    if (kin && kin[1].split(/(?:이랑|랑|하고) /).every(function (x) { return ownsFood(x, ctx); })) return [kin[1] + ' 얼마 안 남았어'];
+    if (!(m = /^(\S+?)(?:이랑|랑|하고) (\S+?)(?:을|를|은|는|이|가|도)? (?:둘 ?다 |모두 )?(\S.*)$/.exec(t))) return null;
+    var a = m[1], b = m[2], v = m[3];
+    var KNOWN = /^(?:다 )?(?:데웠어|데워 ?(?:놨|뒀)어|태웠어|태워 ?먹었어|떨어뜨렸어|떨어트렸어|썰었어|썰어 ?(?:놨|뒀)어|다졌어|다져 ?(?:놨|뒀)어|씻었어|씻어 ?(?:놨|뒀)어|숨겨 ?(?:놨|뒀)어|깎았어|녹였어|해동했어|뜯었어|열었어|하나씩 남았어|곰팡이 ?(?:폈어|났어|피었어|슬었어))$/;
+    if (!KNOWN.test(v)) return null;
+    // '두부를'처럼 토씨가 떨어지지 않은 이름('오이'의 '이')은 원래 낱말로
+    var word = t.slice(t.indexOf(' ') + 1).split(' ')[0];
+    if (ownsFood(word, ctx) && (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(word); })) b = word;
+    if (!ownsFood(a, ctx) || !ownsFood(b, ctx)) return null;
+    var ask = function (intent, one) { var c = { intent: intent, names: [a, b], text: text }; if (one) { c.amount = 1; } return [{ intent: 'confirm', cmd: c, text: text }]; };
+    if (/데/.test(v)) return ask('eat');
+    if (/떨어/.test(v)) return ask('waste', true);
+    if (/곰팡이/.test(v)) return ask('waste');
+    if (/썰|다[졌져]|씻|숨겨/.test(v)) return [{ intent: 'keep-as-is', names: [a, b], text: text }];
+    v = v.replace(/^하나씩/, '하나').replace(/^다 /, '');
+    return [a + ' ' + v, b + ' ' + v];
+  }
+
+  /**
    * 먹거나 버리고 '남은 것'을 말하면 다 없애지 않아요: '두부 반 모 먹고 남은 건 냉동실에 넣었어' → 반 모 먹었어 + 냉동했어.
    * 집에 있는 재료일 때만. 늘 쓰는 말의 목록이거나 null.
    */
@@ -8357,6 +8383,7 @@
     try {
       var tidy = typeof text === 'string' && tidyAsk(text);
       if (tidy) return [tidy];
+      if (typeof text === 'string') { var two = pairSay(text, ctx); if (two) return two.reduce(function (all, x) { return all.concat(x.intent ? [x] : splitVoice(x, ctx)); }, []); }
       if (typeof text === 'string') { var rest = restSay(text, ctx); if (rest) return rest.reduce(function (all, x) { return all.concat(splitVoice(x, ctx)); }, []); }
       if (typeof text === 'string') { var home = plainHome(text, ctx); if (home && home.intent) return [home]; if (home) return splitVoice(home, ctx); }
       var said = typeof text === 'string' ? (bothSay(text, ctx) || selfFix(whenSay(text, ctx), ctx)) : text;
