@@ -10113,6 +10113,7 @@
       (n[key] || []).forEach(function (x) { if (x && x.id) base.lists[key][x.id] = stableHash(x); });
     });
     Object.keys(n).forEach(function (key) { if (!base.lists[key] && MERGE_OWN.indexOf(key) < 0) base.rest[key] = stableHash(n[key]); });
+    base.plan = n.plan; // 식단은 끼니마다 견줘요
     // 설정은 칸마다, 이름 목록(못 먹는 재료·즐겨찾기·뺀 요리)은 이름마다 견줘요.
     base.names = {};
     MERGE_NAMES.forEach(function (key) { base.names[key] = (n.settings[key] || []).slice(); });
@@ -10122,7 +10123,7 @@
     return base;
   }
   // 따로 합치거나 합칠 필요가 없는 칸
-  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version', 'settings', 'lowAlerts', 'trail'];
+  var MERGE_OWN = ['imports', 'barcodes', 'voice', 'sample', 'savedAt', 'version', 'settings', 'lowAlerts', 'trail', 'plan'];
   var MERGE_NAMES = ['avoid', 'favs', 'hides'];
 
   /** 이름 목록: 어느 쪽에서든 넣은 것은 남기고, 맞춘 뒤 한쪽에서 뺀 것만 빼요. 기준이 없으면 모두 남겨요(알레르기가 사라지지 않게). */
@@ -10282,6 +10283,48 @@
     return lists.concat(seen);
   }
 
+  /**
+   * 식단을 끼니마다 합쳐요: 한쪽만 바꾼 끼니는 바꾼 쪽, 둘 다 바꿨으면 해 먹었다고 적은 쪽, 아니면 최근 것.
+   * was: 마지막으로 맞춘 식단(없으면 null), known: 맞춘 적이 있는지
+   */
+  function mergePlan(newer, older, was, known) {
+    if (!known && (!newer || !older)) return newer || older || null;
+    var by = function (p) { var m = {}; ((p && p.days) || []).forEach(function (d) { m[slotKey(d.date, d.meal)] = d; }); return m; };
+    var n = by(newer), o = by(older), w = by(was), days = [];
+    var same = function (a, b) { return stableHash(a || null) === stableHash(b || null); };
+    var menu = function (d) { return [d.recipeId || null, d.label || null, d.skip || []]; };
+    Object.keys(Object.assign({}, o, n)).forEach(function (k) {
+      var a = n[k], b = o[k], c = w[k];
+      if (same(a, c)) { if (b) days.push(b); return; }
+      if (same(b, c) || !b) { if (a) days.push(a); return; }
+      if (!a) { days.push(b); return; } // 한쪽이 비웠어도 다른 쪽이 고친 끼니는 남겨요
+      if (!c) { days.push(b.done && !a.done ? b : a); return; }
+      if (!same(menu(a), menu(b)) && !!a.done !== !!b.done && a.done + b.done > c.done) { days.push(a.done ? a : b); return; }
+      var pick = same(menu(a), menu(c)) ? b : a;
+      days.push(Object.assign({}, pick, { done: !!a.done === !!c.done ? !!b.done : !!a.done, locked: !!a.locked === !!c.locked ? !!b.locked : !!a.locked }));
+    });
+    if (!days.length) return null;
+    days.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : MEALS.indexOf(x.meal) - MEALS.indexOf(y.meal); });
+    days = days.slice(-42);
+    var start = (newer && (!was || !older || newer.start !== was.start) ? newer : older || newer).start;
+    return { start: start > days[0].date ? days[0].date : start, days: days };
+  }
+
+  /** 맞추기 전에 두 기기에서 따로 적은 같은 살 것('우유'와 '우유')은 한 줄로. 하나만 샀거나 원래 두 줄이던 것은 그대로 둬요. */
+  function foldShopping(list, newer, older, was) {
+    var ids = function (l) { var m = {}; (l || []).forEach(function (x) { m[x.id] = 1; }); return m; };
+    var n = ids(newer), o = ids(older), gone = [];
+    var only = function (x, a, b) { return a[x.id] && !b[x.id] && !(was && was[x.id]); };
+    var out = list.map(function (x) {
+      if (!only(x, n, o)) return x;
+      var y = list.filter(function (z) { return only(z, o, n) && gone.indexOf(z) < 0 && normalize(z.name) === normalize(x.name) && !!z.done === !!x.done; })[0];
+      if (!y) return x;
+      gone.push(y);
+      return Object.assign({}, y, x, { id: x.id < y.id ? x.id : y.id, qty: x.qty || y.qty });
+    });
+    return out.filter(function (x) { return gone.indexOf(x) < 0; });
+  }
+
   /** 저장 시각 목록을 겹치지 않게 이어 최근 40개만 */
   function joinTrail(a, b) {
     return (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).map(Number).filter(function (n, i, arr) { return n > 0 && arr.indexOf(n) === i; })
@@ -10305,6 +10348,9 @@
     // 합치며 이미 양을 맞춘 줄은 다시 빼지 않아요
     if (rows.items && lots[2]) rows = Object.assign({}, rows, { items: Object.keys(rows.items).reduce(function (all, id) { if (!lots[2][id]) all[id] = rows.items[id]; return all; }, {}) });
     MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(key === 'items' ? mergeList(lots[0], lots[1], lists.items, rows.items) : mergeList(newer[key], older[key], lists[key], rows[key]))); });
+    out.shopping = foldShopping(out.shopping, newer.shopping, older.shopping, lists.shopping);
+    if (!base || base.plan !== undefined) out.plan = mergePlan(newer.plan, older.plan, base && base.plan, !!base);
+    else if (base.rest && stableHash(newer.plan) === base.rest.plan) out.plan = older.plan || null; // 예전 판이 남긴 기준
     out.fridges = mergeList(newer.fridges, older.fridges, lists.fridges);
     // 설정·식단처럼 통째로 쓰는 칸: 최근 쪽에서 안 바꿨고 다른 쪽만 바꿨으면 바꾼 쪽을 써요.
     Object.keys((base && base.rest) || {}).forEach(function (key) {
@@ -10668,6 +10714,7 @@
     oddLines: oddLines,
     sameLots: sameLots,
     joinTrail: joinTrail,
+    stableHash: stableHash,
     productFood: productFood,
     isGoods: isGoods,
     fitAmount: fitAmount, halfAmount: halfAmount,
