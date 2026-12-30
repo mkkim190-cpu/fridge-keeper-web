@@ -1037,7 +1037,15 @@
     ['⚙️ 알림·설정', ['계란 3개 남으면 알려줘', '알림 저녁 8시로', '타이머 10분', '이름순으로 정렬', '글씨 크게 해줘', '다크 모드 켜줘', '말 천천히 해줘', '조용히 해', '쿠팡 주문 가져와', '냉장고 점검하자', '다시 말해줘', '취소']]
   ];
   // 눌러도 냉장고·장보기·가계부가 바뀌지 않는 말의 종류. 도움말에서 이 예시만 바로 하고, 나머지는 입력 칸에 채워요.
-  var VOICE_SAFE = ['plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  // 간이 안 맞을 때. 볶음·조림은 물을 붓지 않게 따로 알려 줘요.
+  var TASTE_FIX = {
+    salty: ['물이나 육수를 조금 더 붓고, 두부나 감자를 넣어 한소끔 끓여 보세요.', '양파나 양배추 같은 채소를 더 넣고 같이 볶아 보세요.'],
+    bland: ['국간장이나 소금을 조금씩 넣고, 넣을 때마다 맛을 보세요.', '간장을 반 숟갈씩 넣고, 넣을 때마다 맛을 보세요.'],
+    hot: ['계란이나 두부를 넣고, 설탕을 조금 넣으면 덜 매워요.', '치즈나 계란을 곁들이거나, 설탕을 조금 넣어 보세요.'],
+    sweet: ['간장이나 소금을 조금 넣어 단맛을 눌러 보세요.', '식초를 몇 방울 넣거나 간장을 조금 더해 보세요.'],
+    greasy: ['위에 뜬 기름을 걷고 후추나 고추를 조금 넣어 보세요.', '식초나 후추를 조금 넣거나, 김치를 곁들여 보세요.']
+  };
+  var VOICE_SAFE = ['taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.
@@ -1943,7 +1951,7 @@
     PACK_SIZE: PACK_SIZE,
     BUY_SET: BUY_SET,
     NON_FOOD: NON_FOOD,
-    NO_FREEZE: NO_FREEZE,
+    NO_FREEZE: NO_FREEZE, TASTE_FIX: TASTE_FIX,
     DISH_PARTS: DISH_PARTS,
     SOURCES: SOURCES,
     SHOP_LINKS: SHOP_LINKS,

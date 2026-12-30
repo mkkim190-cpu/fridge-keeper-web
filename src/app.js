@@ -6843,6 +6843,11 @@
         closeSheet(true); openFestive(fvF.key);
         return true;
       }
+      case 'taste-fix': {
+        var tfMsg = D.TASTE_FIX[cmd.taste][cmd.dry ? 1 : 0];
+        voiceSay('answer', '👩‍🍳 ' + esc(tfMsg), { say: tfMsg });
+        return true;
+      }
       case 'thaw-later': {
         var tl = cmd.names[0], tlF = state.items.filter(function (x) { return x.location === 'freezer' && C.normalize(x.name) === C.normalize(tl); })[0];
         var tlMsg = '때맞춰 알려 드리는 건 아직 못 해요.' + (tlF ? ' 미리 냉장실로 옮겨 두면 천천히 녹아요.' : '');
