@@ -5810,7 +5810,7 @@
       }
       case 'shop-add': {
         // 냉장고에 넣을 때처럼, 이상한 이름은 장보기에도 담지 않아요
-        var oddShop = C.oddLines(names, voiceCtx());
+        var oddShop = C.goodsLines(names, voiceCtx());
         if (oddShop) {
           if (!oddShop.lines.length) { voiceSay('unknown', '무엇을 살지 못 알아들었어요.'); return false; }
           names = oddShop.lines;

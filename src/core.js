@@ -7050,7 +7050,7 @@
       // 이름 없이 수만 있거나 꾸밈말뿐인 말
       if (!core || /^(?:빨리|제대로|얼른|천천히|꼭|많이|조금|좀|그대로|대충|잘|또|다시|같이|함께|따로|미리|먼저|나중에|방금|이미|뭐|뭔가|이것저것|아무거나|세트|선물 ?세트)$/.test(core)) return drop('');
       // 먹는 것이 아닌 것
-      if (!knows(core) && !knows(tail) && (LIFE_WORD.test(tail) || LIFE_WORD.test(core.split(' ')[0]) || (ctx.nonFood || []).indexOf(tail) >= 0 || / (?:권|명|켤레|벌)$|(?:권|명|켤레|벌)$/.test(String(l).trim()) && /(?:\d|한|두|세|네) ?(?:권|명|켤레|벌)$/.test(String(l).trim()))) return drop(LIFE_WORD.test(core.split(' ')[0]) && !LIFE_WORD.test(tail) ? core.split(' ')[0] : tail);
+      if (!knows(core) && !knows(tail) && (LIFE_WORD.test(tail) || KITCHEN_WARE.test(tail) || LIFE_WORD.test(core.split(' ')[0]) || (ctx.nonFood || []).indexOf(tail) >= 0 || / (?:권|명|켤레|벌)$|(?:권|명|켤레|벌)$/.test(String(l).trim()) && /(?:\d|한|두|세|네) ?(?:권|명|켤레|벌)$/.test(String(l).trim()))) return drop(LIFE_WORD.test(core.split(' ')[0]) && !LIFE_WORD.test(tail) ? core.split(' ')[0] : tail);
       // '엄마표 잡채'·'할머니 식혜'·'옆집 떡' → 누가 준 건지는 떼고 재료만
       var who = /^(?:(?:우리 )?(?:친정|시댁|외|친)?(?:엄마|어머니|할머니|할머님|시어머니|장모님|이모|고모|언니|누나|처가|친정|시댁|옆집|앞집|이웃집|친구)(?:표|네|가 (?:준|해 ?준|만든|보내 ?준))?|수제|홈메이드) (.+)$/.exec(String(l).trim());
       if (who && (knows(who[1]) || cookedLine(who[1], '만들었어').dish || /^[가-힣]+(?:찜|탕|국|찌개|전골|볶음|무침|조림|구이|나물|김치|장아찌|반찬|죽|밥|떡|전)$/.test(who[1]))) { hit = true; return who[1]; }
@@ -8345,7 +8345,37 @@
    * 집에서 흔히 쓰는데 못 알아듣던 말: 나눠 주기, 데우기, 깨뜨리기, 까기, 손님상, 써는 법.
    * → 늘 쓰는 말(글자)이나 할 일({ intent }), 아니면 null. 집에 있는 재료일 때만 고쳐요(써는 법은 빼고).
    */
+  // 부엌에서 자주 사지만 먹지 않는 것(국자를 감자로, 닭장을 닭죽으로 알아듣지 않게)
+  var KITCHEN_WARE = /(?:^|\s)(?:국자|뒤집개|주걱|집게|행주|앞치마|쟁반|양초|케이크 초|생일 ?초|담배|라이터|성냥|보온병|물병|생수통|물통|반찬 ?용기|밥그릇|국그릇|커피 ?잔|머그 ?잔|유리 ?잔|과도|닭장|(?:냄비 )?받침대?|영화표|상품권|기프티콘|트리|(?:사과|배|감|귤|레몬|복숭아|매실|대추|블루베리|올리브|커피) ?나무)$/;
+  /** 산 것이 물건이나 선물인지('국자'·'커피 머신'·'엄마 선물'). 재료를 같이 말한 것('사과랑 국자')은 아니에요 */
+  function wareName(w, ctx) {
+    if (!w || w.length > 16 || /[,]|(?:이랑|랑|하고|와|과) /.test(w) || ctx.presets.some(function (p) { return presetKeys(p).indexOf(normalize(w)) >= 0; }) || (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(w); }) || moreFood(w, ctx.presets.more || [], true)) return false;
+    var first = w.split(' ')[0], foodFirst = first !== w && (!!foodPreset(first, ctx.presets) || /^(?:과일|고기|한우|한돈|음식|간식|먹거리|건어물|떡|빵)$/.test(first));
+    if (/(?:^|\s|[가-힣]날|생일)선물$/.test(w)) return !foodFirst && first !== w;
+    return isGoods(w, ctx.presets) || (KITCHEN_WARE.test(w) && (!foodFirst || / (?:나무|잔|초|받침대?)$/.test(w)));
+  }
+
+  /** 살 수는 있어도 냉장고에 넣지 않는 것: '건전지 2개'·'꽃'·'국자'·'추석 선물' */
+  function isThing(n, ctx) {
+    var w = String(n).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯) ?(?:개|장|통|병|봉지|봉|팩|박스|상자|묶음|롤|켤레|권|송이|다발)?$/, '').trim();
+    return !!w && (THINGS.test(w) || KITCHEN_WARE.test(w) || (ctx.nonFood || []).indexOf(w) >= 0 || wareName(w, ctx));
+  }
+
+  /** 장보기에 담을 이름 거르기: 건전지·휴지·국자처럼 살 수 있는 물건은 음식이 아니어도 담아요. 고칠 게 없으면 null */
+  function goodsLines(names, ctx) {
+    var not = [], ask = false, hit = false, out = [];
+    (names || []).forEach(function (n) {
+      if (isThing(n, ctx)) { out.push(n); return; }
+      var o = oddLines([n], ctx);
+      if (!o) { out.push(n); return; }
+      hit = true; ask = ask || o.ask; not = not.concat(o.not); out = out.concat(o.lines);
+    });
+    return hit ? { lines: out, ask: ask, not: not } : null;
+  }
+
   function roomSay(t, text, ctx) {
+    var bought = /^(?:(?:오늘|어제|방금|아까|마트에서|다이소에서|쿠팡에서) )*(.+?)(?:을|를|도)? (?:(?:새로|또|하나|한 ?개|두 ?개) )?(샀|사 ?왔|사 ?뒀|받았|도착했|사야|사 ?와야)(?:어|다|네|음|지| ?돼| ?해| ?겠다)?$/.exec(t);
+    if (bought && wareName(bought[1], ctx)) return { intent: /사야|와야/.test(bought[2]) ? 'shop-add' : (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(bought[1]); }) ? 'shop-done' : 'nonfood', names: [bought[1]], text: text };
     var m, w, k, foodWord = function (x) { return ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || ownsFood(x, ctx); };
     // 조리 도구로 찾기. 오븐 요리는 에어프라이어 요리와 거의 같아요
     if ((m = /^(오븐|에어프라이어|에프|전자레인지|레인지)(?:으로|로|에)? ?(?:(?:만들|할|해 ?먹을|돌릴) ?수 ?있는 ?(?:거|것|게|요리|음식)|돌리는 ?(?:거|요리)|요리|메뉴)(?: ?(?:뭐 ?있어|뭐야|알려 ?줘|추천(?:해 ?줘)?|보여 ?줘|있어))?$/.exec(t))) return { intent: 'recommend', names: [], taste: /레인지/.test(m[1]) ? 'micro' : 'air', text: text };
@@ -10004,6 +10034,7 @@
     (list || []).forEach(function (s) {
       var title = shopSaid(String(s.name || '') + (s.qty && !/\d/.test(s.name) ? ' ' + s.qty : ''), '');
       title = oldCount(title);
+      if (isThing(s.name, { presets: opts.presets, nonFood: opts.nonFood, items: [] })) { out.goods.push(s.id); return; }
       var r = buildImportCandidates([{ title: title }], { presets: opts.presets, nonFood: opts.nonFood, today: opts.today, source: '', seen: [], fuzzy: false }), c = r.items[0];
       if (r.skipped) { out.goods.push(s.id); return; }
       if (!c) { out.unknown.push(s.name); return; }
@@ -11068,6 +11099,7 @@
     moreFood: moreFood,
     ownFood: ownFood, cutFood: cutFood, countUnit: countUnit,
     oddLines: oddLines,
+    goodsLines: goodsLines,
     sameLots: sameLots,
     joinTrail: joinTrail,
     carryUndo: carryUndo,
