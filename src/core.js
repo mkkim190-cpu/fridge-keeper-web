@@ -3942,6 +3942,8 @@
     if ((m = /^(국|찌개|탕|찜|볶음|전|나물)(?:을|를)? (?:끓이|끓일|하|할|만들|만드|볶|볶을|부치|부칠|무치|무칠)(?:려고 ?(?:하는데)?|려는데|까 ?하는데|까 ?싶은데| ?건데| ?거야| ?만한 ?(?:거|것|게)| ?수 ?있는 ?(?:거|것|게))(?: (?:뭐|뭘|무슨 ?거|어떤 ?거)(?:가|를)?)?(?: ?(?:넣지|넣을까|넣어|하지|할까|해|좋아|좋을까|있어|있을까|있나|있지|끓이지|끓일까))?$/.exec(t))) return [m[1] + ' 추천해줘'];
     if ((m = /^((?:(?:오늘|내일|모레) )?(?:아침|점심|저녁)?)(?: ?메뉴)? ?뭐 ?(?:먹|하|해 ?먹)기로 ?(?:했지|했더라|했어|했었지|했나)$/.exec(t)) && m[1].trim()) return [m[1].trim() + ' 메뉴 뭐야'];
     if (!isISODate(today)) return null;
+    var shift = shiftSay(raw, today);
+    if (shift) return shift;
     var away = awaySpan(raw, today);
     if (away) return away;
     var DAY = '(?:오늘|내일|모레|글피|(?:(?:이번|다음) ?주 )?(?:[월화수목금토일]요일|주말)|[0-9]{1,2}일)', MEAL = '(?:아침|점심|저녁)';
@@ -4011,6 +4013,49 @@
     if ((m = /^(\S+?)(?:을|를|부터)? (?:먼저|제일 먼저|우선) (?:사야 ?(?:돼|해|겠다|지)|사자|살래|살게)$/.exec(t) || /^장보기(?:에서)? (?:맨|제일) ?위(?:로|에) (\S+?)(?:을|를)? (?:올려|옮겨|놔)(?: ?줘)?$/.exec(t) || /^(\S+?)(?:을|를)? 장보기(?:에서)? (?:맨|제일) ?위(?:로|에) (?:올려|옮겨|놔)(?: ?줘)?$/.exec(t)) && (f = things(m[1])) && f.length === 1) return { intent: 'shop-top', names: [onList(f[0]) || f[0]], text: raw };
     if ((m = /^(\S+) (저지방|무지방|무가당|무항생제|유기농|국산|수입산|한우|냉동|냉장|큰 ?거|작은 ?거|대용량|소포장)(?:으로|로) (사야 ?(?:돼|해|겠다)|사자|사 ?줘)$/.exec(t)) && (f = things(m[1])) && f.length === 1) return [m[2].replace(/ ?거$/, '') + ' ' + f[0] + ' 사야 돼'];
     return null;
+  }
+
+  /** '식단 하루씩 미뤄 줘'·'내일부터 저녁 식단 이틀 뒤로 밀어 줘'·'식단 하루 당겨 줘' */
+  function shiftSay(raw, today) {
+    var t = raw.replace(/[.!~?？]+$/, '').replace(/^(?:오늘 |어제 )?\S{1,8}(?: \S{1,8})?(?:해서|어서|아서|워서|라서|했으니까?|었으니까?|았으니까?) (?=.*식단)/, '');
+    var m = /^(?:(오늘|내일|모레|[월화수목금토일]요일)부터 ?(?:는 )?)?(?:(?:남은|이번 ?주|전체) )?(아침|점심|저녁)? ?식단(?:표)?(?:을|를|은)? ?(?:(?:전부|전체|다|모두|통째로|싹) )?(?:(하루|이틀|사흘|나흘|[1-4] ?일)(?:씩|만|치)?|(내일)(?:로|부터))(?: ?(?:뒤로|뒤에|늦게|앞으로|더))? ?(미뤄|미루자|미룰래|밀어|밀자|늦춰|늦추자|옮겨|당겨|당기자|땡겨)(?: ?(?:줘|주세요|줄래|둬))?$/.exec(t);
+    if (!m) return null;
+    var by = m[4] ? 1 : { '하루': 1, '이틀': 2, '사흘': 3, '나흘': 4 }[m[3]] || parseInt(m[3], 10);
+    if (/^(?:당|땡)/.test(m[5]) || /앞으로/.test(t)) by = -by;
+    return { intent: 'plan-shift', from: m[1] ? voiceDay(m[1], today) : 0, by: by, meal: m[2] ? { '아침': 'breakfast', '점심': 'lunch', '저녁': 'dinner' }[m[2]] : null, text: raw };
+  }
+
+  /**
+   * from 날짜부터 남은 식단을 by일만큼 통째로 옮겨요. 이미 먹은 끼니와 집에 없는 날('여행'·'외식')은 날짜에 매인 일이라 제자리에 두고 건너뛰어요.
+   * 당길 때는 빈 끼니만큼만 당겨요. 바뀌는 게 없으면 null, 있으면 { plan, moved }
+   */
+  function planShift(plan, today, from, by, meal) {
+    if (!plan || !plan.days || !by) return null;
+    var start = from < today ? today : from, moved = 0, out = [], byMeal = {};
+    var tied = function (d) { return d.done || (!d.recipeId && /^(?:여행|출장|외식|집에 없음|회식|캠핑)$/.test(d.label || '')); };
+    plan.days.forEach(function (d) {
+      var k = d.meal || 'dinner';
+      if (d.date < start || (meal && k !== meal) || tied(d)) out.push(d);
+      else (byMeal[k] = byMeal[k] || []).push(d);
+    });
+    var stay = {};
+    out.forEach(function (d) { stay[slotKey(d.date, d.meal)] = true; });
+    Object.keys(byMeal).forEach(function (k) {
+      var last = '', used = {}, rows = sortPlanDays(byMeal[k]);
+      rows.forEach(function (d) {
+        if (!d.recipeId && !d.label) return;
+        var to = addDays(d.date, by);
+        if (to < start) to = start;
+        if (last && to <= last) to = addDays(last, 1);
+        while (stay[slotKey(to, k)]) to = addDays(to, 1);
+        last = to; used[to] = true;
+        if (to !== d.date) moved++;
+        out.push(Object.assign({}, d, { date: to }));
+      });
+      // 옮기고 비게 된 칸은 빈 끼니로 남겨요
+      rows.forEach(function (d) { if (!used[d.date]) out.push({ date: d.date, meal: k, recipeId: null, done: false, locked: false, skip: [] }); });
+    });
+    return moved && out.length <= 42 ? { plan: { start: plan.start, days: sortPlanDays(out) }, moved: moved } : null;
   }
 
   /** 식단 두 칸의 메뉴를 맞바꿔요. 없는 칸은 새로 만들고, 둘 다 비었거나 이미 먹은 끼니면 null */
@@ -6248,7 +6293,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(taste-fix|plan-pick|thaw-later|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(plan-shift|taste-fix|plan-pick|thaw-later|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -10216,7 +10261,7 @@
     fitAmount: fitAmount,
     slotKey: slotKey, awaySpan: awaySpan,
     endsWhileAway: endsWhileAway,
-    planPut: planPut, planExchange: planExchange, sortPlanDays: sortPlanDays,
+    planPut: planPut, planExchange: planExchange, planShift: planShift, sortPlanDays: sortPlanDays,
     normalizeMeals: normalizeMeals,
     MEAL_LABEL: MEAL_LABEL,
     mealAsked: mealAsked,

@@ -2078,7 +2078,7 @@ button, .chip, .btn, .hint, .tag { word-spacing: 0.18em; }
 .stats-tiles .stat .lbl, .year-stats .stat .lbl { margin-bottom: auto; }
 
 /* 집 비우기 */
-.away-open { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 12px; }
+.away-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-top: 12px; }
 .away-kinds { margin: 0; }
 .away-soon { margin: 4px 0 0; font-size: 1.0625rem; }
 .away-ok { margin: 4px 0 0; color: var(--ok-text); font-weight: 600; }

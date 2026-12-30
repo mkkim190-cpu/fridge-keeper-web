@@ -1464,6 +1464,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '⏩', title: '식단 하루 미루기', text: '갑자기 외식했을 때 식단 아래 "하루 미루기"를 누르거나 "식단 하루 미뤄 줘"라고 말하면 남은 메뉴를 통째로 옮겨요', view: 'plan' },
     { emoji: '🥒', title: '불 없이 만드는 요리', text: '파먹기에서 "불 없이"를 누르거나 "불 쓰기 싫어"라고 말하면 무침·덮밥·스무디만 모아 보여 줘요', view: 'recipes' },
     { emoji: '🍳', title: '재료만 말해도 식단에', text: '"내일 저녁에 두부 넣어 줘"라고 하면 두부 요리를 보여 줘요. 고르면 그 끼니에 들어가요.', action: 'voice-open' },
     { emoji: '🔪', title: '자른 채소·과일도 챙겨요', text: '"수박 잘랐어"라고 말하거나 재료에서 "잘랐어요"를 누르면 기한을 알맞게 당겨요', view: 'fridge' },
@@ -2567,7 +2568,16 @@
     } else if (days.length) body += '<p class="away-ok">👍 그사이 기한이 끝나는 재료가 없어요</p>';
     return sheetFrame('🧳 집 비우기', body, '<span class="spacer"></span><button class="btn btn-primary" data-action="away-save"' + (days.length ? '' : ' disabled') + '>' + (days.length ? days.length + '일 적기' : '적기') + '</button>');
   }
-  function awayBtn() { return '<div class="away-open"><button class="btn btn-sm btn-ghost" data-action="away-open">🧳 집 비우기</button>' + infoTip('여행이나 출장으로 집을 비우는 날을 적어요. 그날은 식단과 장보기에서 빼고, 그사이 기한이 끝나는 재료를 알려 줘요.', '집 비우기 안내') + '</div>'; }
+  /** 남은 식단을 통째로 며칠 옮겨요. 옮긴 게 없으면 false */
+  function shiftPlan(from, by, meal) {
+    var r = C.planShift(activePlan(), today, C.addDays(today, Math.max(0, from || 0)), by, meal || null), n = Math.abs(by);
+    if (!r) return false;
+    closeSheet(true); setView('plan');
+    commit(function () { state.plan = r.plan; }, { msg: (by > 0 ? '⏩ ' : '⏪ ') + (from > 0 ? dayWord(from) + '부터 ' : '') + (meal ? C.MEAL_LABEL[meal] + ' ' : '남은 ') + '메뉴 ' + r.moved + '개를 ' + (n === 1 ? '하루' : n + '일') + (by > 0 ? ' 뒤로 미뤘어요.' : ' 앞으로 당겼어요.') });
+    return true;
+  }
+  function awayBtn() { return '<div class="away-open"><button class="btn btn-sm btn-ghost" data-action="away-open">🧳 집 비우기</button>' + infoTip('여행이나 출장으로 집을 비우는 날을 적어요. 그날은 식단과 장보기에서 빼고, 그사이 기한이 끝나는 재료를 알려 줘요.', '집 비우기 안내') +
+    (C.planShift(activePlan(), today, today, 1, null) ? '<button class="btn btn-sm btn-ghost" data-action="plan-shift">⏩ 하루 미루기</button>' + infoTip('갑자기 외식한 날 눌러 보세요. 아직 안 먹은 메뉴를 모두 하루씩 뒤로 옮겨요. 여행처럼 집에 없는 날은 그대로 두고 건너뛰어요.', '하루 미루기 안내') : '') + '</div>'; }
 
   function renderPlan() {
     var n = state.settings.planDays || 7;
@@ -6815,6 +6825,11 @@
         }, pwT);
         return true;
       }
+      case 'plan-shift': {
+        if (!activePlan()) { voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
+        if (!shiftPlan(cmd.from, cmd.by, cmd.meal)) voiceSay('answer', cmd.by < 0 ? '당길 수 있는 빈 끼니가 없어요. 식단은 그대로예요.' : '옮길 메뉴가 없어요. 식단은 그대로예요.', { buttons: [['voice-try', '📅 식단 보기', '식단 보여줘']] });
+        return true;
+      }
       case 'plan-exchange': {
         if (!activePlan()) { voiceSay('answer', '아직 식단이 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']] }); return true; }
         var exSlot = function (s, other) {
@@ -8243,6 +8258,7 @@
     'log-save': function () { saveLog(ui.sheet.pick); },
     'log-del': function () { saveLog('none'); },
     'log-all': function () { ui.logAll = !ui.logAll; render(); },
+    'plan-shift': function () { shiftPlan(0, 1, null); },
     'away-open': function (el) { ui.sheet = { type: 'away', from: C.addDays(today, 1), to: C.addDays(today, 2), label: '여행', freeze: [], returnFocus: el }; renderSheet(); },
     'away-kind': function (el) { ui.sheet.label = el.dataset.value; renderSheet(); },
     'away-freeze': function (el) {
