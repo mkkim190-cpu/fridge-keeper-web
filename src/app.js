@@ -396,6 +396,23 @@
     return /failed to fetch|load failed|networkerror|network request failed/i.test(m) ? '서버에 연결할 수 없어요. 재료는 이 기기에 그대로 있고, 연결되면 다시 맞출 수 있어요.' : m;
   }
 
+  /** 로그인이 안 된 까닭을 무엇을 하면 되는지와 함께 우리말로. 모르는 오류는 물어볼 수 있게 원래 글을 짧게 붙여요. */
+  function loginErrorText(raw) {
+    var m = String(raw || '').replace(/\+/g, ' ').trim();
+    if (/access_denied|cancel|denied/i.test(m)) return '로그인을 취소했어요. 다시 하려면 버튼을 눌러 주세요.';
+    if (/fetch|load failed|network|no supabase/i.test(m)) return '로그인 서버에 연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.';
+    if (/email/i.test(m)) return '계정의 이메일을 받지 못했어요. 이메일 제공에 동의하거나 다른 방법으로 로그인해 주세요.';
+    if (/verifier|expired|invalid.*(?:code|state|grant)|(?:code|state).*(?:invalid|not found|missing)|not-finished/i.test(m)) return '로그인을 끝내지 못했어요. 처음 누른 브라우저에서 다시 해 주세요.';
+    if (/[가-힣]/.test(m)) return m;
+    return '로그인하지 못했어요. 잠시 뒤 다시 해 주세요.' + (m ? ' (' + m.slice(0, 80) + ')' : '');
+  }
+  /** 로그인하고 돌아온 주소에 적힌 오류. '?' 뒤와 '#' 뒤 어느 쪽에 와도 찾아요. */
+  function loginErrorIn(search, hash) {
+    var a = new URLSearchParams(search || ''), b = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+    var get = function (k) { return a.get(k) || b.get(k) || ''; };
+    return [get('error'), get('error_code'), get('error_description')].filter(Boolean).join(' ');
+  }
+
   function cloudEnabled() { return !!(CLOUD.url && CLOUD.key); }
 
   function keyGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
@@ -450,21 +467,31 @@
     if (!cloudEnabled()) return;
     var back = /[?&]code=/.test(window.location.search) || /[?&#]error_description=/.test(window.location.href);
     if (!back && !hasSavedSession()) return;
+    var backErr = back ? loginErrorIn(window.location.search, window.location.hash) : '';
     ensureClient().then(function (c) {
       if (back) {
-        var q = new URLSearchParams(window.location.search);
-        if (q.get('error_description')) { cloud.error = q.get('error_description'); showToast('로그인하지 못했어요: ' + cloud.error); }
+        if (backErr) { cloud.error = loginErrorText(backErr); showToast(cloud.error); refreshAccount(); }
         // 로그인 코드가 주소에 남지 않게 지웁니다(Supabase가 먼저 세션으로 바꾼 뒤).
         window.setTimeout(function () {
           try { window.history.replaceState(null, '', window.location.pathname + (window.location.hash || '#fridge')); } catch (e) { /* 무시 */ }
         }, 1500);
       }
       return c.auth.getSession();
+    }).then(function (r) {
+      // 로그인 코드는 왔는데 로그인이 안 됐으면(다른 브라우저로 돌아온 경우 등) 조용히 넘어가지 않아요
+      if (back && !backErr && !cloud.user && !(r && r.data && r.data.session)) { cloud.error = loginErrorText('not-finished'); showToast(cloud.error); refreshAccount(); }
     }).catch(function () { cloud.error = '로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; refreshAccount(); });
   }
 
   function signIn(provider) {
+    if (cloud.signing) return;
     cloud.error = '';
+    cloud.signing = provider;
+    window.fridgeSigning = true; // 로그인 화면으로 가는 중에 새 버전 때문에 새로고침되지 않게(index.html)
+    refreshAccount();
+    // 로그인 화면에서 그냥 돌아와도 버튼을 다시 누를 수 있게요
+    var done = function () { window.fridgeSigning = false; if (cloud.signing) { cloud.signing = ''; refreshAccount(); } };
+    window.setTimeout(done, 8000);
     ensureClient().then(function (c) {
       var opts = { redirectTo: nativeApp ? 'fridgekeeper://auth' : window.location.origin + window.location.pathname };
       if (nativeApp) opts.skipBrowserRedirect = true;
@@ -476,18 +503,19 @@
       if (!Share || !Share.openUrl) throw new Error('앱을 업데이트해 주세요.');
       return Share.openUrl({ url: r.data.url });
     }).catch(function (e) {
-      cloud.error = '로그인을 시작하지 못했어요. ' + ((e && e.message) || '');
+      cloud.error = loginErrorText(e && e.message);
+      cloud.signing = '';
       refreshAccount();
     });
   }
 
   /** 앱: 브라우저에서 로그인을 마치고 fridgekeeper://auth?code= 로 돌아왔을 때. */
   function finishNativeSignIn(code, err) {
-    if (err) { cloud.error = '로그인하지 못했어요: ' + err; refreshAccount(); showToast(cloud.error); return; }
+    if (err) { cloud.error = loginErrorText(err); refreshAccount(); showToast(cloud.error); return; }
     ensureClient().then(function (c) { return c.auth.exchangeCodeForSession(code); }).then(function (r) {
       if (r && r.error) throw r.error;
     }).catch(function (e) {
-      cloud.error = '로그인을 마치지 못했어요. 다시 시도해 주세요. ' + ((e && e.message) || '');
+      cloud.error = loginErrorText(e && e.message);
       refreshAccount();
       showToast('로그인을 마치지 못했어요.');
     });
@@ -771,10 +799,11 @@
       if (!pv.kakao && !pv.google) {
         return cloud.downAt ? '<div class="account"><h3>☁️ 지금은 로그인할 수 없어요' + infoTip('로그인 서버에 연결되지 않아요. 재료는 이 기기에 그대로 있고, 로그인과 기기 맞추기 말고는 모두 쓸 수 있어요. 잠시 뒤 설정을 다시 열어 보세요.', '로그인할 수 없는 까닭') + '</h3></div>' : '';
       }
+      var going = cloud.signing, off = going ? ' disabled' : '';
       html += '<h3>로그인하고 어디서든 같은 냉장고' + infoTip('로그인하면 냉장고가 안전하게 저장되고, 휴대폰 앱과 웹에서 똑같이 보여요.') + '</h3>' +
         '<div class="login-btns">' +
-        (pv.kakao ? '<button class="btn login-kakao" data-action="sign-in" data-provider="kakao"><span class="login-logo" aria-hidden="true">💬</span>카카오로 시작하기</button>' : '') +
-        (pv.google ? '<button class="btn login-google" data-action="sign-in" data-provider="google"><span class="login-logo g" aria-hidden="true">G</span>Google로 시작하기</button>' : '') + '</div>';
+        (pv.kakao ? '<button class="btn login-kakao" data-action="sign-in" data-provider="kakao"' + off + '><span class="login-logo" aria-hidden="true">💬</span>' + (going === 'kakao' ? '카카오 여는 중…' : '카카오로 시작하기') + '</button>' : '') +
+        (pv.google ? '<button class="btn login-google" data-action="sign-in" data-provider="google"' + off + '><span class="login-logo g" aria-hidden="true">G</span>' + (going === 'google' ? 'Google 여는 중…' : 'Google로 시작하기') + '</button>' : '') + '</div>';
     }
     if (cloud.error) html += '<p class="err" role="alert">' + esc(cloud.error) + '</p>';
     return html + '</div>';
