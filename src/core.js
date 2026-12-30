@@ -423,10 +423,14 @@
       if (g) g.push(it); else groups.push([it]);
     });
     return groups.filter(function (g) { return g.length > 1; }).map(function (g) {
+      // 두 기기에서 따로 합쳐도 같은 줄이 남게 늘 앞선 id를 남겨요
+      g = g.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+      var step = {}; g.forEach(function (x) { step[x.id] = x.qty; });
+      var steps = g.reduce(function (all, x) { return x.id === g[0].id ? (x.from || []) : all; }, []);
       var sum = g.reduce(function (n, x) { return n + (Number(x.qty) || 0); }, 0), first = function (k) { return g.map(function (x) { return x[k]; }).filter(Boolean).sort()[0] || ''; };
       var priced = g.every(function (x) { return Number(x.unitPrice) > 0; });
       return { ids: g.map(function (x) { return x.id; }), name: g[0].name, qtys: g.map(function (x) { return x.qty; }), item: Object.assign({}, g[0], {
-        qty: Math.round(sum * 100) / 100, expiresAt: first('expiresAt'), boughtAt: first('boughtAt'), memo: first('memo'),
+        from: steps.concat([step]).slice(-5), qty: Math.round(sum * 100) / 100, expiresAt: first('expiresAt'), boughtAt: first('boughtAt'), memo: first('memo'),
         unitPrice: priced ? Math.round(g.reduce(function (n, x) { return n + x.unitPrice * x.qty; }, 0) / sum * 100) / 100 : (g.filter(function (x) { return Number(x.unitPrice) > 0; })[0] || {}).unitPrice || null
       }) };
     });
@@ -9846,7 +9850,7 @@
   function normalizeItem(it) {
     if (!it || typeof it.name !== 'string' || !it.name.trim()) return null;
     var qty = Number(it.qty);
-    return {
+    var out = {
       id: typeof it.id === 'string' && it.id ? it.id : uid(),
       name: it.name.trim().slice(0, 40),
       emoji: str(it.emoji, 8),
@@ -9862,6 +9866,11 @@
       fridgeId: str(it.fridgeId, 40) || 'main',
       addedAt: addedTime(it.addedAt, it.boughtAt)
     };
+    if (isISODate(it.openedAt)) out.openedAt = it.openedAt; // 뜯은 날
+    // 두 줄을 합친 재료만: 합칠 때의 양(다른 기기와 맞출 때 써요)
+    var from = lotSteps(it.from, out.id);
+    if (from.length) out.from = from;
+    return out;
   }
 
   /* ---------- 별명 ---------- */
@@ -10201,6 +10210,41 @@
     return t.replace(/\s+/g, ' ').slice(0, 80);
   }
 
+  /** 합친 재료의 기록: [{ 재료 id: 합칠 때의 양 }]. 모양이 이상한 것은 버려요 */
+  function lotSteps(raw, id) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(-5).filter(function (s) { return s && typeof s === 'object' && !Array.isArray(s) && Number(s[id]) > 0; }).map(function (s) {
+      var o = {}; Object.keys(s).slice(0, 20).forEach(function (k) { if (Number(s[k]) > 0) o[k.slice(0, 40)] = Number(s[k]); }); return o;
+    }).filter(function (s) { return Object.keys(s).length > 1; });
+  }
+
+  /**
+   * 한 기기에서 두 줄을 합치는 동안 다른 기기에서 그 재료를 먹거나 똑같이 합쳤을 때.
+   * 합칠 때의 양과 견줘 다른 기기에서 줄어든 만큼을 합친 줄에서 빼고, 합쳐진 줄은 없애요. 두 목록을 고쳐 돌려줘요.
+   */
+  function foldLots(one, two, was) {
+    var lists = [(one || []).slice(), (two || []).slice()], seen = {};
+    [0, 1].forEach(function (side) {
+      lists[side].forEach(function (x) {
+        var steps = seen[x.id] ? [] : lotSteps(x.from, x.id); if (!steps.length) return;
+        var other = lists[1 - side], get = function (id) { return other.filter(function (y) { return y.id === id; })[0]; };
+        var known = function (id) { return was ? !!was[id] : !!get(id); };
+        // 다른 기기가 아직 모르는 첫 합치기부터
+        var at = -1; steps.forEach(function (s, i) { if (at < 0 && Object.keys(s).every(known)) at = i; });
+        if (at < 0) return;
+        seen[x.id] = true;
+        var parts = {}; steps.slice(at).forEach(function (s, i) { Object.keys(s).forEach(function (id) { if (!i || id !== x.id) parts[id] = s[id]; }); });
+        var ids = Object.keys(parts), whole = ids.reduce(function (n, id) { return n + parts[id]; }, 0);
+        // 여기서 새로 넣어 합친 줄은 다른 기기가 모르니 그대로 있는 걸로 봐요
+        var there = ids.reduce(function (n, id) { var y = get(id); return n + (y ? Number(y.qty) || 0 : known(id) ? 0 : parts[id]); }, 0);
+        var qty = Math.round((Number(x.qty) + there - whole) * 100) / 100;
+        var gone = function (y) { return ids.indexOf(y.id) < 0; }, done = qty > 0 ? [Object.assign({}, x, { qty: qty })] : [];
+        lists[0] = lists[0].filter(gone).concat(done); lists[1] = lists[1].filter(gone).concat(done);
+      });
+    });
+    return lists;
+  }
+
   function mergeStates(a, b, base) {
     var at = function (x) { return Number(x.savedAt) || 0; };
     var bNewer = at(b) > at(a);
@@ -10214,7 +10258,8 @@
     var older = bNewer ? a : b;
     var out = JSON.parse(JSON.stringify(newer));
     var lists = (base && base.lists) || {};
-    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(mergeList(newer[key], older[key], lists[key]))); });
+    var lots = foldLots(newer.items, older.items, lists.items);
+    MERGE_LISTS.forEach(function (key) { out[key] = JSON.parse(JSON.stringify(key === 'items' ? mergeList(lots[0], lots[1], lists.items) : mergeList(newer[key], older[key], lists[key]))); });
     out.fridges = mergeList(newer.fridges, older.fridges, lists.fridges);
     // 설정·식단처럼 통째로 쓰는 칸: 최근 쪽에서 안 바꿨고 다른 쪽만 바꿨으면 바꾼 쪽을 써요.
     Object.keys((base && base.rest) || {}).forEach(function (key) {
