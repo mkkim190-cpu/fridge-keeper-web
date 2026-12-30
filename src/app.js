@@ -6097,6 +6097,12 @@
         return true;
       }
       case 'budget': {
+        if (cmd.off) {
+          if (!budget()) { voiceSay('answer', '정해 둔 예산이 없어요.', { next: ['이번 달 얼마 썼어'] }); return true; }
+          closeSheet(true);
+          commit(function () { delete state.settings.budget; }, { msg: '🎙️ 식비 예산을 없앴어요.' });
+          return true;
+        }
         if (cmd.by) {
           // '예산 5만원 올려': 지금 예산에서 더하거나 빼요
           if (!budget()) { voiceSay('answer', '아직 정해 둔 예산이 없어요. 한 달 식비를 얼마로 할까요? 예: "식비 40만원으로 해줘"'); return true; }

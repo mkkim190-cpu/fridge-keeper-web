@@ -4331,6 +4331,36 @@
     return null;
   }
 
+  /** 요리 하나를 두고 하는 말('계란말이 너무 짜'·'떡볶이 맛있었어'·'파스타 어떻게 만들어')과 가계부·예산을 지우는 말. */
+  function recipeWords(text, ctx) {
+    if (typeof text !== 'string' || !ctx || !ctx.presets) return null;
+    var raw = text.replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？ ]+$/, ''), asked = /[?？][.!~ ]*$/.test(raw), m;
+    if (t.length > 40) return null;
+    var hear = function (say) { var one = splitVoice(say, ctx)[0], k = one && one.intent ? one : askSafe(parseVoiceCommand(typeof one === 'string' ? one : say, ctx), say); if (!k || k.intent === 'unknown') return null; k.text = text; return k; };
+    // '가계부에서 어제 거 지워 줘'는 마지막에 적은 것이 아니라 그날 쓴 것이에요
+    if ((m = /^(?:가계부(?:에서|에)? ?)?(오늘|어제|그저께|그제) ?(?:가계부|지출|쓴 ?돈|(?:적은|쓴) ?(?:거|것))?(?: ?(?:거|것))?(?:를|을)? ?(?:지워|지워 ?줘|빼|빼 ?줘|삭제해?|삭제해 ?줘|취소해?|취소해 ?줘)$/.exec(t)) && /가계부|지출|쓴/.test(t)) return hear(m[1] + ' 쓴 거 취소');
+    if (/^(?:이번 ?달|이달)(?:에|은)? ?(?:식비|돈|생활비)?(?:를|을)? ?(?:너무 |좀 )?(?:많이|적게) ?(?:썼어|썼나|쓴 ?거야|쓴 ?편이야)$/.test(t) && (asked || /나$|거야$|편이야$/.test(t))) return hear('지난달이랑 비교해 줘');
+    if (/^(?:식비 ?)?예산(?:은|을)? ?(?:없애|없애 ?줘|지워|지워 ?줘|삭제해?|삭제해 ?줘|취소해?|취소해 ?줘|안 ?쓸래|안 ?정할래|꺼|꺼 ?줘|필요 ?없어)$/.test(t)) return { intent: 'budget', off: true, amount: null, text: text };
+    var at = t.indexOf(' '), all = ctx.allRecipes || ctx.recipes || [];
+    var dish = function (w) { return all.filter(function (r) { return normalize(r.name) === normalize(w); })[0]; };
+    for (var i = at; i > 0; i = t.indexOf(' ', i + 1)) {
+      var head = t.slice(0, i), tail = t.slice(i + 1), d = dish(head) || dish(head.replace(/(?:은|는|이|가|을|를|도)$/, ''));
+      if (d) {
+        if (/^(?:진짜 |정말 |너무 |완전 |아주 )*(?:맛있었어|맛있더라|맛있었다|최고였어|괜찮았어|잘 ?됐어|성공했어|성공)$/.test(tail) && !asked) return { intent: 'confirm', cmd: { intent: 'fav', name: d.name, on: true, text: text }, text: text };
+        if (/^(?:진짜 |정말 |너무 |완전 |좀 )*(?:별로였어|별로더라|맛없었어|맛없더라)$/.test(tail) && !asked) return { intent: 'confirm', cmd: { intent: 'hide', name: d.name, on: true, text: text }, text: text };
+        // '이'로 끝나는 요리('떡볶이')는 토씨로 잘못 떼여서 간을 맞추는 말로 못 들었어요
+        if (/^(?:너무 |좀 |많이 )*(?:짜|짜다|짜네|싱거워|싱겁다|싱겁네|매워|맵다|맵네|달아|달다|다네|시어|시다)$/.test(tail) && !asked) return hear((/(?:국|찌개|탕|전골|스프|수프|카레|라이스)$/.test(d.name) ? '국이 ' : '계란찜 ') + tail);
+        if (/^(?:재료비(?:는|가)? ?)?(?:얼마(?:나)? ?(?:들어|드나|들지|들까|해|야|정도 ?들어)|재료비 ?(?:얼마야)?|비싸|비싼가)$/.test(tail)) return hear(d.name);
+        if ((m = /^((?:오늘|내일|모레|글피|주말|(?:이번 ?주 |다음 ?주 )?[월화수목금토일]요일)(?: ?(?:아침|점심|저녁))?)(?:에|은)? ?(?:할 ?거야|할게|할래|해야지|하자|만들 ?거야|만들게|만들래|만들자)$/.exec(tail))) return hear(m[1] + '에 ' + d.name + ' 할 거야');
+      } else if (i === at && /^(?:어떻게 ?(?:만들어|만들지|해|하지|해 ?먹어)|만드는 ?(?:법|방법)(?: ?알려 ?줘)?|해 ?줘|만들어 ?줘|땡겨|당긴다|당겨|또 ?해 ?먹자|(?:할|만들) ?수 ?있어|재료 ?(?:있어|뭐야|뭐 ?필요해)|뭐 ?(?:필요해|들어가)|몇 ?분 ?걸려|어려워|쉬워)$/.test(tail)) {
+        // '파스타'·'찌개'처럼 여러 요리를 묶어 부르는 말
+        var k = hear(head + ' 레시피');
+        if (k && k.intent === 'dish-kind') return k;
+      }
+    }
+    return null;
+  }
+
   /** '두부 얼마나 가'·'밥 얼리면 며칠 가'·'우유 뜯으면 얼마나 가': 쓴 돈이 아니라 두고 먹을 수 있는 날을 묻는 말이에요. */
   function shelfSay(text, ctx) {
     if (typeof text !== 'string' || !ctx || !ctx.presets) return null;
@@ -11349,7 +11379,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return shelfSay(text, ctx) || foodAsk(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return shelfSay(text, ctx) || foodAsk(text, ctx) || recipeWords(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,
