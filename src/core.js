@@ -405,6 +405,41 @@
     });
   }
 
+  /**
+   * 두 줄로 나뉜 같은 재료: 이름·냉장고·자리·단위가 같고 기한이 하루 안쪽으로 비슷한 것끼리 묶어요.
+   * 뜯은 것과 안 뜯은 것, 메모가 다른 것, 기한이 다른 것은 일부러 나눈 것이라 두고, 예시와 진짜도 섞지 않아요.
+   * → [{ ids, name, qtys, item(합친 모습) }]
+   */
+  function sameLots(items) {
+    var groups = [];
+    (items || []).forEach(function (it) {
+      var fit = function (g) {
+        var a = g[0], near = function (b) { return (!it.expiresAt && !b.expiresAt) || (it.expiresAt && b.expiresAt && Math.abs(daysBetween(it.expiresAt, b.expiresAt)) <= 1); };
+        return normalize(a.name) === normalize(it.name) && a.unit === it.unit && a.location === it.location && (a.fridgeId || '') === (it.fridgeId || '') &&
+          (a.openedAt || '') === (it.openedAt || '') && (a.source || '') === (it.source || '') && /^sample-/.test(a.id) === /^sample-/.test(it.id) &&
+          g.every(function (b) { return near(b) && (!b.memo || !it.memo || b.memo === it.memo); });
+      };
+      var g = groups.filter(fit)[0];
+      if (g) g.push(it); else groups.push([it]);
+    });
+    return groups.filter(function (g) { return g.length > 1; }).map(function (g) {
+      var sum = g.reduce(function (n, x) { return n + (Number(x.qty) || 0); }, 0), first = function (k) { return g.map(function (x) { return x[k]; }).filter(Boolean).sort()[0] || ''; };
+      var priced = g.every(function (x) { return Number(x.unitPrice) > 0; });
+      return { ids: g.map(function (x) { return x.id; }), name: g[0].name, qtys: g.map(function (x) { return x.qty; }), item: Object.assign({}, g[0], {
+        qty: Math.round(sum * 100) / 100, expiresAt: first('expiresAt'), boughtAt: first('boughtAt'), memo: first('memo'),
+        unitPrice: priced ? Math.round(g.reduce(function (n, x) { return n + x.unitPrice * x.qty; }, 0) / sum * 100) / 100 : (g.filter(function (x) { return Number(x.unitPrice) > 0; })[0] || {}).unitPrice || null
+      }) };
+    });
+  }
+
+  /** '같은 재료 합쳐 줘'·'이름 정리해 줘' → 정리 창을 열어요. 아니면 null */
+  function tidyAsk(text) {
+    var t = String(text).trim().replace(/[.!~]+$/, '');
+    if (/^(?:(?:냉장고에 )?(?:같은|똑같은|겹치는|겹친|중복된?|두 ?줄로 ?(?:된|나온)|두 ?번 ?들어간) ?(?:재료|거|것|이름)?(?:들)?(?:을|를|은|는)?|중복) ?(?:좀 |다 )?(?:합쳐|합치기|정리해|하나로 ?(?:해|합쳐|만들어))(?: ?(?:줘|주세요|줄래))?$/.test(t)) return { intent: 'same-lots', names: [], text: text };
+    if (/^(?:(?:이상한|재료) )?이름(?:들)?(?:을|를)? ?(?:좀 |다 )?(?:정리|다듬기|정돈)(?:해)?(?: ?(?:줘|주세요|줄래))?$/.test(t)) return { intent: 'name-tidy', names: [], text: text };
+    return null;
+  }
+
   function wrongNames(list, presets, more, keep) {
     var known = function (w) { return (presets || []).some(function (p) { return p.name === w || (p.aliases || []).indexOf(w) >= 0; }) || !!(more && moreFood(w, more, true)); };
     return (list || []).map(function (it) {
@@ -6332,7 +6367,7 @@
   function normalizeVoice(raw) {
     var v = { learned: {}, log: [] };
     if (!raw || typeof raw !== 'object') return v;
-    var INTENTS = /^(plan-shift|taste-fix|plan-pick|thaw-later|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
+    var INTENTS = /^(same-lots|name-tidy|plan-shift|taste-fix|plan-pick|thaw-later|trash-how|tell-other|forgot-put|last-shop|order-cancel|log-fix|power-ask|price-check|move-ask|either-ask|plan-replace|plan-postpone|made-ask|recipe-mix|spend-fix|pick-how|dish-kind|festive|year-review|plan-only|plan-slots|meal-skip|shop-pick|shop-cost|shop-top|plan-exchange|plan-away|prep|ledger-view|shop-stock-all|add|opened-list|opened|today-ask|shop-swap|price-set|low-stock|low-list|low-off|when|incoming|keep-as-is|keep-how|wash-how|cook-how|kitchen-ask|buy-when|shop-keep|spend-kind|spend-undo|cook-time|shop-clear-done|substitute|plan-week|speak-rate|fav|fav-list|cook-ask|eat-out|shop-qty|memo-set|item-dup|spend-remove|plan-days|close|sort|item-open|item-ask|decline|sample-clear|spend-top|accept|another|step|rename|qty-set|timer|theme|plan-meals|plan-empty|text-big|text-normal|waste-ask|saved-ask|plan-shop|recipe-shop|recipe-can|price-ask|chat|repeat|item-remove|shop-done-all|recipe-new|fridge-switch|check|waste-expired|speak-on|speak-off|plan-set|today|list-ask|summary|shop-clear|move|spend-ask|expiry|plan-swap|plan-what|plan-cooked|eat|waste|freeze|search|shop-add|shop-remove|shop-done|shop-share|spend|budget|recommend|plan-make|recipe|cook|alerts|settings|undo|help|import|barcode|ledger-export|add-open|nav:(fridge|plan|recipes|shopping|stats))$/;
     Object.keys(raw.learned || {}).slice(0, 200).forEach(function (k) {
       var it = raw.learned[k];
       if (typeof k === 'string' && k.length <= 40 && typeof it === 'string' && INTENTS.test(it)) v.learned[k] = it;
@@ -8128,6 +8163,8 @@
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
     try {
+      var tidy = typeof text === 'string' && tidyAsk(text);
+      if (tidy) return [tidy];
       var said = typeof text === 'string' ? (bothSay(text, ctx) || selfFix(whenSay(text, ctx), ctx)) : text;
       if (said && said.many) return said.many.reduce(function (out, x) { return out.concat(splitVoice(x, ctx)); }, []);
       // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
@@ -10538,6 +10575,7 @@
     moreFood: moreFood,
     ownFood: ownFood,
     oddLines: oddLines,
+    sameLots: sameLots,
     productFood: productFood,
     isGoods: isGoods,
     fitAmount: fitAmount, halfAmount: halfAmount,

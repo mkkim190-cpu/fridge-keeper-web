@@ -1464,6 +1464,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🧩', title: '두 줄로 나뉜 같은 재료를 합쳐요', text: '같은 자리에 기한도 비슷한 재료가 겹치면 냉장고 목록 위에 알려 줘요. "같은 재료 합쳐 줘"라고 말해도 돼요', view: 'fridge' },
     { emoji: '🍟', title: '에어프라이어 요리', text: '파먹기에서 "에어프라이어"를 누르거나 "에어프라이어로 뭐 해 먹지"라고 말하면 닭봉구이·감자튀김·군고구마를 모아 보여 줘요', view: 'recipes' },
     { emoji: '⚡', title: '전자레인지 요리', text: '파먹기에서 "전자레인지"를 누르면 가지찜·치즈감자·배추 고기찜처럼 전자레인지만으로 만드는 요리를 모아 보여 줘요', view: 'recipes' },
     { emoji: '⏩', title: '식단 하루 미루기', text: '갑자기 외식했을 때 식단 아래 "하루 미루기"를 누르거나 "식단 하루 미뤄 줘"라고 말하면 남은 메뉴를 통째로 옮겨요', view: 'plan' },
@@ -1744,6 +1745,32 @@
     if (!rows.length) return sheetFrame('이름 정리', '<p>정리할 이름이 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
     return sheetFrame('이름 정리', '<p class="datefix-lead">바꿀 재료만 골라 주세요.' + infoTip('말로 넣을 때 다른 말까지 이름에 들어간 재료예요. 이름만 바꾸고 개수와 기한은 그대로 둬요. 일부러 적은 이름이면 체크를 풀어 주세요. 다시 묻지 않을게요.', '고르는 방법 안내') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
       '<button class="btn btn-ghost" data-action="namefix-keep">그대로 두기</button><button class="btn btn-primary" data-action="namefix-apply">고른 것 고치기</button>');
+  }
+
+  /* ---------- 두 줄로 나뉜 같은 재료 합치기 ---------- */
+
+  // 따로 두기로 한 묶음은 다시 묻지 않아요.
+  var SAMEKEEP_KEY = 'fridge-keeper/samekeep';
+  function lotKey(g) { return g.ids.slice().sort().join('+'); }
+  function sameLots() {
+    var keep = []; try { keep = JSON.parse(localStorage.getItem(SAMEKEEP_KEY) || '[]'); } catch (e) { /* 못 읽으면 다시 물어요 */ }
+    return C.sameLots(fridgeItems()).filter(function (g) { return !Array.isArray(keep) || keep.indexOf(lotKey(g)) < 0; });
+  }
+  function keepLots(list) {
+    var keep = []; try { keep = JSON.parse(localStorage.getItem(SAMEKEEP_KEY) || '[]'); } catch (e) { /* 새로 적어요 */ }
+    try { localStorage.setItem(SAMEKEEP_KEY, JSON.stringify((Array.isArray(keep) ? keep : []).concat(list.map(lotKey)).slice(-100))); } catch (e) { /* 저장 못 하면 다음에 다시 물어요 */ }
+  }
+
+  function renderSameLotSheet() {
+    var rows = sameLots().map(function (g) {
+      var qty = function (n) { return C.formatQty(n, g.item.unit); };
+      return '<li><label class="datefix-row"><input type="checkbox" class="samelot-pick" value="' + esc(lotKey(g)) + '" checked>' +
+        '<span class="news-emoji" aria-hidden="true">' + itemPic(g.item) + '</span>' +
+        '<span class="datefix-txt"><strong>' + esc(g.name) + ' ' + esc(qty(g.item.qty)) + '</strong><span class="hint">' + esc(g.qtys.map(qty).join(' + ')) + '</span></span></label></li>';
+    });
+    if (!rows.length) return sheetFrame('같은 재료 합치기', '<p>두 줄로 나뉜 같은 재료가 없어요.</p>', '<span class="spacer"></span><button class="btn btn-primary" data-action="close-sheet">닫기</button>');
+    return sheetFrame('같은 재료 합치기', '<p class="datefix-lead">한 줄로 합칠까요?' + infoTip('이름, 자리, 단위가 같고 기한이 하루 안쪽으로 비슷한 재료예요. 합치면 더 이른 기한으로 적어요. 잘못 두 번 넣은 것이면 체크를 풀고 하나를 지워 주세요. 체크를 푼 재료는 다시 묻지 않을게요.', '같은 재료 합치기') + '</p><ul class="news-list">' + rows.join('') + '</ul>',
+      '<button class="btn btn-ghost" data-action="samelot-keep">따로 두기</button><button class="btn btn-primary" data-action="samelot-apply">합치기</button>');
   }
 
   /* ---------- 냉장고 점검 ---------- */
@@ -2134,10 +2161,11 @@
     var expiredN = items.filter(function (x) { return C.daysLeft(x, today) < 0; }).length;
     // 정리할 거리가 여럿이어도 목록을 밀어내지 않게 한 줄로 두고, 까닭은 열린 창의 ⓘ에 적어요.
     var chip = function (act, label, cls) { return '<button class="sweep-chip' + (cls || '') + '" data-action="' + act + '">' + label + '</button>'; };
-    var wrongN = wrongDates().length, nameN = wrongNames().length, many = (expiredN >= 2) + (wrongN > 0) + (nameN > 0) > 1;
+    var wrongN = wrongDates().length, nameN = wrongNames().length, sameN = sameLots().length, many = (expiredN >= 2) + (wrongN > 0) + (nameN > 0) + (sameN > 0) > 1;
     var sweep = (expiredN >= 2 ? chip('sweep-expired', '🧹 기한 지난 ' + expiredN + '개' + (many ? ' 정리' : ' 한 번에 정리')) : '') +
       (wrongN ? chip('datefix-open', (many ? '📅 기한 확인 ' : '📅 기한을 다시 볼 재료 ') + wrongN + '개', ' is-date') : '') +
-      (nameN ? chip('namefix-open', (many ? '🏷️ 이름 정리 ' : '🏷️ 이름을 정리할 재료 ') + nameN + '개', ' is-date') : '');
+      (nameN ? chip('namefix-open', (many ? '🏷️ 이름 정리 ' : '🏷️ 이름을 정리할 재료 ') + nameN + '개', ' is-date') : '') +
+      (sameN ? chip('samelot-open', (many ? '🧩 합치기 ' : '🧩 두 줄로 나뉜 재료 ') + sameN + '개', ' is-date') : '');
     if (sweep) sweep = '<div class="sweep-row' + (many ? ' is-many' : '') + '">' + sweep + '</div>';
     return sweep + '<ul class="items">' + list.map(itemRow).join('') + '</ul>';
   }
@@ -5763,6 +5791,13 @@
         voiceSay('answer', '<p class="voice-head">🫙 뜯어 둔 재료 ' + ol.length + '가지</p><p>' + esc(olTxt) + '</p>', { say: '뜯어 둔 재료는 ' + olTxt + '예요.', buttons: ol.slice(0, 3).map(function (x) { return ['voice-try', '😋 ' + x.name + ' 다 먹음', x.name + ' 다 먹었어']; }) });
         return true;
       }
+      case 'same-lots': case 'name-tidy': {
+        var tidyN = cmd.intent === 'same-lots' ? sameLots().length : wrongNames().length;
+        if (!tidyN) { voiceSay('answer', cmd.intent === 'same-lots' ? '두 줄로 나뉜 같은 재료가 없어요. 자리나 기한이 다르면 따로 둬요.' : '정리할 이름이 없어요. 하나만 바꾸려면 “두부 이름 순두부로 바꿔”처럼 말해 주세요.'); return true; }
+        closeSheet(true);
+        ACTIONS[cmd.intent === 'same-lots' ? 'samelot-open' : 'namefix-open']();
+        return true;
+      }
       case 'either-ask': {
         var ehQ = '🛒 ' + esc(names[0]) + C.josa(names[0], '과', '와') + ' ' + esc(names[1]) + ' 중에 무엇을 적을까요?';
         voiceSay('answer', ehQ, {
@@ -7780,7 +7815,7 @@
     // 같은 창을 다시 그릴 때만(말하기 창은 답이 바뀔 때마다 새로 시작해요)
     var boxesAt = !opening && drawnSheet === ui.sheet && t !== 'voice' ? openedIn(layer) : {};
     drawnSheet = ui.sheet;
-    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'log' ? renderLogSheet() : t === 'ate' ? renderAteSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
+    layer.innerHTML = airy(t === 'item' ? renderItemSheet() : t === 'samelot' ? renderSameLotSheet() : t === 'log' ? renderLogSheet() : t === 'ate' ? renderAteSheet() : t === 'broad' ? renderBroadSheet() : t === 'year' ? renderYearSheet() : t === 'pick-tips' ? renderPickSheet() : t === 'away' ? renderAwaySheet() : t === 'festive' ? renderFestiveSheet() : t === 'import' ? renderImportSheet() : t === 'cook' ? renderCookSheet() : t === 'plan-pick' ? renderPlanPickSheet() : t === 'recipe-edit' ? renderRecipeEditSheet() : t === 'check' ? renderCheckSheet() : t === 'sweep' ? renderSweepSheet() : t === 'news' ? renderNewsSheet() : t === 'datefix' ? renderDateFixSheet() : t === 'namefix' ? renderNameFixSheet() : t === 'voice' ? renderVoiceSheet() : renderSettingsSheet());
     if (!opening) layer.querySelector('.sheet').style.animation = 'none';
     layer.hidden = false;
     document.body.classList.add('sheet-open');
@@ -8761,6 +8796,20 @@
       commit(function () { state.myRecipes.push(saved); }, { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에 저장했어요.' });
     },
     'check-start': function () { startCheck(); },
+    'samelot-open': function () { ui.sheet = { type: 'samelot', returnFocus: document.activeElement }; renderSheet(); },
+    'samelot-keep': function () { keepLots(sameLots()); closeSheet(); render(); showToast('따로 뒀어요.'); },
+    'samelot-apply': function () {
+      var on = [].slice.call(document.querySelectorAll('.samelot-pick:checked')).map(function (x) { return x.value; });
+      var all = sameLots(), fix = all.filter(function (g) { return on.indexOf(lotKey(g)) >= 0; });
+      if (!fix.length) { showToast('합칠 재료를 골라 주세요.'); return; }
+      keepLots(all.filter(function (g) { return fix.indexOf(g) < 0; }));
+      closeSheet(true);
+      commit(function () {
+        fix.forEach(function (g) {
+          state.items = state.items.filter(function (x) { return x.id === g.ids[0] || g.ids.indexOf(x.id) < 0; }).map(function (x) { return x.id === g.ids[0] ? Object.assign({}, x, g.item) : x; });
+        });
+      }, { msg: '🧩 ' + fix[0].name + (fix.length > 1 ? ' 등 ' + fix.length + '가지' : '') + C.josa(fix.length > 1 ? '가지' : fix[0].name, '을', '를') + ' 한 줄로 합쳤어요.' });
+    },
     'namefix-open': function () { ui.sheet = { type: 'namefix', returnFocus: document.activeElement }; renderSheet(); },
     'namefix-keep': function () { keepNames(wrongNames().map(function (w) { return w.from; })); closeSheet(); render(); showToast('이름은 그대로 뒀어요.'); },
     'namefix-apply': function () {
