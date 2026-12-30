@@ -4745,13 +4745,26 @@
 
   /**
    * 동그란 넣기 버튼이 설 자리. 가운데가 누르는 것(boxes)을 가리고 오른쪽이 비었으면 'side', 아니면 'center'.
+   * 둘 다 가리면 덜 가리는 쪽, 누르는 것을 안 가리면 글자(texts)를 훨씬 덜 덮는 쪽에 서요.
    * fab: { width, top, bottom, centerLeft, sideLeft } (모두 화면 좌표)
    */
-  function fabSpot(fab, boxes) {
+  function fabSpot(fab, boxes, texts) {
     var hits = function (left) {
       return (boxes || []).some(function (b) { return b.right > left - 4 && b.left < left + fab.width + 4 && b.bottom > fab.top - 4 && b.top < fab.bottom + 4; });
     };
-    return hits(fab.centerLeft) && !hits(fab.sideLeft) ? 'side' : 'center';
+    // 버튼과 겹치는 넓이. part면 그 누르는 것의 몇 할이 가려지는지(작은 버튼일수록 크게 쳐요)
+    var over = function (left, list, part) {
+      return (list || []).reduce(function (sum, b) {
+        return sum + (part ? 1 / Math.max(1, (b.right - b.left) * (b.bottom - b.top)) : 1) * Math.max(0, Math.min(b.right, left + fab.width) - Math.max(b.left, left)) * Math.max(0, Math.min(b.bottom, fab.bottom) - Math.max(b.top, fab.top));
+      }, 0);
+    };
+    var c = hits(fab.centerLeft), s = hits(fab.sideLeft);
+    if (c !== s) return c ? 'side' : 'center';
+    if (c) {
+      var gap = over(fab.centerLeft, boxes, true) - over(fab.sideLeft, boxes, true);
+      if (Math.abs(gap) > 0.1) return gap > 0 ? 'side' : 'center';
+    }
+    return over(fab.sideLeft, texts) < over(fab.centerLeft, texts) * 0.6 ? 'side' : 'center';
   }
 
   /** '미역국 끓여 놨어'·'잡채 얼렸어' → 그 음식을 냉장고(얼렸으면 냉동실)에 넣기. 냉장고에 이미 있는 이름이면 null(원래 뜻대로). */

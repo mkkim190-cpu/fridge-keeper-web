@@ -9101,6 +9101,19 @@
   });
 
   function atPageEnd() { return (window.scrollY || 0) + window.innerHeight >= document.documentElement.scrollHeight - 40; }
+  /** top~bottom 높이에 걸친 글자 줄들의 자리(화면 좌표) */
+  function textBoxes(root, top, bottom) {
+    var walk = document.createTreeWalker(root, 4 /* 글자만 */), range = document.createRange(), out = [], n;
+    while ((n = walk.nextNode())) {
+      if (!n.nodeValue.trim() || !n.parentElement) continue;
+      var p = n.parentElement.getBoundingClientRect();
+      if (p.top > window.innerHeight) break;
+      if (!p.width || p.bottom < top || p.top > bottom) continue;
+      range.selectNodeContents(n);
+      Array.prototype.push.apply(out, Array.prototype.slice.call(range.getClientRects()));
+    }
+    return out;
+  }
   /** 넣기 버튼: 재료가 몇 개 없을 때(처음 쓰는 분)와 맨 끝에서만 글자까지 보여 주고, 평소엔 동그랗게 줄여 재료 줄을 덜 가려요. */
   function sizeFab() {
     var el = $('fab'), y = window.scrollY || 0;
@@ -9111,7 +9124,11 @@
     var w = el.classList.contains('fab-mini') ? 48 : el.offsetWidth, wide = document.documentElement.clientWidth, col = $('view').getBoundingClientRect();
     var boxes = Array.prototype.map.call($('view').querySelectorAll('button, a, input, select, label'), function (n) { return n.getBoundingClientRect(); })
       .filter(function (r) { return r.width && r.bottom > 0 && r.top < window.innerHeight; });
-    var spot = C.fabSpot({ width: w, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight, centerLeft: (wide - w) / 2, sideLeft: Math.min(col.right, wide) - 16 - w }, boxes);
+    // '글씨 크게'는 화면을 통째로 키우니, 버튼 자리도 같은 배율로 재요
+    var zoom = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+    var fabTop = el.offsetTop * zoom, fabEnd = (el.offsetTop + el.offsetHeight) * zoom;
+    w *= zoom;
+    var spot = C.fabSpot({ width: w, top: fabTop, bottom: fabEnd, centerLeft: (wide - w) / 2, sideLeft: Math.min(col.right, wide) - 16 * zoom - w }, boxes, textBoxes($('view'), fabTop, fabEnd));
     el.classList.toggle('fab-side', spot === 'side');
   }
 
