@@ -6736,6 +6736,7 @@
           waste: cn + cAmt + ' 버린 걸로 적을까요?', eat: cn + cAmt + ' 먹은 걸로 할까요?', 'item-remove': cn + ' 냉장고에서 뺄까요?', freeze: cn + ' 냉동실로 옮길까요?',
           move: cn + ' 옮길까요?', 'shop-remove': '장보기에서 ' + cn + ' 뺄까요?', 'shop-done': cn + ' 산 걸로 표시할까요?', 'shop-done-all': '장보기를 모두 산 걸로 표시할까요?',
           'shop-clear': '장보기 목록을 비울까요?', 'plan-empty': '식단을 지울까요?', 'plan-clear': '식단을 지울까요?', 'soon-set': '모든 재료의 알림을 기한 ' + cc.days + '일 전부터로 바꿀까요?', cook: cn + ' 요리한 걸로 적을까요?',
+          fav: cn + C.josa(cn, '을', '를') + ' 즐겨찾기에 담을까요?', hide: '다음부터 ' + cn + C.josa(cn, '을', '를') + ' 추천에서 뺄까요?',
           undo: '방금 한 걸 되돌릴까요?', add: '냉장고에 ' + cn + ' 넣을까요?', 'shop-add': '장보기에 ' + cn + ' 담을까요?', 'waste-expired': '기한 지난 재료를 모두 버린 걸로 적을까요?',
           timer: '타이머를 끌까요?', 'qty-set': cc.qty != null ? cn + C.josa(cn || '재료', '을', '를') + ' ' + C.formatQty(cc.qty, cc.unit || '') + C.josa(C.formatQty(cc.qty, cc.unit || ''), '으로', '로') + ' 고칠까요?' : cn + ' 개수를 고칠까요?', rename: cc.newName ? cn + ' 이름을 ' + cc.newName + C.josa(cc.newName, '으로', '로') + ' 바꿀까요?' : cn + ' 이름을 바꿀까요?',
           expiry: cc.date ? cn + ' 기한을 ' + formatDate(cc.date) + C.josa(formatDate(cc.date), '으로', '로') + ' 바꿀까요?' : cc.extendDays ? cn + ' 기한을 ' + cc.extendDays + '일 늘릴까요?' : cn + ' 기한을 바꿀까요?',

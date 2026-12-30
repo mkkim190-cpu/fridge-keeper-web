@@ -7540,7 +7540,8 @@
     var iu = (item && item.unit) || '';
     if (unit !== '개' || !/^(?:모|팩|병|봉지?|통|갑|캔|단|포기|송이|마리|박스|망)$/.test(iu)) return unit;
     if (Object.keys(packs || {}).some(function (k) { return packs[k].unit === '개' && normalize(item.name).slice(-normalize(k).length) === normalize(k); })) return unit;
-    if (/남/.test(text || '') && /^(?:팩|봉지?|통|박스|망)$/.test(iu) && Number(qty) > Number(item.qty)) return unit;
+    var liquid = Object.keys(packs || {}).some(function (k) { return packs[k].unit === 'ml' && normalize(item.name).slice(-normalize(k).length) === normalize(k); });
+    if (!liquid && /남/.test(text || '') && /^(?:팩|봉지?|통|박스|망)$/.test(iu) && Number(qty) > Number(item.qty)) return unit;
     return iu;
   }
 
@@ -8349,6 +8350,19 @@
       var all = ctx.allRecipes || [], end = all.filter(function (r) { return r.name.slice(-m[1].length - 1) === ' ' + m[1]; });
       if (end.length === 1 && !all.some(function (r) { return normalize(r.name) === normalize(m[1]); })) return end[0].name + ' 만드는 법';
     }
+    // 마트에 갈 때와 막 도착했을 때는 살 것 목록을 보여 줘요('마트 다녀왔어'는 재료 넣기)
+    if (/^(?:(?:이제 |지금 |나 )?(?:장 ?보러|마트(?:에)?|시장(?:에)?) (?:가자|가야지|가야겠다|갈게|간다|갈 ?거야|가려고)|(?:지금 |나 )?마트(?:에)? ?(?:왔어|도착(?:했어)?|이야|야))$/.test(t)) return { intent: 'nav', view: 'shopping', text: text };
+    if (/^(?:지금 |나 )?(?:마트|시장|장 ?보러)(?:에)? 가는 ?(?:중(?:이야)?|길(?:이야)?)$/.test(t)) return '뭐 사지'; // 가는 길에는 살 것을 읽어 줘요
+    if (/^(?:제일|가장) (?:빨리|금방) (?:되는|만드는|할 ?수 ?있는) ?(?:요리|거|것|메뉴)(?: ?(?:뭐야|뭐 ?있어|추천(?:해 ?줘)?))?$/.test(t)) return '빨리 되는 요리';
+    // 요리 이름을 줄여 말한 것('카레'→'카레라이스')과 먹어 본 소감
+    if ((m = /^(\S{2,}?)(?:은|는|이|가)? ((?:몇 ?분|얼마나) ?걸려|\d+ ?인분|만드는 ?(?:법|방법)|레시피|어떻게 ?(?:만들어|해)|(?:.*했는데 |먹었는데 |해 ?먹었는데 )?(?:맛있었어|맛있더라|최고였어|별로였어|별로더라|맛없었어)|다시는? 안 ?(?:해|해 ?먹어|먹어|할래))$/.exec(t))) {
+      var dish = (ctx.allRecipes || []).filter(function (r) { return normalize(r.name) === normalize(m[1]); })[0], short = !dish && !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(m[1]); }) &&
+        (ctx.allRecipes || []).filter(function (r) { return r.name.indexOf(m[1]) === 0 && /^(?:라이스|덮밥|밥)$/.test(r.name.slice(m[1].length)); })[0];
+      dish = dish || short;
+      if (dish && /맛있|최고/.test(m[2])) return { intent: 'confirm', cmd: { intent: 'fav', name: dish.name, on: true }, text: text };
+      if (dish && /별로|맛없|다시/.test(m[2])) return { intent: 'confirm', cmd: { intent: 'hide', name: dish.name, on: true }, text: text };
+      if (short) return short.name + ' ' + (/걸려/.test(m[2]) ? '몇 분 걸려' : /인분/.test(m[2]) ? m[2] : '만드는 법');
+    }
     if (!(m = /^(\S+) (.+)$/.exec(t))) return null;
     w = foodWord(m[1]) ? m[1] : m[1].replace(/(?:은|는|이|가|을|를)$/, '');
     if (!foodWord(w)) return null;
@@ -8356,6 +8370,7 @@
     if (!ownsFood(w, ctx)) return null;
     if (/^(?:(?:좀|꽤|아직) )?(?:많아|많네|많이 남았어|남아 ?돌아|남아 ?도네|넘쳐|처치 ?곤란(?:이야)?)$/.test(m[2])) return w + ' 너무 많아';
     if ((k = /^((?:오늘|내일|모레|이따|나중에|주말에)(?: ?(?:아침|점심|저녁)에?)? )?쓸 ?(?:거야|거예|거임|예정이야)$/.exec(m[2]))) return w + ' ' + (k[1] || '') + '먹을 거야';
+    if (/^(?:집에 ?|냉장고에 ?)?(?:있더라|있더라고|있네|있던데)$/.test(m[2])) return w + ' 집에 있어';
     if (/^(?:다 )?(?:갈았어|갈아 ?(?:놨|뒀)어)$/.test(m[2])) return { intent: 'keep-as-is', names: [w], text: text };
     if (/^(?:(?:화분|마당|텃밭|밭|베란다|흙)에(?:다가?)? )?(?:심었어|심어 ?(?:놨|뒀)어)$/.test(m[2])) return { intent: 'item-remove', names: [w], text: text };
     return null;
