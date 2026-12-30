@@ -4094,9 +4094,9 @@
       '<div class="field"><label for="f-qty">수량</label><div class="qty">' +
       '<button type="button" class="step" data-action="qty-step" data-dir="-1" aria-label="수량 줄이기">−</button>' +
       '<input class="input' + (e.qty ? ' is-invalid' : '') + '" id="f-qty" type="number" inputmode="decimal" min="0" step="any" data-field="qty" value="' + esc(d.qty) + '">' +
+      '<button type="button" class="step" data-action="qty-step" data-dir="1" aria-label="수량 늘리기">+</button>' +
       '<label class="sr-only" for="f-unit">단위</label><select class="input" id="f-unit" data-field="unit">' +
       unitOptions(d.unit) + '</select>' +
-      '<button type="button" class="step" data-action="qty-step" data-dir="1" aria-label="수량 늘리기">+</button>' +
       '</div>' + (e.qty ? '<p class="err">' + esc(e.qty) + '</p>' : '') + '</div>' +
       '<div class="field"><div class="label-row"><span class="row-tip"><label for="f-expires">유통기한</label>' + infoTip('비워 두면 기한 없는 재료로 목록 맨 아래에 보여요. 📷 사진으로 포장지 날짜를 찍으면 채워 줘요.', '유통기한') + '</span>' +
       '<label class="btn btn-sm scan-btn exp-photo' + (s.expBusy ? ' is-busy' : '') + '" title="포장지 날짜를 찍어서 채우기">' + (s.expBusy ? '읽는 중…' : '📷 사진') +
@@ -4109,7 +4109,7 @@
     // 기한 없이 적어 둔 재료면 산 날(없으면 오늘)부터 보통 기한을 한 번에 넣는 칩을 먼저 보여 줘요.
     var usualP = editing && !d.expiresAt ? C.itemPreset(d.name, D.PRESETS, d) : null;
     var usualTo = usualP && usualP.days ? C.addDays(C.isISODate(d.boughtAt) ? d.boughtAt : today, usualP.days) : '';
-    html += '<div class="field"><div class="chips wrap" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
+    html += '<div class="field"><div class="chips wrap exp-chips" role="group" aria-label="오늘부터 유통기한 빠르게 정하기">' +
       (usualTo ? '<button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + usualTo + '" aria-label="' + esc(usualP.name) + ' 보통 ' + usualP.days + '일, ' + esc(formatDate(usualTo)) + '까지">✨ 보통 ' + usualP.days + '일 · ' + esc(C.formatShortDate(usualTo)) + '</button>' : '') +
       quick.map(function (q) { return '<button type="button" class="chip" data-action="exp-quick" data-value="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
       '</div><p class="hint row-tip" id="exp-hint">' + expHintHtml(s) + '</p></div>';

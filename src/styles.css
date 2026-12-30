@@ -2258,3 +2258,12 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 /* 일부만 녹이기: 먹었어요·버렸어요 아래 한 줄 */
 .part-panel .part-do { flex-wrap: wrap; }
 .part-panel .part-do [data-action="thaw"] { flex-basis: 100%; }
+
+/* 재료 넣기 창: 한 번에 넣기는 다른 칸처럼 바탕을 깔고, 기한 버튼은 세 개씩 두 줄로 */
+.sheet .entry-sm { background: var(--surface-2); padding: 12px 14px; }
+.sheet .entry-sm:hover { background: var(--surface-2); }
+.qty select.input { margin-left: 4px; min-width: 72px; }
+.exp-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.exp-chips .chip { justify-content: center; text-align: center; padding-inline: 6px; }
+.exp-chips .chip-usual { grid-column: 1 / -1; }
+@media (min-width: 560px) { .exp-chips { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
