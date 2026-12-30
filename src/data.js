@@ -868,8 +868,8 @@
   PRESETS.forEach(function (p) {
     p.aliases.forEach(function (a) { SYNONYMS[a.replace(/\s+/g, '').toLowerCase()] = p.name; });
   });
-  ['대패삼겹살', '항정살', '갈비', '돼지갈비', '제육용'].forEach(function (k) { SYNONYMS[k] = '돼지고기'; });
-  ['불고기용', '국거리', '차돌박이', '등심', '안심'].forEach(function (k) { SYNONYMS[k] = '소고기'; });
+  ['대패삼겹살', '항정살', '뒷다리살', '갈매기살', '가브리살', '갈비', '돼지갈비', '제육용'].forEach(function (k) { SYNONYMS[k] = '돼지고기'; });
+  ['불고기용', '국거리', '차돌박이', '등심', '안심', '채끝', '채끝살', '부채살', '살치살', '갈비살', '양지', '양지머리', '사태', '아롱사태', '우둔살', '홍두깨살', '우삼겹', '치맛살', '토시살', '안창살', '불고기감'].forEach(function (k) { SYNONYMS[k] = '소고기'; });
   ['닭볶음탕용', '닭안심', '닭날개'].forEach(function (k) { SYNONYMS[k] = '닭고기'; });
   ['표고버섯', '느타리버섯', '새송이버섯', '팽이버섯', '양송이'].forEach(function (k) { SYNONYMS[k] = '버섯'; });
   ['즉석밥', '햇반', '오뚜기밥', '컵반'].forEach(function (k) { SYNONYMS[k] = '밥'; });

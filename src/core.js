@@ -184,9 +184,13 @@
     if (!synonyms) return normalize(name);
     return remembered(synonyms, 'canon', String(name || ''), function () { return findCanonical(name, synonyms); });
   }
+  var MEAT_FIRST = /^(소고기|쇠고기|한우|돼지고기|돼지|한돈|닭고기|닭)(?:국거리|꽃?등심|안심|채끝살?|부채살|살치살|갈비살?|양지|양지머리|아롱사태|사태|우둔살?|홍두깨살?|우삼겹|치맛살|토시살|안창살|목심|목살|앞다리살?|뒷다리살?|다리살|가슴살|날개|불고기감|다짐육|찜갈비|등갈비|갈매기살|항정살|가브리살)$/;
   function findCanonical(name, synonyms) {
     var n = normalize(name);
     if (Object.prototype.hasOwnProperty.call(synonyms, n)) return synonyms[n];
+    // '돼지고기 안심'은 안심(소고기)이 아니라 돼지고기예요. 앞에 말한 고기를 따라요.
+    var kind = MEAT_FIRST.exec(n);
+    if (kind) return /돼지|한돈/.test(kind[1]) ? '돼지고기' : /닭/.test(kind[1]) ? '닭고기' : '소고기';
     if (n === '피자치즈') return '치즈';
     var best = null, other = OTHER_FOOD.exec(n), tail = other && other[1].length < n.length ? other[1] : '';
     Object.keys(synonyms).forEach(function (key) {
@@ -3314,7 +3318,37 @@
     return Object.assign(out, { names: [hit.name], text: text });
   }
 
+  // 정육점·생선 코너 말: 고기 종류와 부위를 띄어 말해도 한 재료예요.
+  var BEEF_CUT = '국거리|등심|꽃등심|안심|채끝살?|부채살|살치살|갈비살|양지머리|양지|아롱사태|사태|우둔살?|홍두깨살?|우삼겹|치맛살|토시살|안창살|제비추리|목심|불고기감|다짐육|사골|육회|찜갈비|갈비|스테이크';
+  var PORK_CUT = '앞다리살?|뒷다리살?|등심|안심|등갈비|찜갈비|갈비|갈매기살|항정살|가브리살|사태|불고기감|다짐육|국거리';
+  var CUT_OF = '(?:소고기|쇠고기|한우) (?:' + BEEF_CUT + ')|(?:돼지고기|한돈) (?:' + PORK_CUT + ')|(?:닭고기|닭) 다짐육|(?:연어|광어|참치|도미|방어|오징어|한치) 횟감';
+  var CUT_PAIR = new RegExp('(^|[\\s,])(' + CUT_OF + ')(?: (?:[가-힣]{1,4}용))?(?=$|[\\s,]|(?:이랑|랑|하고|와|과|을|를|은|는|이|가|도)(?:$|\\s))', 'g');
+  var CUT_GLUED = new RegExp('^(소고기|쇠고기|한우|돼지고기|한돈|닭고기|닭|연어|광어|참치|도미|방어|오징어|한치)(' + BEEF_CUT + '|' + PORK_CUT + '|횟감)(?= |$)');
+  /**
+   * '소고기 국거리 한 팩 샀어'가 소고기와 국거리 두 가지로 들어가지 않게 묶어요.
+   * 사는 말이 아니면 집에 있는 이름(소고기 국거리·국거리·소고기)으로 바꿔 듣고, 없으면 그대로 둬요.
+   */
+  function cutPair(text, ctx) {
+    var t = text.replace(/\s+/g, ' '), buy = /샀|사 ?왔|사야|사 ?줘|살 ?거|주문|담아|적어|장보기|배달|왔어|왔다|받았|넣었|넣어|추가/.test(t);
+    // '새우 튀김용 샀어'의 튀김, '생선 토막 샀어'의 토막은 다른 재료가 아니에요.
+    if (buy) t = t.replace(/(고기|한우|한돈|새우|오징어|생선|동태|닭|등심|안심) (?:튀김|돈까스|돈가스|스테이크|탕수육)용(?= |$)/g, '$1').replace(/(^|\s)생선 (?:토막|필렛|순살)(?= |$)/g, '$1생선');
+    var has = function (n) { return ((ctx && ctx.items) || []).some(function (it) { return normalize(it.name) === normalize(n); }); };
+    t = t.replace(CUT_PAIR, function (all, pre, pair) {
+      var w = pair.split(' ');
+      if (has(pair) || buy) return pre + w.join('');
+      return has(w[1]) ? pre + w[1] : has(w[0]) ? pre + w[0] : all;
+    });
+    return t === text.replace(/\s+/g, ' ') ? null : t;
+  }
+  function cutSpace(list) { return Array.isArray(list) ? list.map(function (n) { return typeof n === 'string' ? n.replace(CUT_GLUED, '$1 $2') : n; }) : list; }
+
   function parseVoiceCommand(text, ctx) {
+    var cp = typeof text === 'string' ? cutPair(text, ctx) : null;
+    if (cp) {
+      var cpr = parseVoiceCommand(cp, ctx);
+      if (cpr) { cpr.text = text; ['lines', 'names'].forEach(function (k) { if (cpr[k]) cpr[k] = cutSpace(cpr[k]); }); }
+      return cpr;
+    }
     var ka = typeof text === 'string' && /밀키트/.test(text) ? kitAte(text, ctx) : null;
     if (ka) return ka;
     var glued = joinBuy(text);
