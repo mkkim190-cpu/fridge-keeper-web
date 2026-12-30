@@ -1417,7 +1417,9 @@
         var match = null;
         // 바로 앞 두 끼니와 비슷한 요리는 뒤로 미뤄요. 줄 세울 때만 깎아서 빈 끼니가 생기지는 않아요.
         var near = names.slice(-2).filter(function (x) { return x.name; }).map(function (x) { return { name: x.name, sameDay: x.date === date }; });
-        var alike = function (m) { return alikeCost(m.recipe.name, near); };
+        // 앞 끼니에서 거의 다 쓴 재료가 또 드는 요리도 뒤로(감자전 다음 날 감자를 사서 감자볶음을 하지 않게)
+        var lack = function (m) { return opts.useOf && m.have.length ? consumePool(clonePool(pool), m.have, m.recipe, opts.useOf, { date: date, synonyms: opts.synonyms }).length : 0; };
+        var alike = function (m) { return alikeCost(m.recipe.name, near) + lack(m) * 2; };
         if (Object.prototype.hasOwnProperty.call(fixed, key)) {
           rid = fixed[key] && byId[fixed[key]] ? fixed[key] : null;
           if (rid) match = matchRecipes([byId[rid]], pool, date, opts.soonDays, opts.synonyms)[0] || null;

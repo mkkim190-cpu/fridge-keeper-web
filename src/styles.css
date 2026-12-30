@@ -2267,3 +2267,6 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .exp-chips .chip { justify-content: center; text-align: center; padding-inline: 6px; }
 .exp-chips .chip-usual { grid-column: 1 / -1; }
 @media (min-width: 560px) { .exp-chips { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* 말하기 예시: 연필과 글자 사이 */
+.chip-pen { flex: none; margin-right: 6px; }

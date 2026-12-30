@@ -4698,7 +4698,7 @@
   // 물어보는 예시는 바로 하고, 냉장고·장보기·가계부를 바꾸는 예시(✏️)는 입력 칸에 채워 이름을 바꿔 보낼 수 있게 해요.
   function voiceExample(x, ctx) {
     var safe = (C.splitVoice(x, ctx) || [x]).every(function (p) { return D.VOICE_SAFE.indexOf(C.parseVoiceCommand(p, ctx).intent) >= 0; });
-    return '<button class="chip" data-action="' + (safe ? 'voice-try' : 'voice-fill') + '" data-value="' + esc(x) + '"' + (safe ? '' : ' aria-label="' + esc(x) + ' 입력 칸에 채우기"') + '>' + (safe ? '' : '<span aria-hidden="true">✏️</span> ') + esc(x) + '</button>';
+    return '<button class="chip" data-action="' + (safe ? 'voice-try' : 'voice-fill') + '" data-value="' + esc(x) + '"' + (safe ? '' : ' aria-label="' + esc(x) + ' 입력 칸에 채우기"') + '>' + (safe ? '' : '<span class="chip-pen" aria-hidden="true">✏️</span>') + esc(x) + '</button>';
   }
   var VOICE_TEACH = [
     ['add', '📥 재료 넣기'], ['eat', '😋 다 먹음'], ['waste', '🗑️ 버림'], ['freeze', '🧊 얼리기'], ['move', '📦 자리 옮기기'], ['expiry', '📅 기한 바꾸기'],
