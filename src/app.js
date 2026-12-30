@@ -1303,6 +1303,16 @@
     return moves.map(function (m) { return m.x.name + (m.use ? ' ' + C.formatQty(m.use, m.x.unit) : ''); }).join(', ');
   }
 
+  /** 얼린 재료를 냉장실로. part를 주면 그만큼만 떼어 옮겨요. */
+  function thawItem(id, part) {
+    var item = findItem(id);
+    if (!item) return;
+    var mv = { x: item, use: part && part < Number(item.qty) ? part : 0, change: moveChange(item, 'fridge') }, d = mv.change.expiresAt;
+    closeSheet(true);
+    commit(function () { state.items = movedItems([mv]); },
+      { msg: '❄️ ' + movedNames([mv]) + C.josa(movedNames([mv]), '을', '를') + ' 냉장실로 옮겼어요. ' + formatDate(d) + '까지 드세요.' });
+  }
+
   function freezeItem(id, extra) {
     var item = findItem(id);
     if (!item) return;
@@ -4007,7 +4017,8 @@
       '<output aria-live="polite">' + esc(C.formatQty(part, item.unit)) + '</output>' +
       '<button class="step" data-action="part-step" data-dir="1" aria-label="늘리기"' + (part >= ps.max ? ' disabled' : '') + '>+</button></div>' +
       '<div class="part-do"><button class="btn" data-action="part-do" data-kind="consumed" data-id="' + esc(item.id) + '">😋 먹었어요</button>' +
-      '<button class="btn btn-danger" data-action="part-do" data-kind="wasted" data-id="' + esc(item.id) + '">🗑️ 버렸어요</button></div></div>';
+      '<button class="btn btn-danger" data-action="part-do" data-kind="wasted" data-id="' + esc(item.id) + '">🗑️ 버렸어요</button>' +
+      (C.thawable(item) ? '<button class="btn" data-action="thaw" data-part="1" data-id="' + esc(item.id) + '">❄️ 냉장실로</button>' : '') + '</div></div>';
   }
 
   function renderItemSheet() {
@@ -4033,6 +4044,7 @@
         '<button class="btn btn-danger" data-action="finish" data-kind="wasted" data-id="' + esc(original.id) + '">버림</button>' +
         (left >= 0 && canFreeze(original) ? '<span class="act-pair"><button class="btn" data-action="freeze" data-id="' + esc(original.id) + '">' + icon('snow') + '냉동실로</button>' +
           (st === 'today' || st === 'soon' ? infoTip('다 못 먹을 것 같으면 냉동실로 옮겨 기한을 늘려 보세요.') : '') + '</span>' : '') +
+        (C.thawable(original) ? '<span class="act-pair"><button class="btn" data-action="thaw" data-id="' + esc(original.id) + '">❄️ 냉장실로</button>' + infoTip('녹일 때 눌러 주세요. 녹인 재료는 금방 상해서 기한을 이틀 안으로 당겨요.' + (C.partSteps(original.qty, original.unit) ? ' 일부만 녹이려면 일부만을 눌러 양을 고르세요.' : ''), '해동 안내') + '</span>' : '') +
         (left >= 0 && !original.openedAt && original.location !== 'freezer' ? '<span class="act-pair"><button class="btn" data-action="mark-opened" data-id="' + esc(original.id) + '">' + (C.cutDays(original.name) ? '🔪 잘랐어요</button>' + infoTip('자른 날을 적어요. 자른 채소·과일은 빨리 상해서 유통기한을 알아서 당겨요. 여러 개면 하나만 떼어 적어요. "' + original.name + ' 잘랐어"라고 말해도 돼요.', '잘랐어요 안내') : '🫙 뜯었어요</button>' + infoTip('뜯은 날을 적어요. 우유·두부·햄처럼 뜯으면 빨리 상하는 재료는 유통기한을 알아서 당겨요. "우유 뜯었어"라고 말해도 돼요.', '뜯었어요 안내')) + '</span>' : '') +
         (C.partSteps(original.qty, original.unit) ? '<button class="btn" data-action="part-open" aria-expanded="' + (s.part ? 'true' : 'false') + '">🍽️ 일부만</button>' : '') +
         '</div>' + partPanel(original, s.part) +
@@ -9055,6 +9067,7 @@
         { msg: r.name + C.josa(r.name, '을', '를') + ' 내 레시피에서 지웠어요.' });
     },
     freeze: function (el) { freezeItem(el.dataset.id); },
+    thaw: function (el) { thawItem(el.dataset.id, el.dataset.part && ui.sheet ? Number(ui.sheet.part) : 0); },
     'mark-opened': function (el) { var it = findItem(el.dataset.id); if (!it) return; closeSheet(true); markOpened(it, null, 1, !!C.cutDays(it.name)); },
     'open-import': function () { openImport(); },
     'open-shop': function () { openShop(); },

@@ -2255,3 +2255,6 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
   html:not(.big-text) .item-use { margin-right: 10px; }
   .memo-tag { white-space: normal; word-break: keep-all; padding-inline: 5px; }
 }
+/* 일부만 녹이기: 먹었어요·버렸어요 아래 한 줄 */
+.part-panel .part-do { flex-wrap: wrap; }
+.part-panel .part-do [data-action="thaw"] { flex-basis: 100%; }

@@ -8394,6 +8394,11 @@
     return /^(?:주차장|저금통|세탁기|건조기|식기 ?세척기|가방|지갑|통장|옷장|신발장|자판기)에 .+ 넣었(?:어|어요|다)$|^(?:차에 )?(?:기름|휘발유|경유) ?넣(?:어야|으러)|^차에 ?(?:기름|휘발유|경유) /.test(t);
   }
 
+  /** 얼려 둔 것 가운데 녹여서 쓰는 재료. 만두·아이스크림처럼 언 채로 쓰는 것은 아니에요. */
+  function thawable(item) {
+    return !!item && item.location === 'freezer' && !/^(?:냉동식품|음료|간편식|간식)$/.test(item.category || '') && !/^냉동|아이스|얼음|빙수|만두/.test(item.name || '');
+  }
+
   /** '두부 냉동실에 있어'에서 말한 자리. 그냥 '냉장고에'는 어디든 될 수 있어서 자리로 보지 않아요. */
   function saidPlace(text) {
     var m = /(?:^| )(냉동실|냉동고|냉동칸|냉동|냉장실|냉장칸|냉장|실온|상온|찬장)에 ?(?:는 ?)?(?:있|들어 ?있|보관)/.exec(String(text || ''));
@@ -11165,6 +11170,7 @@
     goodsLines: goodsLines,
     inGroup: inGroup,
     saidPlace: saidPlace,
+    thawable: thawable,
     saidUntil: saidUntil,
     sameLots: sameLots,
     joinTrail: joinTrail,
