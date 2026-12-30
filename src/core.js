@@ -8126,6 +8126,10 @@
       var said = typeof text === 'string' ? selfFix(text, ctx) : text;
       // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
       var back = typeof said === 'string' && /^(\S+?)(?:을|를|은|는)? (?:환불|반품)(?:했어 그리고|하고|했고|해서) (.+)$/.exec(said);
+      // '사과 두 개 없어졌어': 누가 먹었는지 모르니 그만큼 뺄지 물어봐요
+      var gone = typeof said === 'string' && /^(.*(?:하나|둘|셋|넷|(?:한|두|세|네|다섯|여섯|두세|한두|서너|[0-9]+) ?(?:개|병|팩|봉지|봉|모|통|캔|마리|장|줄|단|송이)|반 ?개|반쪽)\S*(?: \S+){0,2}) (?:없어졌|사라졌)(?:어|어요|네|네요|다|음)$/.exec(said);
+      var took = gone && splitVoice(gone[1] + ' 먹었어', ctx).map(function (x) { return x.intent ? x : parseVoiceCommand(x, ctx); });
+      if (took && took.length === 1 && took[0].intent === 'eat' && (took[0].amount || took[0].half) && (took[0].names || []).length === 1) return [{ intent: 'confirm', cmd: took[0], text: text }];
       if (back) return splitVoice(back[2], ctx).concat(splitVoice(back[1] + ' 환불했어', ctx)); // 어떻게 뺄지 묻는 말이 마지막에 남게
       var parts = splitVoiceIn(typeof said === 'string' ? askPlain(dishAsk(shopOnly(said, ctx), ctx)) : said, ctx);
       return splitDepth === 1 && Array.isArray(parts) ? parts.map(function (p) { return p && p.intent ? askSafe(p, text) : p; }) : parts;
@@ -8191,11 +8195,12 @@
    */
   function selfFix(text, ctx) {
     var t = String(text || '').replace(/[,.…~]+(?=\s)/g, '').replace(/\s+/g, ' ').trim(), c = ctx || {}, m;
-    var DO = /(?:샀|사 ?왔|사야|담아|넣었|넣어|먹었|마셨|버렸|썼|얼렸|왔|받았|추가|바꿨|교환했|쌌|줬|드렸|상했|썩었|남았)/;
+    var DO = /(?:샀|사 ?왔|사야|담아|넣었|넣어|먹었|마셨|버렸|썼|얼렸|왔|받았|추가|바꿨|교환했|쌌|줬|드렸|상했|썩었|남았|가져갔|먹음|마심|버림)/;
     if (!DO.test(t)) return text;
     var bare = function (w) { return w.replace(/(?:이랑|랑|하고|을|를|은|는|와|과)$/, ''); };
+    // 알아본 재료 이름: '사과'의 '과'는 떼지 않게 말한 그대로를 먼저 봐요
     var food = function (w) {
-      return [w, bare(w)].some(function (x) { return x && (foodPreset(x, c.presets) || (c.items || []).concat((c.shopping || []).map(function (n) { return { name: n }; })).some(function (i) { return normalize(i.name) === normalize(x); })); });
+      return [w, bare(w)].filter(function (x) { return x && (foodPreset(x, c.presets) || (c.items || []).concat((c.shopping || []).map(function (n) { return { name: n }; })).some(function (i) { return normalize(i.name) === normalize(x); })); })[0] || '';
     };
     var was = t;
     // 뜸 들이는 말: 뒤에 재료가 바로 이어질 때만 지워요
@@ -8213,9 +8218,20 @@
       if (!m[3]) t = m[1] + ' ' + m[4];
       else if (!/ /.test(m[1]) && !/도$/.test(m[3].split(' ')[0]) && food(m[1]) && food(m[3].split(' ')[0])) t = m[3] + ' ' + m[4];
     }
-    if ((m = new RegExp('^(?:(.+) )?(\\S+?)(?: ' + CNT + ')? ' + NO + ' (\\S+)( .+)$').exec(t)) && food(m[2]) && food(m[3]) && normalize(bare(m[2])) !== normalize(bare(m[3]))) t = (m[1] ? m[1] + ' ' : '') + m[3] + m[4];
+    if ((m = new RegExp('^(?:(.+) )?(\\S+?)(?: ' + CNT + ')? ' + NO + ' (\\S+)( .+)$').exec(t)) && food(m[2]) && food(m[3]) && food(m[2]) !== food(m[3])) t = (m[1] ? m[1] + ' ' : '') + m[3] + m[4];
     // '사과 하나는 먹었어'의 하나. '하나는 먹고 하나는 버렸어'처럼 나눠 말한 건 따로 알아들어요
-    if ((m = /^(\S+) (하나|둘|셋|넷)(?:은|는) (\S.*)$/.exec(t)) && food(m[1]) && !/고 |둘은|하나는|나머지/.test(m[3])) t = m[1] + ' ' + m[2] + ' ' + m[3];
+    var BIG = { '둘': 2, '셋': 3, '넷': 4, '다섯': 5, '여섯': 6 }, SMALL = { '하나': 1, '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6 };
+    if ((m = /^(?:(.+) )?(둘|셋|넷|다섯|여섯)이(?:서)? (\S+) (?:(하나)|(한|두|세|네|다섯|여섯|[1-9]) ?(개|병|팩|봉지|봉|모|통|캔|마리|장|컵|줄))씩 (.+)$/.exec(t)) && food(m[3])) {
+      // '셋이서 사과 하나씩 먹었어'는 모두 세 개
+      t = (m[1] ? m[1] + ' ' : '') + m[3] + ' ' + BIG[m[2]] * (m[4] ? 1 : SMALL[m[5]] || Number(m[5])) + (m[6] || '개') + ' ' + m[7];
+    }
+    // '사과 하나를 먹고 하나를 버렸어'는 '하나는 … 하나는 …'과 같은 말, 한 번만 나오면 토씨와 '딱'·'씩'을 떼요
+    var SOLO = '(하나|둘|셋|넷|다섯|여섯)';
+    t = t.replace(/ 딱 (?=(?:하나|둘|셋|넷))/, ' ').replace(/^(\S+) 반쪽(?:을|를|은|만)? /, function (a, w) { return food(w) ? w + ' 반 개 ' : a; });
+    if ((t.match(new RegExp(' ' + SOLO + '(?:을|를|은|는) ', 'g')) || []).length > 1) t = t.replace(new RegExp(' ' + SOLO + '(?:을|를)(?= )', 'g'), function (a, w) { return ' ' + w + (w === '하나' ? '는' : '은'); });
+    else if ((m = new RegExp('^(.* )?(\\S+?)(?: 딱)? ' + SOLO + '(?:씩)?(?:을|를|은|는|만|만을|만은)? (\\S.*)$').exec(t)) && food(m[2]) && !/나머지|(?:^| )(?:하나|둘|셋|넷|다섯|여섯)(?:은|는)? /.test(m[4])) {
+      t = (m[1] || '') + food(m[2]) + ' ' + m[3] + ' ' + m[4];
+    }
     // 바꿔 온 것: 같은 것이면 그대로 두고, 다른 것으로 바꿨으면 하나를 빼고 하나를 넣어요
     if ((m = /^(\S+?)(?:을|를)? (?:(?:새 ?(?:걸|거|것)|다른 ?(?:걸|거|것))(?:로|으로) )?(?:바꿔 ?왔|바꿨|교환해 ?왔|교환했|교환받았)(?:어|어요|다|음)$/.exec(t)) && food(m[1])) return m[1] + ((c.items || []).some(function (i) { return normalize(i.name) === normalize(m[1]); }) ? ' 그대로 있어' : ' 샀어');
     if ((m = /^(\S+?)(?:을|를)? (\S+?)(?:으로|로) (?:바꿔 ?왔|교환해 ?왔|교환했)(?:어|어요|다|음)$/.exec(t)) && food(m[1]) && food(m[2])) return m[1] + ' 환불했어 그리고 ' + m[2] + ' 샀어';
