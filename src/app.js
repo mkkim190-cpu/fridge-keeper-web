@@ -5230,7 +5230,7 @@
           var nm = String(title).replace(/\s*\d+(\.\d+)?\s*(개|g|그램|kg|ml|L|리터|팩|봉지|봉|병|통|캔|단|모|마리|송이|포기|그릇|줄|판|상자|박스)?\s*(반)?\s*$/i, '').trim();
           if (!nm || nm.length > 12 || /\s/.test(nm) && nm.split(' ').length > 2) return;
           var gq = q.size ? q.size.value : (q.count || 1), gu = q.size ? q.size.unit : '개';
-          var mf = C.moreFood(nm, D.MORE_FOODS);
+          var mf = C.cutFood(nm, D.PRESETS) || C.moreFood(nm, D.MORE_FOODS);
           if (mf) {
             var mu = /\d\s*([가-힣a-zA-Z]{1,3})\s*$/.exec(title), mz = cmd.location === 'freezer' || (!cmd.location && mf.location === 'freezer');
             list.push({ name: nm, emoji: mf.emoji, category: mf.category, location: cmd.location || mf.location, qty: gq, unit: q.size ? gu : (mu && mu[1]) || mf.unit, expiresAt: C.addDays(today, mz ? C.presetShelfDays(mf, 'freezer') : mf.days) });
@@ -5430,9 +5430,12 @@
           ah = '잘 익었거나 신 김치는 김치찌개나 김치볶음밥에 넣으면 맛있어요.';
           abtn.push(['voice-try', '🍳 김치 요리 보기', '김치로 뭐 해 먹지']);
         } else if (cmd.ask === 'tired') {
+          // '사과랑 두부 시들었어': 둘을 한 번에
+          var tw = names.map(function (n) { return itemsByName(n)[0]; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+          if (tw.length > 1) { an = tw.map(function (x) { return x.name; }).join(', '); aj = C.josa(an, '은', '는'); }
           ah = an + aj + ' 곰팡이나 이상한 냄새가 없으면 오늘 먼저 드세요.';
-          abtn.push(['voice-try', '🍳 요리 찾기', an + '로 뭐 해 먹지']);
-          abtn.push(['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
+          abtn.push(['voice-try', '🍳 요리 찾기', ai.name + '로 뭐 해 먹지']);
+          abtn.push(tw.length > 1 ? ['voice-group', '🗑️ 둘 다 버렸어요', 'wasted:' + tw.map(function (x) { return x.id; }).join(',')] : ['voice-try', '🗑️ 버렸어요', an + ' 버렸어']);
         } else if (cmd.ask === 'where') {
           var pre = D.PRESETS.filter(function (p2) { return C.canonical(p2.name, D.SYNONYMS) === C.canonical(an, D.SYNONYMS); })[0];
           var locKey = pre ? pre.location : ai.location;
@@ -5990,6 +5993,15 @@
       case 'item-remove': {
         var ir = itemsByName((cmd.names || [])[0] || '')[0];
         if (!ir) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        // '사과랑 두부 환불했어': 둘을 한 번에
+        var irs = names.length > 1 ? names.map(function (n) { return itemsByName(n)[0]; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }) : [];
+        if (irs.length > 1) {
+          var irW = irs.map(function (x) { return x.name; }).join(', '), irI = ':' + irs.map(function (x) { return x.id; }).join(',');
+          voiceSay('answer', esc(irW) + C.josa(irW, '을', '를') + ' 어떻게 뺄까요?', {
+            buttons: [['voice-group', '😋 다 먹음', 'consumed' + irI], ['voice-group', '🗑️ 버림', 'wasted' + irI], ['voice-group', '✕ 그냥 지우기', 'delete' + irI]],
+            say: irW + C.josa(irW, '을', '를') + ' 먹었어요, 버렸어요?' });
+          return true;
+        }
         voiceSay('answer', esc(ir.name) + C.josa(ir.name, '을', '를') + ' 어떻게 뺄까요?', {
           buttons: [['voice-item-do', '😋 다 먹음', 'consumed:' + ir.id], ['voice-item-do', '🗑️ 버림', 'wasted:' + ir.id], ['voice-item-do', '✕ 그냥 지우기', 'delete:' + ir.id]],
           say: ir.name + C.josa(ir.name, '을', '를') + ' 먹었어요, 버렸어요?' });
@@ -8367,13 +8379,13 @@
       var gp = String(el.dataset.value || '').split(':'), gi = (gp[1] || '').split(',');
       var gs = state.items.filter(function (x) { return gi.indexOf(x.id) >= 0; });
       if (!gs.length) return;
-      var gn = gs.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; }), gone = /^(consumed|wasted)$/.test(gp[0]);
+      var gn = gs.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; }), del = gp[0] === 'delete', gone = del || /^(consumed|wasted)$/.test(gp[0]);
       var gw = gn.slice(0, 3).join(', ') + (gn.length > 3 ? ' 등 ' + gn.length + '가지' : ''), gl = gw + C.josa(gw, '을', '를');
       closeSheet(true);
       commit(function () {
         state.items = gone ? state.items.filter(function (x) { return gs.indexOf(x) < 0; }) : state.items.map(function (x) { return gs.indexOf(x) < 0 ? x : Object.assign({}, x, moveChange(x, gp[0])); });
-        if (gone) gs.forEach(function (x) { state.history.push(historyEntry(x, gp[0])); });
-      }, { msg: '🎙️ ' + gl + (gp[0] === 'wasted' ? ' 버렸어요.' : gone ? ' 다 먹었어요.' : ' ' + { freezer: '냉동실로', fridge: '냉장으로', pantry: '실온으로' }[gp[0]] + ' 옮겼어요.') });
+        if (gone && !del) gs.forEach(function (x) { state.history.push(historyEntry(x, gp[0])); });
+      }, { msg: '🎙️ ' + gl + (del ? ' 목록에서 뺐어요.' : gp[0] === 'wasted' ? ' 버렸어요.' : gone ? ' 다 먹었어요.' : ' ' + { freezer: '냉동실로', fridge: '냉장으로', pantry: '실온으로' }[gp[0]] + ' 옮겼어요.') });
     },
     'voice-settings': function () { closeSheet(true); openSettings(); },
     'voice-plan-make': function () { closeSheet(true); setView('plan'); ACTIONS['plan-make'](); },

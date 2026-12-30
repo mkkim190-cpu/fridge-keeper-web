@@ -395,7 +395,7 @@
   var NAME_WORD = /^(?:(?:외)?할머니|엄마|시골|집|국산|국내산|수입|외국산|유기농|무농약|친환경|냉동|냉장|생|생물|훈제|손질|저지방|무지방|무가당|무염|저염|햇|못난이|미니|꼬마|왕|그릭|플레인|서울|매일|남양|연세|빙그레|풀무원|오뚜기|비비고|매운|순한|달콤한|짭짤한|큰|작은|흰|하얀|검은|빨간|노란|초록|파란|남은|먹다|삶은|구운|찐|볶은|썬|채|다진|말린|데친|절인|익은|신|묵은|두꺼운|얇은|통|반|한돈|한우|프리미엄|옛날|수제|직접|[가-힣]+(?:용|산|맛|표|식|형|농장|마트|네)|제주|해남|강원도?|전라도|경상도|충청도|안동|영광|포항|성주|이천|횡성|의성|남해)$/;
   function nameHint(name, ctx) {
     var ws = String(name || '').trim().split(/\s+/);
-    if (ws.length < 2 || ws.length > 5 || !ctx || knownFood(name, ctx) && !(ctx.items || []).some(function (i) { return normalize(i.name) === normalize(name); })) return '';
+    if (ws.length < 2 || ws.length > 5 || !ctx || WHOLE_CUT.test(ws.join(' ')) || knownFood(name, ctx) && !(ctx.items || []).some(function (i) { return normalize(i.name) === normalize(name); })) return '';
     var foods = ws.filter(function (w) { return knownFood(w, Object.assign({}, ctx, { items: [] })); });
     if (foods.length !== 1 || ws[0] !== foods[0] && ws[ws.length - 1] !== foods[0]) return '';
     return ws.every(function (w) { return w === foods[0] || /^\d/.test(w) || NAME_WORD.test(w); }) ? '' : foods[0];
@@ -3320,10 +3320,11 @@
 
   // 정육점·생선 코너 말: 고기 종류와 부위를 띄어 말해도 한 재료예요.
   var BEEF_CUT = '국거리|등심|꽃등심|안심|채끝살?|부채살|살치살|갈비살|양지머리|양지|아롱사태|사태|우둔살?|홍두깨살?|우삼겹|치맛살|토시살|안창살|제비추리|목심|불고기감|다짐육|사골|육회|찜갈비|갈비|스테이크';
-  var PORK_CUT = '앞다리살?|뒷다리살?|등심|안심|등갈비|찜갈비|갈비|갈매기살|항정살|가브리살|사태|불고기감|다짐육|국거리';
+  var PORK_CUT = '앞다리살?|뒷다리살?|오겹살|등심|안심|등갈비|찜갈비|갈비|갈매기살|항정살|가브리살|사태|불고기감|다짐육|국거리';
   var CUT_OF = '(?:소고기|쇠고기|한우) (?:' + BEEF_CUT + ')|(?:돼지고기|한돈) (?:' + PORK_CUT + ')|(?:닭고기|닭) 다짐육|(?:연어|광어|참치|도미|방어|오징어|한치) 횟감';
   var CUT_PAIR = new RegExp('(^|[\\s,])(' + CUT_OF + ')(?: (?:[가-힣]{1,4}용))?(?=$|[\\s,]|(?:이랑|랑|하고|와|과|을|를|은|는|이|가|도)(?:$|\\s))', 'g');
   var CUT_GLUED = new RegExp('^(소고기|쇠고기|한우|돼지고기|한돈|닭고기|닭|연어|광어|참치|도미|방어|오징어|한치)(' + BEEF_CUT + '|' + PORK_CUT + '|횟감)(?= |$)');
+  var WHOLE_CUT = new RegExp('^(?:(?:소고기|쇠고기|한우) (?:' + BEEF_CUT + ')|(?:돼지고기|한돈) (?:' + PORK_CUT + ')|(?:닭고기|닭) 다짐육)$');
   var BARE_CUT = new RegExp('^(?:' + CUT_OF + ')(?: (?:\\d+(?:\\.\\d+)?|반|한|두|세|네|다섯|여섯) ?(?:g|kg|그램|킬로|팩|근|개|봉지|봉|마리)?)?$', 'i');
   /**
    * '소고기 국거리 한 팩 샀어'가 소고기와 국거리 두 가지로 들어가지 않게 묶어요.
@@ -4846,12 +4847,22 @@
     return best ? { name: h, aliases: [], emoji: best[1], category: best[2], location: best[3], days: Number(best[4]), unit: best[5], more: true, row: best[0] } : null;
   }
 
+  /** '소고기 안심'·'돼지고기 앞다리살'처럼 고기와 부위를 함께 적은 이름: 고기의 그림과 기한을 쓰고 이름은 그대로 둬요 */
+  function cutFood(name, presets) {
+    var said = String(name || '').trim().replace(/\s+/g, ' ');
+    if (!WHOLE_CUT.test(said)) return null;
+    var meat = findPreset(said.split(' ')[0], presets);
+    return meat ? { name: said, aliases: [], emoji: meat.emoji, category: meat.category, location: meat.location, days: meat.days, unit: '팩', more: true } : null;
+  }
+
   /** 기본 재료보다 이 표가 더 맞는 이름: 똑같은 이름이거나, '간장치킨'(간장이 아니라 치킨)처럼 끝말이 여기 있을 때 */
   function ownFood(name, presets) {
     var more = (presets || []).more;
     if (!more) return null;
     var exact = moreFood(name, more, true);
     if (exact) return exact;
+    var cut = cutFood(name, presets);
+    if (cut) return cut;
     var p = findPreset(name, presets), n = normalize(headWord(name));
     if (p && !headPreset(name, presets) && !presetKeys(p).some(function (k) { return n.slice(-k.length) === k; })) return moreFood(name, more);
     return null;
@@ -8240,13 +8251,15 @@
     if (kin && kin[1].split(/(?:이랑|랑|하고) /).every(function (x) { return ownsFood(x, ctx); })) return [kin[1] + ' 얼마 안 남았어'];
     if (!(m = /^(\S+?)(?:이랑|랑|하고) (\S+?)(?:을|를|은|는|이|가|도)? (?:둘 ?다 |모두 )?(\S.*)$/.exec(t))) return null;
     var a = m[1], b = m[2], v = m[3];
-    var KNOWN = /^(?:다 )?(?:데웠어|데워 ?(?:놨|뒀)어|태웠어|태워 ?먹었어|떨어뜨렸어|떨어트렸어|썰었어|썰어 ?(?:놨|뒀)어|다졌어|다져 ?(?:놨|뒀)어|씻었어|씻어 ?(?:놨|뒀)어|숨겨 ?(?:놨|뒀)어|깎았어|녹였어|해동했어|뜯었어|열었어|하나씩 남았어|곰팡이 ?(?:폈어|났어|피었어|슬었어))$/;
+    var KNOWN = /^(?:다 )?(?:시들었어|시들해졌어|시들시들해|말랐어|물렀어|물러졌어|물렁해졌어|물컹해졌어|쭈글쭈글해졌어|(?:환불|반품)(?:했어|받았어|해 ?버렸어)|데웠어|데워 ?(?:놨|뒀)어|태웠어|태워 ?먹었어|떨어뜨렸어|떨어트렸어|썰었어|썰어 ?(?:놨|뒀)어|다졌어|다져 ?(?:놨|뒀)어|씻었어|씻어 ?(?:놨|뒀)어|숨겨 ?(?:놨|뒀)어|깎았어|녹였어|해동했어|뜯었어|열었어|하나씩 남았어|곰팡이 ?(?:폈어|났어|피었어|슬었어))$/;
     if (!KNOWN.test(v)) return null;
     // '두부를'처럼 토씨가 떨어지지 않은 이름('오이'의 '이')은 원래 낱말로
     var word = t.slice(t.indexOf(' ') + 1).split(' ')[0];
     if (ownsFood(word, ctx) && (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(word); })) b = word;
     if (!ownsFood(a, ctx) || !ownsFood(b, ctx)) return null;
     var ask = function (intent, one) { var c = { intent: intent, names: [a, b], text: text }; if (one) { c.amount = 1; } return [{ intent: 'confirm', cmd: c, text: text }]; };
+    if (/시들|말랐|물[렀러렁컹]|쭈글/.test(v)) return [{ intent: 'item-ask', names: [a, b], ask: 'tired', text: text }];
+    if (/환불|반품/.test(v)) return [{ intent: 'item-remove', names: [a, b], text: text }];
     if (/데/.test(v)) return ask('eat');
     if (/떨어/.test(v)) return ask('waste', true);
     if (/곰팡이/.test(v)) return ask('waste');
@@ -10977,7 +10990,7 @@
     checkDue: checkDue,
     longExpiry: longExpiry,
     moreFood: moreFood,
-    ownFood: ownFood,
+    ownFood: ownFood, cutFood: cutFood,
     oddLines: oddLines,
     sameLots: sameLots,
     joinTrail: joinTrail,
