@@ -4959,7 +4959,7 @@
     ui.askLeft = null;
     if (parts.length > 1) { runVoiceBatch(text, parts); return; }
     // 나눈 뒤 하나만 남으면(겹치는 일을 뺀 경우) 남은 말로 해요.
-    if (parts.length === 1 && parts[0] && parts[0] !== String(text || '').trim()) { runVoiceOne(parts[0]); return; }
+    if (parts.length === 1 && parts[0] && parts[0] !== String(text || '').trim()) { runVoiceOne(parts[0], null, String(text || '').trim()); return; }
     runVoiceOne(text, alts);
   }
 
@@ -5001,7 +5001,8 @@
     }
   }
 
-  function runVoiceOne(text, alts) {
+  /** said: 앱이 아는 말로 바꿔 들었을 때, 화면과 기록에 보일 말한 그대로의 말 */
+  function runVoiceOne(text, alts, said) {
     var ctx = voiceCtx();
     var cmd = C.parseVoiceCommand(text, ctx);
     if (text && text.intent) text = text.text || ''; // 이미 알아들은 말이면 화면과 기록에는 말한 그대로
@@ -5013,11 +5014,11 @@
       }
     }
     var s = ui.sheet && ui.sheet.type === 'voice' ? ui.sheet : null;
-    if (s) { s.heard = text; s.interim = ''; }
+    if (s) { s.heard = text; s.shown = said || ''; s.interim = ''; }
     var done;
     ui.logDay = cmd.at || null;
     try { done = doVoice(cmd); } finally { ui.logDay = null; }
-    logVoice(text, cmd.intent, done !== false);
+    logVoice(said || text, cmd.intent, done !== false);
   }
 
   function voiceSay(kind, html, extra) {
@@ -7238,7 +7239,7 @@
     var r = s.result;
     var body = '<div class="voice-wrap">' +
       '<button type="button" class="voice-mic' + (s.listening ? ' is-listening' : '') + '" data-action="voice-listen" aria-label="' + (s.listening ? '그만 듣기' : '말하기') + '"' + (can ? '' : ' disabled') + '>🎙️</button>' +
-      '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + s.heard + '”' : (can ? '마이크를 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
+      '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + (s.shown || s.heard) + '”' : (can ? '마이크를 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
       '</div>';
     var topic = ui.voiceLast && Date.now() - ui.voiceLast.at < 120000 ? ui.voiceLast.names : null;
     if (topic) body += '<p class="voice-topic row-tip"><span class="pill">💬 ' + esc(topic.join(', ')) + ' 이야기 중</span>' +

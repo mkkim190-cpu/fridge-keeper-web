@@ -8123,7 +8123,7 @@
     if (splitDepth >= 15) return [text];
     splitDepth += 1;
     try {
-      var said = typeof text === 'string' ? selfFix(text, ctx) : text;
+      var said = typeof text === 'string' ? selfFix(whenSay(text, ctx), ctx) : text;
       if (said && said.many) return said.many.reduce(function (out, x) { return out.concat(splitVoice(x, ctx)); }, []);
       // '우유 환불하고 두유 샀어': 돌려준 것과 새로 산 것을 따로
       var back = typeof said === 'string' && /^(\S+?)(?:을|를|은|는)? (?:환불|반품)(?:했어 그리고|하고|했고|해서) (.+)$/.exec(said);
@@ -8189,6 +8189,29 @@
     if (!m) return text;
     var on = ((ctx || {}).shopping || []).some(function (n) { return normalize(String(n).split(' ')[0]) === normalize(m[1]) || normalize(n) === normalize(m[1]); });
     return on ? '장보기 ' + m[1] + ' ' + m[2].replace(/^하나$/, '한 개').replace(/^둘$/, '두 개').replace(/^셋$/, '세 개').replace(/^넷$/, '네 개').replace(/^(다섯|여섯)$/, '$1 개') + '로 바꿔 줘' : text;
+  }
+  /** 기한과 옮기는 말을 앱이 아는 말로: '두부 날짜 모레로 고쳐 줘' → '두부 모레까지야', '두부 냉동고에 옮겼어' → '두부 냉동실로 옮겼어' */
+  function whenSay(text, ctx) {
+    var t = String(text).trim().replace(/[.!~]+$/, ''), m;
+    if (/\?/.test(t) || !/기한|날짜|끝나|까지|냉동고|냉동칸|베란다|녹이는 ?중|해동 ?중|나 /.test(t)) return text;
+    var food = function (w) { return foodPreset(w, ctx.presets) ? w : (w = w.replace(/(?:을|를|은|는|이|가)$/, '')) && foodPreset(w, ctx.presets) ? w : ''; };
+    var DAY = '((?:이번 ?달|다음 ?달|내년|올해|이번 ?주|다음 ?주)? ?(?:오늘|내일|모레|글피|연말|말일|말|(?:[0-9]+월 ?)?[0-9]+일|[0-9]+월 ?(?:말|초)|(?:월|화|수|목|금|토|일)요일|(?:[0-9]+일|[0-9]+주|일주일|이틀|사흘|나흘|닷새|열흘|한 ?달|보름) ?(?:뒤|후)))';
+    var DUE = '(?:유통 ?기한|소비 ?기한|기한|날짜)', FOOD = '^(\\S+(?: \\S+)??) ';
+    if ((m = new RegExp(FOOD + DUE + '(?:은|는|이|가|을|를)? ' + DAY + '(?:까지)?(?:으로|로) (?:좀 )?(?:바꿔|고쳐|수정해|변경해|맞춰|해)(?: ?(?:줘|주세요|놔))?$').exec(t)) && food(m[1])) return food(m[1]) + ' 유통기한 ' + m[2].trim() + '까지야';
+    if ((m = new RegExp(FOOD + DUE + '(?:은|는|이|가)? ' + DAY + '(?:까지 남았어|까지 남았네|(?:까지)?(?:이야|야|이에요|예요)?)$').exec(t)) && food(m[1])) return food(m[1]) + ' 유통기한 ' + m[2].trim() + '까지야';
+    if ((m = new RegExp(FOOD + DAY + '에 (?:끝나|끝난대|끝난다|만료돼|만료야)(?:요)?$').exec(t)) && food(m[1])) return food(m[1]) + ' 유통기한 ' + m[2].trim() + '까지야';
+    if ((m = /^(\S+(?: \S+)?) (내일|모레|글피)까지(?:는)? (먹어야|써야) ?(돼|해|돼요|해요|한대|된대)$/.exec(t)) && food(m[1]) && ctx.today) {
+      var d = addDays(ctx.today, { '내일': 1, '모레': 2, '글피': 3 }[m[2]]).split('-').map(Number);
+      return food(m[1]) + ' ' + d[1] + '월 ' + d[2] + '일까지 먹어야 돼';
+    }
+    var was = t;
+    t = t.replace(/냉동(?:고|칸)(?:에|으로|로)(?: 다)? (옮겼|옮겨|보냈)/, '냉동실로 $1');
+    var N = '(?: (나머지|반|하나|둘|셋|[^ ]+ ?(?:개|모|팩|병|봉지|봉|마리|단|장|캔|통|송이)))?';
+    if ((m = new RegExp('^(\\S+)' + N + ' 베란다(?:에|로) (?:옮겼|내놨|내놓았|꺼내 ?놨)(?:어|어요|음)$').exec(t)) && food(m[1])) return food(m[1]) + (m[2] ? ' ' + m[2] : '') + ' 실온에 꺼내 놨어';
+    if ((m = new RegExp('^(\\S+)' + N + ' (?:녹이는|해동) ?중(?:이야|이에요|이다)?$').exec(t)) && food(m[1])) return food(m[1]) + (m[2] ? ' ' + m[2] : '') + ' 해동했어';
+    // '두부나 콩나물 필요하네': 둘 중 하나를 사겠다는 말
+    if ((m = /^(\S+?)(?:이)?나 (\S+) (?:하나 |둘 중 하나 )?필요(?:해|하네|하겠다|할 ?듯)(?:요)?$/.exec(t)) && food(m[1]) && food(m[2])) return m[1] + '나 ' + food(m[2]) + ' 사야 해';
+    return t === was ? text : t;
   }
   /** '(어제) 사과 두 개랑 두부 한 모 샀어' → { day, list: [{ name, qty }], say }. 재료가 둘 이상 이어질 때만 */
   function foodRun(t, food, QTY) {
