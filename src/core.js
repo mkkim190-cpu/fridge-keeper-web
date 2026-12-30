@@ -10325,6 +10325,36 @@
     return out.filter(function (x) { return gone.indexOf(x) < 0; });
   }
 
+  /**
+   * 받아 온 냉장고에서 식구가 바꾼 것을 한 줄로('장보기에 두부를 적었어요'). 알릴 게 없으면 ''.
+   * 양이나 기한만 고친 것처럼 작은 일은 말하지 않아요.
+   */
+  function familyNews(before, after) {
+    var has = function (list) { var m = {}; (list || []).forEach(function (x) { m[x.id] = x; }); return m; };
+    var fresh = function (key) { var m = has(before[key]); return (after[key] || []).filter(function (x) { return !m[x.id]; }); };
+    var names = function (list) { return list.map(function (x) { return x.name; }).filter(function (n, i, arr) { return arr.indexOf(n) === i; }); };
+    var say = function (list, head, tail) {
+      if (!list.length) return '';
+      var some = list.slice(0, 2).join(', ') + (list.length > 2 ? ' 외 ' + (list.length - 2) + '가지' : '');
+      return head + some + josa(some, '을', '를') + ' ' + tail;
+    };
+    var wasShop = has(before.shopping), nowShop = has(after.shopping), nowItem = has(after.items), log = fresh('history');
+    var put = names(fresh('items'));
+    var got = names((after.shopping || []).filter(function (x) { return x.done && wasShop[x.id] && !wasShop[x.id].done; }))
+      .concat(put.filter(function (n) { return (before.shopping || []).some(function (x) { return x.name === n && !nowShop[x.id]; }); }));
+    got = got.filter(function (n, i) { return got.indexOf(n) === i; });
+    var gone = names((before.items || []).filter(function (x) { return !nowItem[x.id]; }));
+    var did = function (act) { return names(log.filter(function (h) { return h.action === act && gone.indexOf(h.name) >= 0; })); };
+    var parts = [
+      say(names(fresh('shopping').filter(function (x) { return !x.done; })), '장보기에 ', '적었어요'),
+      say(got, '', '샀어요'),
+      say(put.filter(function (n) { return got.indexOf(n) < 0 && gone.indexOf(n) < 0; }), '냉장고에 ', '넣었어요'),
+      say(did('consumed'), '', '다 먹었어요'),
+      say(did('wasted'), '', '버렸어요')
+    ].filter(Boolean);
+    return parts.length ? parts.slice(0, 2).join('. ') + (parts.length > 2 ? '. 다른 것도 바뀌었어요' : '') + '.' : '';
+  }
+
   /** 저장 시각 목록을 겹치지 않게 이어 최근 40개만 */
   function joinTrail(a, b) {
     return (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).map(Number).filter(function (n, i, arr) { return n > 0 && arr.indexOf(n) === i; })
@@ -10714,6 +10744,7 @@
     oddLines: oddLines,
     sameLots: sameLots,
     joinTrail: joinTrail,
+    familyNews: familyNews,
     stableHash: stableHash,
     productFood: productFood,
     isGoods: isGoods,

@@ -697,6 +697,24 @@
     softDraw(true, !!ui.sheet && ui.sheet.type !== 'import');
   }
 
+  /** 식구가 바꾼 것을 알려 줘요. 둘이 쓰면 누구인지도, 셋부터는 누군지 알 수 없어 '식구'로. */
+  function tellNews(before, after) {
+    if (!cloud.household) return;
+    var news = C.familyNews(before, after), others = cloud.members.filter(function (m) { return !m.me; });
+    if (news) showToast('💌 ' + (others.length === 1 ? others[0].nick : '식구') + ': ' + news);
+  }
+
+  /** 켜 둔 화면: 저장 시각만 가볍게 보고, 다른 기기가 바꿨을 때만 받아 와요. */
+  function peekRemote() {
+    if (!cloud.user || !cloud.client || cloud.busy || state.sample) return Promise.resolve(false);
+    var t = remoteTable();
+    return cloud.client.from(t.table).select('saved_at').eq(t.key, t.val).maybeSingle().then(function (r) {
+      var at = !r.error && r.data ? Number(r.data.saved_at) || 0 : 0;
+      if (!at || at === cloud.remoteAt || cloud.busy) return false;
+      return syncNow().then(function () { return true; });
+    }).catch(function () { return false; }); // 잠깐 끊긴 것은 다음에 다시 봐요
+  }
+
   /** 서버와 이 기기를 맞춥니다. 로그인 직후, 앱으로 돌아올 때, 버튼을 누를 때. */
   function syncNow() {
     if (!cloud.user || !cloud.client || cloud.busy) return Promise.resolve();
@@ -727,12 +745,13 @@
       var d = C.syncDecision(state, remote, first, base);
       if (remote) cloud.remoteAt = remote.savedAt;
       if (d === 'pull' || (d === 'none' && remote)) saveBase(remote);
-      if (d === 'pull') { applyState(remote); if (first) showToast('저장된 냉장고를 불러왔어요.'); return null; }
+      var mine = state;
+      if (d === 'pull') { applyState(remote); if (first) showToast('저장된 냉장고를 불러왔어요.'); else tellNews(mine, remote); return null; }
       if (d === 'merge') {
         var merged = C.mergeStates(state, remote, base);
         merged.savedAt = Date.now();
         applyState(merged); saveBase(remote); // 올리다 끊겨도 먹은 만큼을 두 번 빼지 않게
-        showToast('이 기기와 저장된 냉장고를 합쳤어요.');
+        if (first) showToast('이 기기와 저장된 냉장고를 합쳤어요.'); else tellNews(mine, merged);
         return pushState();
       }
       if (d === 'push') return pushState();
@@ -773,9 +792,9 @@
   function syncNowMerge() {
     return remoteRow().then(function (remote) {
       if (!remote) return pushState();
-      var merged = C.mergeStates(state, remote, loadBase(remote));
+      var mine = state, merged = C.mergeStates(state, remote, loadBase(remote));
       merged.savedAt = Date.now();
-      applyState(merged); saveBase(remote);
+      applyState(merged); saveBase(remote); tellNews(mine, merged);
       return pushState();
     }).then(function () { cloud.lastSync = Date.now(); refreshAccount(); });
   }
@@ -7865,7 +7884,7 @@
     el.hidden = false;
     liftFab(el);
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(hideToast, toastActions.length ? 6500 : 3000);
+    toastTimer = window.setTimeout(hideToast, toastActions.length ? 6500 : Math.min(7000, Math.max(3000, String(msg).length * 120)));
   }
 
   /** 안내가 떠 있는 동안 '재료 넣기' 버튼을 안내 위로 비켜 두어 '되돌리기'와 헷갈려 눌리지 않게 해요. */
@@ -9291,8 +9310,11 @@
     if (!saveFailed && saved.from === 'saved' && (saved.state.savedAt || 0) > (state.savedAt || 0)) takeOtherTab(raw);
     checkDay(); backFromShop(); syncNow();
   });
-  // 가족 냉장고를 쓰는 동안에는 화면을 켜 둔 채로도 1분마다 식구들이 바꾼 걸 받아 와요.
-  window.setInterval(function () { if ((cloud.household || cloud.error) && !document.hidden) syncNow(); }, 60000);
+  // 맞추다 실패했으면 1분마다 다시 해 봐요.
+  window.setInterval(function () { if (cloud.error && !document.hidden) syncNow(); }, 60000);
+  // 함께 쓰는 냉장고는 15초마다, 혼자 쓰면 1분마다 저장 시각만 봐요
+  var peekTick = 0;
+  window.setInterval(function () { peekTick++; if (!document.hidden && (cloud.household || peekTick % 4 === 0)) peekRemote(); }, 15000);
   window.addEventListener('online', function () { syncNow(); });
 
   // 다른 탭에서 바꾼 내용 반영
