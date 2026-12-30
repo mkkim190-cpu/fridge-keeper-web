@@ -1427,6 +1427,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '🥒', title: '불 없이 만드는 요리', text: '파먹기에서 "불 없이"를 누르거나 "불 쓰기 싫어"라고 말하면 무침·덮밥·스무디만 모아 보여 줘요', view: 'recipes' },
     { emoji: '🍳', title: '재료만 말해도 식단에', text: '"내일 저녁에 두부 넣어 줘"라고 하면 두부 요리를 보여 줘요. 고르면 그 끼니에 들어가요.', action: 'voice-open' },
     { emoji: '🔪', title: '자른 채소·과일도 챙겨요', text: '"수박 잘랐어"라고 말하거나 재료에서 "잘랐어요"를 누르면 기한을 알맞게 당겨요', view: 'fridge' },
     { emoji: '🍽️', title: '식단이 덜 물려요', text: '된장국 다음에 된장찌개처럼 비슷한 요리가 연달아 나오지 않게 짜요', view: 'plan' },
@@ -2769,8 +2770,8 @@
     return ms.concat(all.filter(function (r) { return !seen[r.id]; }).map(function (r) { return { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; }));
   }
 
-  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기' };
-  var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기']];
+  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는' };
+  var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기'], ['nofire', '🥒', '불 없이']];
 
   function isFav(name) { return (state.settings.favs || []).indexOf(name) >= 0; }
   function setFav(name, on) {
@@ -6803,6 +6804,12 @@
           return true;
         }
         closeSheet(true); openFestive(fvF.key);
+        return true;
+      }
+      case 'thaw-later': {
+        var tl = cmd.names[0], tlF = state.items.filter(function (x) { return x.location === 'freezer' && C.normalize(x.name) === C.normalize(tl); })[0];
+        var tlMsg = '때맞춰 알려 드리는 건 아직 못 해요.' + (tlF ? ' 미리 냉장실로 옮겨 두면 천천히 녹아요.' : '');
+        voiceSay('answer', '⏰ ' + esc(tlMsg) + infoTip('몇 분 뒤는 알려 드릴 수 있어요. "10분 뒤에 ' + tl + ' 꺼내라고 알려 줘"처럼 말해 보세요. 긴 알림은 휴대폰 알람을 써 주세요.', '알림 안내'), { say: tlMsg, buttons: tlF ? [['voice-try', '🧊 냉장실로 옮기기', tl + ' 냉장실로 옮겨 줘']] : [] });
         return true;
       }
       case 'year-review': {
