@@ -2923,8 +2923,8 @@
     return ms.concat(all.filter(function (r) { return !seen[r.id]; }).map(function (r) { return { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; }));
   }
 
-  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는', micro: '전자레인지로 만드는', air: '에어프라이어로 만드는' };
-  var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기'], ['nofire', '🥒', '불 없이'], ['micro', '⚡', '전자레인지'], ['air', '🍟', '에어프라이어']];
+  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는', micro: '전자레인지로 만드는', air: '에어프라이어로 만드는', bowl: '한 그릇', snack: '안주', party: '상차림', box: '도시락' };
+  var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기'], ['bowl', '🍚', '한 그릇'], ['snack', '🍺', '안주'], ['party', '🎉', '상차림'], ['box', '🍱', '도시락'], ['nofire', '🥒', '불 없이'], ['micro', '⚡', '전자레인지'], ['air', '🍟', '에어프라이어']];
 
   function isFav(name) { return (state.settings.favs || []).indexOf(name) >= 0; }
   function setFav(name, on) {
@@ -6548,7 +6548,7 @@
           var n = x.recipe.name, go = dkPlan ? ['voice-try', dkPlan + '은 ' + n + C.josa(n, '으로', '로') + ' 해줘'] : ['voice-recipe', x.recipe.id];
           return '<li><button data-action="' + go[0] + '" data-value="' + esc(go[1]) + '"><strong>' + esc(n) + '</strong> <span class="hint">' + (x.missing.length ? esc(x.missing.slice(0, 3).join(', ')) + (x.missing.length > 3 ? ' 외 ' + (x.missing.length - 3) + '개' : '') + ' 없음' : '재료 다 있음') + '</span></button></li>';
         }).join('') + '</ul>', {
-          buttons: !dkOwn && dkAll.length > 4 ? [['voice-kind-all', dkAll.length + '가지 모두 보기', dkWord]] : [],
+          buttons: DK_OWN && dkAll.length > 6 ? [['voice-kind-taste', '파먹기에서 더 보기', { '도시락': 'box', '안주': 'snack', '상차림': 'party', '한 그릇': 'bowl' }[cmd.kind]]] : !dkOwn && dkAll.length > 4 ? [['voice-kind-all', dkAll.length + '가지 모두 보기', dkWord]] : [],
           say: dkSay + ' ' + dkTop.map(function (x) { return x.recipe.name; }).join(', ') + '.'
         });
         return true;
@@ -8375,6 +8375,7 @@
       render();
       openIds.forEach(function (id) { var a = document.getElementById(id); var d = a && a.querySelector('details'); if (d) d.open = true; });
     },
+    'voice-kind-taste': function (el) { var v = el.dataset.value; closeSheet(true); ui.recipeFilter = 'all'; ui.recipeQuery = ''; ui.recipeFocus = null; ui.recipeTaste = v; if (ui.view === 'recipes') render(); else setView('recipes'); var on = document.querySelector('.taste-chips [aria-pressed="true"]'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 60; },
     'voice-kind-all': function (el) { closeSheet(true); ui.recipeFilter = 'all'; ui.recipeTaste = null; ui.recipeFocus = null; ui.recipeQuery = el.dataset.value.replace(/ 요리$/, ''); if (ui.view === 'recipes') render(); else setView('recipes'); },
     'voice-nav': function (el) { closeSheet(true); setView(el.dataset.value); },
     'voice-item-do': function (el) {
