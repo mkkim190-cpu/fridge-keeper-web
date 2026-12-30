@@ -3324,18 +3324,23 @@
   var CUT_OF = '(?:소고기|쇠고기|한우) (?:' + BEEF_CUT + ')|(?:돼지고기|한돈) (?:' + PORK_CUT + ')|(?:닭고기|닭) 다짐육|(?:연어|광어|참치|도미|방어|오징어|한치) 횟감';
   var CUT_PAIR = new RegExp('(^|[\\s,])(' + CUT_OF + ')(?: (?:[가-힣]{1,4}용))?(?=$|[\\s,]|(?:이랑|랑|하고|와|과|을|를|은|는|이|가|도)(?:$|\\s))', 'g');
   var CUT_GLUED = new RegExp('^(소고기|쇠고기|한우|돼지고기|한돈|닭고기|닭|연어|광어|참치|도미|방어|오징어|한치)(' + BEEF_CUT + '|' + PORK_CUT + '|횟감)(?= |$)');
+  var BARE_CUT = new RegExp('^(?:' + CUT_OF + ')(?: (?:\\d+(?:\\.\\d+)?|반|한|두|세|네|다섯|여섯) ?(?:g|kg|그램|킬로|팩|근|개|봉지|봉|마리)?)?$', 'i');
   /**
    * '소고기 국거리 한 팩 샀어'가 소고기와 국거리 두 가지로 들어가지 않게 묶어요.
    * 사는 말이 아니면 집에 있는 이름(소고기 국거리·국거리·소고기)으로 바꿔 듣고, 없으면 그대로 둬요.
    */
   function cutPair(text, ctx) {
     var t = text.replace(/\s+/g, ' '), buy = /샀|사 ?왔|사야|사 ?줘|살 ?거|주문|담아|적어|장보기|배달|왔어|왔다|받았|넣었|넣어|추가/.test(t);
+    // 이름(과 양)만 말한 것: '돼지고기 앞다리살 600g'은 넣는 말이라 부위를 빼면 안 돼요.
+    var bare = BARE_CUT.test(t.trim());
     // '새우 튀김용 샀어'의 튀김, '생선 토막 샀어'의 토막은 다른 재료가 아니에요.
     if (buy) t = t.replace(/(고기|한우|한돈|새우|오징어|생선|동태|닭|등심|안심) (?:튀김|돈까스|돈가스|스테이크|탕수육)용(?= |$)/g, '$1').replace(/(^|\s)생선 (?:토막|필렛|순살)(?= |$)/g, '$1생선');
     var has = function (n) { return ((ctx && ctx.items) || []).some(function (it) { return normalize(it.name) === normalize(n); }); };
     t = t.replace(CUT_PAIR, function (all, pre, pair) {
       var w = pair.split(' ');
-      if (has(pair) || buy) return pre + w.join('');
+      if (buy || (bare && t.trim() !== pair)) return pre + w.join('');
+      if (has(pair)) return all;
+      if (bare && !has(w[0]) && !has(w[1])) return pre + w.join('') + ' 샀어'; // 이름만: 집에 없으면 넣는 말
       return has(w[1]) ? pre + w[1] : has(w[0]) ? pre + w[0] : all;
     });
     return t === text.replace(/\s+/g, ' ') ? null : t;
