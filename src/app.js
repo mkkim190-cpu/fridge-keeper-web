@@ -2312,7 +2312,7 @@
 
     if (!state.shopping.length) {
       html += '<div class="empty"><strong>살 것이 없어요</strong><p>자주 사는 것을 눌러 바로 담아 보세요.</p>' +
-        '<div class="chips wrap empty-chips">' + ['우유', '계란', '두부', '대파', '양파', '라면'].map(function (n) {
+        '<div class="chips wrap empty-chips">' + C.oftenBuys(state, COMMON_BUYS, D.PRESETS, D.SYNONYMS, 6).map(function (n) {
           var pr = C.findPreset(n, D.PRESETS);
           return '<button type="button" class="chip" data-action="voice-try" data-value="' + esc(n + ' 장보기에 넣어줘') + '">' + (pr && pr.emoji ? foodPic(pr.name, pr.emoji) + ' ' : '') + esc(n) + '</button>';
         }).join('') + '</div></div>';
@@ -2635,12 +2635,17 @@
     return { dow: C.weekday(date), num: p[1] + '.' + p[2] };
   }
 
+  // 장보기가 비었을 때 권하는 흔한 재료. 집에 있는 것은 빼고 여섯 개만 보여 줘요.
+  var COMMON_BUYS = ['우유', '계란', '두부', '대파', '양파', '라면', '콩나물', '사과', '감자', '바나나', '김치', '돼지고기', '햄', '버섯', '애호박', '식빵'];
+
   /** 식단이 없을 때: 일주일치를 짜지 않고 오늘 한 끼만 바로 고르는 요리 셋 */
   function onePlanChips() {
     var meals = planMealsSetting(), meal = meals.indexOf('dinner') >= 0 || !meals.length ? 'dinner' : meals[meals.length - 1];
     var top = C.forMeal(C.matchRecipes(okRecipes(), state.items, today, soonDays(), D.SYNONYMS), meal)
       .sort(function (a, b) { return a.missing.length - b.missing.length || b.urgentCount - a.urgentCount; });
-    top = C.pickVaried(top, 3);
+    // '애호박전'인데 애호박이 없는 요리는 다른 것이 셋도 안 될 때만
+    var able = top.filter(function (m) { return !C.lacksMain(m); });
+    top = C.pickVaried(able.length >= 3 ? able : top, 3);
     // 냉장고가 비었으면 흔한 요리로. 고르면 없는 재료를 식단 화면에서 바로 장보기에 담을 수 있어요.
     if (!top.length && !state.items.length) top = C.forMeal(firstDishes(9).map(function (r) { return { recipe: r, have: [], missing: r.ingredients }; }), meal).slice(0, 3);
     if (!top.length) return '';

@@ -1382,6 +1382,13 @@
     }
     return out;
   }
+  /** 이름에 든 재료가 집에 없는 요리('애호박전'인데 애호박이 없음). 한 끼만 고를 때 되도록 권하지 않아요. */
+  function lacksMain(m) {
+    // '만둣국'의 만두, '순댓국'의 순대: 사이시옷을 떼고 견줘요
+    var plain = function (x) { return normalize(x).replace(/[가-힣]/g, function (c) { var k = c.charCodeAt(0); return (k - 0xAC00) % 28 === 19 ? String.fromCharCode(k - 19) : c; }); };
+    var dish = plain(m.recipe.name);
+    return (m.missing || []).some(function (n) { var k = plain(n).slice(-2); return (k.length > 1 || k === '떡') && dish.indexOf(k) >= 0; }); // 냉동만두 → 만두, 애호박 → 호박
+  }
   /** 가까운 끼니와 비슷할수록 큰 값. near: [{ name, sameDay }] */
   function alikeCost(name, near) {
     return near.reduce(function (s, p) { return s + dishAlike(name, p.name) * (p.sameDay ? 1.2 : 0.7); }, 0);
@@ -9375,6 +9382,26 @@
     return out.slice(0, 8);
   }
 
+  /**
+   * 장보기가 비었을 때 눌러 담을 재료. 다른 날 두 번 이상 샀거나 먹은 것이 먼저이고, 모자라면 흔한 재료(common)로 채워요.
+   * 집에 있는 것과 못 먹는 것은 권하지 않아요.
+   */
+  function oftenBuys(st, common, presets, synonyms, n) {
+    var days = {}, key = function (x) { return canonical(x, synonyms); };
+    (st.purchases || []).filter(function (p) { return p && p.source !== '직접'; }).concat(st.history || []).forEach(function (r) {
+      var nm = r && normalize(r.name), p = nm && r.action !== 'wasted' && presets.filter(function (x) { return presetKeys(x).indexOf(nm) >= 0; })[0];
+      if (p && isISODate(r.at)) (days[p.name] = days[p.name] || {})[r.at] = 1;
+    });
+    var count = function (x) { return Object.keys(days[x]).length; };
+    var mine = Object.keys(days).filter(function (x) { return count(x) > 1; }).sort(function (a, b) { return count(b) - count(a); });
+    var seen = (st.items || []).map(function (i) { return key(i.name); }), avoid = (st.settings || {}).avoid || [];
+    return mine.concat(common).filter(function (x) {
+      if (seen.indexOf(key(x)) >= 0 || (avoid.length && recipeAvoided({ name: x, ingredients: [x] }, avoid, synonyms))) return false;
+      seen.push(key(x));
+      return true;
+    }).slice(0, n);
+  }
+
   /* ---------- 쇼핑몰 구매내역 가져오기 ---------- */
 
   // 이름이 직접 보이는 쇼핑몰을 먼저 보고, 없으면 배송 서비스 이름으로 짐작합니다.
@@ -11485,6 +11512,8 @@
     fabSpot: fabSpot,
     dishAlike: dishAlike,
     pickVaried: pickVaried,
+    lacksMain: lacksMain,
+    oftenBuys: oftenBuys,
     wrongDates: wrongDates,
     keepSaid: keepSaid,
     soldDish: soldDish,
