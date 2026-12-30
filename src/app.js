@@ -3193,12 +3193,12 @@
   }
 
   /** 양을 모를 때 먼저 골라 둘 것: 무게는 절반, 여러 개면 하나, 하나뿐이면 다 */
-  function useMode(it) { return C.isBulkUnit(it.unit) ? 'half' : Number(it.qty) > 1 ? 'one' : canBit(it) && (it.category === '소스·양념' || /^(통|병)$/.test(it.unit)) ? 'bit' : 'all'; }
+  function useMode(it) { return C.isBulkUnit(it.unit) ? 'half' : C.isBigPack(it.unit) ? (canBit(it) ? 'bit' : 'all') : Number(it.qty) > 1 ? 'one' : canBit(it) && (it.category === '소스·양념' || /^(통|병)$/.test(it.unit)) ? 'bit' : 'all'; }
   /** 한 봉·한 통에서 조금(4분의 1)만 쓸 수 있는지 */
-  function canBit(it) { return !C.isBulkUnit(it.unit) && Number(it.qty) > 0.5 && Number(it.qty) <= 1; }
+  function canBit(it) { return C.isBigPack(it.unit) ? Number(it.qty) > 0.1 : !C.isBulkUnit(it.unit) && Number(it.qty) > 0.5 && Number(it.qty) <= 1; }
   function useAmount(u, it) {
     var q = Number(it.qty);
-    return u.mode === 'none' ? 0 : u.mode === 'n' ? u.n : u.mode === 'one' ? 1 : u.mode === 'bit' ? 0.25 : u.mode === 'half' ? q / 2 : q;
+    return u.mode === 'none' ? 0 : u.mode === 'n' ? u.n : u.mode === 'one' ? 1 : u.mode === 'bit' ? (C.isBigPack(it.unit) ? 0.1 : 0.25) : u.mode === 'half' ? q / 2 : q;
   }
 
   /** 요리 하나에 쓴 재료와 골라 둘 양 */
@@ -3219,7 +3219,7 @@
       // '두부 빼고 끓였어' → 두부는 '안 씀'으로 골라 둬요
       if ((skip || []).some(function (k) { return C.itemMatches(it.name, k, D.SYNONYMS); })) return { itemId: it.id, mode: 'none' };
       // 레시피의 양을 알면 그만큼을 먼저 골라 둬요('식빵 4장'이면 한 봉이 아니라 반 봉).
-      if (n) return n >= q ? { itemId: it.id, mode: 'all' } : n === q / 2 ? { itemId: it.id, mode: 'half' } : n === 1 ? { itemId: it.id, mode: 'one' } : n === 0.25 && canBit(it) ? { itemId: it.id, mode: 'bit' } : { itemId: it.id, mode: 'n', n: n };
+      if (n) return n >= q ? { itemId: it.id, mode: 'all' } : n === q / 2 ? { itemId: it.id, mode: 'half' } : n === 1 ? { itemId: it.id, mode: 'one' } : n === (C.isBigPack(it.unit) ? 0.1 : 0.25) && canBit(it) ? { itemId: it.id, mode: 'bit' } : { itemId: it.id, mode: 'n', n: n };
       return { itemId: it.id, mode: mode };
     }).concat((m ? m.missing : r.ingredients).map(staleItem).filter(function (it) {
       // 기한이 지난 재료도 썼을 수 있어서 '안 씀'으로 골라 둔 채 보여 줘요.

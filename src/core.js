@@ -512,6 +512,8 @@
   }
 
   function isBulkUnit(unit) { return BULK_UNITS.indexOf(unit) >= 0; }
+  /** 박스·망·포대처럼 요리 한 번에 다 쓰지 않는 큰 묶음 */
+  function isBigPack(unit) { return /^(박스|상자|망|포대|자루)$/.test(unit || ''); }
 
   function round2(n) { return Math.round(n * 100) / 100; }
 
@@ -588,6 +590,8 @@
     else if (w[m[2]] && w[m[2]] === w[unit]) out = Math.round(n * v[m[2]] / v[unit] * 100) / 100;
     else if (ingredient === '쌀' && m[2] === '컵' && w[unit] === 'g') out = Math.round(n * 160 / v[unit] * 100) / 100;
     else if (pk && (pk.unit === m[2] || (pk.unit === 'ml' && m[2] === '컵')) && /^(봉|봉지|팩|단|통|병|포기|송이|망|묶음|개)$/.test(unit)) out = Math.max(0.25, Math.round((pk.unit === m[2] ? n : n * 200) / pk.n * 4) / 4);
+    // 큰 묶음은 어림으로 조금만: 한 망은 8개, 한 박스는 30개, 쌀 한 포대는 10kg쯤
+    else if (isBigPack(unit) && (m[2] === '개' || ingredient === '쌀' && m[2] === '컵')) out = Math.max(0.1, Math.round((m[2] === '컵' ? n * 0.16 / 10 : n / (unit === '망' ? 8 : 30)) * 10) / 10);
     if (out === null || !(out > 0)) return null;
     return full ? out : Math.min(out, qty); // full: 냉장고에 있는 것보다 많아도 필요한 양 그대로
   }
@@ -750,6 +754,7 @@
         }
         p.planUses += 1;
         var done = isBulkUnit(p.unit) ? p.planUses >= 2 : Number(p.qty) <= 1;
+        if (isBigPack(p.unit)) return;
         if (done) pool.splice(i, 1);
         else if (!isBulkUnit(p.unit)) p.qty = round2(Number(p.qty) - 1);
         return;
@@ -2001,6 +2006,7 @@
   /** 양을 말하지 않고 요리했을 때 쓴 양: 보통 하나, g·ml이나 하나뿐인 통·병(김치·고추장)은 절반 */
   function cookedUse(item, small) {
     var q = Number(item.qty) || 0;
+    if (isBigPack(item.unit)) return Math.min(0.1, q);
     return isBulkUnit(item.unit) || (q <= 1 && (small ? /^(통|병|팩|봉지?|단|갑)$/ : /^(통|병)$/).test(item.unit || '')) ? q / 2 : 1;
   }
 
@@ -10369,7 +10375,7 @@
     filterItems: filterItems,
     sortItems: sortItems,
     summarize: summarize,
-    isBulkUnit: isBulkUnit, cookedUse: cookedUse,
+    isBulkUnit: isBulkUnit, isBigPack: isBigPack, cookedUse: cookedUse,
     applyUse: applyUse,
     cookNeed: cookNeed,
     dishAmount: dishAmount, shopAmount: shopAmount, amountText: amountText,
