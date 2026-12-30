@@ -5965,8 +5965,8 @@
         return true;
       }
       case 'not-come': {
-        var ncN = names[0], ncM = ncN ? '알겠어요. ' + ncN + C.josa(ncN, '은', '는') + ' 넣지 않을게요. 오면 말해 주세요.' : '알겠어요. 오면 무엇이 왔는지 말해 주세요.';
-        voiceSay('answer', '📦 ' + esc(ncM), { say: ncM, buttons: ncN ? [['voice-try', '✅ 지금 왔어요', ncN + ' 샀어'], ['voice-try', '🛒 장보기에 담기', ncN + ' 장보기에 넣어줘']] : [] });
+        var ncN = names.join(', '), ncM = cmd.later && ncN ? '알겠어요. 아직 넣지 않았어요. ' + ncN + C.josa(ncN, '을', '를') + ' 넣고 나서 말해 주세요.' : ncN ? '알겠어요. ' + ncN + C.josa(ncN, '은', '는') + ' 넣지 않을게요. 오면 말해 주세요.' : '알겠어요. 오면 무엇이 왔는지 말해 주세요.';
+        voiceSay('answer', '📦 ' + esc(ncM), { say: ncM, buttons: ncN ? [['voice-try', cmd.later ? '✅ 지금 넣었어요' : '✅ 지금 왔어요', ncN + ' 샀어'], ['voice-try', '🛒 장보기에 담기', ncN + ' 장보기에 넣어줘']] : [] });
         return true;
       }
       case 'frozen-ask': {

@@ -4359,6 +4359,16 @@
     if ((m = new RegExp('^' + HOUSE + '(?:에)?(?:은|는|에는|엔|도|이|가)? (.+?)(?:이|가|을|를|은|는|도)? ?(?:먹었|마셨|버렸|상했|쉬었|썩었|떨어졌|없|얼렸|샀)(?:대|대요|어|다|다더라|다던데|다네|더라)$').exec(t)) && (f = exact(m[1]))) return { intent: 'chat', kind: 'others', example: f + ' 먹었어', text: text };
     if ((m = /^(?:작년|재작년|지난해|옛날|예전|어릴 ?때|어렸을 ?때|몇 ?년 ?전|결혼 ?전|학생 ?때)(?:에|에는|엔|에도|는|도)? (.+?)(?:을|를)? ?(먹었|마셨|샀|사 ?먹었|버렸|얼렸)(?:어|지|는데|었어|다)$/.exec(t)) && (f = exact(m[1]))) return { intent: 'chat', kind: 'past', example: f + ' ' + m[2] + '어', text: text };
     if ((m = /^(?:옆집|앞집|윗집|아랫집|이웃집) ?(?:언니|누나|오빠|형|아주머니|아줌마|아저씨|할머니|할아버지|이모|분|사람|엄마)(?:이|가|께서) (.+?)(?:을|를)? ?(?:줬어|주셨어|나눠 ?줬어|나눠 ?주셨어|갖다 ?줬어|갖다 ?주셨어)$/.exec(t)) && (f = exact(m[1]))) return f + ' 받아 왔어';
+    // 해야 하는데·이따 할게: 아직 한 일이 아니에요
+    var LATER = '(?:이따가?|좀 ?이따가?|나중에|조금 ?있다가?|내일|모레|주말에)';
+    if ((m = new RegExp('^(?:' + LATER + ' )?(.+?)(?:을|를|은|는|이|가)? ?(?:버려야 ?(?:하는데|되는데|했는데|돼|해|겠다|겠네|지|할 ?듯|될 ?듯|할 ?것 ?같아|될 ?것 ?같아)|버릴 ?때(?:가)? ?(?:됐어|됐네|됐다|된 ?것 ?같아))$').exec(t)) && (f = exact(m[1]))) return { intent: 'item-ask', names: [f], ask: 'keep', text: text };
+    if ((m = new RegExp('^(?:' + LATER + ' )?(.+?)(?:을|를|은|는)? ?(?:버릴게|버릴 ?거야|버려)$').exec(t)) && (f = exact(m[1])) && !ownsFood(f, ctx)) return { intent: 'item-ask', names: [f], ask: 'keep', text: text };
+    if ((m = /^(.+?)(?:을|를|은|는)? ?(?:먹었어야지|버렸어야지|먹었어야 ?했어|버렸어야 ?했어)$/.exec(t)) && (f = exact(m[1]))) return { intent: 'keep-as-is', names: [f], wrong: false, text: text };
+    if ((m = new RegExp('^' + LATER + ' (.+?)(?:을|를)? ?다 ?(?:먹을게|먹을 ?거야|마실게)$').exec(t)) && (f = exact(m[1])) && !ownsFood(f, ctx)) return { intent: 'item-ask', names: [f], ask: 'keep', text: text };
+    if ((m = new RegExp('^' + LATER + ' (.+?)(?:을|를)? ?(?:(?:냉장고|냉장실|냉동실|팬트리)에 ?)?(?:넣을게|넣을 ?거야|넣어 ?둘게|넣어 ?놓을게)$').exec(t))) {
+      var fs = m[1].split(/(?:이랑|랑|하고|,) ?/).map(exact);
+      if (fs.every(Boolean)) return { intent: 'not-come', later: true, names: fs, text: text };
+    }
     if ((m = /^(.+?) 안 ?버리고 ?(?:그냥 |다 )?(먹었어|마셨어)$/.exec(t))) return m[1] + ' ' + m[2];
     if ((m = /^(.+?) (?:오면|도착하면|배달 ?오면) ?(?:냉장고에 )?(?:넣어 ?줘|넣어 ?놔|넣을게|말할게|말해 ?줄게|적어 ?줘)$/.exec(t)) && (f = exact(m[1]))) return { intent: 'not-come', names: [f], text: text };
     if ((m = /^(?:이따|이따가|좀 ?이따|좀 ?이따가|나중에|조금 ?있다가) (.+ (?:살게|사 ?올게|살 ?거야|사야지|사야겠다))$/.exec(t))) return m[1];
