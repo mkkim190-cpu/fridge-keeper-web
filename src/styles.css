@@ -2216,3 +2216,5 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 /* 가져오기: 적은 글이 없을 땐 '읽기'를 옅게 해, 먼저 누를 단추가 하나만 보이게 */
 .sheet:has(#import-paste:placeholder-shown) [data-action="import-read"] { background: var(--surface-2); color: var(--ink); }
 .howto .src-row .select { background-color: var(--surface); }
+/* 식단: 새해·명절이면 날짜 아래 작은 이름표 */
+.fest-tag { margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--warn-text); white-space: nowrap; }

@@ -2560,6 +2560,35 @@
       .map(function (f) { return Object.assign({ left: daysBetween(today, f.date) }, f); });
     return key ? list[0] || null : list;
   }
+  var FESTIVE_SHORT = { newyear: '새해', fullmoon: '대보름', xmas: '성탄절' };
+  /** 그 날짜가 명절·절기면 { …, short } 아니면 null */
+  function festiveOn(date) {
+    if (!isISODate(date)) return null;
+    var f = festiveYear(Number(date.slice(0, 4))).filter(function (x) { return x.date === date; })[0];
+    return f ? Object.assign({ short: FESTIVE_SHORT[f.key] || f.name }, f) : null;
+  }
+  /**
+   * 식단 기간에 든 명절에 그날 음식 하나씩: 살 재료가 둘을 넘지 않는 것 가운데 적게 사도 되는 것부터.
+   * 새해·설날·추석은 첫 끼, 나머지는 마지막 끼니. 정해 둔 끼니(fixed)와 지난 끼니는 건드리지 않아요.
+   * opts: planMeals와 같아요. 반환: [{ slot, date, name, emoji, recipeId, dish }]
+   */
+  function festivePlan(opts) {
+    var meals = normalizeMeals(opts.meals), pool = opts.pickFrom || opts.recipes, out = [], fixed = opts.fixed || {};
+    for (var d = 0; d < opts.days; d++) {
+      var date = addDays(opts.start, d), f = festiveOn(date);
+      if (!f) continue;
+      var on = meals.map(function (m) { return fixed[slotKey(date, m)]; });
+      var dishes = pool.filter(function (r) { return f.dishes.indexOf(r.name) >= 0; });
+      if (dishes.some(function (r) { return on.indexOf(r.id) >= 0; })) continue; // 벌써 정해 뒀어요
+      var free = meals.filter(function (m) { return !Object.prototype.hasOwnProperty.call(fixed, slotKey(date, m)) && !(d === 0 && (opts.passed || []).indexOf(m) >= 0); });
+      if (!free.length) continue;
+      var meal = /^(?:newyear|seollal|chuseok)$/.test(f.key) ? free[0] : free[free.length - 1], slot = slotKey(date, meal);
+      var best = matchRecipes(dishes, opts.items, date, opts.soonDays, opts.synonyms).filter(function (m) { return m.missing.length <= 2 && ((opts.skip || {})[slot] || []).indexOf(m.recipe.id) < 0; })
+        .sort(function (a, b) { return a.missing.length - b.missing.length || f.dishes.indexOf(a.recipe.name) - f.dishes.indexOf(b.recipe.name); })[0];
+      if (best) out.push({ slot: slot, date: date, name: f.name, emoji: f.emoji, recipeId: best.recipe.id, dish: best.recipe.name });
+    }
+    return out;
+  }
   var FESTIVE_WORD = { '새해 첫날': 'newyear', '새해': 'newyear', '신정': 'newyear', '설날': 'seollal', '설': 'seollal', '구정': 'seollal', '정월대보름': 'fullmoon', '정월 대보름': 'fullmoon', '대보름': 'fullmoon', '초복': 'bok1', '중복': 'bok2', '말복': 'bok3', '복날': 'bok', '추석': 'chuseok', '한가위': 'chuseok', '동지': 'dongji', '크리스마스': 'xmas', '성탄절': 'xmas' };
   /** '설날에 뭐 해 먹지'·'추석 음식 재료 사야 돼'·'복날 언제야' */
   function festiveSay(text, ctx) {
@@ -10918,6 +10947,8 @@
     yearReview: yearReview,
     festiveYear: festiveYear,
     festiveNext: festiveNext,
+    festiveOn: festiveOn,
+    festivePlan: festivePlan,
     shoppingSuggestions: shoppingSuggestions,
     shoppingText: shoppingText,
     shopLines: shopLines,

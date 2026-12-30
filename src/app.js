@@ -2522,6 +2522,12 @@
     // '매운 거 위주로 식단 짜줘': 그 맛 요리가 넉넉하면(4개 이상) 그 안에서 골라요.
     var pool = planRecipes();
     var planOpts = function (pick, fx) { return { recipes: allRecipes(), pickFrom: pick, items: state.items, start: today, days: n, meals: meals, passed: C.passedMeals(new Date().getHours()), soonDays: soonDays(), synonyms: D.SYNONYMS, fixed: fx, skip: skip, costOf: planCostOf(), useOf: planUse }; };
+    // 새해·명절이 끼면 그날 음식을 넣고, 다른 날에는 같은 요리를 안 골라요. 맛을 정해 짤 때는 그 맛을 따라요.
+    var fest = taste ? [] : C.festivePlan(planOpts(pool, fixed));
+    fest.forEach(function (f) {
+      fixed[f.slot] = f.recipeId;
+      Object.keys(skip).forEach(function (k) { if (k !== f.slot) skip[k] = skip[k].concat([f.recipeId]); });
+    });
     var tp = taste ? pool.filter(function (r) { return C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
     var res = C.planMeals(planOpts(tp.length >= 4 ? tp : pool, fixed));
     // 그 맛 요리만으로 다 못 채운 끼니는 다른 요리로 채워요(맛 요리는 그대로 둬요).
@@ -2544,6 +2550,7 @@
     state.plan.days.forEach(function (d) { have[planKey(d)] = true; });
     var kept = Object.keys(prev).filter(function (k) { return !have[k] && prev[k].locked && !prev[k].done; }).map(function (k) { return prev[k]; });
     if (kept.length) state.plan.days = C.sortPlanDays(state.plan.days.concat(kept));
+    return fest;
   }
 
   /** 한 날짜만 다시 고릅니다. 나머지 날은 그대로 두고 그 날까지 쓴 재료를 빼고 계산합니다. */
@@ -2760,14 +2767,14 @@
   }
 
   function planDayCard(d, i, s, sameDay) {
-    var lab = planDowLabel(d.date);
+    var lab = planDowLabel(d.date), fday = !sameDay && C.festiveOn(d.date);
     var past = d.date < today;
     var isToday = d.date === today;
     var r = dayRecipe(d), known = !!d.recipeId || (!!r && !/^dish:/.test(r.id)), dish = r && d.label ? d.label : r ? r.name : '';
     var meal = mealLabel(d);
     var cls = 'day' + (isToday ? ' is-today' : '') + (past ? ' is-past' : '') + (d.done ? ' is-done' : '') + (sameDay ? ' same-day' : '');
     var html = '<li class="' + cls + '">' +
-      '<div class="day-date"' + (sameDay ? ' aria-hidden="true"' : '') + '><span class="dow">' + lab.dow + '</span><span class="dnum">' + lab.num + '</span>' + (isToday && !sameDay ? '<span class="today-tag">오늘</span>' : '') + '</div>' +
+      '<div class="day-date"' + (sameDay ? ' aria-hidden="true"' : '') + '><span class="dow">' + lab.dow + '</span><span class="dnum">' + lab.num + '</span>' + (isToday && !sameDay ? '<span class="today-tag">오늘</span>' : '') + (fday ? '<span class="fest-tag" title="' + esc(fday.name) + '"><span aria-hidden="true">' + fday.emoji + '</span> ' + esc(fday.short) + '</span>' : '') + '</div>' +
       '<div class="day-body">' + (meal ? '<span class="meal-tag meal-' + esc(d.meal || 'dinner') + '">' + meal + '</span>' : '');
     if (!r && d.label) {
       html += '<div class="day-title"><strong>' + (C.dishEmoji(d.label) || '🍽️') + ' ' + esc(d.label) + '</strong>' + (d.locked && !d.done ? '<span class="pill mine" title="다시 짜도 그대로 둬요">📌 고정</span>' : '') + (d.done ? '<span class="pill ok">먹음</span>' : '') + infoTip((d.out === d.label ? '사 먹기로 한 메뉴예요.' : '레시피에 없는 메뉴를 직접 적어 둔 칸이에요.') + ' 재료 계산에는 넣지 않아요. 채우기를 누르면 요리로 바꿔요.') + '</div>';
@@ -8760,10 +8767,10 @@
       var wo = ui.planWithout.length ? ui.planWithout.join(', ') + C.josa(ui.planWithout[ui.planWithout.length - 1], '을', '를') + ' 빼고 ' : '';
       var pm = { msg: '' };
       commit(function () {
-        generatePlan(true, taste);
+        var fest = generatePlan(true, taste);
         var gaps = state.plan.days.filter(isGap).length, all = state.plan.days.filter(function (d) { return d.date >= today; }).length;
         pm.msg = wo + (taste ? TW[taste] + ' 요리 위주로 ' : '') + (had ? '식단을 다시 짰어요. 고정한 날과 해 먹은 날은 그대로 뒀어요.' : gaps ? '있는 재료로 ' + (all - gaps) + '끼를 짰어요.' : (state.settings.planDays || 7) + '일치 식단을 짰어요.') +
-          (gaps ? ' 재료가 모자라 ' + gaps + '끼는 비어 있어요.' : '');
+          (gaps ? ' 재료가 모자라 ' + gaps + '끼는 비어 있어요.' : '') + fest.slice(0, 1).map(function (f) { return ' ' + f.emoji + ' ' + f.name + '에는 ' + f.dish + C.josa(f.dish, '을', '를') + ' 넣었어요.'; }).join('');
       }, pm);
     },
     'plan-swap': function (el) {
