@@ -7081,6 +7081,20 @@
         voiceSay('answer', '👩‍🍳 ' + esc(tfMsg), { say: tfMsg });
         return true;
       }
+      case 'beyond': {
+        // 앱이 대신 못 하는 부탁: 까닭을 한마디로 말하고, 할 수 있는 일로 이어 줘요
+        var bw = names[0] || '', BY = {
+          measure: ['🥄', cmd.say, ['계란 몇 분 삶아', '오늘 뭐 먹지']],
+          order: ['🛒', '주문은 대신 해 드릴 수 없어요.' + (bw ? ' 장보기에 적어 둘까요?' : ' 살 것은 장보기에 적어 드려요.'), ['장보기 목록 보여 줘', '오늘 뭐 먹지']],
+          price: ['💰', '가게마다 값은 알 수 없어요. 적어 둔 값은 알려 드려요.', bw ? [bw + ' 얼마였어', '이번 달 식비 얼마야'] : ['이번 달 식비 얼마야', '장보기 목록 보여 줘']],
+          store: ['🏪', '가게 시간과 위치는 알 수 없어요. 가기 전에 살 것을 챙겨 드릴게요.', ['장보기 목록 보여 줘', '뭐 사야 돼']],
+          remind: ['⏰', '정한 때에 따로 알려 드리는 건 아직 못 해요. 몇 분 뒤는 타이머로 알려 드려요.', ['10분 타이머 맞춰 줘', '곧 끝나는 거 뭐야']],
+          temp: ['🌡️', '냉장고 온도는 볼 수 없어요. 냉장실은 5도 아래, 냉동실은 영하 18도 아래로 맞추면 좋아요.', ['곧 끝나는 거 뭐야', '냉장고 정리 어떻게 해']],
+          outside: ['🧊', '그건 제가 못 하는 일이에요. 냉장고와 요리는 맡겨 주세요!', ['오늘 뭐 먹지', '냉장고에 뭐 있어']]
+        }[cmd.topic];
+        voiceSay('answer', BY[0] + ' ' + esc(BY[1]), { say: BY[1], next: BY[2], buttons: cmd.topic === 'order' && bw && !inShoppingList(bw) ? [['voice-shop', '🛒 장보기에 담기', bw]] : [] });
+        return true;
+      }
       case 'thaw-later': {
         var tl = cmd.names[0], tlF = state.items.filter(function (x) { return x.location === 'freezer' && C.normalize(x.name) === C.normalize(tl); })[0];
         var tlMsg = '때맞춰 알려 드리는 건 아직 못 해요.' + (tlF ? ' 미리 냉장실로 옮겨 두면 천천히 녹아요.' : '');
