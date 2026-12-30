@@ -3428,17 +3428,22 @@
   }
   function mmdd(date) { var p = date.split('-'); return Number(p[1]) + '.' + Number(p[2]); }
 
+  /** 합계 한 줄. 예산을 안 정했으면 옆에 작은 단추만 둬요(설명은 제목의 ⓘ에). */
+  function ledgerSum(label, value, tip) {
+    return '<div class="ledger-sum"><p class="ledger-total">' + esc(label) + ' <strong>' + won(value) + '</strong>' + (tip || '') + '</p>' +
+      (budget() || ui.budgetEdit ? '' : '<button class="chip" data-action="budget-edit">🐷 식비 정하기</button>') + '</div>';
+  }
+
   function renderBudgetCard() {
     var thisMonth = ui.month === today.slice(0, 7);
     if (ui.budgetEdit) {
       return '<form class="panel budget-form" id="budget-form" autocomplete="off"><label for="budget-input"><strong>한 달 식비</strong></label>' +
         '<div class="add-row"><input class="input" id="budget-input" inputmode="numeric" placeholder="예: 400000" value="' + (budget() || '') + '">' +
         '<button class="btn btn-primary" type="submit">정하기</button>' +
-        (budget() ? '<button class="btn" type="button" data-action="budget-clear">없애기</button>' : '') + '</div></form>';
+        (budget() ? '<button class="btn" type="button" data-action="budget-clear">없애기</button>' : '') + '<button class="icon-btn" type="button" data-action="budget-close" aria-label="닫기">✕</button></div></form>';
     }
     if (!budget()) {
-      return '<button class="entry" data-action="budget-edit"><span class="entry-ico" aria-hidden="true">🐷</span><span class="entry-txt"><strong>한 달 식비 정하기</strong>' +
-        '<span>정해 두면 남은 돈 안에서 식단과 장보기를 맞춰 드려요</span></span>' + icon('right') + '</button>';
+      return '';
     }
     if (!thisMonth) return '';
     var b = budgetNow();
@@ -3599,7 +3604,7 @@
   /** 지출 적기·고치기 칸. row가 있으면 그 지출을 고쳐요. */
   function ledgerForm(row, day) {
     return '<form class="panel ledger-form" id="ledger-form" autocomplete="off">' +
-      '<div class="chips wrap ledger-kinds" role="group" aria-label="빠르게 고르기">' +
+      '<div class="chips ledger-kinds" role="group" aria-label="빠르게 고르기">' +
       [['🛒', '마트 장보기'], ['🍱', '배달'], ['🍽️', '외식'], ['☕', '간식·카페']].map(function (k) {
         return '<button type="button" class="chip" data-action="ledger-kind" data-value="' + esc(k[1]) + '"' + (row ? ' aria-pressed="' + (row.name === k[1]) + '"' : '') + '>' + k[0] + ' ' + esc(k[1]) + '</button>';
       }).join('') + '</div>' +
@@ -3624,7 +3629,7 @@
 
   function renderLedger() {
     var period = ui.ledger || 'day';
-    var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.', '가계부 안내') + '</h2>';
+    var html = '<h2 class="section-title row-tip">식비 가계부' + infoTip('재료를 넣을 때 적은 가격, 가져온 구매내역·영수증 금액이 쌓여요. 마트에서 쓴 돈을 바로 적어도 돼요.' + (budget() ? '' : ' 🐷 한 달 식비를 정해 두면 남은 돈 안에서 식단과 장보기를 맞춰 드려요.'), '가계부 안내') + '</h2>';
     html += renderBudgetCard();
     var sv = C.rescuedSavings(state.history, ui.month, state.purchases, D.SYNONYMS);
     if (sv.count) {
@@ -3647,7 +3652,7 @@
     var total = C.spendingBy(state.purchases, 'week', ui.month).reduce(function (a, w) { return a + w.total; }, 0);
     if (period === 'day') {
       var picked = ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : '';
-      html += '<p class="ledger-total">' + esc(C.formatMonth(ui.month)) + ' 합계 <strong>' + won(total) + '</strong></p>' + renderLedgerCal(rows, picked);
+      html += ledgerSum(Number(ui.month.slice(5)) + '월 합계', total) + renderLedgerCal(rows, picked);
       if (!rows.length) return html + '<p class="hint ledger-empty">' + esc(C.formatMonth(ui.month)) + '에 적힌 지출이 없어요.</p>';
       // 날을 고르면 그날만, 아니면 최근 3일만 보여 주고 나머지는 펼쳐 봐요.
       var shown = picked ? rows.filter(function (d) { return d.date === picked; }) : ui.ledgerAll ? rows : rows.slice(0, 3);
@@ -3668,9 +3673,9 @@
       return html + renderSpendByCategory();
     }
     var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([period === 'month' && budget() ? budget() : 1]));
-    html += '<p class="ledger-total">' + (period === 'week' ? esc(C.formatMonth(ui.month)) + ' 합계 ' : '최근 6달 평균 ') + '<strong>' +
-      won(period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0) + '</strong>' +
-      (period === 'month' ? infoTip('달을 누르면 그달 달력이 열려요.' + (budget() ? ' 예산 ' + won(budget()) + '을 넘은 달은 막대가 빨갛게 보여요.' : ''), '월별 안내') : '') + '</p>';
+    html += ledgerSum(period === 'week' ? Number(ui.month.slice(5)) + '월 합계' : '최근 6달 평균',
+      period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0,
+      period === 'month' ? infoTip('달을 누르면 그달 달력이 열려요.' + (budget() ? ' 예산 ' + won(budget()) + '을 넘은 달은 막대가 빨갛게 보여요.' : ''), '월별 안내') : '');
     html += '<ul class="bars ledger-bars' + (period === 'month' ? ' is-month' : '') + '">' + rows.map(function (r) {
       var label = period === 'week' ? mmdd(r.start) + '~' + mmdd(r.end) : Number(r.month.slice(5)) + '월';
       var over = period === 'month' && budget() && r.total > budget();
@@ -8401,6 +8406,7 @@
     },
     'plan-more': function (el) { ui.planMore = Number(el.dataset.index); render(); },
     'budget-edit': function () { ui.budgetEdit = true; render(); focusLater('budget-input'); },
+    'budget-close': function () { ui.budgetEdit = false; render(); },
     'budget-clear': function () {
       ui.budgetEdit = false;
       commit(function () { delete state.settings.budget; }, { msg: '식비 예산을 없앴어요.' });

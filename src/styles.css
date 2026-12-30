@@ -2225,3 +2225,9 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .plan-shop .ings.is-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -14px; padding-inline: 14px; }
 .plan-shop .ings.is-row::-webkit-scrollbar { display: none; }
 .plan-shop .ings.is-row .ing { flex: none; white-space: nowrap; }
+/* 가계부 합계 한 줄: 옆에 식비 정하기 단추 */
+.ledger-sum { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; }
+.ledger-sum .ledger-total { margin: 0; }
+.ledger-sum .ledger-total strong { font-size: 1.25em; white-space: nowrap; }
+.ledger-sum .chip { flex: none; }
+.ledger-kinds .chip { flex: none; }
