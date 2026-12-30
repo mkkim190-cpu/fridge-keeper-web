@@ -8466,7 +8466,47 @@
     return m ? m[1] : null;
   }
 
+  /**
+   * '세제 당장 필요해'·'두부 부족할 것 같아'·'딸기 품절이래'처럼 살 것을 두고 하는 말.
+   * 앞말이 모두 아는 재료나 물건일 때만 알아들어, '당장'·'별로' 같은 꾸밈말이 이름에 붙어 담기지 않아요.
+   */
+  var WANT_TAILS = [
+    ['shop-add', /^(.+?)(?:이|가|은|는|을|를|도)? ?(?:(?:지금|당장|빨리|급하게|꼭|좀|더|많이|조금|이제|벌써|아마|곧) )*(?:(?:별로|거의|얼마) ?(?:없어|없네|없다|없는데|안 ?남았어|안 ?남았네)|없는데|모자라|모자라네|모자랄 ?것 ?같아|모자라겠다|부족해|부족하네|부족한데|부족하다|부족하겠다|부족할 ?것 ?같아|필요해|필요하대|필요하다|필요한데|필요하네|필요하겠다|급해|급하다|부탁해|부탁|있어야 ?(?:돼|해|겠다|겠어|할 ?것 ?같아)|사는 ?(?:거|것|걸) ?(?:까먹었|깜빡했|깜박했|잊었|잊어버렸)(?:어|네|다))$/],
+    ['shop-add', /^(.+?)(?:을|를|도)? ?(?:(?:이따|이따가|내일|모레|주말에|이번 ?주말에|저녁에|퇴근길에|가서|미리|꼭|좀|빨리) )*(?:사러 ?(?:갈게|가야지|가야 ?(?:돼|해|겠다)|가자|갈 ?거야)|사자|사 ?(?:둬|두자|놔|놓자|둬야 ?(?:돼|해|겠다|지)|놔야 ?(?:돼|해|겠다|지)))$/],
+    ['shop-add', /^(.+?)(?:을|를|도)? ?(?:(?:장보기|쇼핑|장볼|살 ?거|구매) ?)?(?:리스트|목록)에(?:다|다가)? ?(?:추가|추가해|추가해 ?줘|넣어|넣어 ?줘|올려|올려 ?줘|적어|적어 ?줘)$/],
+    ['shop-keep', /^(.+?)(?:은|는|이|가|을|를|도)? ?(?:다 )?(?:안 ?팔더라|없더라|품절(?:이래|이야|이네|이더라|됐어|됐대|이었어)|다 ?나갔더라|비싸서 ?(?:안 ?샀어|못 ?샀어|관뒀어)|(?:다음에|다음 ?주에|나중에) ?(?:사자|살래|살게|사지 ?뭐|사야겠다)|살 ?뻔(?:했어|했네|했다))$/]
+  ];
+  function wantSay(t, text, ctx) {
+    var on = function (x) { return (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(x); }); };
+    // 느슨하게 찾으면 '두부 유통기한'도 두부가 되니 이름이 똑같을 때만 집에 있는 재료로 봐요
+    var own = function (x) { var key = canonical(x, ctx.synonyms); return (ctx.items || []).some(function (it) { return normalize(it.name) === normalize(x) || (!/ /.test(x) && canonical(it.name, ctx.synonyms) === key); }); };
+    var goods = function (x) { return !!wareName(x, ctx) || (ctx.nonFood || []).indexOf(x) >= 0; };
+    var known = function (x) { return on(x) || goods(x) || ctx.presets.some(function (p) { return p.name === x || (p.aliases || []).indexOf(x) >= 0; }) || own(x); };
+    var split = function (w) {
+      w = w.replace(/^(?:(?:오늘|내일|모레|이따가?|지금|당장|이번 ?주말에|주말에|저녁에|퇴근길에|가는 ?길에|빨리|미리) )+/, '');
+      w = w.replace(/^.+? (?:말고|대신에?|아니고|아니라) (?=.)/, '');
+      if (/ (?:빼고|없이|김에|싸면|비싸면) /.test(w)) return null;
+      if (known(w)) return [w];
+      var list = w.split(/ ?, ?|(?:이랑|랑|하고|와|과) | /).filter(Boolean);
+      return list.length && list.length < 7 && list.every(known) ? list : null;
+    };
+    for (var i = 0; i < WANT_TAILS.length; i++) {
+      var m = WANT_TAILS[i][1].exec(t), list = m && split(m[1].trim());
+      if (!list) continue;
+      // 집에 있는 재료의 '두부 있어야 돼'는 있는지 찾아 보여 줘요
+      if (/있어야/.test(t) && list.some(own)) return null;
+      return { intent: WANT_TAILS[i][0], names: list, text: text };
+    }
+    var cut = /^(.+?)(?:은|는|을|를|도)? ?(?:(?:좀|집에|아직|아직도|많이) )*(?:충분해|충분히 ?있어|충분하네|많아|많네|많더라|(?:아직|많이) ?있(?:어|네|더라)|빼|빼 ?줘|지워|지워 ?줘|삭제|삭제해|삭제해 ?줘|취소|취소해|취소해 ?줘)$/.exec(t), off = cut && split(cut[1].trim());
+    return off && off.every(function (x) { return on(x) && !own(x); }) ? { intent: 'shop-remove', names: off, text: text } : null;
+  }
+
   function roomSay(t, text, ctx) {
+    if (/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음) (?:샀|사 ?왔|받았|얻었)/.test(t)) return t.replace(/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음)(?= )/, '');
+    var dish = /^(.+ 재료)(?:가|는|도|를)? ?(?:좀 )?(?:필요해|필요하대|부족해|모자라)$/.exec(t);
+    if (dish) return dish[1] + ' 사야 돼';
+    var want = wantSay(t, text, ctx);
+    if (want) return want;
     var bought = /^(?:(?:오늘|어제|방금|아까|마트에서|다이소에서|쿠팡에서) )*(.+?)(?:을|를|도)? (?:(?:새로|또|하나|한 ?개|두 ?개) )?(샀|사 ?왔|사 ?뒀|받았|도착했|사야|사 ?와야)(?:어|다|네|음|지| ?돼| ?해| ?겠다)?$/.exec(t);
     if (bought && wareName(bought[1], ctx)) return { intent: /사야|와야/.test(bought[2]) ? 'shop-add' : (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(bought[1]); }) ? 'shop-done' : 'nonfood', names: [bought[1]], text: text };
     var onList = function (x) { return (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(x); }); };
