@@ -2213,3 +2213,6 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .login-wait { display: block; height: 50px; border-radius: 14px; background: var(--line); opacity: .6; animation: login-wait 1.2s ease-in-out infinite alternate; }
 @keyframes login-wait { to { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .login-wait { animation: none; } }
+/* 가져오기: 적은 글이 없을 땐 '읽기'를 옅게 해, 먼저 누를 단추가 하나만 보이게 */
+.sheet:has(#import-paste:placeholder-shown) [data-action="import-read"] { background: var(--surface-2); color: var(--ink); }
+.howto .src-row .select { background-color: var(--surface); }

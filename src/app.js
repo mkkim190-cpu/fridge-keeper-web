@@ -4499,14 +4499,20 @@
           showToast('복사한 주문목록을 읽을게요.');
           pasteFromClipboard();
         } else {
-          s.status = '복사한 글이 없네요. 캡처했다면 "캡처 이미지 올리기"를 눌러 주세요.';
+          s.status = '복사한 글이 없네요. 캡처했다면 "📸 주문 캡처"를 눌러 주세요.';
           renderSheet();
         }
       }, function () { /* 무시 */ });
       return;
     }
-    s.status = '복사했다면 "복사한 주문목록 바로 가져오기", 캡처했다면 "캡처 이미지 올리기"를 눌러 주세요.';
+    s.status = '복사했다면 "복사한 주문목록 바로 가져오기", 캡처했다면 "📸 주문 캡처"를 눌러 주세요.';
     renderSheet();
+  }
+
+  /** 쇼핑몰을 골랐으면 그곳의 복사 방법만, 아니면(또는 적어 둔 게 없으면) 모두 */
+  function howtoFor(source) {
+    var own = HOWTO.filter(function (h) { return source && h[0].split('·').indexOf(source) >= 0; });
+    return own.length ? own : HOWTO;
   }
 
   function renderImportSheet() {
@@ -4521,7 +4527,12 @@
       '<input class="sr-only" type="file" id="import-images" accept="image/*" multiple' + (s.busy ? ' disabled' : '') + '>' +
       '<input class="sr-only" type="file" id="import-receipt" accept="image/*" capture="environment"' + (s.busy ? ' disabled' : '') + '>' +
       '<p class="hint" id="import-status" role="status">' + esc(s.status) + '</p></div>';
-    html += '<div class="src-row"><label for="import-src">쇼핑몰</label><select class="input select" id="import-src">' +
+    html += '<div class="field"><div class="label-row"><label for="import-paste">직접 적거나 붙여넣기</label>' +
+      (speechCtor() ? '<button type="button" class="btn btn-sm' + (s.listening ? ' is-listening' : '') + '" data-action="import-voice">' + (s.listening ? '🎙️ 듣는 중… 그만' : '🎤 말로 넣기') + '</button>' +
+        infoTip('"대파 두 단, 두부 한 모, 우유" 처럼 말하면 재료별로 나눠 넣어요.', '말로 넣기 안내') : '') + '</div>' +
+      '<textarea class="input" id="import-paste" rows="4" data-import-text placeholder="예: 대파 2, 두부, 계란 10구&#10;주문목록을 통째로 붙여 넣어도 돼요">' + esc(s.text) + '</textarea></div>';
+    // 거의 안 바꾸는 쇼핑몰 고르기와 복사 방법은 접어 둬요. 고른 쇼핑몰이 있으면 펼쳐요.
+    html += '<details class="howto"' + (s.source ? ' open' : '') + '><summary>🛍️ 쇼핑몰 주문목록 열기·복사 방법</summary><div class="src-row"><label for="import-src">쇼핑몰</label><select class="input select" id="import-src">' +
       opt('', '자동으로 알아보기', s.source) + D.SOURCES.map(function (src) { return opt(src, src, s.source); }).join('') + '</select></div>';
     var link = D.SHOP_LINKS[s.source];
     if (link) {
@@ -4531,16 +4542,12 @@
           : '<a class="btn btn-primary" data-action="open-shop" target="_blank" rel="noopener" href="' + esc(C.shopOpenUrl(link, isAndroidWeb())) + '">' + esc(s.source) + ' 주문목록 열기 ↗</a>') +
         infoTip(s.source + ' ' + link.tip + ' 돌아와서 첫 버튼을 누르면 바로 읽어요.', s.source + ' 안내') + '</div>';
     }
-    html += '<details class="howto"><summary>주문목록 복사하는 방법</summary><dl>' +
-      HOWTO.map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
-    html += '<div class="field"><div class="label-row"><label for="import-paste">또는 직접 붙여넣기</label>' +
-      (speechCtor() ? '<button type="button" class="btn btn-sm' + (s.listening ? ' is-listening' : '') + '" data-action="import-voice">' + (s.listening ? '🎙️ 듣는 중… 그만' : '🎤 말로 넣기') + '</button>' +
-        infoTip('"대파 두 단, 두부 한 모, 우유" 처럼 말하면 재료별로 나눠 넣어요.', '말로 넣기 안내') : '') + '</div>' +
-      '<textarea class="input" id="import-paste" rows="7" data-import-text placeholder="예:&#10;2026. 12. 15 주문&#10;서울우유 나100% 1L, 2개&#10;5,980원 2개&#10;&#10;직접 쳐도 돼요: 대파 2, 두부, 계란 10구">' + esc(s.text) + '</textarea></div>';
+    html += '<dl>' +
+      howtoFor(s.source).map(function (h) { return '<dt>' + esc(h[0]) + '</dt><dd>' + esc(h[1]) + '</dd>'; }).join('') + '</dl></details>';
     if (s.error) html += '<p class="err" role="alert">' + esc(s.error) + '</p>';
     var foot = '<span class="spacer"></span>' +
       (s.busy ? '<button class="btn" data-action="import-stop">그만</button>' : '<button class="btn" data-action="close-sheet">취소</button>') +
-      '<button class="btn btn-primary" data-action="import-read"' + (s.busy ? ' disabled' : '') + '>붙여 넣은 글 읽기</button>';
+      '<button class="btn btn-primary" data-action="import-read"' + (s.busy ? ' disabled' : '') + '>적은 글 읽기</button>';
     return sheetFrame('구매내역·영수증 가져오기', html, foot);
   }
 
