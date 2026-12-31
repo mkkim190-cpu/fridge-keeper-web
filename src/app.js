@@ -6455,10 +6455,15 @@
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
         return true;
       }
+      case 'day-ahead': {
+        var ahD = formatDate(cmd.at), ahS = ahD + C.josa(ahD.replace(/\s*\(.\)$/, ''), '은', '는') + ' 아직 오지 않은 날이에요. 언제였나요?';
+        voiceSay('answer', '📅 ' + esc(ahS), { say: ahS, next: [], buttons: [['voice-try', '오늘이에요', cmd.plain], ['voice-try', '어제예요', '어제 ' + cmd.plain]] });
+        return true;
+      }
       case 'buy-when': {
         var bwN = names.join(', ');
-        voiceSay('answer', '🗓️ ' + esc(bwN) + ' 언제쯤 샀나요?' + infoTip('산 날부터 기한을 세서 날짜가 필요해요. "3일 전에 우유 샀어"처럼 말해도 돼요. 기억이 안 나면 오늘 산 것으로 넣어요.', '산 날 안내'), {
-          say: bwN + ', 언제쯤 샀나요?',
+        voiceSay('answer', '🗓️ ' + esc(bwN) + ' 언제쯤 ' + (cmd.made ? '담갔나요?' : '샀나요?') + infoTip('산 날부터 기한을 세서 날짜가 필요해요. "3일 전에 우유 샀어"처럼 말해도 돼요. 기억이 안 나면 오늘 산 것으로 넣어요.', '산 날 안내'), {
+          say: bwN + ', 언제쯤 ' + (cmd.made ? '담갔나요?' : '샀나요?'),
           buttons: (cmd.picks || []).map(function (p) { return ['voice-try', p[0], p[1]]; }).concat(cmd.plain ? [['voice-try', '오늘로 넣기', cmd.plain]] : [])
         });
         return true;
