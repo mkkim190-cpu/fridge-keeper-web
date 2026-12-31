@@ -917,6 +917,22 @@
     [/(?:^|\s)\S*(?:거|것)$|^(?:음식|반찬|쓰레기)$/, '🗑️', '음식은 물기를 빼서 음식물 쓰레기로, 포장은 종류별로 나눠 버리세요.'],
     [/(?:귤|바나나|사과) ?껍질|(?:딸기|토마토) ?꼭지/, '🍃', '물기를 빼고 음식물 쓰레기로 버리세요.']
   ];
+  /**
+   * 두 재료를 같이 둬도 되는지. a, b: { name, base(기본 이름), location, category }. josa(낱말, 받침O, 받침X)
+   * 에틸렌 가스를 내는 과일과 거기에 약한 채소는 미국 대학(펜실베이니아주립대·네브래스카대·노스캐롤라이나주립대) 보관 안내를 따랐어요.
+   */
+  var GAS_OUT = /^(?:사과|배|아보카도|멜론|토마토|방울토마토|복숭아|자두|바나나)$/, GAS_WEAK = /^(?:브로콜리|양배추|배추|상추|양상추|시금치|셀러리|케일|콜리플라워|깻잎|청경채|가지|애호박)$/;
+  function storePair(a, b, josa) {
+    var is = function (x, re) { return re.test(x.base) || re.test(x.name); }, two = a.name + josa(a.name, '과', '와') + ' ' + b.name + josa(b.name, '은', '는');
+    var gas = is(a, GAS_OUT) && is(b, GAS_WEAK) ? [a, b] : is(b, GAS_OUT) && is(a, GAS_WEAK) ? [b, a] : null;
+    if (gas) return { ok: false, say: two + ' 따로 두는 게 좋아요. ' + gas[0].name + '에서 나오는 가스 때문에 ' + gas[1].name + josa(gas[1].name, '이', '가') + ' 빨리 시들어요. 봉지에 따로 담아 떨어뜨려 두세요.' };
+    if ((is(a, /^감자$/) && is(b, /^양파$/)) || (is(b, /^감자$/) && is(a, /^양파$/))) return { ok: false, say: two + ' 따로 두는 게 좋아요. 둘 다 서늘하고 바람이 통하는 곳에 두되, 바구니를 나눠 주세요.' };
+    var PLACE = { fridge: '냉장실', freezer: '냉동실', pantry: '서늘한 실온' };
+    if (a.location !== b.location) return { ok: false, say: two + ' 두는 곳이 달라요. ' + a.name + josa(a.name, '은', '는') + ' ' + PLACE[a.location] + ', ' + b.name + josa(b.name, '은', '는') + ' ' + PLACE[b.location] + '에 두세요.' };
+    var raw = function (x) { return /^(?:육류|해산물)$/.test(x.category); }, r = raw(a) !== raw(b) ? (raw(a) ? a : b) : null;
+    if (r && a.location === 'fridge') return { ok: true, say: '같이 둬도 되지만 ' + r.name + josa(r.name, '은', '는') + ' 통에 담아 맨 아래 칸에 두세요. 육즙이나 물이 다른 재료에 닿으면 안 돼요.' };
+    return { ok: true, say: two + ' 둘 다 ' + PLACE[a.location] + '에 두면 돼요. 같이 두면 안 된다고 제가 아는 것은 없어요.' };
+  }
   /** '계란 껍질' → { icon, say }. 껍질·뼈·그릇처럼 모르는 것은 null이에요. food는 아는 재료 이름인지예요. */
   function trashAnswer(what, food) {
     var hit = TRASH.filter(function (r) { return r[0].test(what); })[0];
@@ -1085,7 +1101,7 @@
     sweet: ['간장이나 소금을 조금 넣어 단맛을 눌러 보세요.', '식초를 몇 방울 넣거나 간장을 조금 더해 보세요.'],
     greasy: ['위에 뜬 기름을 걷고 후추나 고추를 조금 넣어 보세요.', '식초나 후추를 조금 넣거나, 김치를 곁들여 보세요.']
   };
-  var VOICE_SAFE = ['beyond', 'log-day', 'left-out', 'gone-ask', 'date-ask', 'date-list', 'plan-prep', 'plan-missed', 'each-ask', 'not-come', 'frozen-ask', 'same-lots', 'name-tidy', 'taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  var VOICE_SAFE = ['beyond', 'first-ask', 'store-pair', 'log-day', 'left-out', 'gone-ask', 'date-ask', 'date-list', 'plan-prep', 'plan-missed', 'each-ask', 'not-come', 'frozen-ask', 'same-lots', 'name-tidy', 'taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.
@@ -2058,6 +2074,7 @@
     DOUBLE_NAMES: DOUBLE_NAMES,
     LATE_FOODS: LATE_FOODS,
     trashAnswer: trashAnswer,
+    storePair: storePair,
     SUBSTITUTES: SUBSTITUTES,
     RECIPES: RECIPES,
     VOICE_HELP: VOICE_HELP,

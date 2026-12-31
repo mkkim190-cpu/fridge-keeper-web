@@ -1332,7 +1332,7 @@
       { msg: '❄️ ' + movedNames([mv]) + C.josa(movedNames([mv]), '을', '를') + ' 냉장실로 옮겼어요. ' + (!d ? '' : d < today ? '이미 지난 기한이라 먹기 전에 꼭 확인하세요.' : formatDate(d) + '까지 드세요.') });
   }
 
-  function freezeItem(id, extra) {
+  function freezeItem(id, extra, note) {
     var item = findItem(id);
     if (!item) return;
     var to = moveChange(item, 'freezer'), exp = to.expiresAt, past = exp < today;
@@ -1340,7 +1340,7 @@
     closeSheet(true);
     commit(function () {
       state.items = state.items.map(function (x) { return x.id === id ? Object.assign({}, x, to) : x; });
-    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + formatDate(exp) + C.josa(formatDate(exp), '으로', '로') + ' 늦췄어요.' : '') + (past ? ' 이미 지난 기한이라 그대로 뒀어요. 먹기 전에 꼭 확인하세요.' : ''), extra: extra });
+    }, { msg: item.name + C.josa(item.name, '을', '를') + ' 냉동실로 옮겼어요.' + (later ? ' 유통기한을 ' + formatDate(exp) + C.josa(formatDate(exp), '으로', '로') + ' 늦췄어요.' : '') + (past ? ' 이미 지난 기한이라 그대로 뒀어요. 먹기 전에 꼭 확인하세요.' : '') + (note || ''), extra: extra });
   }
 
   // 장볼 이름: '밥'은 그대로 살 수 없으니 '쌀'로 바꿔요(쌀·즉석밥이 있으면 요리에서 이미 '있음'이에요).
@@ -5587,6 +5587,26 @@
         }, { msg: '🎙️ ' + expLabel + ' 유통기한을' + expTail });
         return true;
       }
+      case 'first-ask': {
+        // 말한 것 가운데 기한이 가장 가까운 것
+        var faRow = names.map(function (n) { return { n: n, x: itemsByName(n).slice().sort(function (a, b) { return (a.expiresAt || '9') < (b.expiresAt || '9') ? -1 : 1; })[0] }; });
+        var faNo = faRow.filter(function (r) { return !r.x; }).map(function (r) { return r.n; }), faOn = faRow.filter(function (r) { return r.x && r.x.expiresAt; }).map(function (r) { return r.x; }).sort(function (a, b) { return a.expiresAt < b.expiresAt ? -1 : 1; });
+        var faNone = faRow.filter(function (r) { return r.x && !r.x.expiresAt; }).map(function (r) { return r.x.name; });
+        if (!faOn.length) { voiceSay('answer', esc(faNone.length ? faNone.join(', ') + C.josa(faNone[faNone.length - 1], '은', '는') + ' 기한이 적혀 있지 않아서 고르기 어려워요.' : names.join(', ') + C.josa(names[names.length - 1], '은', '는') + ' 냉장고에 없어요.')); return true; }
+        var faWord = function (x) { var l = C.daysLeft(x, today); return l < 0 ? '기한이 ' + (-l) + '일 지났어요' : l === 0 ? '오늘까지예요' : C.daysText(l) + ' 남았어요'; };
+        var faTop = faOn[0], faPast = faTop.expiresAt < today, faTie = faOn.length > 1 && faOn[1].expiresAt === faTop.expiresAt;
+        var faSay = (faTie ? '기한이 같아요. ' : faTop.name + C.josa(faTop.name, '이', '가') + ' 먼저예요. ') + faOn.map(function (x) { return x.name + C.josa(x.name, '은', '는') + ' ' + faWord(x) + '.'; }).join(' ') +
+          (faPast ? ' 지난 건 냄새와 색을 먼저 확인해 주세요.' : '') + (faNone.length ? ' ' + faNone.join(', ') + C.josa(faNone[faNone.length - 1], '은', '는') + ' 기한이 없어요.' : '') + (faNo.length ? ' ' + faNo.join(', ') + C.josa(faNo[faNo.length - 1], '은', '는') + ' 냉장고에 없어요.' : '');
+        voiceSay('answer', '⏰ ' + esc(faSay), { say: faSay, buttons: faPast ? [['voice-try', '🗑️ ' + faTop.name + ' 버렸어요', faTop.name + ' 버렸어']] : [['voice-try', '🍳 ' + faTop.name + ' 요리', faTop.name + C.josa(faTop.name, '으로', '로') + ' 뭐 해 먹지']] });
+        return true;
+      }
+      case 'store-pair': {
+        var spOf = function (n) { var p = C.itemPreset(n, D.PRESETS); return p ? { name: n, base: p.name, location: p.location, category: p.category } : null; }, spA = spOf(names[0]), spB = spOf(names[1]);
+        if (!spA || !spB) { voiceSay('answer', esc((spA ? names[1] : names[0]) + ' 보관법은 제가 잘 몰라요.')); return true; }
+        var sp = D.storePair(spA, spB, C.josa);
+        voiceSay('answer', (sp.ok ? '👌 ' : '↔️ ') + esc(sp.say) + infoTip('과일과 채소를 나눠 두는 기준은 미국 대학들의 보관 안내를 따랐어요. 나머지는 흔히 쓰는 보관법이에요.', '같이 두기'), { say: sp.say });
+        return true;
+      }
       case 'item-ask': {
         // 여러 재료를 함께 물으면 하나씩 다 답해요
         if (names.length > 1 && /^(?:keep|freeze|expired)$/.test(cmd.ask)) {
@@ -5604,6 +5624,7 @@
             return h + (l === 0 ? '오늘까지예요.' : C.daysText(l) + ' 남았어요.');
           });
           if (amOld.length) amSay.push('지난 건 냄새와 색을 먼저 확인해 주세요.');
+          if (cmd.pair) amSay.push('음식 궁합은 제가 잘 몰라서 기한만 알려 드려요.');
           var amIds = function (a) { return a.map(function (x) { return x.id; }).join(','); }, amNames = function (a) { return a.map(function (x) { return x.name; }).join(', '); };
           voiceSay('answer', '<p class="voice-head">' + amSay.map(esc).join('<br>') + '</p>', {
             say: amSay.join(' '),
@@ -5900,10 +5921,14 @@
         }
         var fm = planMoves(fz, cmd, '얼렸어');
         if (!fm) return false;
+        // 여럿을 말했는데 못 옮긴 것이 있으면 왜 그대로인지 함께 말해요
+        var fzHave = function (n) { return itemsByName(n); }, fzOut = names.length < 2 ? [] : names.filter(function (n) { return !itemsToEdit(n).filter(fzOk).length; });
+        var fzBad = fzOut.filter(function (n) { return fzHave(n).some(function (x) { return x.location !== 'freezer'; }); }), fzGone = fzOut.filter(function (n) { return !fzHave(n).length; });
+        var fzNote = (fzBad.length ? ' ' + fzBad.join(', ') + C.josa(fzBad[fzBad.length - 1], '은', '는') + ' 얼리지 않는 게 좋아서 그대로 뒀어요.' : '') + (fzGone.length ? ' ' + fzGone.join(', ') + C.josa(fzGone[fzGone.length - 1], '은', '는') + ' 냉장고에 없어요.' : '');
         if (fm.length === 1 && !fm[0].use) {
           // '우유 냉동실에 넣었어'는 새로 산 것일 수도 있어서, 되돌리고 새로 넣는 버튼을 같이 보여 줘요
           var fzNew = fm[0].x.name;
-          freezeItem(fm[0].x.id, cmd.ask ? [{ label: '새로 산 거예요', run: function () { undoLast(undoStack[undoStack.length - 1]); runVoice(fzNew + ' 사서 냉동실에 넣었어'); } }] : null);
+          freezeItem(fm[0].x.id, cmd.ask ? [{ label: '새로 산 거예요', run: function () { undoLast(undoStack[undoStack.length - 1]); runVoice(fzNew + ' 사서 냉동실에 넣었어'); } }] : null, fzNote);
           return true;
         }
         fm.forEach(function (m) {
@@ -5911,7 +5936,7 @@
         });
         var fNames = movedNames(fm), fRest = fm.filter(function (m) { return m.use; });
         closeSheet(true);
-        commit(function () { state.items = movedItems(fm); }, { msg: '🎙️ ' + fNames + C.josa(fNames, '을', '를') + ' 냉동실로 옮겼어요.' + (fRest.length ? ' ' + fRest.map(function (m) { return m.x.name + ' ' + C.formatQty(C.applyUse(m.x, m.use).item.qty, m.x.unit); }).join(', ') + C.josa(fRest[fRest.length - 1].x.unit || '개', '은', '는') + ' 그대로 뒀어요.' : ' 유통기한도 늦췄어요.') + (fm.some(function (m) { return m.change.expiresAt < today; }) ? ' 이미 지난 기한은 그대로예요. 먹기 전에 꼭 확인하세요.' : '') });
+        commit(function () { state.items = movedItems(fm); }, { msg: '🎙️ ' + fNames + C.josa(fNames, '을', '를') + ' 냉동실로 옮겼어요.' + (fRest.length ? ' ' + fRest.map(function (m) { return m.x.name + ' ' + C.formatQty(C.applyUse(m.x, m.use).item.qty, m.x.unit); }).join(', ') + C.josa(fRest[fRest.length - 1].x.unit || '개', '은', '는') + ' 그대로 뒀어요.' : ' 유통기한도 늦췄어요.') + (fm.some(function (m) { return m.change.expiresAt < today; }) ? ' 이미 지난 기한은 그대로예요. 먹기 전에 꼭 확인하세요.' : '') + fzNote });
         return true;
       }
       case 'price-check': {
