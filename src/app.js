@@ -1491,6 +1491,11 @@
     var q = one ? C.formatQty(Math.round(same.reduce(function (n, x) { return n + (Number(x.qty) || 0); }, 0) * 100) / 100, same[0].unit) : same.length + '가지';
     return ' 아직 ' + q + C.josa(q, '이', '가') + ' 더 있어요.';
   }
+  /** 산 날·얼린 날을 고친 뒤, 그날부터 센 보통 기한으로도 바꿀 수 있게 단추를 붙여요(기한은 저절로 바꾸지 않아요). */
+  function expFrom(it, day) {
+    var p = it.openedAt ? null : C.itemPreset(it.name, D.PRESETS, it), to = p ? C.addDays(day, C.presetShelfDays(p, it.location, it.name)) : '';
+    return !to || to === it.expiresAt ? [] : [{ label: '기한도 ' + C.nearDate(to, today) + '까지로', run: function () { ACTIONS['voice-set-date']({ dataset: { value: it.id + '|' + to } }); } }];
+  }
   function addToShoppingAction(name) {
     if (inShoppingList(name)) return [];
     return [{
@@ -4166,6 +4171,7 @@
       '<div class="field"><label for="f-category">종류</label><select class="input select" id="f-category" data-field="category">' +
       D.CATEGORIES.map(function (c) { return opt(c.name, c.emoji + ' ' + c.name, d.category); }).join('') + '</select></div>' +
       '<div class="field"><label for="f-bought">산 날</label><input class="input" type="date" id="f-bought" data-field="boughtAt" value="' + esc(d.boughtAt) + '"></div>' +
+      (d.location === 'freezer' && editing ? '<div class="field"><label for="f-frozen">얼린 날</label><input class="input" type="date" id="f-frozen" data-field="frozenAt" max="' + today + '" value="' + esc(d.frozenAt || '') + '"></div>' : '') +
       '</div>';
     html += '<div class="field"><label for="f-price">산 가격 <span class="hint">(선택 · 지금 수량 전체)</span></label>' +
       '<input class="input" id="f-price" type="number" inputmode="numeric" min="0" step="10" data-field="price" placeholder="예: 5980" value="' + esc(d.price) + '"></div>';
@@ -6131,12 +6137,22 @@
         }, { msg: '🎙️ ' + sw.name + swN + C.josa(swN || sw.name, '을', '를') + ' 새것으로 바꿨어요.' + (swNew.expiresAt ? ' 기한은 ' + formatDate(swNew.expiresAt) + '쯤이에요.' : ' 기한을 말해 주세요.') });
         return true;
       }
+      case 'frozen-set': {
+        var fs0 = itemsToEdit(names[0]), fs1 = fs0.filter(function (x) { return x.location === 'freezer'; })[0], fsD = formatDate(cmd.date), fsN = names[0];
+        if (!fs0.length) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        // 냉동실에 없으면 옮길지 먼저 물어요
+        if (!fs1) { voiceSay('answer', esc(fsN) + C.josa(fsN, '은', '는') + ' 냉동실에 없어요. 그날 얼린 것으로 옮길까요?', { buttons: [['voice-try', '🧊 냉동실로 옮기기', Number(cmd.date.slice(5, 7)) + '월 ' + Number(cmd.date.slice(8)) + '일에 ' + fsN + ' 얼렸어']] }); return true; }
+        closeSheet(true);
+        commit(function () { state.items = state.items.map(function (x) { return x.id === fs1.id ? Object.assign({}, x, { frozenAt: cmd.date }) : x; }); },
+          { msg: '🎙️ ' + fs1.name + ' 얼린 날을 ' + fsD + C.josa(fsD, '으로', '로') + ' 적었어요.', extra: expFrom(fs1, cmd.date) });
+        return true;
+      }
       case 'bought-set': {
         var bs = names.map(function (n) { return itemsToEdit(n)[0]; }).filter(Boolean);
         if (!bs.length) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
         closeSheet(true);
         commit(function () { state.items = state.items.map(function (x) { return bs.indexOf(x) >= 0 ? Object.assign({}, x, { boughtAt: cmd.date }) : x; }); },
-          { msg: '🎙️ ' + bs.map(function (x) { return x.name; }).join(', ') + ' 산 날을 ' + formatDate(cmd.date) + C.josa(formatDate(cmd.date), '으로', '로') + ' 적었어요.' });
+          { msg: '🎙️ ' + bs.map(function (x) { return x.name; }).join(', ') + ' 산 날을 ' + formatDate(cmd.date) + C.josa(formatDate(cmd.date), '으로', '로') + ' 적었어요.', extra: bs.length === 1 && bs[0].location !== 'freezer' ? expFrom(bs[0], cmd.date) : [] });
         return true;
       }
       case 'gone-ask': {
@@ -6175,7 +6191,8 @@
       case 'item-open': {
         var io = itemsByName((cmd.names || [])[0] || '')[0];
         if (!io) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
-        closeSheet(true); openItemSheet(io.id, { edit: /고치|고칠|수정|바꾸|바꿀|편집/.test(cmd.text || '') });
+        closeSheet(true); openItemSheet(io.id, { edit: !!cmd.edit || /고치|고칠|수정|바꾸|바꿀|편집/.test(cmd.text || '') });
+        if (cmd.edit && ui.sheet) { ui.sheet.moreOpen = true; renderSheet(); }
         return true;
       }
       case 'date-bad': voiceSay('unknown', '📅 ' + esc(cmd.said) + '은 달력에 없는 날이에요. 날짜를 다시 말해 주세요. 아직 아무것도 바꾸지 않았어요.'); return false;
