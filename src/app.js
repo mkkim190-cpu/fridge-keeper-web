@@ -1548,6 +1548,7 @@
   var NEWS_KEY = 'fridge-keeper/seen-news';
   // 새 버전마다 맨 위에 더해요. view가 있으면 '가 보기'로 그 화면을 열어요.
   var WHATS_NEW = [
+    { emoji: '👩‍🍳', title: '한 단계씩 따라 하기가 커졌어요', text: '만드는 법에서 "한 단계씩 따라 하기"를 누르면 큰 글씨로 보면서 아래 버튼이나 "다음"이라는 말로 넘겨요', view: 'recipes' },
     { emoji: '🍺', title: '자리에 맞는 요리 고르기', text: '"안주 뭐 만들지", "손님상 메뉴", "한 그릇 요리", "재료 두 개로 되는 요리", "10분 요리"처럼 말하면 맞는 요리를 골라 줘요', view: 'fridge' },
     { emoji: '🧩', title: '두 줄로 나뉜 같은 재료를 합쳐요', text: '같은 자리에 기한도 비슷한 재료가 겹치면 냉장고 목록 위에 알려 줘요. "같은 재료 합쳐 줘"라고 말해도 돼요', view: 'fridge' },
     { emoji: '🍟', title: '에어프라이어 요리', text: '파먹기에서 "에어프라이어"를 누르거나 "에어프라이어로 뭐 해 먹지"라고 말하면 닭봉구이·감자튀김·군고구마를 모아 보여 줘요', view: 'recipes' },
@@ -2159,7 +2160,7 @@
   function renderFestiveSheet() {
     var f = C.festiveNext(today, ui.sheet.key), dishes = f ? festiveDishes(f) : [];
     var day = f ? C.formatShortDate(f.date) : '';
-    var body = '<p class="hint row-tip">' + esc(day) + (f && f.left ? ', ' + C.daysText(f.left) + ' 남았어요' : ', 오늘이에요') + infoTip('없는 재료를 장보기에 담거나, 그날 식단에 넣을 수 있어요. 양념은 빼고 보여 줘요.', '명절 음식 안내') + '</p><ul class="festive-list">' + dishes.map(function (r) {
+    var body = '<p class="hint row-tip">' + esc(day) + (f && f.left ? f.left === 1 ? ', 내일이에요' : ', ' + C.daysText(f.left) + ' 남았어요' : ', 오늘이에요') + infoTip('없는 재료를 장보기에 담거나, 그날 식단에 넣을 수 있어요. 양념은 빼고 보여 줘요.', '명절 음식 안내') + '</p><ul class="festive-list">' + dishes.map(function (r) {
       var miss = festiveMiss(r), buy = miss.filter(function (n) { return !inShoppingList(n); });
       var planned = activePlan() && state.plan.days.some(function (d) { return d.date === f.date && (d.recipeId === r.id || d.label === r.name); });
       return '<li><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><div><strong>' + esc(r.name) + '</strong><p class="hint">' + (!miss.length ? '재료가 다 있어요' : esc(miss.join(', ')) + (buy.length ? ' 없어요' : ' 장보기에 있어요')) + '</p>' +
@@ -4909,7 +4910,7 @@
     var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
     var dots = '<span class="step-dots" aria-hidden="true">' + r.steps.map(function (_, k) { return '<i class="' + (k < i ? 'done' : k === i ? 'now' : '') + '"></i>'; }).join('') + '</span>';
     voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b>' + dots + (missNote ? '<p class="hint">🛒 ' + esc(missNote) + '</p>' : '') + '<span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
-      { buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
+      { step: { id: r.id, i: i, text: step, note: missNote, shop: buttons.some(function (b) { return b[0] === 'voice-recipe-shop'; }) }, buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
   function timerStart(sec, label, spoken, endAt, slot) {
     // 같은 이름, 같은 시간을 또 누르면 처음부터 다시 재요. 다른 타이머는 그대로 둬요.
@@ -7540,10 +7541,28 @@
     }
   }
 
+  /** 요리하면서 보는 화면: 만드는 법은 크게, 넘기는 버튼은 아래 넓게. 마이크는 작게 두고 '다음'이라고 말해도 넘어가요. */
+  function cookPage(st) {
+    var s = ui.sheet, r = findRecipe(st.id), n = r.steps.length, last = st.i === n - 1, can = !!speechCtor();
+    var dots = '<div class="cook-top"><span class="step-dots" aria-hidden="true">' + r.steps.map(function (_, k) { return '<i class="' + (k < st.i ? 'done' : k === st.i ? 'now' : '') + '"></i>'; }).join('') + '</span><span class="hint">' + (st.i + 1) + ' / ' + n + '단계</span></div>';
+    var body = '<div class="cook-page">' + dots +
+      (st.note ? '<div class="cook-note"><p>🛒 ' + esc(st.note) + '</p>' + (st.shop ? '<button class="btn btn-sm" data-action="voice-recipe-shop" data-value="' + esc(st.id) + '">없는 재료 담기</button>' : '') + '</div>' : '') +
+      '<p class="cook-text">' + stepWithTimers(st.text, r.name) + '</p>' +
+      (last ? '<p class="cook-end">🎉 마지막 단계예요. 맛있게 드세요!</p>' : '') +
+      '<div class="cook-talk">' + (can ? '<button type="button" class="btn btn-sm' + (s.listening ? ' is-on' : '') + '" data-action="voice-listen">' + (s.listening ? '🎙️ 그만 듣기' : '🎙️ 말로 넘기기') + '</button>' : '') +
+      infoTip((can ? '손에 물이 묻었으면 누르고 "다음", "이전 단계", "단계 다시"처럼 말해요. 말로 하면 만드는 법도 읽어 줘요. ' : '') + '글 속의 ⏰ 시간을 누르면 타이머가 켜져요. 보는 동안 화면이 꺼지지 않게 해요(되는 휴대폰에서만).', '따라 하기 안내') +
+      '<span class="hint" id="voice-live" aria-live="polite">' + (s.listening ? esc(s.interim || '듣고 있어요…') : '') + '</span></div></div>';
+    return sheetFrame(C.dishEmoji(r.name) + ' ' + r.name, body, '<button class="btn" id="step-prev" data-action="voice-step" data-value="prev"' + (st.i ? '' : ' disabled') + '>이전</button>' +
+      (last ? '<button class="btn btn-primary" id="step-next" data-action="voice-cook" data-value="' + esc(st.id) + '">🍽️ 요리했어요</button>' : '<button class="btn btn-primary" id="step-next" data-action="voice-step" data-value="next">다음 단계</button>'));
+  }
+
   function renderVoiceSheet() {
     var s = ui.sheet;
     var can = !!speechCtor();
     var r = s.result;
+    if (r && r.step) s.step = r.step;
+    // 듣는 동안이나 아무 말이 없었을 때도 만드는 법을 그대로 보여 줘요
+    if (s.step && ui.cookStep && findRecipe(s.step.id) && (r ? r.step : true)) return cookPage(s.step);
     var body = '<div class="voice-wrap">' +
       '<button type="button" class="voice-mic' + (s.listening ? ' is-listening' : '') + '" data-action="voice-listen" aria-label="' + (s.listening ? '그만 듣기' : '말하기') + '"' + (can ? '' : ' disabled') + '>🎙️</button>' +
       '<p class="voice-live" id="voice-live" aria-live="polite">' + esc(s.listening ? (s.interim || '듣고 있어요…') : (s.heard ? '“' + (s.shown || s.heard) + '”' : (can ? '마이크를 누르고 말해 주세요' : '이 브라우저는 말 듣기를 못 해요. 키보드 🎤로 말하거나 적어 주세요'))) + '</p>' +
@@ -7566,6 +7585,7 @@
       if (r.buttons) body += '<div class="row-wrap">' + r.buttons.map(function (b) {
         return '<button class="btn btn-sm" data-action="' + b[0] + '" data-value="' + esc(b[2]) + '">' + esc(b[1]) + '</button>';
       }).join('') + '</div>';
+      if (s.step && ui.cookStep) body += '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="voice-step" data-value="repeat">👩‍🍳 요리로 돌아가기</button></div>';
       if (r.next && r.next.length) body += '<div class="voice-next" role="group" aria-label="이어서 말해 보기"><span class="hint">💬 이어서</span>' + r.next.map(function (x) {
         return '<button class="chip" data-action="voice-try" data-value="' + esc(x) + '">“' + esc(x) + '”</button>';
       }).join('') + '</div>';
