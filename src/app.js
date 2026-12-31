@@ -4172,7 +4172,7 @@
       D.CATEGORIES.map(function (c) { return opt(c.name, c.emoji + ' ' + c.name, d.category); }).join('') + '</select></div>' +
       '<div class="field"><label for="f-bought">산 날</label><input class="input" type="date" id="f-bought" data-field="boughtAt" value="' + esc(d.boughtAt) + '"></div>' +
       (d.location === 'freezer' && editing ? '<div class="field"><label for="f-frozen">얼린 날</label><input class="input" type="date" id="f-frozen" data-field="frozenAt" max="' + today + '" value="' + esc(d.frozenAt || '') + '"></div>' : '') +
-      '</div>';
+      '</div><div id="exp-follow">' + expFollow(s) + '</div>';
     html += '<div class="field"><label for="f-price">산 가격 <span class="hint">(선택 · 지금 수량 전체)</span></label>' +
       '<input class="input" id="f-price" type="number" inputmode="numeric" min="0" step="10" data-field="price" placeholder="예: 5980" value="' + esc(d.price) + '"></div>';
 
@@ -4196,6 +4196,17 @@
     return units.map(function (u) { return opt(u, u, current); }).join('');
   }
 
+  /** 고치는 화면에서 산 날·얼린 날을 바꾸면, 그날부터 센 보통 기한으로 맞추는 단추. 저절로 바꾸지는 않아요. */
+  function expFollow(s) {
+    var d = s.draft, f = s.dayField, day = f && d[f], p;
+    if (!s.id || !C.isISODate(day) || day > today || (f === 'boughtAt' && d.location === 'freezer') || (f === 'frozenAt' && d.location !== 'freezer') || d.openedAt) return '';
+    p = C.itemPreset(d.name, D.PRESETS, d);
+    var days = p ? C.presetShelfDays(p, d.location, d.name) : 0, to = days ? C.addDays(day, days) : '';
+    if (!to || to === d.expiresAt) return '';
+    return '<span class="row-tip"><button type="button" class="chip chip-usual" data-action="exp-quick" data-value="to:' + to + '">✨ 기한도 ' + esc(C.nearDate(to, today)) + '까지로</button>' +
+      infoTip((f === 'frozenAt' ? '얼린 날' : '산 날') + '부터 보통 ' + C.keepText(days) + ' 보관해요. 포장지에 적힌 날짜가 있으면 그 날짜가 더 정확해요.', '기한 맞추기') + '</span>';
+  }
+  function showExpFollow() { var el = $('exp-follow'); if (el && ui.sheet && ui.sheet.draft) el.innerHTML = expFollow(ui.sheet); }
   function expiryHint(exp) {
     if (!exp) return '';
     if (!C.isISODate(exp)) return '';
@@ -8648,6 +8659,8 @@
       var input = $('f-expires');
       if (input) input.value = d.expiresAt;
       showExpHint();
+      if (el.closest('#exp-follow')) showToast('기한을 ' + C.nearDate(d.expiresAt, today) + '까지로 바꿨어요. 저장을 눌러 주세요.');
+      showExpFollow();
     },
     'open-settings': function () { openSettings(); },
     'voice-open': function () { openVoice(); },
@@ -9554,6 +9567,8 @@
       } else ui.sheet.touched[f] = true;
       if (f === 'category') d.emoji = '';
       if (f === 'expiresAt') { ui.sheet.autoExpiry = false; showExpHint(); }
+      if (f === 'boughtAt' || f === 'frozenAt') ui.sheet.dayField = f;
+      if (f === 'boughtAt' || f === 'frozenAt' || f === 'expiresAt') showExpFollow();
       if (f === 'boughtAt' && ui.sheet.autoExpiry && ui.sheet.preset && C.isISODate(t.value)) { fillExpiryFromPreset(d, ui.sheet.preset); $('f-expires').value = d.expiresAt; showExpHint(); }
     }
   });
