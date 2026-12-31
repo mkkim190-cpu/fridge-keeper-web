@@ -4341,17 +4341,44 @@
     return null;
   }
 
+  /** 냉장고에 있거나 재료 목록에 있는 이름이면 그 이름, 아니면 null (비슷한 이름은 치지 않아요) */
+  function plainFood(w, ctx) {
+    w = String(w || '').replace(/ (?:다|또|좀|많이|자주|매일|엄청|진짜|정말|거의|벌써)(?= |$)/g, '').trim();
+    var n = [w, w.replace(/(?:은|는|이|가|을|를|도)$/, '')].filter(function (x) {
+      var k = normalize(x);
+      return k && ((ctx.items || []).some(function (i) { return normalize(i.name) === k; }) || ctx.presets.some(function (p) { return presetKeys(p).indexOf(k) >= 0; }) || !!(ctx.more && moreFood(x, ctx.more, true)));
+    });
+    return n[0] || null;
+  }
+
+  /** '두부랑 우유 먹어도 돼'의 앞쪽 재료 이름들. 재료가 아닌 말이 나오면 멈춰요. */
+  function foodsAhead(text, ctx) {
+    var out = [];
+    String(text || '').trim().split(/[ ,]+/).every(function (w) {
+      var hit = [w, w.replace(/(?:이랑|랑|하고|와|과)$/, ''), w.replace(/(?:이랑|랑|하고|와|과|은|는|이|가|을|를|도)$/, '')].map(function (x) { return plainFood(x, ctx); }).filter(Boolean)[0];
+      if (hit && out.indexOf(hit) < 0) out.push(hit);
+      return !!hit;
+    });
+    return out;
+  }
+
+  /** 여러 재료를 함께 물으면(먹어도 돼·버려야 돼·얼려도 돼·지났어) 모두 답하게 이름을 다 담아요. */
+  function askAll(r, text, ctx) {
+    if (!ctx || !ctx.presets || /같이|함께/.test(text)) return r;
+    if (r.intent === 'item-ask' && /^(?:keep|freeze|expired)$/.test(r.ask) && (r.names || []).length === 1) {
+      var all = foodsAhead(text, ctx);
+      if (all.length > 1 && all.indexOf(r.names[0]) >= 0) return Object.assign({}, r, { names: all });
+    } else if (r.intent === 'unknown' && /(?:기한(?:이|은|도)? ?)?지났(?:어|네|다|어요|네요)[.!]?$/.test(text)) {
+      var old = foodsAhead(text, ctx);
+      if (old.length && /^(?:(?:유통 ?|소비 ?)?기한(?:이|은|도)? ?)?(?:다 |둘 ?다 |벌써 )?지났\S*$/.test(String(text).trim().split(/[ ,]+/).slice(old.length).join(' '))) return { intent: 'item-ask', names: old, ask: 'expired', text: text };
+    }
+    return r;
+  }
+
   /** 남의 집 일('언니네는 두부 다 먹었대')·옛날 일('작년에 두부 많이 먹었어')·하지 않은 일은 우리 냉장고를 바꾸지 않아요. 글자나 뜻을 돌려주고, 아니면 null. */
   function notHere(t, text, ctx) {
     if (!ctx || !ctx.presets) return null;
-    var m, exact = function (w) {
-      w = String(w || '').replace(/ (?:다|또|좀|많이|자주|매일|엄청|진짜|정말|거의|벌써)(?= |$)/g, '').trim();
-      var n = [w, w.replace(/(?:은|는|이|가|을|를|도)$/, '')].filter(function (x) {
-        var k = normalize(x);
-        return k && ((ctx.items || []).some(function (i) { return normalize(i.name) === k; }) || ctx.presets.some(function (p) { return presetKeys(p).indexOf(k) >= 0; }) || !!(ctx.more && moreFood(x, ctx.more, true)));
-      });
-      return n[0] || null;
-    };
+    var m, exact = function (w) { return plainFood(w, ctx); };
     var HOUSE = '(?:(?:우리 ?)?(?:언니|누나|오빠|형|동생|친구|이모|고모|삼촌|엄마|할머니|아들|딸|이웃|장모님|시어머니)(?:네|네 ?집| ?집| ?댁)|옆집|앞집|윗집|아랫집|이웃집|친정|시댁|본가|처가)';
     var f;
     if ((m = new RegExp('^' + HOUSE + '(?:에)?(?:서|서는| 갔다가| 가서| 놀러 ?가서) (.+?)(?:을|를)? ?(먹었어|먹고 ?왔어|마셨어|마시고 ?왔어)$').exec(t)) && (f = exact(m[1]))) return { intent: 'chat', kind: 'outside', example: f + ' ' + (/^마/.test(m[2]) ? '마셨어' : '먹었어'), text: text };
@@ -4361,7 +4388,7 @@
     if ((m = /^(?:옆집|앞집|윗집|아랫집|이웃집) ?(?:언니|누나|오빠|형|아주머니|아줌마|아저씨|할머니|할아버지|이모|분|사람|엄마)(?:이|가|께서) (.+?)(?:을|를)? ?(?:줬어|주셨어|나눠 ?줬어|나눠 ?주셨어|갖다 ?줬어|갖다 ?주셨어)$/.exec(t)) && (f = exact(m[1]))) return f + ' 받아 왔어';
     // 해야 하는데·이따 할게: 아직 한 일이 아니에요
     var LATER = '(?:이따가?|좀 ?이따가?|나중에|조금 ?있다가?|내일|모레|주말에)';
-    if ((m = new RegExp('^(?:' + LATER + ' )?(.+?)(?:을|를|은|는|이|가)? ?(?:버려야 ?(?:하는데|되는데|했는데|돼|해|겠다|겠네|지|할 ?듯|될 ?듯|할 ?것 ?같아|될 ?것 ?같아)|버릴 ?때(?:가)? ?(?:됐어|됐네|됐다|된 ?것 ?같아))$').exec(t)) && (f = exact(m[1]))) return { intent: 'item-ask', names: [f], ask: 'keep', text: text };
+    if ((m = new RegExp('^(?:' + LATER + ' )?(.+?)(?:을|를|은|는|이|가)? ?(?:버려야 ?(?:하는데|되는데|했는데|돼|해|겠다|겠네|지|할 ?듯|될 ?듯|할 ?것 ?같아|될 ?것 ?같아)|버릴 ?때(?:가)? ?(?:됐어|됐네|됐다|된 ?것 ?같아))$').exec(t)) && (f = m[1].split(/(?:이랑|랑|하고|,) ?/).map(exact)).every(Boolean)) return { intent: 'item-ask', names: f, ask: 'keep', text: text };
     if ((m = new RegExp('^(?:' + LATER + ' )?(.+?)(?:을|를|은|는)? ?(?:버릴게|버릴 ?거야|버려)$').exec(t)) && (f = exact(m[1])) && !ownsFood(f, ctx)) return { intent: 'item-ask', names: [f], ask: 'keep', text: text };
     if ((m = /^(.+?)(?:을|를|은|는)? ?(?:먹었어야지|버렸어야지|먹었어야 ?했어|버렸어야 ?했어)$/.exec(t)) && (f = exact(m[1]))) return { intent: 'keep-as-is', names: [f], wrong: false, text: text };
     if ((m = new RegExp('^' + LATER + ' (.+?)(?:을|를)? ?다 ?(?:먹을게|먹을 ?거야|마실게)$').exec(t)) && (f = exact(m[1])) && !ownsFood(f, ctx)) return { intent: 'item-ask', names: [f], ask: 'keep', text: text };
@@ -11534,7 +11561,7 @@
     parseWon: parseWon,
     scaleStepText: scaleStepText,
     parseSpokenDate: parseSpokenDate,
-    parseVoiceCommand: function (text, ctx) { return giveWords(text, ctx) || tidyPlace(text, ctx) || shelfSay(text, ctx) || foodAsk(text, ctx) || recipeWords(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx); },
+    parseVoiceCommand: function (text, ctx) { return askAll(giveWords(text, ctx) || tidyPlace(text, ctx) || shelfSay(text, ctx) || foodAsk(text, ctx) || recipeWords(text, ctx) || orBeyond(trimNames(leekSay(askSafe(parseVoiceCommand(text, ctx), text), text, ctx), ctx), text, ctx), text, ctx); },
     voiceLearnKey: voiceLearnKey,
     splitVoice: splitVoice, voiceFix: voiceFix,
     bareFood: bareFood,

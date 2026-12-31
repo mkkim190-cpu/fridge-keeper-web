@@ -5445,6 +5445,29 @@
         return true;
       }
       case 'item-ask': {
+        // 여러 재료를 함께 물으면 하나씩 다 답해요
+        if (names.length > 1 && /^(?:keep|freeze|expired)$/.test(cmd.ask)) {
+          var amOld = [], amIce = [], amSay = names.map(function (n) {
+            var x = itemsByName(n).slice().sort(function (a2, b2) { return (a2.expiresAt || '9') < (b2.expiresAt || '9') ? -1 : 1; })[0];
+            if (!x) return n + C.josa(n, '은', '는') + ' 냉장고에 없어요.';
+            var l = C.daysLeft(x, today), h = x.name + C.josa(x.name, '은', '는') + ' ';
+            if (cmd.ask === 'freeze') {
+              if (x.location === 'freezer') return h + '이미 냉동실에 있어요.';
+              if (!canFreeze(x)) return h + '얼리지 않는 게 좋아요.';
+              amIce.push(x); return h + '얼려도 돼요.';
+            }
+            if (l === null) return h + '기한이 적혀 있지 않아요.';
+            if (l < 0) { amOld.push(x); return h + '기한이 ' + (-l) + '일 지났어요.'; }
+            return h + (l === 0 ? '오늘까지예요.' : C.daysText(l) + ' 남았어요.');
+          });
+          if (amOld.length) amSay.push('지난 건 냄새와 색을 먼저 확인해 주세요.');
+          var amIds = function (a) { return a.map(function (x) { return x.id; }).join(','); }, amNames = function (a) { return a.map(function (x) { return x.name; }).join(', '); };
+          voiceSay('answer', '<p class="voice-head">' + amSay.map(esc).join('<br>') + '</p>', {
+            say: amSay.join(' '),
+            buttons: amOld.length ? [['voice-group', '🗑️ ' + amNames(amOld) + ' 버렸어요', 'wasted:' + amIds(amOld)]] : amIce.length ? [['voice-group', '🧊 ' + amNames(amIce) + ' 얼리기', 'freezer:' + amIds(amIce)]] : []
+          });
+          return true;
+        }
         var ai = names.length ? itemsByName(names[0]).slice().sort(function (a2, b2) { return (a2.expiresAt || '9') < (b2.expiresAt || '9') ? -1 : 1; })[0] : null;
         if (!ai) { voiceSay('unknown', esc(names[0] || '그 재료') + C.josa(names[0] || '재료', '은', '는') + ' 냉장고에 없어요.'); return true; }
         var al = C.daysLeft(ai, today), an = ai.name, aj = C.josa(an, '은', '는');
