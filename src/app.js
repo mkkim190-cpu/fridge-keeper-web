@@ -1248,10 +1248,10 @@
 
   /** 자리를 옮기면 바뀌는 것(자리와 기한) */
   function moveChange(x, to) {
-    var ex = x.expiresAt;
+    var ex = x.expiresAt, on = (typeof ui !== 'undefined' && ui.logDay) || today; // '이틀 전에 얼렸어' → 그날 얼린 것으로
     // 기한이 이미 지난 것은 얼려도 기한을 늘리지 않아요(먹기 전에 확인하도록).
-    if (to === 'freezer' && ex && ex < today) return { location: to, expiresAt: ex, frozenAt: today, thawTo: ex };
-    if (to === 'freezer') { var pz = C.itemPreset(x.name, D.PRESETS, x), fx = C.addDays(today, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx, frozenAt: today, thawTo: ex || undefined }; }
+    if (to === 'freezer' && ex && ex < on) return { location: to, expiresAt: ex, frozenAt: on, thawTo: ex };
+    if (to === 'freezer') { var pz = C.itemPreset(x.name, D.PRESETS, x), fx = C.addDays(on, pz ? C.presetShelfDays(pz, 'freezer') : 30); return { location: to, expiresAt: ex && ex > fx ? ex : fx, frozenAt: on, thawTo: ex || undefined }; }
     // 오늘 얼렸다가 바로 꺼낸 것은 얼린 게 아니니 원래 기한으로 돌려요.
     var undone = x.location === 'freezer' && x.frozenAt === today && !!x.thawTo;
     if (undone) ex = x.thawTo;

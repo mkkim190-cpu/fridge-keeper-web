@@ -2755,7 +2755,7 @@
     if (r && r.intent === 'search' && r.made) return Object.assign(r, { text: text }); // '엊그제 카레 만들었어' → 이름은 카레
     // '어제 우유 뜯었어' → 뜯은 날도 어제로(오늘로 적으면 뜯은 뒤 기한이 늘어나요)
     if (r && r.intent === 'opened' && !r.date && !r.undo && (r.names || []).length) return Object.assign(r, { date: pl.at, text: text });
-    if (!r || !/^(?:cook|eat|waste|add)$/.test(r.intent) || !(r.recipeId || (r.names || r.lines || []).length)) return null;
+    if (!r || !(/^(?:cook|eat|waste|add)$/.test(r.intent) || (r.intent === 'freeze' && r.done)) || !(r.recipeId || (r.names || r.lines || []).length)) return null;
     return Object.assign(r, { at: pl.at, text: text });
   }
 
@@ -8214,12 +8214,30 @@
   }
   /** '우유 어제 샀어'·'두부 12월 30일에 먹었어'처럼 날짜를 뒤에 말하면 앞으로 옮겨요. 날짜를 놓치고 오늘 일로 적지 않게요. */
   function dateFirst(text, ctx) {
-    var t = String(text || '').replace(/\s+/g, ' ').trim();
-    var m = ctx && ctx.today && /^(\S.*?) ((?:지난 ?주 |저번 ?주 )?(?:어제|어저께|그저께|그제|엊그제|엊그저께|\d{1,2}월 ?\d{1,2}일|(?:\d{1,2}|이틀|사흘|나흘) ?(?:일 )?전|[월화수목금토일]요일))(?:에)? ((?:다 )?(?:샀|사 ?왔|먹었|마셨|버렸)(?:어|어요|다|음|습니다)?)[.!~]*$/.exec(t);
-    if (!m || pastLead(t, ctx)) return text;
-    var turned = m[2] + '에 ' + m[1] + ' ' + m[3];
-    if (/^(?:어제|어저께|그저께|그제|엊그제|엊그저께)/.test(m[2]) || /전$/.test(m[2])) turned = m[2] + (/전$/.test(m[2]) ? '에 ' : ' ') + m[1] + ' ' + m[3];
-    return pastLead(turned, ctx) ? turned : text;
+    var t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!~]+$/, '');
+    if (!ctx || !ctx.today || !/[가-힣](?:어|어요|다|음|네|네요|지|습니다)?$/.test(t)) return text;
+    var DID = '(?:샀|사 ?왔|먹었|마셨|버렸|받았|얻었|받아 ?왔|얻어 ?왔|줬|얼렸|끓였|만들었|구웠|볶았|삶았|쪘|튀겼|썼|넣었|옮겼|깨졌|쏟았|했)(?:어|어요|다|음|네|네요|습니다)?$';
+    if (!new RegExp(DID).test(t) || /[?？]|[0-9일이삼사오육칠팔구십백천만] ?원/.test(t)) return text;
+    var was = t;
+    // '열흘 전'·'2주 전'은 며칠 전으로, '25일에'는 가장 가까운 지난 25일로, '어제저녁'은 띄어서
+    t = t.replace(/(^| )(닷새|엿새|열흘|보름|한 ?달|(?:\d+|한|두|세) ?주일?) ?전/, function (all, sp, w) { return sp + spanDays(w) + '일 전'; })
+      .replace(/(^| )어제(저녁|아침|점심|밤)/, '$1어제 $2')
+      .replace(/(^|[^월] |^)(\d{1,2})일(?:날)?에 /, function (all, pre, d) {
+        var day = Number(d), back = Number(ctx.today.slice(8)) <= day ? 1 : 0, first = new Date(Number(ctx.today.slice(0, 4)), Number(ctx.today.slice(5, 7)) - 1 - back, 1);
+        var at = first.getFullYear() + '-' + pad(first.getMonth() + 1) + '-' + pad(day);
+        return isISODate(at) && Number(ctx.today.slice(8)) !== day ? pre + Number(at.slice(5, 7)) + '월 ' + day + '일에 ' : all;
+      });
+    var same = t !== was && pastLead(t, ctx) ? t : text;
+    var m = /^(\S.*?) ((?:지난 ?주 |저번 ?주 )?(?:어제|어저께|어젯밤|엊저녁|간밤|그저께|그제|엊그제|엊그저께|크리스마스 ?이브|크리스마스|성탄절|\d{1,2}월 ?\d{1,2}일|(?:\d{1,2}일?|이틀|사흘|나흘|일주일) ?전|[월화수목금토일]요일))(?:에)? (.+)$/.exec(t);
+    if (!m || pastLead(t, ctx)) return same;
+    // 일이 둘이거나('두부 먹었고 어제 우유 샀어') 묻는 말, 안 한 일, '어제 산 우유'는 그대로 들어요
+    var two = function (x) { return /ㅆ/.test((x.replace(new RegExp(DID), '') || '').normalize('NFD').replace(/\u11BB/g, 'ㅆ')) || /(?:는데|지만|다가|니까|려고|면서)(?: |$)/.test(x) || x.split(' ').some(function (w) { return /.고$/.test(w) && !/(?:망고|표고|당고)$/.test(w); }); };
+    if (two(m[1]) || two(m[3]) || /(?:^| )(?:안|못|누가|누구|언제|왜|뭐|뭘|몇|얼마|얼마나|어디|어디서|어떻게)(?: |$)/.test(m[1] + ' ' + m[3])) return same;
+    if (/^(?:산|사 ?온|만든|만들어 ?둔|먹던|먹다|남은|남긴|넣은|넣어 ?둔|받은|끓인|해 ?둔|해 ?놓은|장 ?본|요리한|한|거|것|까지)(?: |$)/.test(m[3])) return same;
+    var turned = m[2] + (/^(?:어제|어저께|어젯밤|엊저녁|간밤|그저께|그제|엊그제|엊그저께)$/.test(m[2]) ? ' ' : '에 ') + m[3].replace(new RegExp('^(.*?)(' + DID.slice(0, -1) + ')$'), function (all, mid, end) { return (/^(?:아침|점심|저녁|밤|새벽|오전|오후)에? /.exec(mid) || [''])[0] + m[1] + ' ' + mid.replace(/^(?:아침|점심|저녁|밤|새벽|오전|오후)에? /, '') + end; });
+    // '사과 어제 엄마가 줬어'는 받은 것이에요. 준 사람을 앞에 둬야 준 것과 헷갈리지 않아요
+    turned = turned.replace(/^((?:지난 ?주 |저번 ?주 )?\S+(?: 전에| \d{1,2}일에| 이브에)?) (\S.*?) (\S+(?:가|이|께서|에서|네서)) (줬\S*)$/, '$1 $3 $2 $4');
+    return pastLead(turned, ctx) ? turned : same;
   }
 
   /**
@@ -8355,7 +8373,7 @@
     // '냉동실에 넣었어'만으로는 새로 산 것일 수 있어서 그대로 두고, 까닭이 있으면('남아서') 있던 것을 얼린 거예요
     if (/냉동실에 \S+(?: ?\S+)?$/.test(t) && hit[0] === '얼렸어' && !new RegExp('(?:^| )' + KEEP + ' ').test(t)) return text.replace(/(^|\s)(?:급하게|급히|일단|우선) (?=\S)/, '$1');
     var WHY = hit[0] === '있어?' || hit[0] === '남았어' || hit[0] === '먹어도 돼' ? NOW
-      : hit[0] === '얼렸어' ? '(?:' + KEEP + '|어제|오늘|아까|방금|급하게|급히|일단|우선|그냥)'
+      : hit[0] === '얼렸어' ? '(?:' + KEEP + '|오늘|아까|방금|급하게|급히|일단|우선|그냥)'
       : hit[0] === '뜯었어' ? '(?:오늘|아까|방금|아침에|점심에|저녁에|밤에|요리하다가?|벌써|이미|실수로|모르고|깜빡하고|이거|급하게|결국|먹으려고)'
       : hit[0] === '사야 해' ? '(?:내일|모레|글피|주말에|(?:이번 ?주 |다음 ?주 )?[월화수목금토일]요일(?:에|날)?|이따가?|나중에|다음에|담에|급하게|급히|빨리|얼른|꼭|반드시|퇴근길에|출근길에|퇴근하고|집에 ?(?:갈|가는|올|오는) ?(?:때|길에)|오는 ?길에|가는 ?길에|(?:마트|시장|슈퍼|편의점|장 ?보러) ?가(?:면|서|는 ?김에)|장 ?볼 ?때|(?:까먹지|잊지|잊어버리지) ?말고|세일하면|싸면|(?:다 ?)?떨어져서|없어서|모자라서|부족해서|' + WHO + '(?:한테|에게|더러|보고))'
       : hit[0] === '버렸어' ? '(?:아깝게|아깝지만|결국|어쩔 ?수 ?없이|그냥|(?:다 ?)?상해서|(?:다 ?)?썩어서|곰팡이(?:가|도)? ?(?:펴|피어|슬어|생겨|나)서|(?:유통 ?|소비 ?)?기한(?:이|을)? ?(?:지나|넘어|넘겨|지나 ?버려)서|(?:이상한 ?)?냄새(?:가)? ?나서|맛(?:이)? ?(?:없|이상해|변해|갔)(?:어)?서|깜빡(?:해서|하고)|까먹(?:어서|고)|냉장고 ?(?:청소하다가?|정리하다가?)|(?:청소|정리)하다가?|물러서|물러져서|시들어서|말라서|쉬어서|오래(?:돼|되어)서|색(?:이)? ?변해서|못 ?먹(?:어서|고)|안 ?먹(?:어서|고)|먹다가?)'
