@@ -3758,6 +3758,7 @@
     }
     var rows = C.spendingBy(state.purchases, period, ui.month);
     if (period === 'month') rows = C.trimMonths(rows);
+    if (period === 'week') rows = C.weeksShown(rows, ui.month, today);
     var total = C.spendingBy(state.purchases, 'week', ui.month).reduce(function (a, w) { return a + w.total; }, 0);
     if (period === 'day') {
       var picked = ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : '';
@@ -3789,7 +3790,7 @@
       period === 'week' ? total : rows.reduce(function (a, r) { return a + r.total; }, 0) / rows.filter(function (r) { return r.total; }).length || 0,
       period === 'month' ? infoTip('달을 누르면 그달 달력이 열려요.' + (budget() ? ' 예산 ' + won(budget()) + '을 넘은 달은 막대가 빨갛게 보여요.' : ''), '월별 안내') : '');
     html += '<ul class="bars ledger-bars' + (period === 'month' ? ' is-month' : '') + '">' + rows.map(function (r) {
-      var label = period === 'week' ? mmdd(r.start) + '~' + mmdd(r.end) : Number(r.month.slice(5)) + '월';
+      var label = period === 'week' ? mmdd(r.start) + (r.end > r.start ? '~' + mmdd(r.end) : '') : Number(r.month.slice(5)) + '월';
       var over = period === 'month' && budget() && r.total > budget();
       // 월별은 누르면 그달 달력으로 가요.
       var tag = period === 'month' ? ['<li><button class="bar-row" data-action="ledger-month" data-value="' + r.month + '" aria-label="' + esc(C.formatMonth(r.month)) + ' ' + (r.total ? won(r.total) : '지출 없음') + (over ? ', 예산 넘음' : '') + ', 달력 보기">', '</button></li>'] : ['<li class="bar-row">', '</li>'];
@@ -3895,9 +3896,9 @@
     html += renderBadges();
 
     var pct = Math.round(st.wasteRate * 100);
-    html += '<h2 class="section-title">먹은 것·버린 것' + infoTip('다 먹은 재료는 끝까지 먹은 것만 세고, 버린 재료는 일부만 버린 것도 한 번으로 세요. 버린 비율에는 버린 만큼만 넣어요. 계란 8개 중 2개를 버렸으면 4분의 1만 세요.', '세는 방법') + '</h2><div class="stats-tiles">' +
+    html += '<h2 class="section-title">먹은 것·버린 것' + infoTip('다 먹은 재료는 끝까지 먹은 것만 세고, 버린 재료는 일부만 버린 것도 한 번으로 세요. 버린 비율에는 버린 만큼만 넣어요. 계란 8개 중 2개를 버렸으면 4분의 1만 세요.', '세는 방법') + '</h2>@@TILES@@<div class="stats-tiles">' +
       '<div class="stat ok"><span class="num">' + st.consumed + '</span><span class="lbl">다 먹은 재료</span></div>' +
-      '<div class="stat bad"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
+      '<div class="stat' + (st.wasted ? ' bad' : '') + '"><span class="num">' + st.wasted + '</span><span class="lbl">버린 재료</span></div>' +
       '<div class="stat"><span class="num">' + (st.total ? pct + '%' : '–') + '</span><span class="lbl">버린 비율</span></div>' +
       '@@MORE@@</div>';
 
@@ -3908,14 +3909,15 @@
     var cookedRows = state.cooked.filter(function (c) { return c.at.slice(0, 7) === ui.month; });
     // 한 카드 안에 두 줄로: 다 먹은·버린·비율 / 버린 값·해 먹은 요리
     var moreTiles = (spent || wastedValue || cookedRows.length) ?
-      '<div class="stat bad wide"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
+      '<div class="stat' + (wastedValue ? ' bad' : '') + ' wide"><span class="num sm">' + (wastedValue ? won(wastedValue) : '–') + '</span><span class="lbl">버린 재료 값</span></div>' +
       '<div class="stat ok"><span class="num">' + cookedRows.length + '</span><span class="lbl">해 먹은 요리</span></div>' : '';
     // 다 먹음·버림 비율 막대도 같은 카드 맨 아래에 붙여요(따로 카드를 두면 같은 숫자가 두 번 보여요).
     var okPct0 = 100 - pct;
     var ratioBar = st.total ? '<div class="ratio tiles-ratio" role="img" aria-label="다 먹음 ' + st.consumed + '건, 버림 ' + st.wasted + '건">' +
       (okPct0 ? '<span class="seg-ok" style="width:' + okPct0 + '%"></span>' : '') +
       (pct ? '<span class="seg-bad" style="width:' + pct + '%"></span>' : '') + '</div>' : '';
-    html = html.replace('@@MORE@@', moreTiles + ratioBar);
+    // 기록이 하나도 없으면 0만 늘어놓지 않고 아래 안내 하나만 보여요
+    html = st.total || moreTiles ? html.replace('@@TILES@@', '').replace('@@MORE@@', moreTiles + ratioBar) : html.slice(0, html.indexOf('@@TILES@@'));
     if (cookedRows.length) {
       var cookCount = {};
       cookedRows.forEach(function (c) { cookCount[c.name] = (cookCount[c.name] || 0) + 1; });

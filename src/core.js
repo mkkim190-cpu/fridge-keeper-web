@@ -1050,6 +1050,14 @@
    * week: 그 달에 걸친 주(월~일)별 {start, end, total}
    * month: 그 달까지 최근 6달 {month, total}
    */
+  /** 주별 줄에 적을 날짜: 그달 것만 더하니 날짜도 그달 안으로(12.28~1.3 → 1.1~1.3). 아직 안 온 주는 빼요. */
+  function weeksShown(weeks, month, today) {
+    var first = month + '-01', last = lastDayOfMonth(month);
+    return weeks.filter(function (w) { return w.total || w.start <= today; }).map(function (w) {
+      return { start: w.start < first ? first : w.start, end: w.end > last ? last : w.end, total: w.total };
+    });
+  }
+
   function spendingBy(purchases, period, month) {
     var rows = spendRows(purchases);
     if (period === 'month') {
@@ -12007,6 +12015,7 @@
     checkStep: checkStep,
     missingSay: missingSay,
     prepDone: function (made) { return { '삶은': '삶았어', '찐': '쪘어', '데친': '데쳤어', '구운': '구웠어', '볶은': '볶았어' }[String(made).split(' ')[0]] || '했어'; },
+    weeksShown: weeksShown,
     trimMonths: trimMonths,
     stockShopping: stockShopping,
     isDishKind: isDishKind,
