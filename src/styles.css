@@ -2308,3 +2308,18 @@ body.sheet-open .timer-pill { flex: none; }
 
 /* 산 날·얼린 날을 바꾸면 기한도 맞추는 단추 */
 #exp-follow:not(:empty) { margin: 8px 0 14px; }
+
+/* 선택 칸의 화살표는 어디서나 같은 모양으로(단위·가져오기 표의 작은 칸도) */
+select.input:not(.select) {
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+  padding-right: 24px; text-overflow: ellipsis;
+}
+.qty select.input:not(.select) { padding-left: 12px; }
+select.input-sm:not(.select) { padding-right: 20px; background-position: calc(100% - 12px) 52%, calc(100% - 7px) 52%; }
+/* 가져오기 줄: 그림이 이모지든 직접 그린 것이든 글자가 같은 자리에서 시작하게 */
+.cand-emoji { width: 26px; text-align: center; }
+/* 아주 좁은 화면에서는 날짜가 달력 그림과 겹치지 않게 한 줄을 다 써요 */
+@media (max-width: 340px) { .cand-fields input[type="date"], .cand-fields select[data-cand="location"] { grid-column: 1 / -1; } }
