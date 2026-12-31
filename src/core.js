@@ -8863,8 +8863,30 @@
     return null;
   }
 
+  /** 사고파는 물건도 먹는 것도 아닌 생활 낱말 */
+  var DAILY_WORD = /^(?:.+(?:값|요금|세금)|전기세|수도세|가스비|난방비|통신비|관리비|월세|전세|보험|보험료|적금|통장|대출|이자|벌금|과태료|적립금|환급금|엄마|아빠|언니|누나|오빠|형|동생|할머니|할아버지|이모|고모|삼촌|남편|아내|와이프|신랑|아들|딸|조카|아이들|애들|이웃|사장님|선생님|기사님|청소|설거지|분리수거|주차|가스불|운동|공부|산책|샤워|목욕|머리|열|기침|두통|치과|병원|약국|은행|미용실|생일|결혼식|약속|이사|버스|지하철|택시|기차|비행기|엘리베이터|쓰레기|음식물 ?쓰레기|숙제|아기|애기|아이|친구|바람|비|눈|세금|강아지|고양이|감기|회의|빨래)$/;
+  /**
+   * '청소 끝났어'·'월세 나왔어'처럼 냉장고와 상관없는 말은 재료로도 장보기로도 담지 않아요.
+   * '두부 나왔네'(가게에 나옴)는 산 것이 아니라서 집에 있는지만 알려 줘요. 상관없는 말이면 null
+   */
+  function lifeSay(t, text, ctx) {
+    if (!ctx || !ctx.presets || /[?？]\s*$/.test(String(text || ''))) return null;
+    var end = '(?:어|네|다|음|습니다)$', aside = { intent: 'chat', kind: 'aside', text: text };
+    var m = new RegExp('^(.+?)(?:이|가|은|는|을|를|도)? ?(?:(?:벌써|방금|드디어|이제|다|또|새로|막|거의|\\d+ ?개|두 ?개) ?)*(왔|나왔|도착했|샀|받았|넣었|끝났|끝냈|들어왔|떨어졌|줬|생겼|바꿨|버렸|잃어버렸|꺼냈|썼)' + end).exec(t);
+    if (!m) return null;
+    var w = m[1], mine = (ctx.items || []).some(function (x) { return normalize(x.name) === normalize(w); }) || (ctx.shopping || []).some(function (n) { return normalize(shopParts(n).name) === normalize(w); });
+    var daily = function (x) { return DAILY_WORD.test(x); };
+    if (!mine && (daily(w) || daily(w + '이') || daily(w + '가'))) return aside;
+    // 살 수 있는 물건('배터리 떨어졌어')과 선물·택배는 하던 대로
+    if (!mine && /^(?:나왔|도착했|들어왔|끝났|생겼|줬|꺼냈)$/.test(m[2]) && ASIDE.test(w)) return aside;
+    if (m[2] !== '나왔') return null;
+    if (/^(?:배|차|밥|음식|커피|도시락|주문한 ?거|시킨 ?거|메뉴|요리)$/.test(w)) return aside;
+    var f = plainFood(w, ctx);
+    return f ? { intent: 'buy-check', names: [f], sale: false, text: text } : null;
+  }
+
   function roomSay(t, text, ctx) {
-    var other = cartSay(t, text, ctx) || notHere(t, text, ctx);
+    var other = cartSay(t, text, ctx) || lifeSay(t, text, ctx) || notHere(t, text, ctx);
     if (other) return other;
     if (/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음) (?:샀|사 ?왔|받았|얻었)/.test(t)) return t.replace(/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음)(?= )/, '');
     var late = /^(.+?) (?:아직 )?(?:도착|배송|배달) ?(?:안|못) ?(?:했어|됐어)$/.exec(t);
