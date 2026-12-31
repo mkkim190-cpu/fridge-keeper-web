@@ -6457,6 +6457,13 @@
         voiceSay('answer', '🙂 ' + esc(nfSay), { say: nfSay, next: [] });
         return true;
       }
+      case 'servings-set': {
+        // 레시피의 양은 1~4인분까지 맞춰요
+        var svN = Math.min(4, Math.max(1, cmd.count)), svS = cmd.count > 4 ? '레시피는 4인분까지 맞출 수 있어요. 4인분으로 보여 드릴게요.' : '이제 레시피를 ' + svN + '인분으로 보여 드릴게요.';
+        ACTIONS.servings({ dataset: { value: String(svN) } });
+        voiceSay('answer', '🍽️ ' + esc(svS), { say: svS, buttons: [['voice-nav', '레시피 보기', 'recipes']], next: [] });
+        return true;
+      }
       case 'day-ahead': {
         var ahD = formatDate(cmd.at), ahS = ahD + C.josa(ahD.replace(/\s*\(.\)$/, ''), '은', '는') + ' 아직 오지 않은 날이에요. 언제였나요?';
         voiceSay('answer', '📅 ' + esc(ahS), { say: ahS, next: [], buttons: [['voice-try', '오늘이에요', cmd.plain], ['voice-try', '어제예요', '어제 ' + cmd.plain]] });
