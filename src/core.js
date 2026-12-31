@@ -11205,7 +11205,7 @@
   /** 저장 시각 목록을 겹치지 않게 이어 최근 40개만 */
   function joinTrail(a, b) {
     return (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).map(Number).filter(function (n, i, arr) { return n > 0 && arr.indexOf(n) === i; })
-      .sort(function (x, y) { return x - y; }).slice(-40);
+      .sort(function (x, y) { return x - y; }).slice(-400);
   }
 
   function mergeStates(a, b, base) {

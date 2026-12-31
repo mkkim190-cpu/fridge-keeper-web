@@ -577,6 +577,7 @@
     if (!cloud.user || cloud.busy) return;
     cloud.busy = true; cloud.error = ''; refreshAccount();
     if (!state.savedAt) state.savedAt = Date.now();
+    state.trail = C.joinTrail(state.trail, [state.savedAt]); // 나중에 나와도 여기서 이어진 냉장고인 줄 알게
     var start = JSON.parse(JSON.stringify(state));
     cloud.client.rpc('create_household', { start_data: start, start_saved_at: start.savedAt, nick: userLabel() }).then(function (r) {
       if (r.error) throw r.error;
@@ -660,6 +661,7 @@
   /** 내가 마지막으로 본 뒤 아무도 안 바꿨을 때만 올려요. 그새 누가 올렸으면 덮지 않고 합쳐서 다시 올려요. force: 내 냉장고를 지금 모습으로 바꿀 때 */
   function pushState(force, tries) {
     var at = state.savedAt || Date.now();
+    if (!state.savedAt) { state.savedAt = at; storageSet(JSON.stringify(state)); } // 시각이 없으면 다른 기기가 다 지운 것을 못 알아봐요
     state.trail = C.joinTrail(state.trail, [at]);
     var body = JSON.parse(JSON.stringify(state));
     var row = { data: body, saved_at: at, updated_at: new Date().toISOString() };
@@ -705,7 +707,10 @@
     // 서버의 냉장고가 내가 올린 것이거나, 다른 사람이 그것을 받아 이어 고친 것인지
     var mine = remote && sentBases().filter(function (b) { return b && (b.at === remote.savedAt || (remote.trail || []).indexOf(b.at) >= 0); }).pop();
     if (mine) return mine;
-    try { var b = JSON.parse(keyGet(SYNC_BASE_KEY) || 'null'); return b && b.key === syncKey() ? b.base : null; } catch (e) { return null; }
+    // 내 냉장고가 가족 냉장고가 됐거나(또는 나왔거나) 해도, 서버 것이 이 기기가 맞춘 모습에서 이어진 것이면 그대로 기준으로 써요.
+    // 안 그러면 늦게 켠 두 번째 기기가 이미 먹은 재료를 되살려요.
+    var grew = function (at) { return !!(remote && at && (remote.savedAt === at || (remote.trail || []).indexOf(at) >= 0)); };
+    try { var b = JSON.parse(keyGet(SYNC_BASE_KEY) || 'null'); return b && b.base && (b.key === syncKey() || grew(b.base.at)) ? b.base : null; } catch (e) { return null; }
   }
 
   function applyState(next, fresh) {
@@ -755,7 +760,7 @@
       return remoteRow();
     }).then(function (remote) {
       if (remote === false) return null;
-      var first = keyGet(SYNC_USER_KEY) !== uid, base = loadBase(remote);
+      var base = loadBase(remote), first = keyGet(SYNC_USER_KEY) !== uid && !base;
       // 예시를 보다가 로그인했으면, 직접 넣은 것만 골라 저장된 냉장고와 합쳐요.
       if (state.sample) {
         var own = dropSample();
@@ -768,6 +773,14 @@
       if (remote) cloud.remoteAt = remote.savedAt;
       if (d === 'pull' || (d === 'none' && remote)) saveBase(remote);
       var mine = state;
+      // 비운 냉장고로 가족에 들어가면 가족 것을 그대로 받되, 내 이력은 이어 줘요(내 두 번째 기기가 다 먹은 옛 재료를 되살리지 않게).
+      if (d === 'pull' && first && remote && (state.trail || []).some(function (t) { return (remote.trail || []).indexOf(t) < 0 && t !== remote.savedAt; })) {
+        remote.trail = C.joinTrail(state.trail, remote.trail);
+        remote.savedAt = Date.now();
+        applyState(remote, first);
+        showToast('저장된 냉장고를 불러왔어요.');
+        return pushState();
+      }
       if (d === 'pull') { applyState(remote, first); if (first) showToast('저장된 냉장고를 불러왔어요.'); else tellNews(mine, remote); return null; }
       if (d === 'merge') {
         var merged = C.mergeStates(state, remote, base);
@@ -776,6 +789,7 @@
         if (first) showToast('이 기기와 저장된 냉장고를 합쳤어요.'); else tellNews(mine, merged);
         return pushState();
       }
+      if ((d === 'push' || d === 'none') && remote) state.trail = C.joinTrail(state.trail, (remote.trail || []).concat(remote.savedAt)); // 내용이 같거나 비어 있어도 이력은 이어요
       if (d === 'push') return pushState();
       return null;
     }).then(function () {
