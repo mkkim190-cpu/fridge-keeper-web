@@ -2273,3 +2273,11 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 
 /* 말로 하기: 재료마다 나온 답 사이 */
 .each-ans + .each-ans { margin-top: 14px; }
+
+/* 빈 끼니 카드: 위 칸과 같은 날이면 빈 날짜 칸을 없애고 넓게 */
+.gap-card.same-day { margin-top: 0; grid-template-columns: minmax(0, 1fr); }
+.gap-card.same-day .day-date { display: none; }
+
+/* 명절·새해 안내: 그림과 글자 사이 */
+.festive-main > span[aria-hidden] { margin-right: 4px; }
+.fest-tag > span[aria-hidden] { margin-right: 2px; }

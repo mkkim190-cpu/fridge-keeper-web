@@ -2628,7 +2628,7 @@
       '<div class="day-title"><span class="free">빈 끼니 ' + n + '개</span>' + (a.num === b.num ? '' : '<span class="meta">' + b.num + ' (' + b.dow + ')까지</span>') +
       infoTip('지금 냉장고 재료로는 채울 요리가 없는 끼니예요. 외식하거나 남은 음식을 먹는 날로 둬도 돼요. 장 봐서 채우기를 누르면 조금만 더 사면 되는 요리를 골라 넣어요.', '빈 끼니 안내') + '</div>';
     var g = withFill ? planGapFill() : null;
-    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' <span class="nowrap">약 ' + won(g.cost) + '</span>' : '더 살 것 없이 채울 수 있어요') + '</p>';
+    if (g && g.fills.length) html += '<p class="hint gap-buy">' + (g.buy.length ? '🛒 ' + esc(buyWords(g.buy)) + ' · <span class="nowrap">약 ' + won(g.cost) + '</span>' : '더 살 것 없이 채울 수 있어요') + '</p>';
     return html + '<div class="day-actions">' + (g && g.fills.length ? '<button class="btn btn-sm btn-primary" data-action="plan-gap-fill">' + (g.buy.length ? '장 봐서 채우기' : '채우기') + '</button>' : '') +
       '<button class="btn btn-sm" data-action="plan-gap-open">하나씩 보기</button></div></div></li>';
   }
