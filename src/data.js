@@ -1070,7 +1070,7 @@
     ['🔍 물어보기', ['두부 있어?', '고기 뭐 있어', '냉동실에 뭐 있어', '전부 보여줘', '곧 떨어지는 거 뭐 있어', '두부 버려야 돼?', '계란 껍질 어떻게 버려', '배추 보관법', '고등어 손질법', '우유 언제 샀더라', '이번 달에 우유 몇 번 샀어', '지난달에 뭐 버렸어', '우유 얼마였지']],
     ['🛒 장보기', ['장보기 뭐 있어', '두부 살까', '대파랑 양파 두 개 사야 돼', '찌개 재료 사야 돼', '우유 조금 남았어', '버섯 샀어', '양파 빼고 다 샀어', '장 다 봤어', '장보기 보내줘', '장보기 다 지워']],
     ['🍳 요리', ['오늘 뭐 먹지', '김치로 뭐 해먹지', '10분 안에 만들 수 있는 거', '안 매운 거 뭐 있어', '국물 요리 보여줘', '김치찌개 할 수 있어', '된장찌개 만드는 법 읽어줘', '김치찌개 재료 장보기에 넣어줘', '대파 없으면 뭐로 대신해', '계란 몇 분 삶아', '김치찌개 끓였는데 두부 반 모 남았어', '새우 알레르기 있어', '김치찌개 추천하지 마']],
-    ['🗓️ 식단', ['식단 짜줘', '가벼운 거 위주로 식단 짜줘', '내일 식단 뭐야', '주말 메뉴 뭐야', '오늘 저녁 바꿔줘', '내일 저녁 김치찌개로 해줘', '오늘 저녁은 외식', '식단대로 해 먹었어', '식단 재료 장보기에 넣어', '빈 끼니 채워줘', '내일 저녁 파스타 해 먹자']],
+    ['🗓️ 식단', ['식단 짜줘', '가벼운 거 위주로 식단 짜줘', '내일 식단 뭐야', '내일 뭐 녹여 놔야 돼', '주말 메뉴 뭐야', '오늘 저녁 바꿔줘', '내일 저녁 김치찌개로 해줘', '오늘 저녁은 외식', '식단대로 해 먹었어', '식단 재료 장보기에 넣어', '빈 끼니 채워줘', '내일 저녁 파스타 해 먹자']],
     ['🐷 가계부', ['이번 달 얼마 썼어', '식비 얼마 남았어', '어디에 제일 많이 썼어', '지난달이랑 비교해줘', '이번 달 얼마나 버렸어', '아낀 돈 얼마야', '배달 18000원 썼어', '치킨 시켰어', '마트 23500원 지워줘', '식비 40만원으로 해줘']],
     ['⚙️ 알림·설정', ['계란 3개 남으면 알려줘', '알림 저녁 8시로', '타이머 10분', '이름순으로 정렬', '글씨 크게 해줘', '다크 모드 켜줘', '말 천천히 해줘', '조용히 해', '쿠팡 주문 가져와', '냉장고 점검하자', '다시 말해줘', '취소']]
   ];
@@ -1083,7 +1083,7 @@
     sweet: ['간장이나 소금을 조금 넣어 단맛을 눌러 보세요.', '식초를 몇 방울 넣거나 간장을 조금 더해 보세요.'],
     greasy: ['위에 뜬 기름을 걷고 후추나 고추를 조금 넣어 보세요.', '식초나 후추를 조금 넣거나, 김치를 곁들여 보세요.']
   };
-  var VOICE_SAFE = ['beyond', 'each-ask', 'not-come', 'frozen-ask', 'same-lots', 'name-tidy', 'taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  var VOICE_SAFE = ['beyond', 'plan-prep', 'plan-missed', 'each-ask', 'not-come', 'frozen-ask', 'same-lots', 'name-tidy', 'taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.

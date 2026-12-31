@@ -2582,7 +2582,7 @@
       fixed[f.slot] = f.recipeId;
       Object.keys(skip).forEach(function (k) { if (k !== f.slot) skip[k] = skip[k].concat([f.recipeId]); });
     });
-    var tp = taste ? pool.filter(function (r) { return C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
+    var tp = taste ? pool.filter(function (r) { return taste === 'quick' ? r.minutes > 0 && r.minutes <= 15 : C.recipeTastes(r).indexOf(taste) >= 0; }) : [];
     var res = C.planMeals(planOpts(tp.length >= 4 ? tp : pool, fixed));
     // 그 맛 요리만으로 다 못 채운 끼니는 다른 요리로 채워요(맛 요리는 그대로 둬요).
     if (tp.length >= 4 && res.days.some(function (d) { return !d.recipeId; })) {
@@ -2981,7 +2981,7 @@
     return ms.concat(all.filter(function (r) { return !seen[r.id]; }).map(function (r) { return { recipe: r, have: [], missing: r.ingredients.slice(), urgentCount: 0 }; }));
   }
 
-  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는', micro: '전자레인지로 만드는', air: '에어프라이어로 만드는', bowl: '한 그릇', snack: '안주', party: '상차림', box: '도시락' };
+  var TASTE_WORD = { spicy: '매콤한', mild: '안 매운', soup: '국물', light: '가벼운', sweet: '달달한', meat: '고기', nofire: '불 없이 만드는', micro: '전자레인지로 만드는', air: '에어프라이어로 만드는', bowl: '한 그릇', snack: '안주', party: '상차림', box: '도시락', quick: '금방 되는' };
   var TASTES = [['spicy', '🌶️', '매콤'], ['mild', '🧒', '안 매운'], ['soup', '🍲', '국물'], ['light', '🥗', '가볍게'], ['sweet', '🍯', '달달'], ['meat', '🥩', '고기'], ['bowl', '🍚', '한 그릇'], ['snack', '🍺', '안주'], ['party', '🎉', '상차림'], ['box', '🍱', '도시락'], ['nofire', '🥒', '불 없이'], ['micro', '⚡', '전자레인지'], ['air', '🍟', '에어프라이어']];
 
   function isFav(name) { return (state.settings.favs || []).indexOf(name) >= 0; }
@@ -7341,6 +7341,45 @@
         activePlan().days.forEach(function (d, i) { if (gIdx < 0 && d.date === gDate && (!cmd.meal || (d.meal || 'dinner') === cmd.meal) && !d.recipeId && !d.label && !d.done) gIdx = i; });
         if (gIdx < 0) { voiceSay('answer', dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : '') + '에는 빈 끼니가 없어요.'); return true; }
         closeSheet(true); setView('plan'); ACTIONS['plan-fill']({ dataset: { index: String(gIdx) } });
+        return true;
+      }
+      case 'plan-missed': {
+        // 안 먹었다는 말에는 아무것도 바꾸지 않고, 어제 것이면 첫 화면에서도 그만 물어요
+        if (cmd.day === -1) { try { localStorage.setItem(ATE_KEY, C.addDays(today, -1) + '~'); } catch (e) { /* 무시 */ } }
+        render();
+        voiceSay('answer', '👌 먹었다고 적지 않고 재료도 그대로 둘게요.', { buttons: cmd.day < 0 || !activePlan() ? [] : [['voice-try', '⏩ 하루 미루기', '식단 하루 미뤄 줘']] });
+        return true;
+      }
+      case 'plan-prep': {
+        var pqWhen = cmd.day == null ? '식단' : dayWord(cmd.day) + (cmd.meal ? ' ' + C.MEAL_LABEL[cmd.meal] : ''), pqPlan = activePlan();
+        var pqDays = pqPlan ? planSim(pqPlan).days.filter(function (d, i) {
+          var slot = pqPlan.days[i];
+          return d.recipe && !slot.done && slot.date >= today && (cmd.day == null || slot.date === C.addDays(today, cmd.day)) && (!cmd.meal || (slot.meal || 'dinner') === cmd.meal);
+        }) : [];
+        if (!pqDays.length) {
+          voiceSay('answer', esc(pqWhen) + (cmd.day == null ? '이' : ' 식단이') + ' 아직 없어요.', { buttons: [['voice-plan-make', '📅 식단 짜기', '']].concat(cmd.day ? [] : [['voice-try', '🍳 지금 추천', (cmd.meal ? C.MEAL_LABEL[cmd.meal] + ' ' : '') + '뭐 먹지']]) });
+          return true;
+        }
+        var pqNeed = C.planShopping(pqDays, D.SYNONYMS, state.items).map(function (x) { return x.name; });
+        var pqBuy = pqNeed.filter(function (n) { return !inShoppingList(n); }), pqIce = [];
+        // 며칠 뒤에 쓸 고기는 지금 녹이면 상해요. 식단 전체를 물으면 내일 것까지만 알려 줘요
+        var pqFar = cmd.day != null && cmd.day > 1;
+        pqDays.forEach(function (d) {
+          if (cmd.day == null && d.date > C.addDays(today, 1)) return;
+          (d.have || []).forEach(function (h) {
+            var it = h.item && findItem(h.item.id);
+            if (it && C.thawable(it) && pqIce.indexOf(it.name) < 0) pqIce.push(it.name);
+          });
+        });
+        var pqDish = pqDays.map(function (d) { return d.recipe.name; }), pqLines = [];
+        if (pqIce.length) pqLines.push('🧊 녹일 것: ' + pqIce.join(', '));
+        if (pqNeed.length) pqLines.push('🛒 모자란 것: ' + pqNeed.join(', ') + (pqBuy.length ? '' : ' (장보기에 있어요)'));
+        if (!pqLines.length) pqLines.push('✓ 재료가 다 있고 녹일 것도 없어요.');
+        var pqHead = pqWhen + (cmd.day == null ? ' ' + pqDish.length + '끼' : ': ' + pqDish.join(', '));
+        voiceSay('answer', '<p class="voice-head">📅 ' + esc(pqHead) + '</p>' + pqLines.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join(''), {
+          say: pqHead + '. ' + pqLines.join('. ').replace(/[^가-힣0-9a-zA-Z .,:()]/g, '') + '.',
+          buttons: (pqIce.length && !pqFar ? [['voice-try', '❄️ 냉장실로 옮기기', pqIce.join(', ') + ' 냉장실로 옮겨 줘']] : []).concat(pqBuy.length ? [['voice-try', '🛒 장보기에 담기', pqBuy.join(', ') + ' 장보기에 담아 줘']] : [])
+        });
         return true;
       }
       case 'plan-shop': {
