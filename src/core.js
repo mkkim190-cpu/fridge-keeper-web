@@ -8944,6 +8944,13 @@
     if (need && (plan || (when && meal)) && need[1] && left.test(need[1].replace(/에 ?(?:필요한|부족한|모자란|없는)|(?:필요한|부족한|모자란|없는)/, ''))) {
       return { intent: 'plan-prep', day: /이번 ?주/.test(t) || (!when && !meal) ? null : day(), meal: meal, text: text };
     }
+    // '두부로 식단 짜 줘'·'두부 넣어서 3일 식단 짜 줘': 그 재료가 든 요리를 먼저 넣어요
+    var useM = /^(?:(?:이번 ?주|다음 ?주|일주일)(?:은|는)? ?)?(.+?)(?:으로|로|(?:을|를)? ?(?:넣어서?|넣고|써서|쓰는|이용해서?|활용해서?|들어간|들어가는|먼저 쓰는|위주로|중심으로|있는데)) ?(?:이번 ?주 ?|일주일 ?)?(?:(\d)일(?:치)? ?)?(?:식단|메뉴)(?:을|를|표)? ?(?:좀 |다시 |새로 )*(?:짜|만들어|세워) ?(?:줘|주세요|줄래|봐|봐 ?줘)$/.exec(t);
+    var useN = useM && foodList(useM[1].replace(/ (?:먼저|위주|중심)$/, ''), ctx || {});
+    if (useN) {
+      if (useN.length === 1 && useN[0] === '고기') return { intent: 'plan-make', taste: 'meat', text: text };
+      return { intent: 'plan-make', use: useN.slice(0, 4), days: useM[2] && Number(useM[2]) > 0 ? Number(useM[2]) : null, text: text };
+    }
     // '매운 거 빼고 짜 줘'는 매운 요리를 고르라는 말이 아니에요
     var make = /^(.+?) ?(위주로|빼고|말고|없이|걸로|거로|것으로|요리로|만) ?(?:이번 ?주 ?)?(?:식단|메뉴)?(?:을|를)? ?(?:좀 |다시 |새로 )*(?:짜|만들어|세워) ?(?:줘|주세요|줄래|봐|봐 ?줘)$/.exec(t);
     if (make) {
