@@ -9374,6 +9374,27 @@
     return null;
   }
 
+  /** 물어본 말인데 물음표가 없으면 한 일로 적히던 것. 이미 답할 줄 아는 물음으로 바꿔요. 없으면 null */
+  function wonderTalk(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[?？.!~ ]+$/, '').replace(/요$/, '').trim(), m;
+    if (!ctx || !ctx.presets || t.length > 40 || !(m = /^(?:(?:내가|나|엄마가|아빠가|남편이|아내가|누가|우리가) )?(.+?)(?:은|는|을|를|이|가)? ((?:다 |벌써 |이미 |언제 |언제까지 |왜 |얼마나 |어떻게 |어제 |오늘 |미리 )*)(버|녹|해동|사야|먹으면|썼|쓴|얼렸|뜯었)(.*)$/.exec(t))) return null;
+    var x = m[1], how = m[2], v = m[3], r = m[4], MAY = '(?:괜찮(?:나|아|을까)|되나|될까|돼|되려나|안 ?되나|안 ?될까|상관 ?없(?:나|어|을까))$', MUST = '(?:돼|해|되나|하나|될까|할까|되지|하지|하는 ?거 ?(?:아니야|아닌가|아냐|맞아|맞나))$';
+    var may = new RegExp('^ ?' + MAY), must = new RegExp('^ ?' + MUST);
+    if (!foodList(x, ctx)) return null;
+    if (v === '버' && (/^릴 ?(?:때 ?(?:가 ?)?(?:됐|된 ?거)(?:나|지|어|을까| ?같아| ?아니야)|만 ?(?:해|한가|하지|할까)|수 ?있(?:어|나|을까)|필요 ?(?:가 ?)?있(?:어|나|을까)|까 ?말까|지 ?말지(?: .*)?)$/.test(r) || /^려도/.test(r) && may.test(r.slice(2)) || /^려야/.test(r) && must.test(r.slice(2)))) return foodList(x, ctx).length > 1 ? { intent: 'item-ask', ask: 'keep', names: foodList(x, ctx), text: text } : x + ' 버릴까';
+    if (v === '녹' || v === '해동') {
+      var tail = v === '녹' ? r.replace(/^(?:여|일)/, function (c) { return c === '여' ? '해' : '할'; }) : r;
+      if (/^해도/.test(tail) && may.test(tail.slice(2)) || /^해야/.test(tail) && must.test(tail.slice(2)) || /^할 ?(?:때 ?(?:됐|된)(?:나|지|어)|까 ?말까|지 ?말지(?: .*)?|수 ?있(?:어|나|을까)|필요 ?(?:가 ?)?있(?:어|나|을까))$/.test(tail) || /언제|어떻게/.test(how) && /^(?:해|할까|하지|하면 ?돼)$/.test(tail)) return { intent: 'kitchen-ask', names: foodList(x, ctx).slice(0, 1), kind: 'thaw', text: text };
+    }
+    if (v === '사야' && (/언제까지/.test(how) && must.test(r) || /^ ?(?:하는|되는) ?거 ?(?:아니야|아닌가|아냐|맞나)$/.test(r))) return x + ' 사야 되나';
+    if (v === '먹으면' && /^ ?(?:큰일 ?나|탈 ?나|배탈 ?나|어떻게 ?돼|아깝지|죽어|위험해|위험하지|안 ?되나|안 ?되겠지)$/.test(r)) return x + ' 먹어도 돼';
+    if (v === '썼' && /왜/.test(how) && /^(?:어|지|대)$/.test(r)) return x + ' 왜 먹었어';
+    if (v === '썼' && /^(?:나|던가|을까)$/.test(r)) return x + ' 다 먹었나';
+    if (v === '얼렸' && /얼마나/.test(how) && /^(?:어|지|나)$/.test(r)) return x + ' 언제 얼렸어';
+    if (v === '뜯었' && (/얼마나/.test(how) && /^(?:어|지|나)$/.test(r) || r === '나' && t !== x + ' 뜯었나')) return x + ' 뜯었나';
+    return null;
+  }
+
   /** 장 볼 때 하는 말. 문자열이면 다시 읽을 말, 객체면 그대로 할 일이에요. 바꿀 것이 없으면 null */
   function cartTalk(text, ctx) {
     var t = String(text || '').replace(/\s+/g, ' ').replace(/[?？.!~ ]+$/, '').replace(/요$/, '').trim(), m;
@@ -9413,6 +9434,8 @@
     if (hmt) return hmt;
     var crt = cartTalk(text, ctx);
     if (crt && crt !== text) return crt;
+    var wnd = wonderTalk(text, ctx);
+    if (wnd && wnd !== text) return wnd;
     var spa = spanAsk(text, ctx);
     if (spa) return spa;
     var duo = t.length <= 40 && duoAsk(t, text, ctx);
