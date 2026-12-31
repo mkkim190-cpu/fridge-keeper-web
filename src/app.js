@@ -5180,7 +5180,9 @@
     logVoice(said || text, cmd.intent, done !== false);
   }
 
+  var sayCatch = null; // 재료마다 구한 답을 모을 때만 배열
   function voiceSay(kind, html, extra) {
+    if (sayCatch) { sayCatch.push({ html: html, say: extra && extra.say || String(html).replace(/<[^>]+>/g, '') }); return; }
     // 여러 일을 한 번에 할 때 짧은 안내는 묶음 알림에 넣어요.
     if (ui.voiceBatch && !extra && kind !== 'help') { ui.voiceBatch.push(String(html).replace(/<[^>]+>/g, '')); return; }
     speakOut(extra && extra.say ? extra.say : kind === 'help' ? '이렇게 말해 보세요' : html);
@@ -6354,6 +6356,14 @@
         var trW = String(cmd.what || ''), trF = trW.replace(/^(?:상한|썩은|남은|오래된) /, ''), tr = D.trashAnswer(trW, !!(C.findPreset(trF, D.PRESETS) || itemsByName(trF)[0]));
         var trSay = tr ? tr.say : '버리는 법은 아직 몰라요. 구청 누리집에서 확인해 보세요.';
         voiceSay('answer', '<p class="voice-head">' + (tr ? tr.icon : '📍') + ' ' + esc(trW) + C.josa(trW, '은', '는') + ' ' + esc(trSay) + infoTip('서울시와 정책브리핑 안내를 바탕으로 했어요. 동네마다 조금씩 다를 수 있어요.', '버리는 법 안내') + '</p>', { say: trW + C.josa(trW, '은', '는') + ' ' + trSay, next: [] });
+        return true;
+      }
+      case 'each-ask': {
+        sayCatch = [];
+        var eaAll;
+        try { cmd.cmds.forEach(function (c) { doVoice(c); }); } finally { eaAll = sayCatch; sayCatch = null; }
+        ui.voiceIntent = cmd.intent;
+        voiceSay('answer', eaAll.map(function (x) { return '<div class="each-ans">' + (/^<p/.test(x.html) ? x.html : '<p class="voice-head">' + x.html + '</p>') + '</div>'; }).join(''), { say: eaAll.map(function (x) { return x.say; }).join(' '), next: [] });
         return true;
       }
       case 'keep-how': {

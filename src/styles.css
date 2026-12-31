@@ -2270,3 +2270,6 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 
 /* 말하기 예시: 연필과 글자 사이 */
 .chip-pen { flex: none; margin-right: 6px; }
+
+/* 말로 하기: 재료마다 나온 답 사이 */
+.each-ans + .each-ans { margin-top: 14px; }
