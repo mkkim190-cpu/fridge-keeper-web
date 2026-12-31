@@ -1222,6 +1222,8 @@
     var day = ui.logDay || today; // '어제 우유 버렸어' → 어제 기록
     var price = item.unitPrice ? Math.round(item.unitPrice * Number(item.qty || 0)) : null;
     var e = { id: C.uid(), name: item.name, emoji: emojiFor(item), category: item.category, action: action, at: day, ts: Date.now(), price: price || null };
+    // 산 지 며칠 만에 다 먹었는지. 얼려 둔 것과 해 먹고 남은 음식은 평소 먹는 속도가 아니라 빼요.
+    if (action === 'consumed' && C.isISODate(item.boughtAt) && item.boughtAt <= day && !item.frozenAt && item.location !== 'freezer' && item.source !== C.LEFTOVER) e.days = C.daysBetween(item.boughtAt, day);
     // 기한 3일 안쪽 재료를 먹었으면 '구한 재료'로 적어 둬요(아낀 돈 셈).
     if (action === 'consumed' && item.expiresAt) {
       var left = C.daysLeft(item, day);
@@ -6492,6 +6494,22 @@
         var lsHand = lsRows.filter(function (p) { return p.source === '직접'; }).map(function (p) { return p.name; });
         var lsPut = lsN.map(function (n) { return lsHand.indexOf(n) >= 0 && !C.foodPreset(C.spendFood(n), D.PRESETS) ? '' : C.spendFood(n); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && !itemsByName(n).length && !inShoppingList(n); }).slice(0, 8);
         voiceSay('answer', '🛒 ' + esc(lsSay), { say: lsSay, buttons: (lsPut.length ? [['voice-try', lsPut.length > 1 ? '🛒 없는 ' + lsPut.length + '가지 담기' : '🛒 ' + lsPut[0] + ' 담기', lsPut.join(', ') + ' 장보기에 담아 줘']] : []).concat([['voice-nav', '📊 기록 보기', 'stats']]) });
+        return true;
+      }
+      case 'eat-pace': {
+        var epN = names[0], ep = C.eatPace(epN, state.history, state.purchases, D.SYNONYMS), epIt = itemsByName(epN).filter(function (x) { return x.location !== 'freezer' && C.isISODate(x.boughtAt); }).sort(function (a, b) { return a.boughtAt < b.boughtAt ? -1 : 1; })[0];
+        if (!ep) {
+          var epNo = epN + C.josa(epN, '을', '를') + ' 며칠 만에 먹는지는 아직 몰라요. 다 먹었을 때 "' + epN + ' 다 먹었어"라고 말해 주면 다음부터 알려 드려요.';
+          voiceSay('answer', '📅 ' + esc(epNo), { say: epNo, buttons: [] });
+          return true;
+        }
+        var epDay = function (n) { return n ? n + '일' : '하루'; };
+        var epTo = epIt ? C.addDays(epIt.boughtAt, ep.avg) : '';
+        var epSay = epN + C.josa(epN, '은', '는') + (ep.n > 1 ? ' 보통 ' : ' 지난번에 ') + (ep.avg ? epDay(ep.avg) + ' 만에' : '산 날') + (ep.n > 1 ? ' 다 먹어요.' : ' 다 먹었어요.') +
+          (ep.n > 1 && ep.max > ep.min ? ' 짧으면 ' + epDay(ep.min) + ', 길면 ' + epDay(ep.max) + ' 걸렸어요.' : '') +
+          (epTo >= today && epTo ? ' 지금 있는 것은 ' + formatDate(epTo) + '쯤 다 먹을 것 같아요.' : '') +
+          (epTo >= today && epTo && epIt.expiresAt && epIt.expiresAt < epTo ? ' 기한은 ' + formatDate(epIt.expiresAt) + '까지라 조금 서둘러 드세요.' : '');
+        voiceSay('answer', '📅 ' + esc(epSay) + infoTip(ep.n > 1 ? '최근에 다 먹은 ' + ep.n + '번을 평균한 날수예요. 얼려 둔 것은 빼고 셈해요.' : '아직 한 번뿐인 기록이에요. 쌓일수록 정확해져요.'), { say: epSay, buttons: [] });
         return true;
       }
       case 'often-ask': {
