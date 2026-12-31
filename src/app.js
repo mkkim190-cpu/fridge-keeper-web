@@ -3698,7 +3698,10 @@
     if (period === 'day') {
       var picked = ui.ledgerDate && ui.ledgerDate.slice(0, 7) === ui.month ? ui.ledgerDate : '';
       html += ledgerSum(Number(ui.month.slice(5)) + '월 합계', total) + renderLedgerCal(rows, picked);
-      if (!rows.length) return html + '<p class="hint ledger-empty">' + esc(C.formatMonth(ui.month)) + '에 적힌 지출이 없어요.</p>';
+      // 새 달 첫날에는 텅 비어 보이니 지난달 합계를 같이 알려 줘요
+      var lastYm = C.shiftMonth(ui.month, -1), lastTot = rows.length ? 0 : C.spendingBy(state.purchases, 'week', lastYm).reduce(function (a, w) { return a + w.total; }, 0);
+      var lastSum = lastTot ? ' ' + Number(lastYm.slice(5)) + '월에는 ' + won(lastTot) + ' 썼어요.' : '';
+      if (!rows.length) return html + '<p class="hint ledger-empty">' + esc(C.formatMonth(ui.month)) + '에 적힌 지출이 없어요.' + lastSum + '</p>';
       // 날을 고르면 그날만, 아니면 최근 3일만 보여 주고 나머지는 펼쳐 봐요.
       var shown = picked ? rows.filter(function (d) { return d.date === picked; }) : ui.ledgerAll ? rows : rows.slice(0, 3);
       if (picked && !shown.length) html += '<p class="hint ledger-empty">' + esc(C.formatDate(picked)) + '에는 쓴 돈이 없어요.</p>';
@@ -6461,9 +6464,10 @@
         var kYd = C.addDays(today, -1);
         var inP = cmd.period === 'yesterday' ? function (d) { return d === kYd; } : cmd.period === 'day' ? function (d) { return d === today; } : cmd.period === 'lastmonth' ? function (d) { return d.slice(0, 7) === kPrev; } : cmd.period === 'week' ? function (d) { return d >= kWs && d <= today; } :
           cmd.period === 'lastweek' ? function (d) { return d >= C.addDays(kWs, -7) && d < kWs; } : function (d) { return d.slice(0, 7) === kMon; };
+        if (cmd.year) inP = function (d) { return d.slice(0, 4) === cmd.year && d <= today; };
         var kRows = state.purchases.filter(function (p) { return p && p.price > 0 && typeof p.at === 'string' && inP(p.at) && spendKind(p) === cmd.kind; });
         var kSum = kRows.reduce(function (a, p) { return a + p.price; }, 0);
-        var kLabel = { month: '이번 달', lastmonth: '지난달', week: '이번 주', lastweek: '지난주', yesterday: '어제', day: '오늘' }[cmd.period];
+        var kLabel = { month: '이번 달', lastmonth: '지난달', week: '이번 주', lastweek: '지난주', yesterday: '어제', day: '오늘', year: cmd.label }[cmd.period];
         var kWord = cmd.kind === '간식·카페' ? '카페·간식' : cmd.kind;
         var kSay = !kRows.length ? kLabel + ' ' + kWord + ' 기록이 없어요.' : kLabel + ' ' + kWord + C.josa(kWord, '은', '는') + ' ' + kRows.length + '번, ' + won(kSum) + ' 썼어요.' + (kRows.length > 1 ? ' 한 번에 평균 ' + won(kSum / kRows.length) + '이에요.' : '');
         voiceSay('answer', (cmd.kind === '배달' ? '🛵 ' : cmd.kind === '외식' ? '🍽️ ' : '☕ ') + esc(kSay), { say: kSay, buttons: [['voice-nav', '가계부 보기', 'stats']] });

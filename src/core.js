@@ -4593,6 +4593,20 @@
     var raw = String(text || '').replace(/\s+/g, ' ').trim(), t = raw.replace(/[.!~?？]+$/, ''), m, today = ctx.today;
     if (t.length > 40) return null;
     if ((m = /^(올해|올 ?한 ?해|한 ?해|이번 ?해|작년|지난 ?해|연말)(?:를|을|은|의)? ?(?:돌아 ?보기|돌아 ?보자|돌아 ?봐(?: ?줘)?|돌아볼래|결산|정리)(?:해 ?줘|해줘|하자| 해 ?줘| 보여 ?줘|을 보여 ?줘)?$/.exec(t))) return { intent: 'year-review', last: /작년|지난/.test(m[1]) || !/올해|이번/.test(m[1]) && /-01-/.test(String(ctx && ctx.today || '')), text: raw }; // 1월의 '한 해 돌아보기'는 막 끝난 작년이에요
+    // '작년 식비 얼마야'를 이번 달 식비로 답하지 않게요
+    var yT = t.replace(/^(20\d\d) ?년(?:도)?/, function (all, n) { var d = Number(String(today || '').slice(0, 4)) - Number(n); return d === 0 ? '올해' : d === 1 ? '작년' : d === 2 ? '재작년' : all; });
+    if (today && (m = /^(올해|올 ?한 ?해|이번 ?해|작년|지난 ?해|재작년)(?:에|의|에는|엔)? ?(?:총 ?)?(식비|장 ?본 ?(?:돈|값)|장보기 ?(?:값|비용|돈)?|지출|총 ?지출|생활비|쓴 ?돈|가계부|외식비?|배달비?|배달 ?음식|카페|커피값|간식비?)(?:은|는|이|가|을|를|로|으로|에)? ?(?:(?:총|다 ?해서|모두|전부) ?)?(?:얼마(?:나|야|였어|였지|지|예요|쯤)?(?: ?(?:썼|했|들었|나왔|돼|됐)(?:어|지|나)?)?|보여 ?줘|알려 ?줘|합계(?:야)?)$/.exec(yT))) {
+      var yB = Number(today.slice(0, 4)) - (/재/.test(m[1]) ? 2 : /작년|지난/.test(m[1]) ? 1 : 0), yL = /재/.test(m[1]) ? '재작년' : /작년|지난/.test(m[1]) ? '작년' : '올해';
+      var yK = /외식/.test(m[2]) ? '외식' : /배달/.test(m[2]) ? '배달' : /카페|커피|간식/.test(m[2]) ? '간식·카페' : '';
+      if (yK) return { intent: 'spend-kind', kind: yK, period: 'year', year: String(yB), label: yL, count: false, text: raw };
+      return { intent: 'record-ask', kind: 'buy', q: 'total', name: null, names: [], span: { from: yB + '-01-01', to: yL === '올해' ? today : yB + '-12-31', label: yL, wide: true }, text: raw };
+    }
+    // '작년 이맘때 뭐 먹었어': 앞뒤로 일주일을 봐요
+    if (today && (m = /^작년 ?(?:이맘때|이 ?때|요맘때|오늘|이 ?무렵)(?:쯤)?(?:에|엔|에는)? ?(?:뭐|뭘|무엇을)(?:를)? ?(해 ?먹었|먹었|요리했|샀)(?:어|지|더라|나)$/.exec(t))) {
+      var yD = (Number(today.slice(0, 4)) - 1) + (today.slice(4) === '-02-29' ? '-02-28' : today.slice(4));
+      return { intent: m[1] === '샀' ? 'bought-ask' : 'cook-ask', span: { from: addDays(yD, -7), to: addDays(yD, 7), label: '작년 이맘때' }, text: raw };
+    }
+    if ((m = /^(올해|올 ?한 ?해|이번 ?해|작년|지난 ?해)(?: 한 ?해)?(?:은|는|에|를|을)? ?(?:어땠어|어땠지|어땠나|한 ?해 ?보여 ?줘)$/.exec(yT)) || (m = /^(작년)(?:이랑|하고|과|보다)? (?:비교해 ?줘|비교|비교해서 ?보여 ?줘|얼마나 ?달라졌어|얼마나 ?늘었어|얼마나 ?줄었어)$/.exec(t))) return { intent: 'year-review', last: /이랑|하고|과|보다|비교/.test(t) ? /-01-/.test(String(today || '')) : /작년|지난/.test(m[1]), text: raw };
     if (/^(?:작년|지난 ?해) (?:기록|결과)(?:을|를|은)? ?(?:보여 ?(?:줘|주세요|줄래)|볼래|보자|보기|어때)?$/.test(t)) return { intent: 'year-review', last: true, text: raw };
     if ((m = /^(올해|작년)(?:에)? (?:몇 ?번(?:이나)?|얼마나|(?:뭐|뭘|무슨 요리|어떤 요리)(?:를)?(?: 제일| 가장)?(?: 많이| 자주)?) (?:요리|해 ?먹)\S*$/.exec(t))) return { intent: 'year-review', last: m[1] === '작년', text: raw };
     // '월남쌈피 있어?'·'우엉 얼마나 남았어': 냉장고에 없는, 덜 흔한 재료를 물어도 없다고 답해요(돈 이야기로 새지 않게)
