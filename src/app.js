@@ -6139,6 +6139,18 @@
           { msg: '🎙️ ' + bs.map(function (x) { return x.name; }).join(', ') + ' 산 날을 ' + formatDate(cmd.date) + C.josa(formatDate(cmd.date), '으로', '로') + ' 적었어요.' });
         return true;
       }
+      case 'gone-ask': {
+        // 집에 있으면 어디 있는지, 없으면 언제 먹거나 버렸다고 적었는지 알려 줘요
+        if (itemsByName(names[0]).length) return doVoice({ intent: 'search', names: names, text: cmd.text });
+        var gaKey = C.canonical(names[0], D.SYNONYMS), gaLast = state.history.filter(function (h) { return C.canonical(h.name, D.SYNONYMS) === gaKey && /^(?:consumed|wasted)$/.test(h.action); })
+          .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)) || (b.ts || 0) - (a.ts || 0); })[0];
+        var gaN = names[0] + C.josa(names[0], '은', '는') + ' ', gaList = inShoppingList(names[0]);
+        var gaMsg = gaLast ? gaN + (gaLast.at === today ? '오늘' : gaLast.at === C.addDays(today, -1) ? '어제' : C.nearDate(gaLast.at, today) + '에') + (gaLast.action === 'wasted' ? ' 버렸다고' : ' 다 먹었다고') + ' 적혀 있어요.' : gaN + '냉장고에 없고, 먹거나 버린 기록도 없어요.';
+        voiceSay('answer', (gaLast ? (gaLast.action === 'wasted' ? '🗑️ ' : '😋 ') : '🔎 ') + esc(gaMsg) + (gaLast ? infoTip('누가 적었는지는 남지 않아요. 언제 적었는지만 알 수 있어요.') : '') + (gaList ? '<p class="hint">장보기 목록에 있어요.</p>' : ''), {
+          say: gaMsg, buttons: (gaList ? [] : [['voice-try', '🛒 장보기에 담기', names[0] + ' 사야 해']]).concat(gaLast ? [['voice-nav', '기록 보기', 'stats']] : [])
+        });
+        return true;
+      }
       case 'date-list': {
         var dlAll = state.items.filter(function (x) { return !x.expiresAt; }), dlN = dlAll.slice(0, 8).map(function (x) { return x.name; }).join(', ') + (dlAll.length > 8 ? ' 외 ' + (dlAll.length - 8) + '개' : '');
         voiceSay('answer', dlAll.length ? '<p class="voice-head">📅 기한 없는 재료 ' + dlAll.length + '개</p><p>' + esc(dlN) + '</p>' : '✓ 재료마다 기한이 다 적혀 있어요.', {
