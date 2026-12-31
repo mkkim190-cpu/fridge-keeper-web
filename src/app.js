@@ -6464,6 +6464,17 @@
         voiceSay('answer', '🚚 ' + esc(ocSay), { say: ocSay, buttons: [ocHas ? ['voice-try', '냉장고에서 빼기', ocN + ' 환불했어'] : ['voice-try', '🛒 장보기에 담기', ocN + ' 장보기에 담아 줘']] });
         return true;
       }
+      case 'log-day': {
+        // 그날(또는 마지막) 기록을 보여 주고 고르게 해요. 바로 지우지 않아요.
+        var ldAll = state.history.filter(function (h) { return !cmd.kind || h.action === (cmd.kind === 'wasted' ? 'wasted' : cmd.kind === 'ate' ? 'consumed' : ''); }).map(function (h) { return { v: 'h|' + h.id, at: h.at, ts: h.ts || 0, label: (h.action === 'wasted' ? '🗑️ ' : '😋 ') + h.name }; })
+          .concat(cmd.kind === 'wasted' ? [] : state.cooked.map(function (c) { return { v: 'c|' + c.id, at: c.at, ts: 0, label: '🍳 ' + c.name }; }))
+          .sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : b.ts - a.ts; });
+        var ldAt = cmd.at || (ldAll[0] && ldAll[0].at), ldOn = ldAll.filter(function (x) { return x.at === ldAt; }), ldW = { wasted: '버린 ', ate: '먹은 ', cooked: '해 먹은 ' }[cmd.kind] || '';
+        if (!ldOn.length) { voiceSay('answer', esc((ldAt ? formatDate(ldAt) + '에 ' : '') + ldW + '기록이 없어요.'), { buttons: [['voice-nav', '📊 기록 보기', 'stats']] }); return true; }
+        var ldSay = formatDate(ldAt) + ' ' + ldW + '기록이에요.' + (cmd.look ? '' : ' 어떤 걸 고칠까요?');
+        voiceSay('answer', esc(ldSay) + infoTip('누르면 고치는 창이 열려요. 기록만 바뀌고, 냉장고에 있는 양은 그대로예요.', '기록 고치기'), { say: cmd.look ? ldSay + ' ' + ldOn.slice(0, 8).map(function (x) { return x.label.replace(/^\S+ /, ''); }).join(', ') : ldSay, buttons: ldOn.slice(0, 8).map(function (x) { return ['voice-log', x.label, x.v]; }).concat(ldOn.length > 8 ? [['voice-nav', '📊 모두 보기', 'stats']] : []) });
+        return true;
+      }
       case 'log-fix': {
         var lfN = names[0], lfK = C.canonical(lfN, D.SYNONYMS), lfSame = function (x) { return x.name === lfN || C.canonical(x.name, D.SYNONYMS) === lfK; };
         var lfLast = function (list) { return list.filter(function (x) { return lfSame(x) && (!cmd.at || x.at === cmd.at); }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : (b.ts || 0) - (a.ts || 0); })[0]; };
@@ -8848,6 +8859,13 @@
     'ledger-month': function (el) { ui.ledgerEdit = ''; ui.month = el.dataset.value; ui.ledger = 'day'; ui.ledgerDate = ''; ui.ledgerAll = false; render(); },
     'ledger-edit': function (el) { openLedgerEdit(el.dataset.id); },
     'ledger-pick': function (el) { ui.ledgerEdit = ''; ui.ledgerDate = ui.ledgerDate === el.dataset.value ? '' : el.dataset.value; render(); },
+    'voice-log': function (el) {
+      var v = String(el.dataset.value).split('|'), id = v.slice(1).join('|');
+      var x = (v[0] === 'h' ? state.history : state.cooked).filter(function (y) { return y.id === id; })[0];
+      if (!x) { showToast('이미 지운 기록이에요.'); return; }
+      closeSheet(true); ui.month = x.at.slice(0, 7); setView('stats');
+      ACTIONS[v[0] === 'h' ? 'log-open' : 'ate-open']({ dataset: { id: id, value: x.name } });
+    },
     'log-open': function (el) {
       var h = logEntry(el.dataset.id);
       if (!h) return;

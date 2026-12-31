@@ -1083,7 +1083,7 @@
     sweet: ['간장이나 소금을 조금 넣어 단맛을 눌러 보세요.', '식초를 몇 방울 넣거나 간장을 조금 더해 보세요.'],
     greasy: ['위에 뜬 기름을 걷고 후추나 고추를 조금 넣어 보세요.', '식초나 후추를 조금 넣거나, 김치를 곁들여 보세요.']
   };
-  var VOICE_SAFE = ['beyond', 'left-out', 'gone-ask', 'date-ask', 'date-list', 'plan-prep', 'plan-missed', 'each-ask', 'not-come', 'frozen-ask', 'same-lots', 'name-tidy', 'taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
+  var VOICE_SAFE = ['beyond', 'log-day', 'left-out', 'gone-ask', 'date-ask', 'date-list', 'plan-prep', 'plan-missed', 'each-ask', 'not-come', 'frozen-ask', 'same-lots', 'name-tidy', 'taste-fix', 'plan-pick', 'thaw-later', 'trash-how', 'tell-other', 'last-shop', 'forgot-put', 'power-ask', 'price-check', 'move-ask', 'either-ask', 'made-ask', 'recipe-mix', 'opened-list', 'opened-ask', 'nav', 'list-ask', 'low-stock', 'item-ask', 'keep-how', 'wash-how', 'pick-how', 'cook-how', 'kitchen-ask', 'buy-when', 'search', 'check', 'avoid-ask', 'recommend', 'cook-time', 'substitute', 'record-ask', 'recipe', 'recipe-can', 'timer',
     'plan-what', 'plan-week', 'spend-kind', 'spend-ask', 'spend-top', 'waste-ask', 'saved-ask', 'summary', 'today-ask', 'today', 'repeat', 'price-ask', 'buy-check', 'dish-which', 'close'];
 
   // 말로 하기 대답 아래 '💬 이어서' 칩(대답한 기능 → 다음에 해 볼 말). 테스트에서 모두 알아듣는지 확인해요.
