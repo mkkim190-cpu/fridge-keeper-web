@@ -740,6 +740,12 @@
     if (!old.length) return none.length ? last(none, '이', '가') + ' 없어요.' : '';
     return (none.length ? last(none, '이', '가') + ' 없고, ' : '') + last(old, '은', '는') + ' 기한이 지났어요.';
   }
+  /** 요리 옆에 짧게 적는 말. 기한이 지난 것은 없는 것과 나눠요. names면 이름으로('당근 없음 · 두부 기한 지남'), 아니면 수로('1개 없음 · 1개 지남'). 다 있으면 '' */
+  function lackShort(missing, isExpired, names) {
+    var old = missing.filter(isExpired), none = missing.filter(function (x) { return !isExpired(x); });
+    var say = function (l) { return names ? l.slice(0, 3).join(', ') + (l.length > 3 ? ' 외 ' + (l.length - 3) + '개' : '') : l.length + '개'; };
+    return (none.length ? [say(none) + ' 없음'] : []).concat(old.length ? [say(old) + (none.length && !names ? ' 지남' : ' 기한 지남')] : []).join(' · ');
+  }
   function matchRecipes(recipes, items, today, soonDays, synonyms) {
     // 남은 음식(해 먹고 남긴 찌개 등)은 다른 요리의 재료로 치지 않습니다.
     var usable = items.filter(function (it) { var l = daysLeft(it, today); return it.source !== LEFTOVER && (l === null || l >= 0); });
@@ -12035,6 +12041,7 @@
     missingSay: missingSay,
     prepDone: function (made) { return { '삶은': '삶았어', '찐': '쪘어', '데친': '데쳤어', '구운': '구웠어', '볶은': '볶았어' }[String(made).split(' ')[0]] || '했어'; },
     weeksShown: weeksShown,
+    lackShort: lackShort,
     trimMonths: trimMonths,
     stockShopping: stockShopping,
     isDishKind: isDishKind,

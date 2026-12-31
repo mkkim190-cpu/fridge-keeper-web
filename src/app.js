@@ -3202,7 +3202,7 @@
       '<div class="recipe-head"><span class="dish" aria-hidden="true">' + C.dishEmoji(r.name) + '</span><h3>' + esc(r.name) + '</h3>' + (r.custom && !opts.ai ? '<span class="pill mine">내 레시피</span>' : '') +
       '<span class="meta">' + (r.minutes || !/^dish:/.test(r.id) ? r.minutes + '분' : '재료 ' + total + '가지') + (buyCost ? '<span class="meta-dot"> · </span><span class="buy-cost" title="없는 재료를 살 때">🛒 ' + buyCost + '</span>' : '') + '</span>' +
       (opts.ai || /^dish:/.test(r.id) ? '' : '<button class="fav-btn" data-action="recipe-fav" data-key="' + esc(r.name) + '" aria-pressed="' + isFav(r.name) + '" aria-label="' + esc(r.name) + (isFav(r.name) ? ' 즐겨찾기 빼기' : ' 즐겨찾기') + '">' + (isFav(r.name) ? '♥' : '♡') + '</button>') +
-      '<span class="match' + (m.missing.length || shorts.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? m.missing.length + '개 없음' : shorts.length ? shorts.length + '개 부족' : '다 있어요') + '</span></div>' +
+      '<span class="match' + (m.missing.length || shorts.length ? '' : ' full') + '" title="재료 ' + total + '개 중 ' + m.have.length + '개 있어요">' + (m.missing.length ? C.lackShort(m.missing, staleItem) : shorts.length ? shorts.length + '개 부족' : '다 있어요') + '</span></div>' +
       (r.note ? '<p class="recipe-note">' + esc(r.note) + '</p>' : '') +
       '<ul class="ings" aria-label="재료">' + chips + '</ul>' +
       // 양념은 '만드는 법' 안에 넣어 카드를 짧게 둬요.
@@ -4096,7 +4096,7 @@
     if (!top.length) return '';
     return '<div class="item-recipes"><p class="suggest-title">' + esc(item.name) + (/[가-힣]$/.test(item.name) && (item.name.charCodeAt(item.name.length - 1) - 0xac00) % 28 === 8 ? '로' : C.josa(item.name, '으로', '로')) + ' 만들 요리</p><div class="chips">' +
       top.map(function (m) {
-        var miss = m.missing.length ? ' <span class="hint">' + m.missing.length + '개 없음</span>' : ' <span class="hint">다 있음</span>';
+        var miss = m.missing.length ? ' <span class="hint">' + C.lackShort(m.missing, staleItem) + '</span>' : ' <span class="hint">다 있음</span>';
         return '<button class="chip" data-action="item-recipe" data-key="' + esc(m.recipe.id) + '">' + C.dishEmoji(m.recipe.name) + ' ' + esc(m.recipe.name) + miss + '</button>';
       }).join('') + '</div></div>';
   }
@@ -6922,7 +6922,7 @@
         var dkSay = dkWord + C.josa(dkWord, '은', '는') + ' ' + dkAll.length + '가지 있어요.' + (dkPlan ? ' 고르면 ' + dkPlan + ' 식단에 넣어요.' : '');
         voiceSay('answer', (cmd.few ? '🥕' : cmd.quick ? '⚡' : DK_OWN ? DK_OWN[0] : C.dishEmoji(dkTop[0].recipe.name)) + ' ' + esc(dkSay) + '<ul class="kind-list">' + dkTop.map(function (x) {
           var n = x.recipe.name, go = dkPlan ? ['voice-try', dkPlan + '은 ' + n + C.josa(n, '으로', '로') + ' 해줘'] : ['voice-recipe', x.recipe.id];
-          return '<li><button data-action="' + go[0] + '" data-value="' + esc(go[1]) + '"><strong>' + esc(n) + '</strong> <span class="hint">' + (x.missing.length ? esc(x.missing.slice(0, 3).join(', ')) + (x.missing.length > 3 ? ' 외 ' + (x.missing.length - 3) + '개' : '') + ' 없음' : '재료 다 있음') + '</span></button></li>';
+          return '<li><button data-action="' + go[0] + '" data-value="' + esc(go[1]) + '"><strong>' + esc(n) + '</strong> <span class="hint">' + (esc(C.lackShort(x.missing, staleItem, true)) || '재료 다 있음') + '</span></button></li>';
         }).join('') + '</ul>', {
           buttons: DK_OWN && dkAll.length > 6 ? [['voice-kind-taste', '파먹기에서 더 보기', { '도시락': 'box', '안주': 'snack', '상차림': 'party', '한 그릇': 'bowl' }[cmd.kind]]] : !dkOwn && dkAll.length > 4 ? [['voice-kind-all', dkAll.length + '가지 모두 보기', dkWord]] : [],
           say: dkSay + ' ' + dkTop.map(function (x) { return x.recipe.name; }).join(', ') + '.'
