@@ -6139,6 +6139,27 @@
           { msg: '🎙️ ' + bs.map(function (x) { return x.name; }).join(', ') + ' 산 날을 ' + formatDate(cmd.date) + C.josa(formatDate(cmd.date), '으로', '로') + ' 적었어요.' });
         return true;
       }
+      case 'date-list': {
+        var dlAll = state.items.filter(function (x) { return !x.expiresAt; }), dlN = dlAll.slice(0, 8).map(function (x) { return x.name; }).join(', ') + (dlAll.length > 8 ? ' 외 ' + (dlAll.length - 8) + '개' : '');
+        voiceSay('answer', dlAll.length ? '<p class="voice-head">📅 기한 없는 재료 ' + dlAll.length + '개</p><p>' + esc(dlN) + '</p>' : '✓ 재료마다 기한이 다 적혀 있어요.', {
+          say: dlAll.length ? '기한 없는 재료는 ' + dlN + '예요.' : '재료마다 기한이 다 적혀 있어요.',
+          buttons: dlAll.slice(0, 3).map(function (x) { return ['voice-date-edit', '✏️ ' + x.name, x.id]; })
+        });
+        return true;
+      }
+      case 'date-ask': {
+        // 바로 바꾸지 않고, 보통 보관하는 날로 짚어 준 뒤 고르게 해요
+        var da = itemsToEdit(names[0])[0], daP = da && C.itemPreset(da.name, D.PRESETS, da);
+        if (!da) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
+        var daN = daP ? C.presetShelfDays(daP, da.location, da.name) : 0, daTo = daN ? C.addDays(cmd.made || da.boughtAt || today, daN) : '';
+        var daNow = da.expiresAt ? '지금 기한은 ' + formatDate(da.expiresAt) + '이에요.' : '지금은 기한 없이 적혀 있어요.';
+        var daWhy = daTo ? (cmd.made ? '만든 날' : '산 날') + '부터 보통 ' + C.keepText(daN) + ' 보관해요.' : '';
+        voiceSay('answer', '<p class="voice-head">📅 ' + esc(da.name) + '</p><p>' + esc(daNow) + '</p>' + (daWhy ? '<p class="hint">' + esc(daWhy) + '</p>' : ''), {
+          say: da.name + '. ' + daNow + ' ' + daWhy,
+          buttons: (daTo && daTo !== da.expiresAt && (cmd.made || daTo >= today) ? [['voice-set-date', formatDate(daTo) + '까지로', da.id + '|' + daTo]] : []).concat(da.expiresAt && !cmd.made ? [['voice-set-date', '기한 지우기', da.id + '|']] : [], [['voice-date-edit', '✏️ 직접 고르기', da.id]])
+        });
+        return true;
+      }
       case 'item-open': {
         var io = itemsByName((cmd.names || [])[0] || '')[0];
         if (!io) { voiceSay('unknown', '냉장고에서 찾지 못했어요.'); return false; }
@@ -8634,6 +8655,14 @@
       var parts = el.dataset.value.split('|');
       if (!timerStart(Number(parts[0]), parts[1] || null, true)) return;
       voiceSay('answer', '⏰ ' + esc(timerWords(Number(parts[0]))) + ' 타이머를 맞췄어요. 끝나면 알려 드릴게요.', { buttons: [['voice-step', '다음 단계', 'next']], say: timerWords(Number(parts[0])) + ' 타이머를 맞췄어요.' });
+    },
+    'voice-date-edit': function (el) { closeSheet(true); openItemSheet(el.dataset.value, { edit: true }); },
+    'voice-set-date': function (el) {
+      var v = String(el.dataset.value || '').split('|'), it = findItem(v[0]), to = v[1] || '';
+      if (!it) return;
+      closeSheet(true);
+      commit(function () { state.items = state.items.map(function (x) { return x.id === it.id ? Object.assign({}, x, { expiresAt: to }) : x; }); },
+        { msg: '📅 ' + it.name + (to ? ' 기한을 ' + formatDate(to) + C.josa(formatDate(to), '으로', '로') + ' 바꿨어요.' : ' 기한을 지웠어요. 이제 알림이 안 와요.') });
     },
     'voice-recipe': function (el) { closeSheet(true); ACTIONS['show-recipe']({ dataset: { key: el.dataset.value } }); },
     'plan-one': function (el) {
