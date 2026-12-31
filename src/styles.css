@@ -2288,11 +2288,16 @@ html.big-text .tip-pop { font-size: calc(var(--fs-sm) * 1.12); }
 .cook-top .step-dots { margin-left: 0; flex-wrap: wrap; }
 .cook-text { min-height: 7.5em; margin: 0; padding: 20px; border-radius: 20px; background: var(--surface-2); font-size: 1.5rem; line-height: 1.55; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
 .cook-text .step-timer { font-weight: 700; }
-.cook-note { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--warn-soft); }
+.cook-note { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); }
+.cook-note.is-miss { background: var(--warn-soft); }
 .cook-note p, .cook-end { margin: 0; }
 .cook-end { text-align: center; font-weight: 700; }
 .cook-talk { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .cook-talk .btn.is-on { background: var(--accent-fill); color: var(--accent-ink); }
-/* 켜 둔 타이머가 만드는 법을 가리지 않게 위로 */
-body:has(.cook-page) .timer-stack { top: calc(72px + env(safe-area-inset-top, 0px)); bottom: auto; }
+/* 창이 떠 있을 때 타이머는 맨 위 한 줄로, 창은 그 아래까지만 */
+body.sheet-open .timer-stack { top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+body.sheet-open .timer-pill { flex: none; }
+@media (max-width: 619.9px) { body.sheet-open:has(.timer-pill) .sheet { max-height: calc(100% - 66px - env(safe-area-inset-top, 0px)); } }
+.cook-ings summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
+.cook-ings .seasoning { margin: 8px 0 0; }
 .timer-pill > span[aria-hidden] { margin-right: 3px; }

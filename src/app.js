@@ -4878,6 +4878,47 @@
     var by = cookTimers.filter(function (x) { return x.label && t.indexOf(x.label.replace(/\s+/g, '')) >= 0; });
     return by.length ? by : cookTimers.filter(function (x) { return new RegExp('(^|[^0-9])' + timerWords(x.total).replace(/\s+/g, '')).test(t); });
   }
+  /** 따라 하기 화면이 떠 있을 때 하는 짧은 말('했어', '3단계', '재료 뭐야'). 알아들었으면 true */
+  function stepHear(text) {
+    var s = ui.sheet, r = ui.cookStep && s && s.type === 'voice' && s.step && (!s.result || s.result.step) ? findRecipe(ui.cookStep.id) : null;
+    var c = r && typeof text === 'string' ? C.stepSay(text, { i: ui.cookStep.i, n: r.steps.length }) : null;
+    if (!c) return false;
+    s.heard = text; s.shown = ''; s.interim = '';
+    ui.voiceIntent = 'step';
+    logVoice(text, 'step', true);
+    if (c.op === 'finish') { ACTIONS['voice-cook']({ dataset: { value: r.id } }); return true; }
+    if (c.op === 'next' || c.op === 'prev' || c.op === 'first' || c.op === 'repeat') { doVoice({ intent: 'step', op: c.op, text: '' }); return true; }
+    var n = r.steps.length, i = ui.cookStep.i, t = '', more = {};
+    if (c.op === 'goto') {
+      if (c.to >= 0 && c.to < n) { ui.cookStep.i = c.to; voiceStep(); return true; }
+      t = '이 요리는 ' + n + '단계까지 있어요.';
+    } else if (c.op === 'where') t = n + '단계 중 ' + (i + 1) + '단계예요. ' + (i < n - 1 ? (n - 1 - i) + '단계 남았어요.' : '마지막이에요.');
+    else if (c.op === 'servings') t = '지금 ' + servings() + '인분으로 보고 있어요.';
+    else if (c.op === 'doing') t = '좋아요! 이 단계를 다 했으면 "다음"이라고 해 주세요.';
+    else if (c.op === 'ings') { t = stepIngs(r); more.open = true; }
+    else {
+      var sec = stepSeconds(C.scaleStepText(r.steps[i], servings() / 2));
+      if (!sec) t = '이 단계에는 정해진 시간이 없어요. "타이머 5분"처럼 말해 주세요.';
+      else t = timerStart(sec, r.name, true) ? timerWords(sec) + ' 타이머를 맞췄어요.' : '타이머는 ' + TIMER_MAX + '개까지 켤 수 있어요.';
+    }
+    stepNote(t, more);
+    return true;
+  }
+  /** 보던 단계는 그대로 두고 짧은 대답만 위에 보여 줘요. */
+  function stepNote(t, more) {
+    speakOut(t);
+    ui.sheet.result = { kind: 'answer', step: Object.assign({}, ui.sheet.step, { note: more && more.open ? '' : '💬 ' + t, shop: false, open: false }, more || {}) };
+    renderSheet();
+  }
+  function stepSeconds(step) {
+    var m = String(step).match(/(\d+)(?:\s*[~-]\s*(\d+))?\s*(분|초)/), sec = m ? Number(m[2] || m[1]) * (m[3] === '분' ? 60 : 1) : 0;
+    return sec <= 4 * 3600 ? sec : 0;
+  }
+  function stepIngs(r) {
+    var f = servings() / 2;
+    return r.ingredients.map(function (i) { var a = C.dishAmount(r, i, f, D); return i + (a ? ' 약 ' + C.amountText(a) : ''); }).join(', ') + (r.seasonings.length ? '. 양념은 ' + r.seasonings.join(', ') : '') + '.';
+  }
+
   /** 👩‍🍳 말로 요리하기: 만드는 법을 한 단계씩 읽어 줘요. "다음", "이전", "다시". */
   function voiceStep() {
     var r = findRecipe(ui.cookStep.id);
@@ -4910,7 +4951,7 @@
     var tail = last ? ' 마지막 단계예요. 맛있게 드세요!' : '';
     var dots = '<span class="step-dots" aria-hidden="true">' + r.steps.map(function (_, k) { return '<i class="' + (k < i ? 'done' : k === i ? 'now' : '') + '"></i>'; }).join('') + '</span>';
     voiceSay('answer', C.dishEmoji(r.name) + ' <b>' + esc(r.name) + ' ' + (i + 1) + '/' + n + '</b>' + dots + (missNote ? '<p class="hint">🛒 ' + esc(missNote) + '</p>' : '') + '<span class="step-big">' + esc(step) + '</span>' + (last ? '<br>🎉 마지막 단계예요. 맛있게 드세요!' : ''),
-      { step: { id: r.id, i: i, text: step, note: missNote, shop: buttons.some(function (b) { return b[0] === 'voice-recipe-shop'; }) }, buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
+      { step: { id: r.id, i: i, text: step, note: missNote ? '🛒 ' + missNote : '', shop: buttons.some(function (b) { return b[0] === 'voice-recipe-shop'; }) }, buttons: buttons, say: head + step + tail, next: last ? ['다 했어', '처음으로'] : i ? ['이전 단계', '단계 다시'] : ['단계 다시'] });
   }
   function timerStart(sec, label, spoken, endAt, slot) {
     // 같은 이름, 같은 시간을 또 누르면 처음부터 다시 재요. 다른 타이머는 그대로 둬요.
@@ -5129,6 +5170,7 @@
   }
 
   function runVoiceParts(text, alts) {
+    if (stepHear(text)) return;
     var parts = C.splitVoice(text, voiceCtx());
     ui.askLeft = null;
     if (parts.length > 1) { runVoiceBatch(text, parts); return; }
@@ -5202,6 +5244,11 @@
     if (ui.voiceBatch && !extra && kind !== 'help') { ui.voiceBatch.push(String(html).replace(/<[^>]+>/g, '')); return; }
     speakOut(extra && extra.say ? extra.say : kind === 'help' ? '이렇게 말해 보세요' : html);
     if (!ui.sheet || ui.sheet.type !== 'voice') openVoiceQuiet();
+    // 따라 하기 중에 맞춘 타이머는 만드는 법을 그대로 두고 알려 줘요
+    if (ui.voiceIntent === 'timer' && ui.cookStep && ui.sheet.step && !(extra && extra.buttons)) {
+      ui.sheet.result = { kind: kind, step: Object.assign({}, ui.sheet.step, { note: String(html).replace(/<[^>]+>/g, ''), shop: false, open: false }) };
+      renderSheet(); return;
+    }
     ui.sheet.result = Object.assign({ kind: kind, html: html }, extra || {});
     if (kind === 'answer') ui.lastVoiceAnswer = { html: html, extra: extra || {}, intent: ui.voiceIntent };
     if (kind === 'answer' && !ui.sheet.result.next) ui.sheet.result.next = (VOICE_NEXT[ui.voiceIntent] || []).filter(function (x) { return C.normalize(x) !== C.normalize(String(ui.sheet.heard || '').replace(/에 /g, ' ')); }); // 방금 물은 말은 또 권하지 않아요
@@ -7546,11 +7593,12 @@
     var s = ui.sheet, r = findRecipe(st.id), n = r.steps.length, last = st.i === n - 1, can = !!speechCtor();
     var dots = '<div class="cook-top"><span class="step-dots" aria-hidden="true">' + r.steps.map(function (_, k) { return '<i class="' + (k < st.i ? 'done' : k === st.i ? 'now' : '') + '"></i>'; }).join('') + '</span><span class="hint">' + (st.i + 1) + ' / ' + n + '단계</span></div>';
     var body = '<div class="cook-page">' + dots +
-      (st.note ? '<div class="cook-note"><p>🛒 ' + esc(st.note) + '</p>' + (st.shop ? '<button class="btn btn-sm" data-action="voice-recipe-shop" data-value="' + esc(st.id) + '">없는 재료 담기</button>' : '') + '</div>' : '') +
+      (st.note ? '<div class="cook-note' + (/^🛒/.test(st.note) ? ' is-miss' : '') + '"><p>' + esc(st.note) + '</p>' + (st.shop ? '<button class="btn btn-sm" data-action="voice-recipe-shop" data-value="' + esc(st.id) + '">없는 재료 담기</button>' : '') + '</div>' : '') +
       '<p class="cook-text">' + stepWithTimers(st.text, r.name) + '</p>' +
+      (r.ingredients.length || r.seasonings.length ? '<details class="cook-ings"' + (st.open ? ' open' : '') + '><summary>재료와 양념</summary>' + ingAmounts(r) + (r.seasonings.length ? '<p class="seasoning">양념: ' + esc(r.seasonings.join(', ')) + '</p>' : '') + '</details>' : '') +
       (last ? '<p class="cook-end">🎉 마지막 단계예요. 맛있게 드세요!</p>' : '') +
       '<div class="cook-talk">' + (can ? '<button type="button" class="btn btn-sm' + (s.listening ? ' is-on' : '') + '" data-action="voice-listen">' + (s.listening ? '🎙️ 그만 듣기' : '🎙️ 말로 넘기기') + '</button>' : '') +
-      infoTip((can ? '손에 물이 묻었으면 누르고 "다음", "이전 단계", "단계 다시"처럼 말해요. 말로 하면 만드는 법도 읽어 줘요. ' : '') + '글 속의 ⏰ 시간을 누르면 타이머가 켜져요. 보는 동안 화면이 꺼지지 않게 해요(되는 휴대폰에서만).', '따라 하기 안내') +
+      infoTip((can ? '손에 물이 묻었으면 누르고 "다음", "이전 단계", "단계 다시"처럼 말해요. "했어", "3단계", "재료 뭐야", "몇 단계 남았어", "타이머 켜 줘"도 돼요. 말로 하면 만드는 법도 읽어 줘요. ' : '') + '글 속의 ⏰ 시간을 누르면 타이머가 켜져요. 보는 동안 화면이 꺼지지 않게 해요(되는 휴대폰에서만).', '따라 하기 안내') +
       '<span class="hint" id="voice-live" aria-live="polite">' + (s.listening ? esc(s.interim || '듣고 있어요…') : '') + '</span></div></div>';
     return sheetFrame(C.dishEmoji(r.name) + ' ' + r.name, body, '<button class="btn" id="step-prev" data-action="voice-step" data-value="prev"' + (st.i ? '' : ' disabled') + '>이전</button>' +
       (last ? '<button class="btn btn-primary" id="step-next" data-action="voice-cook" data-value="' + esc(st.id) + '">🍽️ 요리했어요</button>' : '<button class="btn btn-primary" id="step-next" data-action="voice-step" data-value="next">다음 단계</button>'));
