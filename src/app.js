@@ -6488,7 +6488,21 @@
         var lsRows = state.purchases.filter(function (p) { return p.at === lsAt; }), lsN = lsRows.map(function (p) { return p.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
         var lsSum = lsRows.reduce(function (a, p) { return a + (p.price || 0); }, 0), lsAgo = C.daysBetween(lsAt, today);
         var lsSay = (lsAgo === 0 ? '오늘' : lsAgo === 1 ? '어제' : lsAgo + '일 전(' + formatDate(lsAt) + ')') + '에 장을 봤어요. ' + lsN.slice(0, 4).join(', ') + (lsN.length > 4 ? ' 등 ' + lsN.length + '가지' : '') + '를 샀어요'.replace('를', C.josa(lsN.length > 4 ? '가지' : lsN[lsN.length - 1], '을', '를')) + (lsSum ? '(' + won(lsSum) + ').' : '.');
-        voiceSay('answer', '🛒 ' + esc(lsSay), { say: lsSay, buttons: [['voice-nav', '📊 기록 보기', 'stats']] });
+        // 그날 산 재료를 한 번에 다시 담을 수 있게. 지금 냉장고나 장보기에 있는 것은 빼요.
+        var lsHand = lsRows.filter(function (p) { return p.source === '직접'; }).map(function (p) { return p.name; });
+        var lsPut = lsN.map(function (n) { return lsHand.indexOf(n) >= 0 && !C.foodPreset(C.spendFood(n), D.PRESETS) ? '' : C.spendFood(n); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && !itemsByName(n).length && !inShoppingList(n); }).slice(0, 8);
+        voiceSay('answer', '🛒 ' + esc(lsSay), { say: lsSay, buttons: (lsPut.length ? [['voice-try', lsPut.length > 1 ? '🛒 없는 ' + lsPut.length + '가지 담기' : '🛒 ' + lsPut[0] + ' 담기', lsPut.join(', ') + ' 장보기에 담아 줘']] : []).concat([['voice-nav', '📊 기록 보기', 'stats']]) });
+        return true;
+      }
+      case 'often-ask': {
+        var obAll = C.oftenBuys(state, [], D.PRESETS, D.SYNONYMS, 6).filter(function (n) { return !inShoppingList(n); });
+        if (!obAll.length) {
+          var obNo = '자주 사는 것 중에 지금 떨어진 것은 없어요. 산 것과 먹은 것이 쌓일수록 더 잘 알려 드려요.';
+          voiceSay('answer', '🛒 ' + esc(obNo), { say: obNo, buttons: [['voice-nav', '장보기 보기', 'shopping']] });
+          return true;
+        }
+        var obSay = '자주 먹는데 지금 집에 없는 것은 ' + obAll.join(', ') + C.josa(obAll[obAll.length - 1], '이에요', '예요') + (obAll.length > 1 ? '. 무엇을 담을까요?' : '. 담을까요?');
+        voiceSay('answer', '🛒 ' + esc(obSay), { say: obSay, buttons: (obAll.length > 1 ? [['voice-try', '모두 담기', obAll.join(', ') + ' 장보기에 담아 줘']] : []).concat(obAll.map(function (n) { return ['voice-try', '＋ ' + n, n + ' 장보기에 담아 줘']; })) });
         return true;
       }
       case 'order-cancel': {
