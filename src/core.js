@@ -9404,6 +9404,26 @@
     return null;
   }
 
+  /** 요리 이름을 넣어 물어본 말: '된장찌개 언제 먹었어'·'된장찌개 몇 번 먹었어'는 요리한 일이 아니라 기록을 묻는 말이에요 */
+  function dishAskTalk(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[?？.!~ ]+$/, '').replace(/요$/, '').trim(), m;
+    if (!ctx || !ctx.presets || t.length > 40) return null;
+    var DAY = '((?:오늘|내일|모레|글피|(?:이번 ?주 |다음 ?주 )?[월화수목금토일]요일|(?:\\d{1,2}월 ?)?\\d{1,2}일|주말)(?:에|은|는)? ?(?:(?:아침|점심|저녁)(?:에|은|는|으로)? ?)?)';
+    var real = function (x) { return dishNamed(x, ctx) ? (ctx.allRecipes || ctx.recipes).filter(function (r) { return normalize(r.name) === normalize(x); })[0].name : null; }, d;
+    var ATE = '(?:(?:해|만들어|끓여) ?)?(?:먹었|했|만들었|끓였)';
+    var WHEN = '(?:(?:마지막으로|저번에|지난번에|최근에|요즘|그동안|지금까지|보통|대체|도대체|우리|내가) )*';
+    if ((m = new RegExp('^' + WHEN + '(.+?)(?:은|는|을|를)? ' + WHEN + '(?:(언제|며칠 ?전에|얼마 ?전에) ' + WHEN + ATE + '(?:어|지|더라|나|을까|던가)|(몇 ?번|얼마나 ?자주|자주|얼마나 ?많이) ' + WHEN + '(?:' + ATE + '(?:어|지|더라|나|을까)|(?:해 ?)?먹(?:어|나|지|는 ?편이야))|(?:얼마 ?만에) (?:해 ?)?먹(?:는 ?(?:거야|거지|건가)|었어|었지)|(?:해 ?)?(?:먹은|만든|끓인) ?지 (?:얼마나 ?|며칠 ?|오래 ?)?(?:됐|된)(?:어|지|나|거야| ?거야|더라)|(?:최근에|어제|요즘|이번 ?주에|이번 ?달에|그저께) ' + ATE + '(?:나|던가|었나|을까))$').exec(t)) && (d = real(m[1])) &&
+      !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(d); })) return { intent: 'record-ask', kind: 'cook', q: /몇 ?번|자주|많이/.test(t) ? 'count' : 'when', name: d, names: [d], span: null, text: text };
+    if ((m = /^(.+?)(?:은|는|을|를)? 누가 (?:제일 |가장 )?(?:좋아(?:해|하지|하더라|했지)|싫어(?:해|하지)|만들었(?:어|지)|했(?:어|지)|끓였(?:어|지))$/.exec(t)) && (d = real(m[1]))) return { intent: 'recipe', recipeId: (ctx.allRecipes || ctx.recipes).filter(function (r) { return r.name === d; })[0].id, name: d, read: false, text: text };
+    // '5일 저녁에 된장찌개 먹기로 했어'·'토요일에 손님 오니까 잔치국수 할 거야': 앞으로 할 일
+    if ((m = new RegExp('^' + DAY + '(?:(?:손님|친구|부모님|엄마|아이|애들|시댁|언니|동생) ?(?:이|가|들이)? ?(?:오니까|와서|오셔서|오시니까|온다고 ?해서) )?(.+?)(?:을|를)? (?:(?:해|만들어) ?)?(?:먹기로|하기로|만들기로|끓이기로|먹으려고|하려고|할 ?거야|해야 ?돼|해야지)(?: ?했어| ?했지| ?했는데| ?해)?$').exec(t)) && (d = real(m[2])) && /기로|려고|오니까|와서|오셔서|오시니까|해서/.test(t)) return m[1].trim() + ' ' + d + ' 해 먹을 거야';
+    if ((m = new RegExp('^' + DAY + '(.+?) ?말고 (?:다른 ?(?:거|것|요리|메뉴))(?:로| ?먹자| ?먹을래| ?해 ?줘| ?추천해 ?줘)?$').exec(t)) && (d = real(m[2]))) return (/주말/.test(m[1]) ? '토요일' : m[1].replace(/에 ?$/, '').trim()) + (/아침|점심|저녁/.test(m[1]) ? '' : ' 저녁') + ' 다른 거로 바꿔 줘';
+    // '오늘 저녁은 치킨이었어': 이미 먹은 일
+    if ((m = /^((?:오늘|어제|그저께) (?:아침|점심|저녁))(?:은|는|에|에는)? (\S.*?)(?:이었|였)어$/.exec(t)) && !/^(?:뭐|무엇|뭘|별로|그냥|최고|엉망|꽝|굿|맛)/.test(m[2])) return /치킨|피자|햄버거|버거|족발|보쌈|짜장면|짬뽕|탕수육|초밥|마라탕|배달|외식/.test(m[2]) && !real(m[2]) && !(ctx.items || []).some(function (it) { return normalize(it.name) === normalize(m[2]); }) ? m[2] + ' 시켜 먹었어' : m[1] + '에 ' + m[2] + ' 먹었어';
+    if ((m = /^(.+?)(?:은|는|의)? 칼로리(?:가|는)? ?(?:얼마(?:야|지|나 ?돼|예|나)|몇(?:이야)?|높아|높나|어떻게 ?돼|많아)$/.exec(t)) && real(m[1])) return m[1] + ' 칼로리';
+    return null;
+  }
+
   /** 물어본 말인데 물음표가 없으면 한 일로 적히던 것. 이미 답할 줄 아는 물음으로 바꿔요. 없으면 null */
   function wonderTalk(text, ctx) {
     var t = String(text || '').replace(/\s+/g, ' ').replace(/[?？.!~ ]+$/, '').replace(/요$/, '').trim(), m;
@@ -9483,6 +9503,8 @@
     if (und && und !== text) return und;
     var wnd = wonderTalk(text, ctx);
     if (wnd && wnd !== text) return wnd;
+    var dat = dishAskTalk(text, ctx);
+    if (dat && dat !== text) return dat;
     var spa = spanAsk(text, ctx);
     if (spa) return spa;
     var duo = t.length <= 40 && duoAsk(t, text, ctx);
