@@ -8990,6 +8990,34 @@
     return null;
   }
 
+  /**
+   * 들은 말·시킨 일을 옮긴 말. '딸기 사 오라고 했는데 안 사 왔어'(사야 해요) · '딸기 주문했는데 취소했어'(오지 않아요)
+   * · '딸기 배송 온대'('배'가 아니에요) · '우유 먹으면 안 된대'(다 먹으면 사 달라는 말이 아니에요) · '딸기 맛 우유'(한 이름)
+   */
+  function heardSay(t, text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var m;
+    m = /^(\S.*?)(?:을|를|은|는)? ?(?:주문|배달|예약) ?(?:했는데|했다가|시켰는데|시켰다가|한 ?거)(?: (?:다시|바로|방금|그냥|아까))* ?취소(?:했어|했네|됐어|됐대|했대|됐다|했다)$/.exec(t);
+    if (m) return m[1] + ' 주문 취소했어';
+    m = /^(\S.*?)(?:이|가|은|는)? (?:배송|택배|배달)(?:이|로|은)? (온대|온다|올 ?거야|오는 ?중이야|오고 ?있어|오는 ?중)$/.exec(t);
+    if (m) return m[1] + ' ' + (/중|있어/.test(m[2]) ? '배송 중이야' : '온대');
+    m = /^(?:(?:엄마|아빠|남편|아내|와이프|신랑|언니|오빠|누나|형|동생|아들|딸|친구)(?:한테|에게|보고|더러)? )?(\S.*?)(?:을|를|은|는)? 사 ?오라(?:고|니까) ?(?:했는데|했더니|말했는데|시켰는데)(?: .*)?(?:안 ?사 ?왔|안 ?샀|못 ?샀|못 ?사 ?왔|깜빡|까먹|잊어|잊었|없|품절|그냥 ?왔)\S*$/.exec(t);
+    if (m) return m[1] + ' 사야 돼';
+    m = /^(\S.*?)(?:을|를|은|는)? 사 ?오라(?:고|니까) ?(?:했는데|했더니|말했는데|시켰는데|했고) ?(?:진짜 |정말 |바로 )?사 ?왔(?:어|대|네|다)$/.exec(t);
+    if (m) return m[1] + ' 사 왔어';
+    m = /^(\S.*?)(?:은|는|을|를)? (?:먹으면|마시면) ?안 ?(?:된대|된다고 ?(?:해|하던데|했어)|된다던데|된다네)$/.exec(t);
+    if (m) return m[1] + ' 먹으면 안 돼';
+    m = /^(\S.*?)(?:은|는|을|를)? 안 ?사도 ?(?:된대|된다고 ?(?:해|했어)|된다네)$/.exec(t);
+    if (m) return m[1] + ' 안 사도 돼';
+    m = /^(\S.*?)(?:은|는|을|를)? 안 ?넣어도 ?(?:돼|된대|되지|될 ?것 ?같아)$/.exec(t);
+    if (m && plainFood(m[1], ctx)) return { intent: 'chat', kind: 'nevermind', text: text };
+    m = /^(\S.*?)(?:은|는|을|를|이|가)? (다 )?(먹었|마셨|버렸|썼)대$/.exec(t);
+    if (m) return m[1] + ' ' + (m[2] || '') + m[3] + '어';
+    m = /(^| )(딸기|바나나|초코|초콜릿|커피|메론|멜론|바닐라|포도|복숭아|녹차|매운|순한|치즈|김치|불고기) ?맛 (?=(?:우유|요거트|요구르트|아이스크림|두유|라면|과자|빵|젤리|사탕|푸딩|만두|소시지|단백질))/.exec(t);
+    if (m) return t.replace(m[0], m[1] + m[2] + (/^(?:매운|순한)$/.test(m[2]) ? '맛 ' : '맛'));
+    return null;
+  }
+
   /** 지난 날을 말한 것 → 날짜. '20일'만 말하면 가장 가까운 지난 20일 */
   function saidPast(w, today) {
     var at = pastDate(w, today), d = /^(\d{1,2})일$/.exec(w);
@@ -9064,7 +9092,7 @@
   }
 
   function roomSay(t, text, ctx) {
-    var other = planTalk(t, text, ctx) || dateTalk(t, text, ctx) || dayFix(t, text, ctx) || leftOutSay(t, text, ctx) || softTalk(t, text, ctx) || goneTalk(t, text, ctx) || cartSay(t, text, ctx) || lifeSay(t, text, ctx) || notHere(t, text, ctx);
+    var other = planTalk(t, text, ctx) || dateTalk(t, text, ctx) || dayFix(t, text, ctx) || leftOutSay(t, text, ctx) || softTalk(t, text, ctx) || heardSay(t, text, ctx) || goneTalk(t, text, ctx) || cartSay(t, text, ctx) || lifeSay(t, text, ctx) || notHere(t, text, ctx);
     if (other) return other;
     if (/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음) (?:샀|사 ?왔|받았|얻었)/.test(t)) return t.replace(/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음)(?= )/, '');
     var late = /^(.+?) (?:아직 )?(?:도착|배송|배달) ?(?:안|못) ?(?:했어|됐어)$/.exec(t);
