@@ -2510,6 +2510,16 @@
     return text;
   }
 
+  // 물건 이름을 더: 생활용품·문구·화장품·살림. 먹거나 마시는 것(분유·이유식·차)은 넣지 않아요
+  var THING_MORE = new RegExp('^(?:' + [
+    '쿠폰|열쇠|포인트|테이프|박스테이프|풀|딱풀|멀티탭|트리트먼트|츄르|레고|수건|랩|교통카드|달력|다이어리|렌즈|매니큐어',
+    '머리끈|머리핀|머리띠|살충제|벌레약|바퀴벌레약|모기약|연고|손난로|수도꼭지|드라이버|망치|나사|페인트|디퓨저|향초|캔들',
+    '이쑤시개|화장솜|손톱깎이|빗|드라이기|고데기|빨래집게|옷걸이|빨래바구니|휴지통|쓰레기통|빗자루|걸레|물걸레|돌돌이',
+    '워셔액|엔진오일|부동액|텐트|축구공|농구공|덤벨|요가매트|스킨|에센스|쿠션|파운데이션|마스카라|폼클렌징|클렌징폼',
+    '클렌징오일|염색약|손소독제|체온계|목도리|장갑|속옷|팬티|잠옷|스타킹|벨트|넥타이|정장|자켓|재킷|니트|청바지|후드티',
+    '맨투맨|셔츠|귀걸이|팔찌|거울|러그|카펫|매트리스|책장|서랍장|프린터|프린터잉크|복사지|지우개|형광펜|포스트잇|편지지',
+    '우표|보조배터리|스피커|공유기|만화책|소설책|색연필|크레파스|스케치북|기차표|콘서트표'
+  ].join('|') + ')$');
   // 말로 자주 나오지만 냉장고에 넣지 않는 물건
   var THINGS = /^(?:옷|티셔츠|바지|치마|원피스|코트|패딩|점퍼|신발|운동화|구두|슬리퍼|가방|지갑|모자|목걸이|반지|시계|안경|우산|책|문제집|공책|볼펜|연필|핸드폰|휴대폰|폰|스마트폰|아이폰|갤럭시폰|노트북|컴퓨터|태블릿|아이패드|이어폰|에어팟|헤드폰|키보드|마우스|모니터|텔레비전|티비|카메라|게임기|게임|자전거|자동차|오토바이|집|땅|주식|코인|복권|로또|꽃|화분|꽃다발|약|감기약|두통약|소화제|밴드|파스|침대|이불|베개|의자|책상|소파|커튼|냉장고|세탁기|청소기|에어컨|선풍기|가습기|전자레인지|에어프라이어|오븐|화장품|립스틱|선크림|향수|비누|표|티켓|기차표|비행기표|그릇|컵|냄비|프라이팬|후라이팬|칼|도마)$/;
 
@@ -2532,7 +2542,7 @@
     if ((m = /^(\S+) (?:쉰|맛이? 간) (?:것|거) ?(?:같아|같은데|같네)(?:요)?$/.exec(t)) && food(m[1])) return { intent: 'item-ask', names: [(stock(food(m[1])) || (ctx.items || []).filter(function (it) { return normalize(it.name) === '남은' + normalize(food(m[1])); })[0] || { name: food(m[1]) }).name], ask: 'spoiled', text: text };
     // 음식이 아닌 물건은 재료로 넣지 않아요. 생활용품을 다 썼다고 하면 장보기에 담아요.
     var home = function (w) { return (ctx.nonFood || []).indexOf(w) >= 0; };
-    if ((m = new RegExp('^(\\S+?)(?:을|를|도)? (?:새로 |또 |하나 |한 개 )?(?:샀|사 ?왔|왔|도착했|받았|선물 ?받았)' + end).exec(t)) && (THINGS.test(m[1]) || home(m[1])) && !stock(m[1]) && !food(m[1])) {
+    if ((m = new RegExp('^(\\S+?)(?:을|를|도)? (?:새로 |또 |하나 |한 개 )?(?:샀|사 ?왔|왔|도착했|받았|선물 ?받았)' + end).exec(t)) && (THINGS.test(m[1]) || THING_MORE.test(m[1]) || home(m[1])) && !stock(m[1]) && !food(m[1])) {
       // 장보기에 적어 둔 휴지를 샀으면 샀다고 표시해요.
       var listed = (ctx.shopping || []).some(function (q) { return normalize(shopParts(q).name) === normalize(m[1]); });
       return { intent: listed ? 'shop-done' : 'nonfood', names: [m[1]], text: text };
@@ -7439,13 +7449,13 @@
     var out = (lines || []).map(function (l) {
       var ws = String(l).trim().split(/\s+/), at = -1;
       if (knows(l)) return l;
-      var core = String(l).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯|여러) ?(?:개|권|명|켤레|벌|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)?(?: ?반)?$| 반 ?(?:개|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)$/, '').trim(), tail = core.split(' ').pop();
+      var core = String(l).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯|여러) ?(?:개|권|명|켤레|벌|롤|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)?(?: ?반)?$| 반 ?(?:개|장|대|통|병|봉지|봉|팩|박스|상자|묶음|송이|다발|망|포대|kg)$/, '').trim(), tail = core.split(' ').pop();
       // '나머지는'·'남은 건'·'하나는'은 앞에서 말한 재료를 가리키는 말이지 이름이 아니에요
       if (LEFT_WORD.test(String(l).trim())) return drop('');
       // 이름 없이 수만 있거나 꾸밈말뿐인 말
       if (!core || /^(?:빨리|제대로|얼른|천천히|꼭|많이|조금|좀|그대로|대충|잘|또|다시|같이|함께|따로|미리|먼저|나중에|방금|이미|뭐|뭔가|이것저것|아무거나|세트|선물 ?세트)$/.test(core)) return drop('');
       // 먹는 것이 아닌 것
-      if (!knows(core) && !knows(tail) && (LIFE_WORD.test(tail) || KITCHEN_WARE.test(tail) || LIFE_WORD.test(core.split(' ')[0]) || (ctx.nonFood || []).indexOf(tail) >= 0 || / (?:권|명|켤레|벌)$|(?:권|명|켤레|벌)$/.test(String(l).trim()) && /(?:\d|한|두|세|네) ?(?:권|명|켤레|벌)$/.test(String(l).trim()))) return drop(LIFE_WORD.test(core.split(' ')[0]) && !LIFE_WORD.test(tail) ? core.split(' ')[0] : tail);
+      if (!knows(core) && !knows(tail) && (LIFE_WORD.test(tail) || THING_MORE.test(tail) || KITCHEN_WARE.test(tail) || LIFE_WORD.test(core.split(' ')[0]) || (ctx.nonFood || []).indexOf(tail) >= 0 || / (?:권|명|켤레|벌)$|(?:권|명|켤레|벌)$/.test(String(l).trim()) && /(?:\d|한|두|세|네) ?(?:권|명|켤레|벌)$/.test(String(l).trim()))) return drop(LIFE_WORD.test(core.split(' ')[0]) && !LIFE_WORD.test(tail) ? core.split(' ')[0] : tail);
       // '엄마표 잡채'·'할머니 식혜'·'옆집 떡' → 누가 준 건지는 떼고 재료만
       var who = /^(?:(?:우리 )?(?:친정|시댁|외|친)?(?:엄마|어머니|할머니|할머님|시어머니|장모님|이모|고모|언니|누나|처가|친정|시댁|옆집|앞집|이웃집|친구)(?:표|네|가 (?:준|해 ?준|만든|보내 ?준))?|수제|홈메이드) (.+)$/.exec(String(l).trim());
       if (who && (knows(who[1]) || cookedLine(who[1], '만들었어').dish || /^[가-힣]+(?:찜|탕|국|찌개|전골|볶음|무침|조림|구이|나물|김치|장아찌|반찬|죽|밥|떡|전)$/.test(who[1]))) { hit = true; return who[1]; }
@@ -8781,7 +8791,7 @@
   /** 살 수는 있어도 냉장고에 넣지 않는 것: '건전지 2개'·'꽃'·'국자'·'추석 선물' */
   function isThing(n, ctx) {
     var w = String(n).trim().replace(/ ?(?:[0-9.]+|한|두|세|네|다섯) ?(?:개|장|통|병|봉지|봉|팩|박스|상자|묶음|롤|켤레|권|송이|다발)?$/, '').trim();
-    return !!w && (THINGS.test(w) || KITCHEN_WARE.test(w) || (ctx.nonFood || []).indexOf(w) >= 0 || wareName(w, ctx));
+    return !!w && (THINGS.test(w) || THING_MORE.test(w) || KITCHEN_WARE.test(w) || (ctx.nonFood || []).indexOf(w) >= 0 || wareName(w, ctx));
   }
 
   /** 장보기에 담을 이름 거르기: 건전지·휴지·국자처럼 살 수 있는 물건은 음식이 아니어도 담아요. 고칠 게 없으면 null */
