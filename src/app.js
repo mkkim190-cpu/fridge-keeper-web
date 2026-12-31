@@ -5024,7 +5024,7 @@
   function voiceCtx() {
     return {
       presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS, view: ui.view,
-      items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit, location: x.location }; }),
+      items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit, location: x.location, boughtAt: x.boughtAt }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       dish: ui.dishTalk && Date.now() - ui.dishTalk.at < 120000 ? ui.dishTalk.id : null, // 방금 이야기한 요리
       allRecipes: allRecipes().map(function (r) { return { id: r.id, name: r.name }; }), // 못 먹는 재료가 든 요리도: '넣지 마세요'라고 답할 때
@@ -6135,6 +6135,16 @@
         commit(function () {
           state.items = state.items.reduce(function (all, x) { return all.concat(x.id === sw.id ? swRows : [x]); }, []);
         }, { msg: '🎙️ ' + sw.name + swN + C.josa(swN || sw.name, '을', '를') + ' 새것으로 바꿨어요.' + (swNew.expiresAt ? ' 기한은 ' + formatDate(swNew.expiresAt) + '쯤이에요.' : ' 기한을 말해 주세요.') });
+        return true;
+      }
+      case 'left-out': {
+        // 냉장·냉동 재료는 실온에 두 시간을 넘기면 상하기 쉬워요. 시간을 모르면 기준만 알려 줘요.
+        var loN = names[0], loIt = itemsByName(loN)[0], loP = C.itemPreset(loN, D.PRESETS, loIt || undefined);
+        if (loP && loP.location === 'pantry' && !(loIt && loIt.openedAt)) { voiceSay('answer', '👌 ' + esc(loN) + C.josa(loN, '은', '는') + ' 실온에 두어도 되는 재료예요. 자른 것이면 냉장고에 넣어 주세요.'); return true; }
+        var loMsg = cmd.hours == null ? '두 시간이 넘었으면 먹지 않는 게 좋아요. 그 전이면 바로 냉장고에 넣어 주세요.' : cmd.hours > 2 ? '너무 오래 나와 있었어요. 먹지 않는 게 좋아요.' : '두 시간까지는 괜찮아요. 바로 냉장고에 넣고 빨리 드세요.';
+        voiceSay('answer', (cmd.hours > 2 ? '⚠️ ' : '🌡️ ') + esc(loMsg) + infoTip('냉장·냉동 재료를 실온에 둘 때 흔히 쓰는 기준이에요. 한여름처럼 더우면 한 시간만 지나도 위험해요. 냄새가 멀쩡해도 상했을 수 있어요.'), {
+          say: loMsg, buttons: loIt ? (cmd.hours == null || cmd.hours > 2 ? [['voice-try', '🗑️ 버렸어요', loIt.name + ' 버렸어']] : []).concat(cmd.hours > 2 ? [] : [['voice-try', '🍳 바로 쓸 요리', loIt.name + C.josa(loIt.name, '으로', '로') + ' 뭐 해 먹지']]) : []
+        });
         return true;
       }
       case 'frozen-set': {
