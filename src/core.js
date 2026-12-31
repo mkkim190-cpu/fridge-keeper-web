@@ -8229,10 +8229,62 @@
     return n ? { intent: 'move-ask', names: [n], text: text } : null;
   }
 
+  /** '지난 주말'·'크리스마스'·'이번 달 초'·'12월 20일부터 25일까지'·'최근 일주일'·'그저께'·'24일' → { from, to, label }. 모르면 null */
+  function whenSpan(word, ctx) {
+    var w = String(word || '').replace(/\s+/g, ' ').trim(), td = ctx.today, ws = weekStart(td), m, a, b;
+    var one = function (x) { var c = pastDaySay(x + '에 뭐 샀어', ctx); return c && c.span && c.span.from === c.span.to ? c.span : null; };
+    var tag = function (d) { return Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일'; };
+    if (/^(?:지난 ?|저번 ?|이번 ?)?주말$/.test(w)) {
+      // 토·일요일에 '주말'은 지금 주말이에요
+      a = addDays(ws, 5); if (/지난|저번/.test(w) || a > td) a = addDays(a, -7);
+      b = addDays(a, 1); return { from: a, to: b > td ? td : b, label: /지난|저번/.test(w) || a < ws ? '지난 주말(' + tag(a) + '~' + Number(b.slice(8)) + '일)' : '이번 주말' };
+    }
+    if (/^(?:크리스마스|성탄절)(?: ?이브)?$/.test(w)) { a = td.slice(0, 4) + (/이브/.test(w) ? '-12-24' : '-12-25'); if (a > td) a = (Number(td.slice(0, 4)) - 1) + a.slice(4); return { from: a, to: a, label: w }; }
+    if ((m = /^(이번 ?달|지난 ?달|저번 ?달|(?:작년 )?[0-9]{1,2}월) ?(초|중순|말)(?:쯤)?$/.exec(w))) {
+      var ym = /이번/.test(m[1]) ? td.slice(0, 7) : (voiceMonth(m[1], td) || { ym: td.slice(0, 7) }).ym;
+      a = ym + (m[2] === '초' ? '-01' : m[2] === '중순' ? '-11' : '-21'); b = m[2] === '초' ? ym + '-10' : m[2] === '중순' ? ym + '-20' : lastDayOfMonth(ym);
+      return a > td ? null : { from: a, to: b > td ? td : b, label: tag(a) + '~' + Number((b > td ? td : b).slice(8)) + '일' };
+    }
+    if ((m = /^(?:최근|요) ?(일주일|[0-9]{1,3} ?일|(?:[0-9]{1,2}|한|두|세) ?주(?:일)?|보름|열흘|한 ?달)(?: ?(?:동안|간))?$/.exec(w) || /^(일주일|[0-9]{1,3} ?일|(?:[0-9]{1,2}|두|세) ?주(?:일)?|보름|열흘) ?(?:동안|간)$/.exec(w))) {
+      var n = spanDays(m[1]); if (!(n > 0)) return null;
+      return { from: addDays(td, 1 - n), to: td, label: '최근 ' + m[1].replace(/ /g, '') };
+    }
+    if ((m = /^(.+?)(?:부터|에서|~) ?(.+?)(?:까지)?$/.exec(w))) {
+      a = one(m[1]); b = /^(?:오늘|지금)$/.test(m[2]) ? { from: td } : one(m[2]);
+      if (!a) return null;
+      // '12월 20일부터 25일까지': 뒤의 날은 앞의 날 다음에 오는 날이에요
+      if (/^[0-9]{1,2}일$/.test(m[2]) && /월/.test(m[1])) { var same = a.from.slice(0, 8) + pad(parseInt(m[2], 10)); b = isISODate(same) ? { from: same } : null; }
+      return b && b.from >= a.from && b.from <= td ? { from: a.from, to: b.from, label: tag(a.from) + '~' + tag(b.from) } : null;
+    }
+    if ((m = /^([0-9]{1,3})일 ?전$|^(이틀|사흘|나흘|열흘|일주일) ?전$/.exec(w))) { a = addDays(td, -(m[1] ? Number(m[1]) : spanDays(m[2]))); return { from: a, to: a, label: tag(a) }; }
+    return one(w);
+  }
+  /** 어느 날·며칠 동안을 콕 집어 묻는 말: '12월 24일에 얼마 썼어'·'지난 주말에 뭐 샀어'·'하루에 얼마 써'·'언제 제일 많이 썼어'. 아니면 null */
+  function spanAsk(text, ctx) {
+    var t = String(text || '').replace(/\s+/g, ' ').replace(/[?？.!~ ]+$/, '').trim().replace(/^(?:내가|나|우리) /, ''), m, sp;
+    if (!ctx || !ctx.today || t.length > 40) return null;
+    var PAID = '(?:(?:돈|식비|장보기에|총|모두|다 ?해서) ?)?(?:을 |를 |로 )?얼마(?:나|를)? ?(?:썼|쓴|나갔|들었|샀)(?:어|지|더라|나|니|거야|어요|는지 알려 ?줘)?$';
+    if ((m = new RegExp('^(하루|한 ?달|매달)(?:에|에는)?(?: ?평균(?:적으로)?)? (?:(?:돈|식비)(?:을|를|로)? )?(?:평균 )?얼마(?:나|를)? ?(?:써|쓰지|쓰나|쓰는지 알려 ?줘|쓰고 있어|쓰더라|들어|나가)(?:요)?$').exec(t))) return { intent: 'spend-ask', period: /하루/.test(m[1]) ? 'avg-day' : 'avg-month', left: false, text: text };
+    if (/^(?:이번 ?달(?:에)? )?(?:언제|무슨 ?날|며칠에) (?:돈(?:을)? |식비(?:를)? )?(?:제일|가장) (?:많이|크게) ?(?:썼어|썼지|썼더라|쓴 ?거야|썼나)(?:요)?$/.test(t)) return { intent: 'spend-ask', period: 'top-day', left: false, text: text };
+    if ((m = new RegExp('^(.+?)(?:에는|엔|에)? ' + PAID).exec(t))) {
+      if (/^(?:오늘|어제|이번 ?주|지난 ?주|저번 ?주)$/.test(m[1])) return null;
+      // '지난달 과일에 얼마 썼어' → 그 종류만 세요. 그 이름의 재료가 있으면('고기') 그래도 종류로 물은 거예요
+      var kd = /^(?:(이번 ?달|지난 ?달|저번 ?달)(?:에)? )?(채소|야채|과일|고기|육류|해산물|생선|유제품|반찬|음료수?|간식|양념|소스|냉동식품|간편식)(?:값|사는 ?데|사 ?먹는 ?데)?$/.exec(m[1]);
+      if (kd) return { intent: 'spend-ask', period: 'cat', cat: { '양념': '소스·양념', '소스': '소스·양념', '냉동식품': '냉동식품', '간편식': '간편식' }[kd[2]] || GROUP_CAT[kd[2]], last: /지난|저번/.test(kd[1] || ''), left: false, text: text };
+      sp = whenSpan(m[1], ctx);
+      return sp ? { intent: 'spend-ask', period: 'span', span: sp, left: false, text: text } : null;
+    }
+    if ((m = /^(.+?)(?:에는|엔|에)? (?:뭐|뭘|무엇을) ?(샀|사 ?왔|먹었|해 ?먹었)(?:어|지|더라|나|니)(?:요)?$/.exec(t)) && /주말|크리스마스|성탄절|[달월] ?(?:초|중순|말)|최근|동안|부터/.test(m[1])) {
+      sp = whenSpan(m[1], ctx);
+      return sp ? { intent: /먹/.test(m[2]) ? 'cook-ask' : 'bought-ask', span: sp, text: text } : null;
+    }
+    return null;
+  }
+
   /** '지난달 20일' → '11월 20일', '지난 3월' → '3월'. 달을 빼놓고 '20일'만 들으면 이번 달로 적어요. 바꿀 것이 없으면 null */
   function monthWord(text, ctx) {
     var was = String(text || ''), t = was;
-    if (!ctx || !ctx.today || t.length > 60 || /얼마|까지|기한/.test(t)) return null;
+    if (!ctx || !ctx.today || t.length > 60 || /(?:부터 .*까지)/.test(t) === false && /까지|기한/.test(t)) return null;
     var now = Number(ctx.today.slice(5, 7)), mon = function (back) { return ((now - 1 - back + 12) % 12 + 1) + '월 '; };
     t = t.replace(/(^| )(?:지난|저번) (\d{1,2}월)/g, '$1$2')
       .replace(/(^| )작년 (\d{1,2})월(에)?(?=.*(?:샀|사 ?왔|담갔))(?!.*(?:뭐|언제|몇))/, function (all, sp, n) { return Number(n) > now ? all.replace('작년 ', '') : /월 ?\d/.test(was) ? all : sp + '작년에'; })
@@ -9294,6 +9346,8 @@
     var t = String(text).trim().replace(/[.!~]+$/, '').replace(/요$/, ''), m, w;
     var moon = monthWord(text, ctx);
     if (moon) return moon;
+    var spa = spanAsk(text, ctx);
+    if (spa) return spa;
     var duo = t.length <= 40 && duoAsk(t, text, ctx);
     if (duo) return duo;
     if (!ctx || !ctx.presets || /[?？]/.test(text) || t.length > 40) return null;

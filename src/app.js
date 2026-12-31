@@ -6674,7 +6674,34 @@
         var mon = today.slice(0, 7);
         var prevMon = C.addDays(mon + '-01', -1).slice(0, 7);
         var spent, label;
-        if (cmd.month) { label = cmd.month.label; spent = sumF(function (d) { return d.slice(0, 7) === cmd.month.ym; }); }
+        if (cmd.period === 'cat') {
+          var scYm = cmd.last ? prevMon : mon, scN = cmd.last ? '지난달' : '이번 달', scRow = C.spendingByCategory(state.purchases, scYm, spendKind).filter(function (x) { return x.category === cmd.cat; })[0];
+          var scLine = scRow ? scN + ' ' + cmd.cat + '에 ' + won(scRow.total) + ' 썼어요. 식비의 ' + Math.round(scRow.share * 100) + '%예요.' : scN + '엔 ' + cmd.cat + '에 쓴 돈이 안 적혀 있어요.';
+          voiceSay('answer', '🐷 ' + esc(scLine), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: scLine });
+          return true;
+        }
+        // 하루·한 달에 보통 얼마: 이번 달이 이레도 안 지났으면 지난달로 셈해요
+        if (cmd.period === 'avg-day' || cmd.period === 'avg-month' || cmd.period === 'top-day') {
+          var saDays = Number(today.slice(8)), saYm = saDays < 7 && sumF(function (d) { return d.slice(0, 7) === prevMon; }) ? prevMon : mon, saIn = function (d) { return d.slice(0, 7) === saYm && d <= today; };
+          var saName = saYm === mon ? '이번 달' : '지난달', saSum = sumF(saIn), saLine;
+          if (cmd.period === 'top-day') {
+            var saBy = {}; rowsP.forEach(function (p) { if (saIn(p.at)) saBy[p.at] = (saBy[p.at] || 0) + p.price; });
+            var saTop = Object.keys(saBy).sort(function (a, b) { return saBy[b] - saBy[a] || (a < b ? 1 : -1); })[0];
+            saLine = saTop ? saName + '엔 ' + formatDate(saTop) + '에 제일 많이 썼어요. ' + won(saBy[saTop]) + '이에요.' : saName + '엔 적힌 식비가 없어요.';
+          } else if (cmd.period === 'avg-day') {
+            var saN = saYm === mon ? saDays : Number(C.addDays(mon + '-01', -1).slice(8));
+            saLine = saSum ? saName + '엔 하루에 ' + won(Math.round(saSum / saN)) + '쯤 썼어요. ' + saN + '일 동안 ' + won(saSum) + '이에요.' : saName + '엔 적힌 식비가 없어요.';
+          } else {
+            // 다 지난 달만, 적힌 것이 있는 최근 석 달
+            var saM = {}; rowsP.forEach(function (p) { var k = p.at.slice(0, 7); if (k < mon) saM[k] = (saM[k] || 0) + p.price; });
+            var saK = Object.keys(saM).sort().slice(-3), saT = saK.reduce(function (a, k) { return a + saM[k]; }, 0);
+            saLine = saK.length > 1 ? '한 달에 ' + won(Math.round(saT / saK.length)) + '쯤 썼어요. 식비를 적은 최근 ' + saK.length + '달을 평균 냈어요.' : saK.length ? Number(saK[0].slice(5)) + '월에 ' + won(saT) + ' 썼어요. 한 달치뿐이라 평균은 아직 몰라요.' : '다 지난 달의 기록이 아직 없어서 평균을 몰라요. 이번 달엔 ' + won(sumF(function (d) { return d.slice(0, 7) === mon; })) + ' 썼어요.';
+          }
+          voiceSay('answer', '🐷 ' + esc(saLine), { buttons: [['voice-nav', '가계부 보기', 'stats']], say: saLine });
+          return true;
+        }
+        if (cmd.span) { label = cmd.span.label; spent = sumF(function (d) { return d >= cmd.span.from && d <= cmd.span.to; }); }
+        else if (cmd.month) { label = cmd.month.label; spent = sumF(function (d) { return d.slice(0, 7) === cmd.month.ym; }); }
         else if (cmd.period === 'day') { label = '오늘'; spent = sumF(function (d) { return d === today; }); }
         else if (cmd.period === 'week') { var ws = C.weekStart(today); label = '이번 주'; spent = sumF(function (d) { return d >= ws && d <= today; }); }
         else if (cmd.period === 'lastweek') { var lws = C.addDays(C.weekStart(today), -7), lwe = C.addDays(C.weekStart(today), -1); label = '지난주'; spent = sumF(function (d) { return d >= lws && d <= lwe; }); }
@@ -6692,11 +6719,11 @@
         }
         else if (cmd.period === 'last') { label = '지난달'; spent = sumF(function (d) { return d.slice(0, 7) === prevMon; }); }
         else { label = '이번 달'; spent = sumF(function (d) { return d.slice(0, 7) === mon; }); }
-        var line = spent ? label + ' 식비로 ' + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
+        var line = spent ? label + (cmd.span ? '에 식비로 ' : ' 식비로 ') + won(spent) + ' 썼어요.' : label + '엔 적힌 식비가 없어요.';
         // 달이 막 바뀌어 비어 있으면 지난달 것도 함께 알려 줘요
         var spentPrev = !spent && label === '이번 달' ? sumF(function (d) { return d.slice(0, 7) === prevMon; }) : 0;
         if (spentPrev) line += ' 지난달엔 ' + won(spentPrev) + ' 썼어요.';
-        if (cmd.period === 'month' && !cmd.month && budget()) {
+        if (cmd.period === 'month' && !cmd.month && !cmd.span && budget()) {
           var bs = budgetNow();
           line += bs.over ? ' 예산을 ' + won(-bs.left) + ' 넘었어요.' : ' 남은 돈은 ' + won(bs.left) + ', 하루 ' + won(bs.perDay) + '씩 쓰면 돼요.';
         } else if (cmd.left && !budget()) line += ' 한 달 식비를 정하면 남은 돈도 알려 드려요.';
