@@ -2301,3 +2301,7 @@ body.sheet-open .timer-pill { flex: none; }
 .cook-ings summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
 .cook-ings .seasoning { margin: 8px 0 0; }
 .timer-pill > span[aria-hidden] { margin-right: 3px; }
+
+/* 어제 식단을 먹었는지 묻는 작은 단추 */
+.festive.ate { background: var(--accent-soft); max-width: 100%; }
+.festive.ate .festive-main { overflow: hidden; text-overflow: ellipsis; }

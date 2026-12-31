@@ -2139,6 +2139,25 @@
     }).filter(function (r) { return r && !isHidden(r.name) && C.filterAvoided([r], state.settings.avoid, D.SYNONYMS).length; });
   }
   function festiveLeft(f) { return f.left === 0 ? '오늘은 ' + f.name + '!' : f.left === 1 ? '내일은 ' + f.name : f.name + '까지 ' + f.left + '일'; }
+  // 어제 식단을 먹었는지 안 적으면 쓴 재료가 냉장고에 그대로 남아요. 다음 날 한 번만 살짝 물어봐요.
+  var ATE_KEY = 'fridge-keeper/ate-asked', MEAL_ORDER = ['breakfast', 'lunch', 'dinner'];
+  function ateAsk() {
+    var y = C.addDays(today, -1), seen = '';
+    try { seen = localStorage.getItem(ATE_KEY) || ''; } catch (e) { /* 무시 */ }
+    var cooked = (state.cooked || []).filter(function (c) { return c.at === y || c.at === today; }).map(function (c) { return c.name; });
+    var left = ((state.plan && state.plan.days) || []).filter(function (d) {
+      var r = d.date === y && !d.done ? dayRecipe(d) : null;
+      return r && cooked.indexOf(r.name) < 0 && planKey(d) > seen;
+    }).sort(function (a, b) { return MEAL_ORDER.indexOf(a.meal || 'dinner') - MEAL_ORDER.indexOf(b.meal || 'dinner'); });
+    return left[left.length - 1] || null;
+  }
+  function ateChip() {
+    var d = ateAsk(), r = d && dayRecipe(d);
+    if (!r) return '';
+    var word = '어제 ' + (mealLabel(d) ? mealLabel(d) + ' ' : '') + (d.label || r.name);
+    return '<div class="festive ate"><button type="button" class="festive-main" data-action="ate-yes" data-value="' + planKey(d) + '" aria-label="' + esc(word) + ', 해 먹었으면 눌러서 쓴 재료 정리하기"><span aria-hidden="true">' + C.dishEmoji(r.name) + '</span> 어제 ' + esc(d.label || r.name) + '?</button>' +
+      '<button type="button" class="festive-x" data-action="ate-no" aria-label="안 먹었어요, 그만 묻기">' + icon('close') + '</button></div>';
+  }
   /** 재료 목록을 밀어내지 않게 정리 단추 옆에 한 줄짜리 작은 단추로. slim: 옆에 다른 단추가 있을 때 */
   function festiveChip(slim) {
     var f = C.festiveNext(today)[0];
@@ -2185,8 +2204,9 @@
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
     if (planned) {
+      var pm = C.matchRecipes([planned], state.items, today, soonDays(), D.SYNONYMS)[0], pLack = pm ? buyNames(pm.missing) : [];
       return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(pName) + '</span><div class="pick-txt"><span class="pick-label">오늘 ' + (mealLabel(todayPlan) || '식단') + '</span>' +
-        '<strong>' + esc(pName) + '</strong><span class="hint">' + (planned.minutes ? planned.minutes + '분, ' : '') + '재료 ' + esc(planned.ingredients.join(', ')) + '</span></div>' +
+        '<strong>' + esc(pName) + '</strong><span class="hint">' + (planned.minutes ? planned.minutes + '분, ' : '') + (pLack.length ? '🛒 ' + esc(pLack.join(', ')) + ' 없어요' : '재료 ' + esc(planned.ingredients.join(', '))) + '</span></div>' +
         '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + plan.days.indexOf(todayPlan) + '">요리했어요</button>' +
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
@@ -2251,7 +2271,7 @@
     var chip = function (act, label, cls) { return '<button class="sweep-chip' + (cls || '') + '" data-action="' + act + '">' + label + '</button>'; };
     var wrongN = wrongDates().length, nameN = wrongNames().length, sameN = sameLots().length, tidyN = (expiredN >= 2) + (wrongN > 0) + (nameN > 0) + (sameN > 0);
     // 찾거나 거르는 중에는 명절 안내를 쉬어요
-    var feast = ui.query || ui.status !== 'all' || ui.category !== 'all' || ui.location !== 'all' ? '' : festiveChip(tidyN > 0), many = tidyN + (feast ? 1 : 0) > 1;
+    var feast = ui.query || ui.status !== 'all' || ui.category !== 'all' || ui.location !== 'all' ? '' : ateChip() || festiveChip(tidyN > 0), many = tidyN + (feast ? 1 : 0) > 1;
     var sweep = (expiredN >= 2 ? chip('sweep-expired', '🧹 기한 지난 ' + expiredN + '개' + (many ? ' 정리' : ' 한 번에 정리')) : '') +
       (wrongN ? chip('datefix-open', (many ? '📅 기한 확인 ' : '📅 기한을 다시 볼 재료 ') + wrongN + '개', ' is-date') : '') +
       (nameN ? chip('namefix-open', (many ? '🏷️ 이름 정리 ' : '🏷️ 이름을 정리할 재료 ') + nameN + '개', ' is-date') : '') +
@@ -8843,6 +8863,15 @@
         extra: [{ label: '고치기', run: function () { openItemSheet(it.id, { edit: true }); } }] });
     },
     'festive-open': function (el) { openFestive(el.dataset.value); },
+    'ate-yes': function (el) {
+      var pi = planDayIndex(el.dataset.value), d = pi >= 0 && state.plan.days[pi], r = d && dayRecipe(d);
+      if (r) openCookSheet(r.id, planKey(d), undefined, undefined, d.date);
+    },
+    'ate-no': function () {
+      // 그날 것은 끼니마다 또 묻지 않아요
+      try { localStorage.setItem(ATE_KEY, C.addDays(today, -1) + '~'); } catch (e) { /* 무시 */ }
+      render();
+    },
     'festive-hide': function (el) {
       try { localStorage.setItem(FESTIVE_KEY, el.dataset.value); } catch (e) { /* 무시 */ }
       render();
