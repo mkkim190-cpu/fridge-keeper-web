@@ -2209,9 +2209,10 @@
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
     if (planned) {
-      var pm = C.matchRecipes([planned], state.items, today, soonDays(), D.SYNONYMS)[0], pLack = pm ? buyNames(pm.missing) : [];
+      var pm = C.matchRecipes([planned], state.items, today, soonDays(), D.SYNONYMS)[0], pOld = pm ? pm.missing.filter(staleItem) : [], pLack = pm ? buyNames(pm.missing.filter(function (x) { return !staleItem(x); })) : [];
       return '<section class="pick" aria-label="오늘 식단"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(pName) + '</span><div class="pick-txt"><span class="pick-label">오늘 ' + (mealLabel(todayPlan) || '식단') + '</span>' +
-        '<strong>' + esc(pName) + '</strong><span class="hint">' + (planned.minutes ? planned.minutes + '분, ' : '') + (pLack.length ? '🛒 ' + esc(pLack.join(', ')) + ' 없어요' : '재료 ' + esc(planned.ingredients.join(', '))) + '</span></div>' +
+        '<strong>' + esc(pName) + '</strong><span class="hint">' + (planned.minutes ? planned.minutes + '분, ' : '') + (pLack.length ? '🛒 ' + esc(pLack.join(', ')) + ' 없어요' : '재료 ' + esc(planned.ingredients.join(', '))) + '</span>' +
+        (pOld.length ? '<span class="hint pick-old">⚠️ ' + esc(C.missingSay(pOld, staleItem)) + '</span>' : '') + '</div>' +
         '<div class="row-wrap"><button class="btn btn-sm btn-primary" data-action="plan-cook" data-index="' + plan.days.indexOf(todayPlan) + '">요리했어요</button>' +
         '<button class="btn btn-sm" data-action="nav" data-view="plan">식단 보기</button></div></section>';
     }
@@ -2220,10 +2221,11 @@
     var urgent = m.have.filter(function (h) { return h.urgent; }).map(function (h) {
       return h.item;
     }).sort(function (a, b) { return C.daysLeft(a, today) - C.daysLeft(b, today); }).map(function (it) { return it.name; });
-    var lackN = m.recipe.ingredients.length - m.have.length;
+    // 기한이 지난 재료는 아래 줄에서 따로 말하니, 여기서는 정말 없는 것만 이름으로 알려요
+    var noneN = buyNames(m.missing.filter(function (x) { return !staleItem(x); }));
     return '<section class="pick" aria-label="오늘의 추천 요리"><span class="pick-dish" aria-hidden="true">' + C.dishEmoji(m.recipe.name) + '</span><div class="pick-txt"><span class="pick-label">오늘 해 먹기 좋은 요리</span>' +
       '<strong>' + esc(m.recipe.name) + '</strong>' +
-      '<span class="hint">' + esc(urgent.slice(0, 2).join('·')) + (urgent.length > 2 ? ' 외 ' + (urgent.length - 2) : '') + ' 먼저 쓰기' + (lackN > 0 ? ', ' + lackN + '개 없어요' : '') + '</span>' +
+      '<span class="hint">' + esc(urgent.slice(0, 2).join('·')) + (urgent.length > 2 ? ' 외 ' + (urgent.length - 2) : '') + ' 먼저 쓰기</span>' + (noneN.length ? '<span class="hint">🛒 ' + esc(noneN.slice(0, 2).join(', ')) + (noneN.length > 2 ? ' 외 ' + (noneN.length - 2) + '개' : '') + ' 없어요</span>' : '') +
       (m.missing.some(staleItem) ? '<span class="hint pick-old">⚠️ ' + esc(C.missingSay(m.missing.filter(staleItem), staleItem)) + '</span>' : '') + '</div>' +
       '<button class="btn btn-sm" data-action="show-recipe" data-key="' + esc(m.recipe.id) + '" aria-label="' + esc(m.recipe.name) + ' 레시피 보기">레시피</button></section>';
   }
