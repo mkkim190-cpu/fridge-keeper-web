@@ -8826,8 +8826,45 @@
     return off && off.every(function (x) { return on(x) && !own(x); }) ? { intent: 'shop-remove', names: off, text: text } : null;
   }
 
+  /**
+   * 가게에서 장 보며 하는 말. 바구니에 담은 것이지 냉장고에 넣은 것이 아니에요. 상관없는 말이면 null
+   * '두부 카트에 넣었어' → 산 것으로 표시, '우유는 패스' → 그대로 두기, '총 3만원 나왔어' → 지출
+   */
+  function cartSay(t, text, ctx) {
+    if (!ctx || !ctx.presets) return null;
+    var m, f, asked = /[?？]\s*$/.test(String(text || ''));
+    var plain = function (w) { return canonical(String(w).replace(/\s*\d.*$/, ''), ctx.synonyms); };
+    var listed = function (w) {
+      var k = plain(w);
+      return (ctx.shopping || []).filter(function (n) { return plain(n) === k; })[0] || null;
+    };
+    var CART = '(?:카트|장바구니|바구니)(?:에|에다|에다가)?';
+    if (!asked && (m = new RegExp('^(.+?)(?:을|를|은|는|도)? ' + CART + ' ?(?:넣었|담았|챙겼|집어 ?넣었)(?:어|다|음|습니다)$').exec(t))) {
+      f = m[1].split(/(?:이랑|랑|하고|과|와|,) */).map(listed);
+      if (f.every(Boolean)) return { intent: 'shop-done', names: f, text: text };
+    }
+    if (!asked && (m = /^(.+?)(?:을|를|은|는|도)? ?(?:찾았|샀다고 ?(?:표시|체크)해 ?(?:줘|줄래))(?:어|다|음|습니다)?$/.exec(t)) && (f = listed(m[1]))) return { intent: 'shop-done', names: [f], text: text };
+    if (!asked && (m = /^(\S+?)(?:을|를)? (\d+|한|두|세|네|다섯|여섯|열) ?(개|모|봉지|봉|팩|병|통|캔|단|묶음|판|마리|근|박스|망|송이|포기) ?(?:담았|골랐|집었|챙겼)(?:어|다|음|습니다)$/.exec(t)) && (f = listed(m[1]))) {
+      var n = Number(m[2]) || { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '열': 10 }[m[2]];
+      return { intent: 'shop-done', names: [f], as: m[1] + ' ' + n + m[3], text: text };
+    }
+    if ((m = /^(.+?)(?:은|는)? ?(?:패스|패스할게|패스할래|건너뛸게|건너뛰자)$/.exec(t)) && (f = listed(m[1]))) return { intent: 'shop-keep', names: [f], text: text };
+    if (!asked && (m = /^(\S+) 말고 (\S+?)(?:을|를|으로|로)? ?(?:담았|골랐|집었|샀|사 ?왔)(?:어|다|음|습니다)$/.exec(t)) && listed(m[1]) && plainFood(m[2], ctx)) return m[1] + ' 대신 ' + m[2] + ' 샀어';
+    if (/^(?:아직 )?(?:안|못) ?산 ?(?:거|것|게) ?(?:뭐|뭐야|뭐 ?있어|뭐지|있어|남았어|알려 ?줘)$|^뭐(?:를)? ?(?:안|못) ?샀(?:어|지|더라)$|^(?:장보기|살 ?거) ?(?:뭐 ?)?남았어$/.test(t) || (ctx.view === 'shopping' && /^(?:이제 )?(?:뭐|뭐가|몇 ?개) ?(?:더 )?남았(?:어|지)$/.test(t)))
+      return { intent: 'list-ask', what: 'shopping', item: null, category: null, location: null, text: text };
+    if (ctx.view === 'shopping' && /^(?:총|전부|다|모두|다 ?해서|다 ?합치면|합쳐서|다 ?사면)? ?(?:얼마|얼마나)(?:야|지|나와|나올까|들까|들어|쯤 ?해|일까|쯤이야)?$/.test(t.replace(/ (?=나|들|쯤)/g, ''))) return { intent: 'shop-cost', text: text };
+    if ((m = /^(.+?)(?:은|는|이|가)? ?(?:원 ?플러스 ?원|투 ?플러스 ?원|[12] ?\+ ?1)(?: ?행사)?(?:이야|이래|래|야|이네|하네|한대|하더라)?$/.exec(t)) && (f = plainFood(m[1], ctx))) return { intent: 'buy-check', names: [f], sale: true, text: text };
+    // 금액이 '나왔어'는 쓴 돈이에요
+    if (!asked && (m = /^(?:(.+?)(?:이|가|은|는|에서|에)? )?((?:[\d,.]+|[일이삼사오육칠팔구십백천만]+)(?: ?[일이삼사오육칠팔구십백천만\d,]+)* ?원) ?나왔(?:어|네|다|음|습니다)$/.exec(t))) {
+      var who = (m[1] || '').replace(/ /g, '');
+      return /^(?:장보기|마트|장|계산|총|다해서|전부|합계|영수증|모두|합쳐서)?$/.test(who) ? (ctx.view === 'shopping' || /^(?:장보기|마트|장)$/.test(who) ? '마트 ' + m[2] : m[2] + ' 썼어') : m[1].replace(/ ?값$/, '') + ' ' + m[2] + ' 썼어';
+    }
+    if ((m = /^(\S+?)(?:을|를|은|는)? (?:다시|도로) ?(담아|넣어|올려|적어) ?(?:줘|줄래|둬)$/.exec(t)) && (f = plainFood(m[1], ctx)) && m[2] !== '넣어') return { intent: 'shop-add', names: [f], text: text };
+    return null;
+  }
+
   function roomSay(t, text, ctx) {
-    var other = notHere(t, text, ctx);
+    var other = cartSay(t, text, ctx) || notHere(t, text, ctx);
     if (other) return other;
     if (/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음) (?:샀|사 ?왔|받았|얻었)/.test(t)) return t.replace(/ 여러 ?(?:개|봉지|봉|팩|병|통|캔|묶음)(?= )/, '');
     var late = /^(.+?) (?:아직 )?(?:도착|배송|배달) ?(?:안|못) ?(?:했어|됐어)$/.exec(t);

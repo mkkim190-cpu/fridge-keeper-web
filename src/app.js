@@ -4994,7 +4994,7 @@
 
   function voiceCtx() {
     return {
-      presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS,
+      presets: D.PRESETS, nonFood: D.NON_FOOD, more: D.MORE_FOODS, view: ui.view,
       items: state.items.map(function (x) { return { id: x.id, name: x.name, qty: x.qty, unit: x.unit, location: x.location }; }),
       recipes: eatRecipes().map(function (r) { return { id: r.id, name: r.name }; }),
       dish: ui.dishTalk && Date.now() - ui.dishTalk.at < 120000 ? ui.dishTalk.id : null, // 방금 이야기한 요리
@@ -5997,7 +5997,7 @@
         commit(function () {
           var ids = hit.map(function (x) { return x.id; });
           if (cmd.intent === 'shop-remove') state.shopping = state.shopping.filter(function (x) { return ids.indexOf(x.id) < 0; });
-          else state.shopping = state.shopping.map(function (x) { return ids.indexOf(x.id) >= 0 ? Object.assign({}, x, { done: true }) : x; });
+          else state.shopping = state.shopping.map(function (x) { return ids.indexOf(x.id) >= 0 ? Object.assign({}, x, { done: true }, cmd.as && hit.length === 1 ? { name: cmd.as } : {}) : x; });
         }, { msg: '🎙️ ' + hit.map(function (x) { return x.name; }).join(', ') + (cmd.intent === 'shop-remove' ? C.josa(hit[hit.length - 1].name, '을', '를') + ' 장보기에서 뺐어요.' : C.josa(hit[hit.length - 1].name, '을', '를') + ' 샀다고 표시했어요.') });
         return true;
       }
